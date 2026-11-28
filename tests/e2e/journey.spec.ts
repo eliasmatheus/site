@@ -20,9 +20,7 @@ const toEnd = async (page: Page) => {
 test.describe('journey', () => {
   test('starts on the first scene with the header always visible', async ({ page }) => {
     await page.goto('/journey');
-    await expect(
-      page.getByRole('heading', { name: 'The long version starts far from here.' }),
-    ).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'To the stars' })).toBeVisible();
     await expect.poll(() => active(page)).toBe(first.id);
     await expect(page.getByRole('link', { name: 'Work →' }).first()).toBeVisible();
     await expect(page.getByText('QUESTS 0/2')).toBeVisible();
@@ -75,6 +73,24 @@ test.describe('journey', () => {
       );
       expect(leaks).toEqual([]);
     }
+  });
+
+  test('a malformed anchor is ignored, and the scenes still load', async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto('/journey#%E0%A4%A');
+    await expect.poll(() => active(page)).toBe(first.id);
+    // The first frame's controller registers: with or without WebGL, it marks itself.
+    await expect
+      .poll(
+        () =>
+          page
+            .locator(`[data-scene="${first.id}"]`)
+            .evaluate((el) => el.hasAttribute('data-ready') || el.hasAttribute('data-still')),
+        { timeout: 20_000 },
+      )
+      .toBe(true);
+    expect(errors).toEqual([]);
   });
 
   test('an anchor opens the journey on that scene', async ({ page }) => {
