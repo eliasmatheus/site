@@ -74,7 +74,7 @@ A nova narrativa é a direção. O que não fizer mais sentido do que já foi fe
 - **Detours:** desvios opcionais em que o Elias explica fatos aleatórios, de forma interativa (ele é muito curioso e adora explicar). Primeiro candidato: por que a discagem soava daquele jeito, o que era cada frequência e como funcionava a internet discada (o som já é gerado por partes no protótipo, então dá para mostrar cada uma ao vivo).
 
 - Currículo em PDF gerado pelo próprio site (um gerador, ou um PDF regenerado a cada atualização do currículo), linkado na página `/work`.
-- Próximos capítulos (primeiro emprego, Interfaces, Method, Worlds, Time, Epilogue), jogo do CS50, pranchas se desenhando, assistente RAG sobre o próprio site.
+- Próximos capítulos (Interfaces, Method, Worlds, Time, Epilogue; o primeiro emprego entra na v1 como andares do prédio das pivotagens), jogo do CS50, pranchas se desenhando, assistente RAG sobre o próprio site.
 
 ## Como pedir ao Claude Code
 

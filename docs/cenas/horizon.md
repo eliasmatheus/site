@@ -80,3 +80,11 @@ Prints: `docs/screens/fase-4/horizon-*.jpg`.
 Não verificado: LCP mobile de `/journey` deu 2,6 s com a máquina carregada (load average 9); medir de novo com a máquina tranquila. A partida ainda não tem o piloto automático do ponto de não retorno (passo próprio no plano).
 
 Prints: `docs/screens/fase-4b/horizon-departure-*.jpg` e `landing-door-planet.jpg`.
+
+## Concept art escolhido (30/11/2026)
+
+Das alternativas, ficam as que mais se aproximam do estilo visual do filme (pacote de 29/11 em `reference/handoff/2026-11-29-concept-art/keyframes/`, fora do repositório):
+
+- **07, por baixo dos anéis:** `07-under-rings-desktop-alt`. O planeta enorme quase todo no escuro, só a borda iluminada por trás, os anéis em arco e a nave minúscula como silhueta. A outra versão mostrava a nave grande contra os anéis claros, mais ilustração e menos escala.
+- **08, o wormhole:** `08-wormhole-desktop-alt`. Uma esfera escura e sutil que curva as estrelas e a Via Láctea em volta, como uma lente. A outra tinha uma galáxia espiral nítida dentro, mais cartão-postal. O shader atual (galáxia dentro, borda, lente) deve ir para esse tom: menos galáxia, mais distorção.
+- **15b, a aproximação do tesseract:** `15b-tesseract-approach-desktop-alt`. A treliça dourada com estantes acesas nos nós, vista de cima com os pés do astronauta, na paleta âmbar do tesseract do filme. Vira momento próprio (10b em `docs/viagem.md`), entre a esfera com a rachadura e a colmeia cúbica. A outra versão, cinza com fagulhas, repetia a colmeia do quadro 16.

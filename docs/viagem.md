@@ -31,6 +31,7 @@ Tempo de leitura pensado para quem só rola, sem parar nas quests. "Work →" co
 | 8 | **Desacoplar e cair.** Brilho extremo no horizonte, o universo distorcendo para trás, um poço que se fecha, escuridão total. | A queda com HUD e alertas | O poço, a escuridão |
 | 9 | **A tempestade.** Uma nuvem de partículas (spray de onda batendo), fagulhas incandescentes vindo como tiros. Apagão. Alarme: "Eject". | | Partículas e fagulhas, o apagão |
 | 10 | **A paz.** Queda suave na direção de uma esfera com uma rachadura de luz no centro. | | A esfera de cubos vista de longe |
+| 10b | **A aproximação (momento próprio desde 30/11/2026).** Em primeira pessoa, os pés do astronauta à frente: a esfera revela uma treliça dourada, com as estantes acesas nos nós. Ponte entre a paz e a colmeia. | | A treliça vista de perto, a passagem para a colmeia |
 
 ### Ato III · O tesseract (cena The fall)
 
@@ -55,7 +56,7 @@ Com o propósito claro, navegamos pelas memórias em ordem, cada uma uma sala do
 4. O primeiro Python (**The Click**).
 5. 2020 no Windows, o desafio A + B.
 6. O Ubuntu e a NLW (**Tux**).
-7. Primeiro emprego e os grandes feitos (capítulos ainda sem protótipo).
+7. Primeiro emprego e os grandes feitos: entram na v1 como andares do prédio das pivotagens, no Ato V (decidido em 30/11/2026, #65).
 
 ### Ato V · O presente e a volta
 
@@ -68,7 +69,7 @@ Com o propósito claro, navegamos pelas memórias em ordem, cada uma uma sala do
 | 23 | **Prata derretida.** Clarão com sombras onduladas, como um líquido viscoso e escaldante. | | Shader de líquido |
 | 24 | **De volta a Saturno.** O clarão some e revela o flare de um ponto muito brilhante: estamos de volta ao começo. O fim fecha o círculo. **CTA: entrar em contato ou recomeçar a jornada.** "Work →" em destaque. Substitui o "To be continued". | O planeta do Ato I | O CTA, o "recomeçar" (volta ao topo da jornada) |
 
-Rascunho de copy (inglês simples, sem travessão, a revisar com o Elias):
+Rascunho de copy (inglês simples, sem travessão). É provisório: a copy final da escolha, do rádio, da missão e do fim sai da passada final de investigação e escrita, com a jornada pronta (#77).
 - A escolha: "I shouted at him. Computer Science. He picked Civil Engineering anyway."
 - O rádio: "Change that, and you erase the road that brought you here."
 - A missão: "I am not here to change the past. I am here to change what comes next."
@@ -83,11 +84,24 @@ Rascunho de copy (inglês simples, sem travessão, a revisar com o Elias):
 5. **O tom do fim:** a ideia de que o mercado está mudando e ficar parado é o risco é sentimento, não copy final. A copy vem depois.
 6. **Tempo:** refinado no caminho, equilibrando engajamento, entretenimento e entendimento.
 7. **Pivô:** a nova narrativa é a direção. O que não fizer mais sentido do que já foi feito pode ser descartado.
-8. **A estante pode ficar**, como referência e easter egg.
+8. **A estante pode ficar**, como referência e easter egg. Atualizado em 30/11/2026: as estantes nos nós fazem parte da cena do tesseract, não são easter egg.
 9. **Cutscene e jogo:** os planos de Saturno (abertura com pan, o close e o take por baixo do planeta olhando para cima, separados por cortes secos) são cutscenes em terceira pessoa, com barras de cinema. As barras saem quando a câmera passa para a primeira pessoa, o "jogo".
 10. **A nave (por enquanto):** uma nave tripulada original, um anel que gira para dar gravidade à tripulação (a ideia antiga da roda giratória), com quatro raios, um eixo central e o motor na ponta, num modelo básico. Aparece no take por baixo do planeta para dar escala, e por ser tripulada justifica a passagem para a primeira pessoa. Naves de filme (Falcon, Enterprise, Endurance) ficam fora: são assets dos estúdios.
 
 11. **Scroll da narrativa:** a partida anda em paradas, um gesto por take, e a câmera nunca pula: ela anda no ritmo do filme mesmo com um scroll rápido. Voltar no meio da narrativa mostra um rewind (a imagem volta rápida, com marca de rewind), para ficar claro que é a fita voltando.
+
+## Decidido (30/11/2026, respostas ao roadmap #75)
+
+1. **Estantes nos nós do tesseract** fazem parte da cena, não são easter egg (#35).
+2. **Concept art:** das alternativas, ficam as que mais se aproximam do estilo visual do filme. 07: a versão `-alt` (o planeta enorme no escuro, a borda iluminada por trás e a nave minúscula sob os anéis). 08: a versão `-alt` (uma esfera escura e sutil que distorce as estrelas e a Via Láctea em volta, sem galáxia de cartão-postal dentro). 15b: a versão `-alt` (a treliça dourada com estantes acesas nos nós, vista de cima com os pés do astronauta), que vira momento próprio (10b).
+3. **Som:** liga depois do primeiro gesto do visitante, sempre com equivalente em texto (o rádio, #41; a discagem, #58).
+4. **Propostas aprovadas:** a falsa largada (#50), o divisor arrastável na escolha de 2011 (#40), o ano no indicador de progresso (#55, aproximado e só se não poluir a tela), o prédio das pivotagens (#65 com o pacote de design #64) e a volta ao currículo com emblema (#46).
+5. **Primeiro emprego:** as grandes conquistas viram andares do prédio já na v1 (#65).
+6. **Copy de impacto:** a jornada vem primeiro. A landing (#72) e os textos da escolha, do rádio, da missão e do fim saem de uma passada final de investigação e escrita baseada na jornada pronta (#77, no M10). Até lá, texto provisório.
+7. **My computer:** a linha do tempo de `docs/cenas/my-computer.md` vale como base; o que não foi confirmado fica marcado como estimativa (#56).
+8. **Cota de design:** telas novas vão para a OpenAI; camadas tiradas de quadros que o Gemini já pintou vão para o Gemini. Se a OpenAI esgotar, D4 e depois D2 vão para o Gemini.
+
+Continuam em aberto: onde o rosto aparece e com que material, quanto tempo a jornada pode levar para quem só rola (#70), qual fundo a base de lançamento mantém (#27) e se o fim (M4) é construído antes das salas.
 
 ## Princípios de tela (27/11/2026)
 
@@ -120,4 +134,4 @@ Cada passo com desktop e iPhone, check, testes e Lighthouse, como sempre.
 
 ## O que fica de fora do site, de propósito
 
-Por ser do filme: a nave e o anel da nave, o robô e o nome dele, os nomes dos astros e da missão, a menina e a família do filme, a trilha, falas do filme, logos. Fica a homenagem no estilo: luz, lente, ritmo, a estrutura de vigas, a ideia de ver o passado por frestas e, como easter egg, a estante (decidido em 26/11/2026). O quarto que aparece é o do Elias, não o do filme.
+Por ser do filme: a nave e o anel da nave, o robô e o nome dele, os nomes dos astros e da missão, a menina e a família do filme, a trilha, falas do filme, logos. Fica a homenagem no estilo: luz, lente, ritmo, a estrutura de vigas, a ideia de ver o passado por frestas e a estante nos nós do tesseract (parte da cena desde 30/11/2026). O quarto que aparece é o do Elias, não o do filme.
