@@ -7,6 +7,7 @@
  */
 import { createFollow } from '../../engine/follow';
 import { createGlSlot } from '../gl-slot';
+import { createSettle } from '../settle';
 import type { SceneController } from '../registry';
 import {
   beatAt,
@@ -438,9 +439,31 @@ interface Renderer {
   slower(): boolean;
 }
 
-function createRenderer(canvas: HTMLCanvasElement, coarse: boolean): Renderer | null {
+/**
+ * Quality: resolution first, then ray-marching steps. It lives outside the renderer, so a
+ * slow phone that turned it down keeps it down when the renderer is rebuilt.
+ */
+interface Quality {
+  scale: number;
+  steps: number;
+  /** Extra resolution for the planet while frames keep up. */
+  bonus: number;
+}
+
+/** A renderer, or null with the context it opened already lost. */
+function createRenderer(canvas: HTMLCanvasElement, quality: Quality): Renderer | null {
   const gl = canvas.getContext('webgl', { antialias: false, powerPreference: 'high-performance' });
   if (!gl) return null;
+  const renderer = buildRenderer(gl, canvas, quality);
+  if (!renderer) gl.getExtension('WEBGL_lose_context')?.loseContext();
+  return renderer;
+}
+
+function buildRenderer(
+  gl: WebGLRenderingContext,
+  canvas: HTMLCanvasElement,
+  quality: Quality,
+): Renderer | null {
   const compile = (type: number, src: string): WebGLShader | null => {
     const s = gl.createShader(type);
     if (!s) return null;
@@ -467,11 +490,7 @@ function createRenderer(canvas: HTMLCanvasElement, coarse: boolean): Renderer | 
     UNIFORMS.map((n) => [n, gl.getUniformLocation(program, n)]),
   ) as Record<Uniform, WebGLUniformLocation | null>;
 
-  // Quality: resolution first, then ray-marching steps.
-  let scale = coarse ? 0.55 : 0.75;
-  let steps = coarse ? 120 : 200;
-  /** Extra resolution for the planet while frames keep up. */
-  let bonus = 0.25;
+  const q = quality;
 
   return {
     gl,
@@ -483,7 +502,7 @@ function createRenderer(canvas: HTMLCanvasElement, coarse: boolean): Renderer | 
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       // The planet is cheap to draw: at the departure it gets full resolution, so close up
       // the clouds and the ringlets stay sharp.
-      const res = f.warp > 0.999 ? Math.min(1, scale + bonus) : scale;
+      const res = f.warp > 0.999 ? Math.min(1, q.scale + q.bonus) : q.scale;
       const w = Math.max(1, Math.round(canvas.clientWidth * dpr * res));
       const h = Math.max(1, Math.round(canvas.clientHeight * dpr * res));
       if (canvas.width !== w || canvas.height !== h) {
@@ -500,7 +519,7 @@ function createRenderer(canvas: HTMLCanvasElement, coarse: boolean): Renderer | 
       gl.uniform1f(u.uRoll, f.roll);
       gl.uniform1f(u.uFov, f.fov);
       gl.uniform1f(u.uWarp, f.warp);
-      gl.uniform1f(u.uSteps, steps);
+      gl.uniform1f(u.uSteps, q.steps);
       gl.uniform2f(u.uShift, f.sx, f.sy);
       gl.uniform2f(u.uWormC, lay.worm.x, lay.worm.y);
       gl.uniform1f(u.uWormR, lay.worm.r);
@@ -539,9 +558,9 @@ function createRenderer(canvas: HTMLCanvasElement, coarse: boolean): Renderer | 
     },
     slower() {
       // The planet's extra sharpness goes first.
-      if (bonus > 0) bonus = 0;
-      else if (scale > 0.4) scale -= 0.1;
-      else if (steps > 90) steps -= 30;
+      if (q.bonus > 0) q.bonus = 0;
+      else if (q.scale > 0.4) q.scale -= 0.1;
+      else if (q.steps > 90) q.steps -= 30;
       else return false;
       return true;
     },
@@ -651,6 +670,13 @@ const horizonScene: SceneController = ({ el, mode }) => {
   let renderer: Renderer | null = null;
   /** The renderer could not be built (no WebGL): the loop still runs the 2D effects. */
   let failed = false;
+  const quality: Quality = coarse
+    ? { scale: 0.55, steps: 120, bonus: 0.25 }
+    : { scale: 0.75, steps: 200, bonus: 0.25 };
+  /** Built once already: a rebuild waits for the flight to settle, under the still. */
+  let built = false;
+  const settle = createSettle();
+  const noWebgl = q<HTMLElement>('[data-no-webgl]');
   /** The engine gave this scene the page's one WebGL context. */
   let live = false;
   /** Draws the last frame again, into the still, when the context goes. */
@@ -796,11 +822,17 @@ const horizonScene: SceneController = ({ el, mode }) => {
   let interacted = false;
   const start = (): void => {
     if (renderer || failed || !interacted || !visible || !live) return;
-    renderer = createRenderer(slot.canvas, coarse);
+    renderer = createRenderer(slot.canvas, quality);
     redraw = null;
-    if (!renderer) {
+    if (renderer) {
+      built = true;
+      if (noWebgl) noWebgl.hidden = true;
+    } else {
+      // Only until the context comes back: a later build may work (memory pressure on a
+      // phone right after another scene let go of its context). A fresh canvas for it.
       failed = true;
-      q<HTMLElement>('[data-no-webgl]')?.removeAttribute('hidden');
+      slot.free(false);
+      if (noWebgl) noWebgl.hidden = false;
     }
     run();
   };
@@ -824,10 +856,16 @@ const horizonScene: SceneController = ({ el, mode }) => {
   return {
     onBuild() {
       live = true;
-      start();
+      failed = false;
+      if (built) settle.wait(start);
+      else start();
+    },
+    onRest() {
+      settle.rest();
     },
     onFree() {
       live = false;
+      settle.cancel();
       free();
     },
     onShow() {
