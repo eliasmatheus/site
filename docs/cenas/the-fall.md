@@ -8,7 +8,7 @@ Depois da queda no Horizon, o visitante entra num espaço tridimensional onde o 
 
 ## Direção (v2, 25/11/2026)
 
-A ideia do stabondar.com (blocos 3D com faces), mas invertida: em vez de ver a estrutura por fora, o visitante está dentro dela. Homenagem de estilo ao interior do tesseract de Interestelar, com vigas abstratas e originais (sem astronauta, estante, quarto ou qualquer peça do filme). A v1 (corredor de fios de luz com cartões) foi descartada.
+A ideia do stabondar.com (blocos 3D com faces), mas invertida: em vez de ver a estrutura por fora, o visitante está dentro dela. Homenagem ao interior do tesseract de Interestelar, com vigas abstratas e originais. Referências visuais ao filme (o astronauta, a estante, o quarto) podem aparecer quando servirem à narrativa, evocadas com estilo próprio: sem copiar assets oficiais tal como são, sem falas do filme e nada que pareça endosso. O rosto real do Elias só aparece em momentos-chave, como o astronauta ou um reflexo; fora deles, ele continua sem rosto. A v1 (corredor de fios de luz com cartões) foi descartada.
 
 ## Beats (por scroll)
 
