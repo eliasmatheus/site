@@ -19,6 +19,8 @@ const track = (mask: boolean): void => {
     canvas: HTMLCanvasElement;
     /** The browser said the context is gone (webglcontextlost), not only the JS flag. */
     gone: boolean;
+    /** Contexts still live when this one opened: two at once if more than zero. */
+    alongside: number;
   }[] = [];
   (window as unknown as { __contexts: typeof contexts }).__contexts = contexts;
   const getContext = HTMLCanvasElement.prototype.getContext;
@@ -31,7 +33,8 @@ const track = (mask: boolean): void => {
       (typeof WebGLRenderingContext !== 'undefined' && ctx instanceof WebGLRenderingContext) ||
       (typeof WebGL2RenderingContext !== 'undefined' && ctx instanceof WebGL2RenderingContext);
     if (isGl && !contexts.some((c) => c.gl === ctx)) {
-      const entry = { gl: ctx, canvas: this, gone: false };
+      const alongside = contexts.filter((c) => !c.gl.isContextLost()).length;
+      const entry = { gl: ctx, canvas: this, gone: false, alongside };
       this.addEventListener('webglcontextlost', () => (entry.gone = true));
       contexts.push(entry);
     }
@@ -60,6 +63,8 @@ interface Census {
    * or the dead canvas is still in the page.
    */
   lingering: string[];
+  /** Contexts that opened while another was still live. */
+  overlaps: number;
 }
 
 /** Scroll to y, let the engine run a couple of frames, then count the live contexts. */
@@ -70,11 +75,17 @@ const census = (page: Page, y: number): Promise<Census> =>
     for (let i = 0; i < 2; i++) await new Promise((r) => requestAnimationFrame(r));
     const contexts = (
       window as unknown as {
-        __contexts: { gl: WebGLRenderingContext; canvas: Element; gone: boolean }[];
+        __contexts: {
+          gl: WebGLRenderingContext;
+          canvas: Element;
+          gone: boolean;
+          alongside: number;
+        }[];
       }
     ).__contexts;
     return {
       opened: contexts.length,
+      overlaps: contexts.filter((c) => c.alongside > 0).length,
       lingering: contexts
         .filter((c) => c.gl.isContextLost() && (!c.gone || c.canvas.isConnected))
         .map((c) => `${c.canvas.className} gone:${c.gone} connected:${c.canvas.isConnected}`),
@@ -164,6 +175,8 @@ test.describe('one live WebGL renderer', () => {
     }
     // Every context given back is really gone: the browser fired its loss, the canvas left.
     await expect.poll(async () => (await census(page, 0)).lingering).toEqual([]);
+    // And between the checks too, no context ever opened beside a live one.
+    expect((await census(page, 0)).overlaps).toBe(0);
   });
 
   test('a scene that gives its context back leaves a still over its canvas, gone once rebuilt', async ({
@@ -255,15 +268,20 @@ test.describe('one live WebGL renderer', () => {
         window.innerHeight * 1.5,
     );
     await census(page, journey);
-    const before = (await census(page, journey)).opened;
-    // A phone turned: a new width asks for a new painting, but not now.
+    const width = (): Promise<number> => nebula.evaluate((c: HTMLCanvasElement) => c.width);
+    const before = await width();
+    // A phone turned: a new width asks for a new painting, but not while the journey may hold
+    // the context.
     const size = page.viewportSize() ?? { width: 390, height: 844 };
     await page.setViewportSize({ width: size.height, height: size.width });
     await page.waitForTimeout(600);
-    expect((await census(page, journey)).opened).toBe(before);
+    await census(page, journey);
+    expect(await width()).toBe(before);
     // Back up on the landing, the journey lets go and the sky is painted for the new width.
-    await expect.poll(async () => (await census(page, 0)).opened).toBeGreaterThan(before);
-    expect((await census(page, 0)).live).toEqual([]);
+    await expect.poll(async () => (await census(page, 0), await width())).not.toBe(before);
+    const end = await census(page, 0);
+    expect(end.live).toEqual([]);
+    expect(end.overlaps).toBe(0);
   });
 
   test('the landing paints its sky without keeping a context', async ({ page }) => {
