@@ -1,6 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 
-const PORT = 4321;
+// E2E_PORT runs the suite beside a dev server already on 4321.
+const PORT = Number(process.env['E2E_PORT'] ?? 4321);
 const desktop = { viewport: { width: 1440, height: 900 } };
 // iPhone-like: 390 x 844, touch, coarse pointer.
 const mobile = {
