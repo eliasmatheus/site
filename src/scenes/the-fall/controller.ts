@@ -10,6 +10,7 @@
 import { theFall } from '../../content/the-fall';
 import { createFollow } from '../../engine/follow';
 import { createGlSlot } from '../gl-slot';
+import { createSettle } from '../settle';
 import type { SceneController } from '../registry';
 import { softwareGl } from '../software-gl';
 import { fallState } from './beats';
@@ -36,6 +37,9 @@ const theFallScene: SceneController = ({ el, mode }) => {
   let live = false;
   /** The last frame drawn by this renderer, drawn again into the still when it goes. */
   let last: Frame | null = null;
+  /** Built once already: a rebuild waits for the flight to settle, under the still. */
+  let built = false;
+  const settle = createSettle();
   let visible = false;
   let raf = 0;
   let p = 0;
@@ -107,6 +111,8 @@ const theFallScene: SceneController = ({ el, mode }) => {
         if (!live || world) return;
         world = createWorld({ canvas: slot.canvas, coarse, still });
         if (!world) throw new Error('no webgl');
+        built = true;
+        if (noWebgl) noWebgl.hidden = true;
         last = null;
         run();
       })
@@ -133,10 +139,15 @@ const theFallScene: SceneController = ({ el, mode }) => {
     },
     onBuild() {
       live = true;
-      build();
+      if (built) settle.wait(build);
+      else build();
+    },
+    onRest() {
+      settle.rest();
     },
     onFree() {
       live = false;
+      settle.cancel();
       free();
     },
     onShow() {

@@ -12,6 +12,7 @@
 import type { SceneController } from '../registry';
 import type { StartScreen } from '../../start/main';
 import { createGlSlot } from '../gl-slot';
+import { createSettle } from '../settle';
 import { softwareGl } from '../software-gl';
 
 /** How long the scene waits, owning the context, before it builds the painting (ms). */
@@ -27,8 +28,9 @@ const startScene: SceneController = ({ el }) => {
   let live = false;
   let visible = false;
   let timer = 0;
-  /** Built once already: coming back, the still covers the rebuild, no need to wait. */
+  /** Built once already: coming back, the still covers the rebuild until the flight settles. */
   let built = false;
+  const settle = createSettle();
   const toHorizon = (): void => {
     window.location.hash = 'horizon';
   };
@@ -53,7 +55,8 @@ const startScene: SceneController = ({ el }) => {
   };
   const schedule = (): void => {
     clearTimeout(timer);
-    timer = window.setTimeout(mount, built ? 0 : SETTLE);
+    if (built) settle.wait(mount);
+    else timer = window.setTimeout(mount, SETTLE);
   };
   return {
     onNear() {
@@ -63,9 +66,13 @@ const startScene: SceneController = ({ el }) => {
       live = true;
       schedule();
     },
+    onRest() {
+      settle.rest();
+    },
     onFree() {
       live = false;
       clearTimeout(timer);
+      settle.cancel();
       screen?.destroy((drew) => slot?.free(drew));
       screen = null;
     },
