@@ -5,9 +5,16 @@
  * (a canvas whose context was lost can never get another). Coming back, the still covers the
  * rebuild and goes away once the new renderer has drawn.
  *
- * The canvas must be positioned on its own (absolute, inset 0): the still is a copy of it,
- * same class and same box, right after it in the DOM.
+ * The still is a copy of the canvas element: every attribute (class, Astro's scoped-style
+ * attribute, inline style) except the ones that name the live canvas, so the scene's CSS
+ * applies to it as well. On top of that it is pinned inline to fill the canvas's positioned
+ * parent: a WebGL canvas here must fill its layer (absolute, inset 0, 100% by 100%).
  */
+
+/** Attributes that belong to the live canvas only. */
+const LIVE_ONLY = new Set(['id', 'role', 'aria-label', 'width', 'height']);
+const isLiveOnly = (name: string): boolean =>
+  LIVE_ONLY.has(name) || name === 'data-gl' || name === 'data-painted';
 export interface GlSlot {
   /** The canvas to build the next renderer on. */
   readonly canvas: HTMLCanvasElement;
@@ -29,8 +36,19 @@ export function createGlSlot(first: HTMLCanvasElement): GlSlot {
   const freeze = (): void => {
     if (!canvas.width || !canvas.height) return;
     const copy = document.createElement('canvas');
-    copy.className = canvas.className;
+    for (const a of canvas.attributes) {
+      if (!isLiveOnly(a.name)) copy.setAttribute(a.name, a.value);
+    }
     copy.setAttribute('aria-hidden', 'true');
+    // Over the canvas's box whatever the scene's CSS says (scene canvases fill their layer).
+    Object.assign(copy.style, {
+      position: 'absolute',
+      inset: '0',
+      width: '100%',
+      height: '100%',
+      margin: '0',
+      pointerEvents: 'none',
+    });
     copy.dataset['still'] = '';
     copy.width = canvas.width;
     copy.height = canvas.height;
