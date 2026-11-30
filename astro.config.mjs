@@ -2,10 +2,29 @@
 import { defineConfig } from 'astro/config';
 import react from '@astrojs/react';
 
+/**
+ * The lab (src/lab) holds experiments for future scenes. Its pages exist only on the dev
+ * server: `astro build` never sees them, so nothing from the lab reaches production.
+ * @returns {import('astro').AstroIntegration}
+ */
+function labPages() {
+  return {
+    name: 'lab-pages',
+    hooks: {
+      'astro:config:setup': ({ command, injectRoute }) => {
+        if (command !== 'dev') return;
+        for (const name of ['alcantara', 'earth', 'model', 'ship']) {
+          injectRoute({ pattern: `/lab/${name}`, entrypoint: `./src/lab/pages/${name}.astro` });
+        }
+      },
+    },
+  };
+}
+
 export default defineConfig({
   site: 'https://eliasmatheus.com.br',
   output: 'static',
-  integrations: [react()],
+  integrations: [react(), labPages()],
   // The old work page now lives on the landing. Vercel answers with a 308 (vercel.json);
   // this static redirect covers local previews.
   // The first frame was its own page (/start) before it opened the journey.

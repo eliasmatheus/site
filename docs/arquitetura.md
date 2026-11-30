@@ -79,5 +79,10 @@ src/
   content/       textos em inglês por cena (fonte única do copy)
   components/    header, bottom sheet, botões, polaroid
   pages/         index.astro, work.astro
+  lab/           experimentos para cenas futuras, só no `astro dev`
 public/assets/   imagens
 ```
+
+## Lab
+
+Decidido em 30/11/2026: o lab fica no repositório (#27). Os experimentos (costa de Alcântara, Terra, nave do anel, visualizador do modelo do astronauta) ficam em `src/lab/`, e as páginas em `src/lab/pages/`, fora de `src/pages/`. Uma integração no `astro.config.mjs` injeta as rotas `/lab/*` só quando o comando é `dev`; o `astro build` não vê essas páginas, então nada do lab chega à produção. O modelo do astronauta (1,8 MB) fica em `src/lab/assets/` e entra por import `?url`, que só o servidor de dev serve. Os modelos de terceiros maiores (`public/models/lab/`, 44 MB) continuam só na máquina, no `.gitignore`, com as fontes em `reference/inspiration/`; sem eles, as páginas da costa e da Terra abrem sem esses modelos. A pesquisa de shaders e do slide está em `docs/pesquisa/`.

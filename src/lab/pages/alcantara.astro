@@ -1,0 +1,311 @@
+---
+/**
+ * Lab page: the first frame of the journey, at the Alcântara launch site, framed like a game's
+ * character screen. Not linked, not indexed. Every line on the card is a fact from the work
+ * record (src/content/work.ts); the style is epic, the content is true.
+ */
+import '@fontsource-variable/cinzel';
+import Base from '../../layouts/Base.astro';
+---
+
+<Base title="Lab: Alcântara" description="A lab for the first frame of the journey.">
+  <meta name="robots" content="noindex" slot="head" />
+  <main class="lab">
+    <canvas data-earth aria-hidden="true"></canvas>
+
+    <header class="title">
+      <p class="kicker">Meet Elias</p>
+      <h1>Elias Matheus</h1>
+      <p class="line">
+        To meet Elias, we need to go far.
+        <br />
+        Through space, and through time.
+      </p>
+    </header>
+
+    <aside class="card" aria-label="The traveller">
+      <p class="card-head">The traveller</p>
+      <dl>
+        <div>
+          <dt>Class</dt>
+          <dd>Software engineer</dd>
+        </div>
+        <div>
+          <dt>Origin</dt>
+          <dd>Civil engineering</dd>
+        </div>
+        <div>
+          <dt>Home</dt>
+          <dd>Brazil</dd>
+        </div>
+        <div>
+          <dt>Current quest</dt>
+          <dd>Payments, Dental Intelligence</dd>
+        </div>
+      </dl>
+      <p class="skills">
+        <span>Angular</span>
+        <span>Laravel</span>
+        <span>Next.js</span>
+      </p>
+    </aside>
+
+    <nav class="actions" aria-label="Start">
+      <a class="primary" href="#journey">
+        <span aria-hidden="true">▼</span> Scroll to launch
+      </a>
+      <a class="secondary" href="/">
+        Work →
+      </a>
+    </nav>
+  </main>
+</Base>
+
+<script>
+  import '../../lab/coast/main';
+</script>
+
+<style>
+  .lab {
+    --gold: rgb(232 205 150);
+    --ice: rgb(150 225 255);
+    --panel: rgb(8 12 22 / 0.58);
+    --line: rgb(232 205 150 / 0.35);
+    position: fixed;
+    inset: 0;
+    background: #07080c;
+    overflow: hidden;
+    color: rgb(240 236 228 / 0.94);
+  }
+
+  canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  /* The name, over the sky on the right: the traveller keeps the left to himself. */
+  .title {
+    position: absolute;
+    right: clamp(20px, 5vw, 80px);
+    top: clamp(40px, 9vh, 110px);
+    max-width: 34rem;
+    text-align: right;
+    text-shadow: 0 2px 24px rgb(0 0 0 / 0.6);
+  }
+
+  .kicker {
+    margin: 0 0 0.4rem;
+    font-family: var(--font-mono, ui-monospace, monospace);
+    font-size: 0.72rem;
+    letter-spacing: 0.4em;
+    text-transform: uppercase;
+    color: var(--ice);
+  }
+
+  h1 {
+    margin: 0;
+    font-family: 'Cinzel Variable', Georgia, serif;
+    font-weight: 600;
+    font-size: clamp(2.2rem, 4.6vw, 4.2rem);
+    letter-spacing: 0.06em;
+    line-height: 1;
+    color: var(--gold);
+  }
+
+  h1::after {
+    content: '';
+    display: block;
+    height: 1px;
+    margin: 0.9rem 0 0 auto;
+    width: 70%;
+    background: linear-gradient(to left, var(--gold), transparent);
+  }
+
+  .line {
+    margin: 0.9rem 0 0;
+    font-family: 'Fraunces Variable', Georgia, serif;
+    font-style: italic;
+    font-size: clamp(1.05rem, 1.6vw, 1.4rem);
+    line-height: 1.35;
+  }
+
+  /* The character card: a dark glass panel with clipped corners, low on the left. */
+  .card {
+    position: absolute;
+    left: clamp(20px, 4vw, 64px);
+    bottom: clamp(28px, 7vh, 80px);
+    width: min(21rem, 34vw);
+    padding: 1.1rem 1.3rem 1.2rem;
+    background: var(--panel);
+    backdrop-filter: blur(6px);
+    border: 1px solid var(--line);
+    clip-path: polygon(
+      14px 0,
+      100% 0,
+      100% calc(100% - 14px),
+      calc(100% - 14px) 100%,
+      0 100%,
+      0 14px
+    );
+  }
+
+  .card-head {
+    margin: 0 0 0.8rem;
+    font-family: 'Cinzel Variable', Georgia, serif;
+    font-size: 0.85rem;
+    letter-spacing: 0.24em;
+    text-transform: uppercase;
+    color: var(--gold);
+  }
+
+  dl {
+    margin: 0;
+    display: grid;
+    gap: 0.45rem;
+  }
+
+  dl div {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    border-bottom: 1px solid rgb(255 255 255 / 0.07);
+    padding-bottom: 0.35rem;
+  }
+
+  dt {
+    font-family: var(--font-mono, ui-monospace, monospace);
+    font-size: 0.68rem;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: rgb(255 255 255 / 0.55);
+  }
+
+  dd {
+    margin: 0;
+    font-size: 0.9rem;
+    text-align: right;
+  }
+
+  .skills {
+    display: flex;
+    gap: 0.4rem;
+    margin: 0.9rem 0 0;
+  }
+
+  .skills span {
+    font-family: var(--font-mono, ui-monospace, monospace);
+    font-size: 0.68rem;
+    letter-spacing: 0.1em;
+    padding: 0.25rem 0.55rem;
+    border: 1px solid rgb(150 225 255 / 0.35);
+    color: var(--ice);
+  }
+
+  /* Bottom right: the way in, and the way out to the work. */
+  .actions {
+    position: absolute;
+    right: clamp(20px, 5vw, 80px);
+    bottom: clamp(28px, 7vh, 80px);
+    display: flex;
+    align-items: center;
+    gap: 1.6rem;
+  }
+
+  .actions a {
+    font-family: 'Cinzel Variable', Georgia, serif;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    text-decoration: none;
+    color: inherit;
+  }
+
+  .primary {
+    font-size: 1rem;
+    padding: 0.85rem 1.5rem;
+    background: linear-gradient(to right, rgb(232 205 150 / 0.22), rgb(232 205 150 / 0.06));
+    border: 1px solid var(--gold);
+    color: var(--gold);
+    clip-path: polygon(
+      12px 0,
+      100% 0,
+      100% calc(100% - 12px),
+      calc(100% - 12px) 100%,
+      0 100%,
+      0 12px
+    );
+  }
+
+  .primary span {
+    display: inline-block;
+    animation: nudge 1.8s ease-in-out infinite;
+  }
+
+  .secondary {
+    font-size: 0.85rem;
+    opacity: 0.8;
+  }
+
+  @keyframes nudge {
+    50% {
+      transform: translateY(3px);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .primary span {
+      animation: none;
+    }
+  }
+
+  /* Phone: the name on top, the card and the way in stacked at the bottom. */
+  @media (max-aspect-ratio: 4/5) {
+    .title {
+      left: 20px;
+      right: 20px;
+      top: 9vh;
+      text-align: left;
+    }
+
+    h1::after {
+      margin-left: 0;
+      background: linear-gradient(to right, var(--gold), transparent);
+    }
+
+    .card {
+      left: 20px;
+      right: 20px;
+      width: auto;
+      bottom: 96px;
+      padding: 0.8rem 1rem;
+    }
+
+    .card dl div:nth-child(n + 3),
+    .skills {
+      display: none;
+    }
+
+    .actions {
+      left: 20px;
+      right: 20px;
+      bottom: 32px;
+      justify-content: space-between;
+      gap: 1rem;
+    }
+
+    .actions a {
+      white-space: nowrap;
+    }
+
+    .primary {
+      font-size: 0.82rem;
+      padding: 0.75rem 1.1rem;
+    }
+
+    .secondary {
+      font-size: 0.75rem;
+    }
+  }
+</style>
