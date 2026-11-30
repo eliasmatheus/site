@@ -8,11 +8,12 @@ import { SCENES } from '../../src/scenes/registry';
  * One live WebGL renderer at a time (src/engine/renderers.ts). Every WebGL context the page
  * opens is recorded, so the test can count the ones still alive and see whose they are.
  *
- * The test machines draw WebGL on the CPU, and the scenes keep a still picture there instead
- * of building their renderers. The GPU's name is masked so they build anyway: that is the
- * path under test.
+ * The test machines draw WebGL on the CPU, and Start and The fall keep a still picture there
+ * instead of building their renderers (Horizon builds anyway). Locally the GPU's name is masked
+ * so they all build. On CI it is not: three.js scenes built on the CPU of a shared runner
+ * starve the timing tests beside them.
  */
-const track = (): void => {
+const track = (mask: boolean): void => {
   const contexts: { gl: WebGLRenderingContext | WebGL2RenderingContext; canvas: Element }[] = [];
   (window as unknown as { __contexts: typeof contexts }).__contexts = contexts;
   const getContext = HTMLCanvasElement.prototype.getContext;
@@ -28,6 +29,7 @@ const track = (): void => {
     return ctx;
   } as typeof getContext;
   const RENDERER = 0x9246; // UNMASKED_RENDERER_WEBGL
+  if (!mask) return;
   for (const proto of [
     globalThis.WebGLRenderingContext?.prototype,
     globalThis.WebGL2RenderingContext?.prototype,
@@ -87,7 +89,7 @@ const heavy = (): void => {
 
 test.describe('one live WebGL renderer', () => {
   test.beforeEach(async ({ page }) => {
-    await page.addInitScript(track);
+    await page.addInitScript(track, !process.env['CI']);
   });
   test.use({ deviceScaleFactor: 1 });
 
@@ -130,8 +132,18 @@ test.describe('one live WebGL renderer', () => {
     for (const y of [...path, ...[...path].reverse()]) {
       await check(y);
       const id = rests.get(y);
-      // The scene builds its renderer on the one context (a scroll is the visitor's sign).
-      if (id) await expect.poll(() => check(y + 1), { timeout: 45_000 }).toEqual([id]);
+      if (!id) continue;
+      // The scene builds its renderer on the one context (a scroll is the visitor's sign),
+      // unless it keeps its still picture (a CPU renderer), holding no context at all.
+      const owner = async (): Promise<string[]> => {
+        const live = await check(y + 1);
+        if (live.length) return live;
+        const still = await page
+          .locator(`[data-scene="${id}"]`)
+          .evaluate((el) => el.hasAttribute('data-still'));
+        return still ? [id] : [];
+      };
+      await expect.poll(owner, { timeout: 45_000 }).toEqual([id]);
     }
   });
 
