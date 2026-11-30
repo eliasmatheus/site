@@ -19,6 +19,11 @@ export interface ScenePlacement {
    * them the scene scrolls freely.
    */
   stops?: readonly number[];
+  /**
+   * The scene draws with WebGL. The page holds one live context at a time and the engine
+   * hands it to the WebGL scene nearest the camera (src/engine/renderers.ts).
+   */
+  gl?: boolean;
 }
 
 export interface TimelineConfig {
