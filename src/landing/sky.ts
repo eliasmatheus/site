@@ -249,10 +249,23 @@ export function startSky(): void {
     if (ringVisible) drawRing(now);
   }
 
+  // The page keeps one live WebGL context (src/engine/renderers.ts). Painting the nebula opens
+  // one for a moment, so while a journey scene holds the context, a repaint waits for it.
+  let journeyGl = false;
+  let stale = false;
   const repaintNebula = (): void => {
+    if (journeyGl) {
+      stale = true;
+      return;
+    }
+    stale = false;
     paintBoth();
     paint(performance.now());
   };
+  window.addEventListener('journey:gl', (e) => {
+    journeyGl = (e as CustomEvent<boolean>).detail;
+    if (!journeyGl && stale) repaintNebula();
+  });
   // Phones resize on every toolbar show and hide; only a new width needs a new painting.
   let paintedWidth = window.innerWidth;
   let resizeTimer = 0;
