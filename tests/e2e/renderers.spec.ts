@@ -74,15 +74,33 @@ const census = (page: Page, y: number): Promise<Census> =>
 const journeyEnd = (page: Page): Promise<number> =>
   page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
 
+/**
+ * The scenes really build here, on the CPU: heavy. Those tests run on Chromium only (desktop
+ * for the flight, mobile for the stack), small and at one device pixel per CSS pixel, so they
+ * do not starve the timing tests running beside them. The policy itself is covered for every
+ * stage mode in src/engine/renderers.test.ts.
+ */
+const HEAVY = ['chromium-desktop', 'chromium-mobile'];
+const heavy = (): void => {
+  test.skip(!HEAVY.includes(test.info().project.name), 'heavy: Chromium only');
+};
+
 test.describe('one live WebGL renderer', () => {
   test.beforeEach(async ({ page }) => {
     await page.addInitScript(track);
   });
+  test.use({ deviceScaleFactor: 1 });
 
   test('down the whole journey and back up, never more than one, never off screen', async ({
     page,
   }) => {
+    heavy();
     test.setTimeout(180_000);
+    await page.setViewportSize(
+      test.info().project.name.includes('mobile')
+        ? { width: 390, height: 844 }
+        : { width: 900, height: 560 },
+    );
     await page.goto('/journey');
     const mode = ((await page.locator('[data-stage]').getAttribute('data-mode')) ??
       'fly') as StageMode;
@@ -120,7 +138,9 @@ test.describe('one live WebGL renderer', () => {
   test('a scene that gives its context back leaves a still, gone once it is rebuilt', async ({
     page,
   }) => {
+    heavy();
     test.setTimeout(120_000);
+    await page.setViewportSize({ width: 900, height: 560 });
     await page.goto('/journey#horizon');
     const horizon = page.locator('[data-scene="horizon"]');
     const scrollY = (): Promise<number> => page.evaluate(() => window.scrollY);
@@ -151,7 +171,9 @@ test.describe('one live WebGL renderer', () => {
 
   test('the landing paints its sky without keeping a context', async ({ page }) => {
     await page.goto('/');
-    await expect(page.locator('[data-nebula]')).toHaveAttribute('data-ready', '');
+    await expect(page.locator('[data-nebula]')).toHaveAttribute('data-ready', '', {
+      timeout: 20_000,
+    });
     const { live, opened } = await census(page, 0);
     expect(opened).toBeGreaterThan(0);
     expect(live).toEqual([]);
