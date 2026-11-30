@@ -14,7 +14,12 @@ import { SCENES } from '../../src/scenes/registry';
  * starve the timing tests beside them.
  */
 const track = (mask: boolean): void => {
-  const contexts: { gl: WebGLRenderingContext | WebGL2RenderingContext; canvas: Element }[] = [];
+  const contexts: {
+    gl: WebGLRenderingContext | WebGL2RenderingContext;
+    canvas: HTMLCanvasElement;
+    /** The browser said the context is gone (webglcontextlost), not only the JS flag. */
+    gone: boolean;
+  }[] = [];
   (window as unknown as { __contexts: typeof contexts }).__contexts = contexts;
   const getContext = HTMLCanvasElement.prototype.getContext;
   HTMLCanvasElement.prototype.getContext = function (
@@ -25,7 +30,11 @@ const track = (mask: boolean): void => {
     const isGl =
       (typeof WebGLRenderingContext !== 'undefined' && ctx instanceof WebGLRenderingContext) ||
       (typeof WebGL2RenderingContext !== 'undefined' && ctx instanceof WebGL2RenderingContext);
-    if (isGl && !contexts.some((c) => c.gl === ctx)) contexts.push({ gl: ctx, canvas: this });
+    if (isGl && !contexts.some((c) => c.gl === ctx)) {
+      const entry = { gl: ctx, canvas: this, gone: false };
+      this.addEventListener('webglcontextlost', () => (entry.gone = true));
+      contexts.push(entry);
+    }
     return ctx;
   } as typeof getContext;
   const RENDERER = 0x9246; // UNMASKED_RENDERER_WEBGL
@@ -46,6 +55,11 @@ interface Census {
   /** Contexts not lost, by the scene whose layer holds the canvas ('' outside the journey). */
   live: { scene: string; visible: boolean }[];
   opened: number;
+  /**
+   * Lost contexts whose loss is not complete: the browser has not fired webglcontextlost,
+   * or the dead canvas is still in the page.
+   */
+  lingering: string[];
 }
 
 /** Scroll to y, let the engine run a couple of frames, then count the live contexts. */
@@ -56,11 +70,14 @@ const census = (page: Page, y: number): Promise<Census> =>
     for (let i = 0; i < 2; i++) await new Promise((r) => requestAnimationFrame(r));
     const contexts = (
       window as unknown as {
-        __contexts: { gl: WebGLRenderingContext; canvas: Element }[];
+        __contexts: { gl: WebGLRenderingContext; canvas: Element; gone: boolean }[];
       }
     ).__contexts;
     return {
       opened: contexts.length,
+      lingering: contexts
+        .filter((c) => c.gl.isContextLost() && (!c.gone || c.canvas.isConnected))
+        .map((c) => `${c.canvas.className} gone:${c.gone} connected:${c.canvas.isConnected}`),
       live: contexts
         .filter((c) => !c.gl.isContextLost())
         .map((c) => {
@@ -145,14 +162,20 @@ test.describe('one live WebGL renderer', () => {
       };
       await expect.poll(owner, { timeout: 45_000 }).toEqual([id]);
     }
+    // Every context given back is really gone: the browser fired its loss, the canvas left.
+    await expect.poll(async () => (await census(page, 0)).lingering).toEqual([]);
   });
 
-  test('a scene that gives its context back leaves a still, gone once it is rebuilt', async ({
+  test('a scene that gives its context back leaves a still over its canvas, gone once rebuilt', async ({
     page,
   }) => {
-    heavy();
+    test.skip(
+      ![...HEAVY, 'webkit-mobile'].includes(test.info().project.name),
+      'heavy: Chromium, and WebKit on a phone',
+    );
     test.setTimeout(120_000);
-    await page.setViewportSize({ width: 900, height: 560 });
+    const phone = test.info().project.name.includes('mobile');
+    if (!phone) await page.setViewportSize({ width: 900, height: 560 });
     await page.goto('/journey#horizon');
     const horizon = page.locator('[data-scene="horizon"]');
     const scrollY = (): Promise<number> => page.evaluate(() => window.scrollY);
@@ -163,6 +186,38 @@ test.describe('one live WebGL renderer', () => {
       .toEqual(['horizon']);
     await expect(horizon).toHaveAttribute('data-ready', '', { timeout: 30_000 });
 
+    /** The still against the live canvas: same box, placed absolutely, right on top of it. */
+    const cover = () =>
+      horizon.evaluate((el) => {
+        const still = el.querySelector<HTMLCanvasElement>('canvas[data-still]');
+        const live = el.querySelector<HTMLCanvasElement>('canvas[data-gl]');
+        if (!still || !live) return null;
+        const a = still.getBoundingClientRect();
+        const b = live.getBoundingClientRect();
+        const css = getComputedStyle(still);
+        return {
+          box: [a.x - b.x, a.y - b.y, a.width - b.width, a.height - b.height].map((d) =>
+            Math.round(Math.abs(d)),
+          ),
+          size: [Math.round(a.width), Math.round(a.height)],
+          position: css.position,
+          display: css.display,
+          opacity: css.opacity,
+          onTop: live.nextElementSibling === still,
+          painted: still.width > 0 && still.height > 0,
+        };
+      });
+    const viewport = page.viewportSize();
+    const covering = {
+      box: [0, 0, 0, 0],
+      size: [viewport?.width, viewport?.height],
+      position: 'absolute',
+      display: 'block',
+      opacity: '1',
+      onTop: true,
+      painted: true,
+    };
+
     // On to The fall: Horizon frees its context and keeps its last frame as a still.
     await page.evaluate(() => (window.location.hash = 'the-fall'));
     await expect
@@ -172,13 +227,43 @@ test.describe('one live WebGL renderer', () => {
     await expect
       .poll(async () => (await census(page, fall)).live.map((c) => c.scene))
       .not.toContain('horizon');
-    await expect(horizon.locator('canvas[data-still]')).toHaveCount(1);
+    expect(await cover()).toEqual(covering);
+    // Really given back: the browser fired the loss and the dead canvas left the page.
+    await expect.poll(async () => (await census(page, fall)).lingering).toEqual([]);
 
-    // Back: the still covers the rebuild, then goes.
+    // Back: the context is Horizon's again, and until its first frame the still covers it.
+    const back = await census(page, at);
+    expect(back.live.length).toBeLessThanOrEqual(1);
+    expect(await cover()).toEqual(covering);
     await expect
       .poll(async () => (await census(page, at)).live.map((c) => c.scene), { timeout: 45_000 })
       .toEqual(['horizon']);
     await expect(horizon.locator('canvas[data-still]')).toHaveCount(0, { timeout: 30_000 });
+  });
+
+  test('the landing waits for the journey to give its context back before it repaints', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    const nebula = page.locator('[data-nebula]');
+    await expect(nebula).toHaveAttribute('data-ready', '', { timeout: 20_000 });
+    // Into the journey: a scene owns the context now.
+    const journey = await page.evaluate(
+      () =>
+        (document.querySelector<HTMLElement>('[data-journey]')?.getBoundingClientRect().top ?? 0) +
+        window.scrollY +
+        window.innerHeight * 1.5,
+    );
+    await census(page, journey);
+    const before = (await census(page, journey)).opened;
+    // A phone turned: a new width asks for a new painting, but not now.
+    const size = page.viewportSize() ?? { width: 390, height: 844 };
+    await page.setViewportSize({ width: size.height, height: size.width });
+    await page.waitForTimeout(600);
+    expect((await census(page, journey)).opened).toBe(before);
+    // Back up on the landing, the journey lets go and the sky is painted for the new width.
+    await expect.poll(async () => (await census(page, 0)).opened).toBeGreaterThan(before);
+    expect((await census(page, 0)).live).toEqual([]);
   });
 
   test('the landing paints its sky without keeping a context', async ({ page }) => {
