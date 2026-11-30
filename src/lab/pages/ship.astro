@@ -1,0 +1,24 @@
+---
+/** Lab page: the ring ship in orbit. Not linked, not indexed. */
+import Base from '../../layouts/Base.astro';
+---
+
+<Base title="Lab: ship" description="A lab for the ring ship.">
+  <meta name="robots" content="noindex" slot="head" />
+  <canvas data-ship aria-hidden="true"></canvas>
+</Base>
+
+<script>
+  import '../../lab/ship/main';
+</script>
+
+<style>
+  canvas {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    background: #000;
+  }
+</style>
