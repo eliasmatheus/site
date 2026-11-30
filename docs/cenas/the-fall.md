@@ -73,3 +73,7 @@ Pedido do Elias: no filme, a queda dentro do tesseract é livre e sem controle a
 - **Cor:** os shaders das vigas passaram a escrever cor linear e deixam a conversão para o three.js, para a passada da lente não aplicar gama duas vezes (isso deixava tudo esbranquiçado).
 
 Em aberto: a memória das estruturas ainda passa perto da borda do quadro; no celular as memórias ficam pequenas.
+
+## Estantes nos nós (30/11/2026)
+
+Decidido pelo Elias: as estantes nos nós do tesseract fazem parte da cena, não são easter egg (#35). Cada cruzamento de vigas pode carregar uma estante acesa, como no quadro 17 e na aproximação 15b (versão `-alt`, a treliça dourada). Vale a regra das homenagens: estilo próprio, sem copiar assets do filme.

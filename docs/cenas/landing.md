@@ -27,7 +27,7 @@ Quem está com pressa resolve tudo aqui em 10 segundos: quem é, o que faz, onde
 
 - Tudo legível sem JS; o canvas de estrelas é decoração.
 - O e-mail aparece como texto selecionável, não só como link.
-- O parágrafo "About" do protótipo é rascunho: revisar com o Elias antes de publicar.
+- O parágrafo "About" do protótipo é rascunho: revisar com o Elias antes de publicar. Decidido em 30/11/2026: o texto final e os projetos saem da passada final de copy, com a jornada pronta (#77); até lá fica o texto provisório.
 
 ## Aceite
 

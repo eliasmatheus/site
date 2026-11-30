@@ -25,6 +25,8 @@ Sem exatidão extrema: esta parte não pode ficar maçante. Cada versão é curt
 | Windows 7 | 2009 a 2011 | Core 2 Duo, 4 GB, 500 GB | LCD 19" | Mapas personalizados do Warcraft III: The Frozen Throne, principalmente DotA; o dia da key beta do Dota 2 e a primeira partida |
 | Windows 8 | 2011 a 2012 | Core i5, 4 GB, 1 TB | LCD 21,5" | A escolha do curso: Civil Engineering |
 
+Revisão de 30/11/2026 (#56): o Elias pediu para usar o que já contou. Fatos confirmados: o pai comprou o primeiro computador entre 1997 e 1999, com Pentium e HD de 8 GB, e a sequência de versões e memórias da tabela. Os 64 MB do Pentium são estimativa já aprovada. **Ano do primeiro computador: 1997, estimativa** (o começo da faixa que ele deu, o que encaixa no Windows 95); na tela continua "Late 90s" onde o ano aparece sozinho. Os demais PCs, monitores e anos de troca são estimativas e aparecem no site como aproximados.
+
 Protótipo: `reference/prototype/my-computer.html` (versão viva: https://claude.ai/artifact/GBwWSsau8tqyK6c7Rmf61j). O scroll passa por passos: boot do Pentium, área de trabalho de cada versão, uma janela por memória (com "SKILL UNLOCKED") e a tela de instalação do próximo upgrade. O monitor muda junto (CRT bege 14" a LCD 21,5").
 
 Depois do Windows 8 a história segue para a engenharia (Structures), o deserto, 2020 no Windows (já é uma cena) e o Tux: o Ubuntu em agosto de 2020 vira a grande troca de sistema da história.
