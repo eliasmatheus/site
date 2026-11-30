@@ -30,6 +30,8 @@ O protótipo é referência de intenção, não de arquitetura. Não copie a est
 
 Inglês simples e direto, frases curtas, tom pessoal. Sem travessões (em dash). Nada de cara de texto gerado por IA. Homenagens a Duna, Fallout Shelter, Dota 2, The Sims, Interestelar, Guns N' Roses, Bastardos Inglórios e Pokémon podem aparecer no texto e também como referência visual quando servirem à narrativa (decisão do Elias, 30/11/2026). Prefira evocar com estilo próprio a copiar logos ou assets oficiais tal como são, e nada que pareça endosso da marca. Detalhes em `docs/conteudo-e-privacidade.md`.
 
+O rosto real do Elias aparece só em momentos-chave da jornada (o astronauta, um reflexo, a tela da chamada). Fora deles, ele continua sem rosto.
+
 ## Fluxo de trabalho
 
 - "Para baixo e para o lado": para baixo = próxima cena da narrativa; para o lado = refinar uma cena. Não refine uma cena além do critério de aceite antes de a próxima existir.

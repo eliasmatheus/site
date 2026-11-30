@@ -9,6 +9,7 @@ Regras para qualquer texto, imagem ou dado que vá para o site.
 - **Clientes e obras de engenharia**: sem nome de cliente, igreja, cidade, número de CREA ou carimbo nas pranchas. As imagens em `public/assets/engineering/` já estão limpas; qualquer nova passa pela mesma limpeza.
 - **Homenagens** (Duna, Fallout Shelter, Dota 2, The Sims, Interestelar, Guns N' Roses, Bastardos Inglórios, Pokémon): referência no texto e também visual, quando servir à narrativa (decisão do Elias, 30/11/2026). Salvaguarda: preferir evocação e estilo próprio a copiar logos, personagens ou assets oficiais tal como são, e nada que pareça endosso, patrocínio ou parceria com a marca. Capturas e trilhas oficiais continuam fora.
 - **Outras marcas de terceiros** (Instagram, Windows, Chrome, Sublime, PyCharm, VS Code, Ubuntu): só homenagem de estilo e texto. Nada de logos, ícones oficiais, capturas ou trilhas.
+- **Rosto do Elias**: o rosto real pode aparecer em momentos-chave da jornada, como o astronauta, um reflexo ou a tela da chamada (decisão do Elias, 30/11/2026). Fora desses momentos ele continua sem rosto.
 - **Dados de terceiros** em prints (nomes, telefones, e-mails): sempre substituídos por dados genéricos.
 
 ## Fatos
