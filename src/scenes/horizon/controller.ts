@@ -1,10 +1,12 @@
 /**
  * Horizon controller. Scroll (the dwell progress) drives the camera, the copy and the fall;
- * a render loop draws the shader and the lens flare only while the layer is visible.
+ * a render loop draws the shader and the lens flare only while the layer is visible. The
+ * shader lives only while the scene owns the page's one WebGL context (onBuild, onFree).
  * The shader starts on the first sign of a visitor (pointer, touch, scroll or key) so the
  * text paints first, and quality drops on its own when frames run slow.
  */
 import { createFollow } from '../../engine/follow';
+import { createGlSlot } from '../gl-slot';
 import type { SceneController } from '../registry';
 import {
   beatAt,
@@ -431,6 +433,7 @@ function departureLayout(
 }
 
 interface Renderer {
+  readonly gl: WebGLRenderingContext;
   draw(f: HorizonFrame, time: number, clock: number, lay: Layout, flash: number): void;
   slower(): boolean;
 }
@@ -471,6 +474,7 @@ function createRenderer(canvas: HTMLCanvasElement, coarse: boolean): Renderer | 
   let bonus = 0.25;
 
   return {
+    gl,
     draw(f, time, clock, lay, flash) {
       gl.useProgram(program);
       gl.bindBuffer(gl.ARRAY_BUFFER, quad);
@@ -629,6 +633,7 @@ const horizonScene: SceneController = ({ el, mode }) => {
   const reduce = mode === 'fade';
   const coarse = window.matchMedia('(pointer: coarse)').matches;
   const fx = fxCanvas.getContext('2d');
+  const slot = createGlSlot(glCanvas);
   const flare = createFlare();
 
   let p = 0;
@@ -643,8 +648,13 @@ const horizonScene: SceneController = ({ el, mode }) => {
   let rewinding = false;
   let beat = 0;
   let alertsUp = -1;
-  let renderer: Renderer | null | undefined;
-  let started = false;
+  let renderer: Renderer | null = null;
+  /** The renderer could not be built (no WebGL): the loop still runs the 2D effects. */
+  let failed = false;
+  /** The engine gave this scene the page's one WebGL context. */
+  let live = false;
+  /** Draws the last frame again, into the still, when the context goes. */
+  let redraw: (() => void) | null = null;
   let visible = false;
   let raf = 0;
 
@@ -720,7 +730,11 @@ const horizonScene: SceneController = ({ el, mode }) => {
     if (vignette) vignette.style.opacity = String(f.fall * 0.9);
 
     if (renderer) {
-      renderer.draw(f, diskTime, clock, lay, burst * f.turbulence);
+      const r = renderer;
+      const args = [f, diskTime, clock, lay, burst * f.turbulence] as const;
+      r.draw(...args);
+      if (!redraw) slot.drawn();
+      redraw = () => r.draw(...args);
       if (!el.hasAttribute('data-ready')) el.setAttribute('data-ready', '');
       if (dt > 0.028) slowFrames++;
       else slowFrames = Math.max(0, slowFrames - 1);
@@ -766,7 +780,7 @@ const horizonScene: SceneController = ({ el, mode }) => {
   }
 
   const run = (): void => {
-    if (!raf && visible && started) {
+    if (!raf && visible && (renderer || failed)) {
       last = performance.now();
       raf = requestAnimationFrame(frame);
     }
@@ -776,16 +790,28 @@ const horizonScene: SceneController = ({ el, mode }) => {
     raf = 0;
   };
 
-  // The shader waits for a visitor and for the scene to be on screen: the first paint is
-  // text over the still black hole, and below the landing nothing compiles until the
-  // journey is reached.
+  // The shader waits for a visitor, for the scene to be on screen and for the page's one
+  // WebGL context: the first paint is text over the still planet, and below the landing
+  // nothing compiles until the journey is reached.
   let interacted = false;
   const start = (): void => {
-    if (started || !interacted || !visible) return;
-    started = true;
-    renderer = createRenderer(glCanvas, coarse);
-    if (!renderer) q<HTMLElement>('[data-no-webgl]')?.removeAttribute('hidden');
+    if (renderer || failed || !interacted || !visible || !live) return;
+    renderer = createRenderer(slot.canvas, coarse);
+    redraw = null;
+    if (!renderer) {
+      failed = true;
+      q<HTMLElement>('[data-no-webgl]')?.removeAttribute('hidden');
+    }
     run();
+  };
+  /** Give the context back, leaving the last frame as a still over the canvas. */
+  const free = (): void => {
+    stop();
+    if (!renderer) return;
+    redraw?.();
+    slot.free(redraw !== null, renderer.gl);
+    renderer = null;
+    redraw = null;
   };
   const onFirstSign = (): void => {
     interacted = true;
@@ -796,6 +822,14 @@ const horizonScene: SceneController = ({ el, mode }) => {
   }
 
   return {
+    onBuild() {
+      live = true;
+      start();
+    },
+    onFree() {
+      live = false;
+      free();
+    },
     onShow() {
       visible = true;
       view.snap(p);

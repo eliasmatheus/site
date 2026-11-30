@@ -69,6 +69,21 @@ export interface Starfield {
   draw(view: StarView, aspect: number, px: number, gain: number): void;
 }
 
+/** The catalogue, fetched once per page: the renderer is rebuilt each time the scene returns. */
+const catalogues = new Map<string, Promise<ArrayBuffer>>();
+const catalogue = (url: string): Promise<ArrayBuffer> => {
+  let data = catalogues.get(url);
+  if (!data) {
+    data = fetch(url).then((r) =>
+      r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status))),
+    );
+    // A failed fetch is tried again next time.
+    data.catch(() => catalogues.delete(url));
+    catalogues.set(url, data);
+  }
+  return data;
+};
+
 export function createStarfield(gl: WebGLRenderingContext, url: string): Starfield | null {
   const compile = (type: number, src: string): WebGLShader | null => {
     const s = gl.createShader(type);
@@ -103,9 +118,9 @@ export function createStarfield(gl: WebGLRenderingContext, url: string): Starfie
     gain: un('uGain'),
   };
   let count = 0;
-  void fetch(url)
-    .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
+  void catalogue(url)
     .then((data) => {
+      if (gl.isContextLost()) return;
       gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
       gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
       count = data.byteLength / 20;

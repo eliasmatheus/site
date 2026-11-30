@@ -519,6 +519,8 @@ export function createWorld({ canvas, coarse, still }: Options): World | null {
     dispose() {
       disposables.forEach((d) => d.dispose());
       renderer.dispose();
+      // Give the context back now, not whenever the browser collects the canvas.
+      renderer.forceContextLoss();
     },
   };
 }
