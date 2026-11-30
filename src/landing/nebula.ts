@@ -87,17 +87,35 @@ void main(){
 }`;
 
 /**
- * Paints the panorama into the canvas at its current CSS size times `scale`.
+ * Paints the panorama into the canvas (a 2D one) at its current CSS size times `scale`.
+ * The shader runs once on a canvas of its own, whose context is lost right after the copy:
+ * the page keeps its one live WebGL context for the journey (src/engine/renderers.ts).
  * Returns false when WebGL is missing or the shader fails: the page simply stays dark.
  */
 export function paintNebula(canvas: HTMLCanvasElement, scale: number): boolean {
-  const gl = canvas.getContext('webgl', {
+  const out = canvas.getContext('2d');
+  const shader = document.createElement('canvas');
+  const gl = shader.getContext('webgl', {
     antialias: false,
     alpha: false,
     depth: false,
     preserveDrawingBuffer: true,
   });
-  if (!gl) return false;
+  if (!gl || !out) return false;
+  try {
+    return paint(gl, shader, canvas, scale, out);
+  } finally {
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+  }
+}
+
+function paint(
+  gl: WebGLRenderingContext,
+  shader: HTMLCanvasElement,
+  canvas: HTMLCanvasElement,
+  scale: number,
+  out: CanvasRenderingContext2D,
+): boolean {
   const compile = (type: number, src: string): WebGLShader | null => {
     const s = gl.createShader(type);
     if (!s) return null;
@@ -124,11 +142,14 @@ export function paintNebula(canvas: HTMLCanvasElement, scale: number): boolean {
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const w = Math.max(1, Math.round(canvas.clientWidth * dpr * scale));
   const h = Math.max(1, Math.round(canvas.clientHeight * dpr * scale));
-  canvas.width = w;
-  canvas.height = h;
+  shader.width = w;
+  shader.height = h;
   gl.viewport(0, 0, w, h);
   gl.uniform2f(gl.getUniformLocation(program, 'uRes'), w, h);
   gl.uniform1f(gl.getUniformLocation(program, 'uScreen'), window.innerWidth / window.innerHeight);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
+  canvas.width = w;
+  canvas.height = h;
+  out.drawImage(shader, 0, 0);
   return true;
 }
