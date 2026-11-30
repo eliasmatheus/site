@@ -54,7 +54,7 @@ A jornada virou um arco só, em cinco atos, descrito em `docs/viagem.md` (a font
 - O Elias é um personagem sem rosto, exceto em momentos-chave: o astronauta, um reflexo, a tela da chamada. Ali o rosto real aparece (decisão de 30/11/2026).
 - **Fotografia** (o antigo Prologue) continua guardada até ganhar lugar.
 
-Próximos capítulos (ainda sem protótipo na v2, alguns rascunhados na v1): Interfaces (voo pela janela do avião), Method (painel estilo The Sims), Worlds (árvore de talentos estilo Dota 2), Time (estante estilo Interestelar), Epilogue (solo de guitarra com Web Audio e um mapa do site estilo Fallout Shelter). O primeiro emprego e as grandes conquistas entram na v1 como andares do prédio das pivotagens (decisão de 30/11/2026). Também falta trazer o jogo do CS50 (https://scratch.mit.edu/projects/405948947/) e as pranchas CAD se desenhando.
+Próximos capítulos (ainda sem protótipo na v2, alguns rascunhados na v1): Interfaces (voo pela janela do avião), Method (painel estilo The Sims), Worlds (árvore de talentos estilo Dota 2), Time (estante estilo Interestelar), Epilogue (solo de guitarra com Web Audio e um mapa do site estilo Fallout Shelter). As grandes conquistas entram na v1 no prédio das pivotagens: o andar do frontend carrega os anos da Rainforest (março de 2021 a julho de 2026) em dois estados, e o primeiro emprego ganha uma linha na entrada desse andar (decisão de 30/11/2026, #81). Também falta trazer o jogo do CS50 (https://scratch.mit.edu/projects/405948947/) e as pranchas CAD se desenhando.
 
 ## Página de trabalho
 

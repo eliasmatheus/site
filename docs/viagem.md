@@ -56,7 +56,7 @@ Com o propósito claro, navegamos pelas memórias em ordem, cada uma uma sala do
 4. O primeiro Python (**The Click**).
 5. 2020 no Windows, o desafio A + B.
 6. O Ubuntu e a NLW (**Tux**).
-7. Primeiro emprego e os grandes feitos: entram na v1 como andares do prédio das pivotagens, no Ato V (decidido em 30/11/2026, #65).
+7. Primeiro emprego e os grandes feitos: entram na v1 no prédio das pivotagens, no Ato V (decidido em 30/11/2026, #65). O andar do frontend carrega os anos da Rainforest em dois estados (#81); o primeiro emprego ganha uma linha na entrada desse andar.
 
 ### Ato V · O presente e a volta
 
@@ -96,7 +96,7 @@ Rascunho de copy (inglês simples, sem travessão). É provisório: a copy final
 2. **Concept art:** das alternativas, ficam as que mais se aproximam do estilo visual do filme. 07: a versão `-alt` (o planeta enorme no escuro, a borda iluminada por trás e a nave minúscula sob os anéis). 08: a versão `-alt` (uma esfera escura e sutil que distorce as estrelas e a Via Láctea em volta, sem galáxia de cartão-postal dentro). 15b: a versão `-alt` (a treliça dourada com estantes acesas nos nós, vista de cima com os pés do astronauta), que vira momento próprio (10b).
 3. **Som:** liga depois do primeiro gesto do visitante, sempre com equivalente em texto (o rádio, #41; a discagem, #58).
 4. **Propostas aprovadas:** a falsa largada (#50), o divisor arrastável na escolha de 2011 (#40), o ano no indicador de progresso (#55, aproximado e só se não poluir a tela), o prédio das pivotagens (#65 com o pacote de design #64) e a volta ao currículo com emblema (#46).
-5. **Primeiro emprego:** as grandes conquistas viram andares do prédio já na v1 (#65).
+5. **Grandes conquistas no prédio, já na v1 (#65):** o trabalho com as grandes conquistas é a Rainforest (Agility Networks em 2021 e Rainforest em 2022, um projeto só, de março de 2021 a julho de 2026), não o primeiro emprego. O andar do frontend mostra esses anos em dois estados, 2021 e 2026, com a linha arrastável que aqui fica onde é solta (#81). O primeiro emprego ganha uma linha na entrada desse andar. Andares provisórios: a sapata, engenharia civil, frontend, full stack e o andar do engenheiro de IA em obra; o quadro 26 não é repintado.
 6. **Copy de impacto:** a jornada vem primeiro. A landing (#72) e os textos da escolha, do rádio, da missão e do fim saem de uma passada final de investigação e escrita baseada na jornada pronta (#77, no M10). Até lá, texto provisório.
 7. **My computer:** a linha do tempo de `docs/cenas/my-computer.md` vale como base; o que não foi confirmado fica marcado como estimativa (#56).
 8. **Cota de design:** telas novas vão para a OpenAI; camadas tiradas de quadros que o Gemini já pintou vão para o Gemini. Se a OpenAI esgotar, D4 e depois D2 vão para o Gemini.
