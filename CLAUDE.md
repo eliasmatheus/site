@@ -28,7 +28,7 @@ O protótipo é referência de intenção, não de arquitetura. Não copie a est
 
 ## Estilo de texto (copy do site)
 
-Inglês simples e direto, frases curtas, tom pessoal. Sem travessões (em dash). Nada de cara de texto gerado por IA. Homenagens a Duna, Fallout Shelter, Dota 2, The Sims, Interestelar, Guns N' Roses, Bastardos Inglórios e Pokémon só no estilo e no texto, nunca com logos, personagens ou assets das marcas.
+Inglês simples e direto, frases curtas, tom pessoal. Sem travessões (em dash). Nada de cara de texto gerado por IA. Homenagens a Duna, Fallout Shelter, Dota 2, The Sims, Interestelar, Guns N' Roses, Bastardos Inglórios e Pokémon podem aparecer no texto e também como referência visual quando servirem à narrativa (decisão do Elias, 30/11/2026). Prefira evocar com estilo próprio a copiar logos ou assets oficiais tal como são, e nada que pareça endosso da marca. Detalhes em `docs/conteudo-e-privacidade.md`.
 
 ## Fluxo de trabalho
 

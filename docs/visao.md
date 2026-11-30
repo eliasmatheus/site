@@ -50,7 +50,7 @@ A jornada virou um arco só, em cinco atos, descrito em `docs/viagem.md` (a font
 
 - A The Call (a montagem retrô) sai: as memórias dela passam a viver no My computer, e a escolha vira a seleção de personagem no Ato III.
 - O ponto de não retorno (dentro do wormhole e na queda) é um piloto automático curto, sem travar quem quer sair ("Work →", teclado e links funcionam).
-- Homenagem a Interestelar só no estilo. A estante pode aparecer como easter egg; nave, robô, nomes e falas do filme não.
+- Homenagem a Interestelar no estilo e, quando servir à narrativa, também como referência visual (decisão de 30/11/2026), evocada com estilo próprio. A estante pode aparecer como easter egg. Falas do filme e cópias de assets oficiais, não. Regras gerais das homenagens em `docs/conteudo-e-privacidade.md`.
 - **Fotografia** (o antigo Prologue) continua guardada até ganhar lugar.
 
 Próximos capítulos (ainda sem protótipo na v2, alguns rascunhados na v1): primeiro emprego e Interfaces (voo pela janela do avião), Method (painel estilo The Sims), Worlds (árvore de talentos estilo Dota 2), Time (estante estilo Interestelar), Epilogue (solo de guitarra com Web Audio e um mapa do site estilo Fallout Shelter). Também falta trazer o jogo do CS50 (https://scratch.mit.edu/projects/405948947/) e as pranchas CAD se desenhando.
