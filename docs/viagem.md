@@ -101,7 +101,9 @@ Rascunho de copy (inglês simples, sem travessão). É provisório: a copy final
 7. **My computer:** a linha do tempo de `docs/cenas/my-computer.md` vale como base; o que não foi confirmado fica marcado como estimativa (#56).
 8. **Cota de design:** telas novas vão para a OpenAI; camadas tiradas de quadros que o Gemini já pintou vão para o Gemini. Se a OpenAI esgotar, D4 e depois D2 vão para o Gemini.
 
-Continuam em aberto: onde o rosto aparece e com que material, quanto tempo a jornada pode levar para quem só rola (#70), qual fundo a base de lançamento mantém (#27) e se o fim (M4) é construído antes das salas.
+Continuam em aberto: onde o rosto aparece e com que material, quanto tempo a jornada pode levar para quem só rola (#70), e qual fundo a base de lançamento mantém (#27).
+
+Decidido depois, ainda em 30/11/2026: **o fim (M4) é construído antes das salas de memória (M6 a M8)**, para a história fechar cedo e as salas entrarem depois. Muda só a ordem de construção; a ordem da jornada para o visitante continua a mesma.
 
 ## Princípios de tela (27/11/2026)
 
@@ -127,8 +129,10 @@ Toda cena da viagem segue as técnicas de narrativa, imersão e ambientação da
 2. **Horizon v3, o buraco negro:** estrela que vira buraco negro, órbita, queda, tempestade, apagão, paz. Momentos 6 a 10.
 3. **The fall v4, a chegada:** a colmeia, o poço, zero G, a fresta, o quarto. Momentos 11 a 14.
 4. **The fall v4, a escolha:** quartos em todas as direções, a quest da escolha, o rádio, a missão. Momentos 15 a 18.
-5. **As salas do Ato IV:** o hub de memórias e a entrada no My computer; as cenas que já existem (Structures, Desert) passam a ser salas.
-6. **O presente e a volta:** o ponto de inflexão, o colapso do tesseract, a volta gentil pelo wormhole, a prata derretida e a chegada a Saturno com o CTA (contato ou recomeçar). Substitui o "To be continued".
+5. **O presente e a volta:** o ponto de inflexão, o colapso do tesseract, a volta gentil pelo wormhole, a prata derretida e a chegada a Saturno com o CTA (contato ou recomeçar). Substitui o "To be continued".
+6. **As salas do Ato IV:** o hub de memórias e a entrada no My computer; as cenas que já existem (Structures, Desert) passam a ser salas.
+
+O fim vem antes das salas só na construção (decidido em 30/11/2026): a história fecha cedo e as salas entram depois no lugar delas, entre a missão e o presente.
 
 Cada passo com desktop e iPhone, check, testes e Lighthouse, como sempre.
 
