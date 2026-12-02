@@ -11,8 +11,7 @@ const profiles = [work.contact.links.github, work.contact.links.linkedin];
 ---
 
 <Base title={landing.title} description={landing.description}>
-  <canvas class="sky nebula" data-nebula aria-hidden="true"></canvas>
-  <canvas class="sky nebula light" data-nebula-light aria-hidden="true"></canvas>
+  <div class="sky backdrop" aria-hidden="true"></div>
   <canvas class="sky" data-stars aria-hidden="true"></canvas>
 
   <div class="wrap">
@@ -164,30 +163,12 @@ const profiles = [work.contact.links.github, work.contact.links.linkedin];
     pointer-events: none;
   }
 
-  /* The nebula is a wide, still painting; the view pans across it (sky.ts sets the transform).
-     It fades in once painted, then its opacity follows the glow of the moving view. */
-  .nebula {
-    right: auto;
-    width: 170vw;
-    opacity: 0;
-    will-change: transform, opacity;
-  }
-
-  .nebula[data-ready] {
-    opacity: var(--glow, 0.17);
-    animation: nebula-in 1.6s ease backwards;
-  }
-
-  /* The same painting at full strength, masked to the light around the pointer (sky.ts). */
-  .nebula.light[data-ready] {
-    opacity: 1;
-    mask-image: linear-gradient(transparent, transparent);
-  }
-
-  @keyframes nebula-in {
-    from {
-      opacity: 0;
-    }
+  /* A still sky behind the stars: plain CSS, painted once. Cold at the top, a warm haze low
+     down. A placeholder until the landing's look is refined. */
+  .backdrop {
+    background:
+      radial-gradient(120% 60% at 20% 0%, rgb(18 74 82 / 0.35), transparent 70%),
+      radial-gradient(110% 55% at 85% 100%, rgb(150 82 20 / 0.28), transparent 70%), #05060a;
   }
 
   .wrap {
@@ -219,7 +200,7 @@ const profiles = [work.contact.links.github, work.contact.links.linkedin];
     padding-block: 96px 0;
   }
 
-  /* Text stays readable when the nebula opens up right behind it. */
+  /* Text stays readable over the stars. */
   .record,
   .door-inner {
     text-shadow:
@@ -562,10 +543,6 @@ const profiles = [work.contact.links.github, work.contact.links.linkedin];
     .item,
     nav a::before {
       transition: none;
-    }
-
-    .nebula[data-ready] {
-      animation: none;
     }
   }
 </style>
