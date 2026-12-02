@@ -86,36 +86,37 @@ void main(){
   gl_FragColor = vec4(col, 1.0);
 }`;
 
-/**
- * Paints the panorama into the canvas (a 2D one) at its current CSS size times `scale`.
- * The shader runs once on a canvas of its own, whose context is lost right after the copy:
- * the page keeps its one live WebGL context for the journey (src/engine/renderers.ts).
- * Returns false when WebGL is missing or the shader fails: the page simply stays dark.
- */
-export function paintNebula(canvas: HTMLCanvasElement, scale: number): boolean {
-  const out = canvas.getContext('2d');
-  const shader = document.createElement('canvas');
-  const gl = shader.getContext('webgl', {
-    antialias: false,
-    alpha: false,
-    depth: false,
-    preserveDrawingBuffer: true,
-  });
-  if (!gl || !out) return false;
-  try {
-    return paint(gl, shader, canvas, scale, out);
-  } finally {
-    gl.getExtension('WEBGL_lose_context')?.loseContext();
-  }
+/** The context the shader runs on, once. */
+export const NEBULA_CONTEXT: WebGLContextAttributes = {
+  antialias: false,
+  alpha: false,
+  depth: false,
+  preserveDrawingBuffer: true,
+};
+
+/** Size of the painting, in canvas pixels, for a canvas of this CSS size. */
+export interface NebulaSize {
+  width: number;
+  height: number;
+  /** Width over height of the screen (not of the panorama). */
+  screen: number;
 }
 
-function paint(
-  gl: WebGLRenderingContext,
-  shader: HTMLCanvasElement,
-  canvas: HTMLCanvasElement,
-  scale: number,
-  out: CanvasRenderingContext2D,
-): boolean {
+/** The painting's size for `canvas` at its current CSS size times `scale`. */
+export function nebulaSize(canvas: HTMLCanvasElement, scale: number): NebulaSize {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  return {
+    width: Math.max(1, Math.round(canvas.clientWidth * dpr * scale)),
+    height: Math.max(1, Math.round(canvas.clientHeight * dpr * scale)),
+    screen: window.innerWidth / window.innerHeight,
+  };
+}
+
+/**
+ * Runs the shader once on a WebGL context whose canvas is already `size` big.
+ * Shared by the worker (src/landing/nebula.worker.ts) and the main thread fallback.
+ */
+export function renderNebula(gl: WebGLRenderingContext, size: NebulaSize): boolean {
   const compile = (type: number, src: string): WebGLShader | null => {
     const s = gl.createShader(type);
     if (!s) return null;
@@ -139,17 +140,35 @@ function paint(
   gl.enableVertexAttribArray(a);
   gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
 
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  const w = Math.max(1, Math.round(canvas.clientWidth * dpr * scale));
-  const h = Math.max(1, Math.round(canvas.clientHeight * dpr * scale));
-  shader.width = w;
-  shader.height = h;
-  gl.viewport(0, 0, w, h);
-  gl.uniform2f(gl.getUniformLocation(program, 'uRes'), w, h);
-  gl.uniform1f(gl.getUniformLocation(program, 'uScreen'), window.innerWidth / window.innerHeight);
+  gl.viewport(0, 0, size.width, size.height);
+  gl.uniform2f(gl.getUniformLocation(program, 'uRes'), size.width, size.height);
+  gl.uniform1f(gl.getUniformLocation(program, 'uScreen'), size.screen);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
-  canvas.width = w;
-  canvas.height = h;
-  out.drawImage(shader, 0, 0);
   return true;
+}
+
+/**
+ * Paints the panorama into the canvas (a 2D one) on the main thread: a long task (a new
+ * context, a shader compiled, a wait for the GPU). The page uses it only where a worker cannot
+ * paint (src/landing/paint.ts). The context is lost right after the copy: the page keeps its
+ * one live WebGL context for the journey (src/engine/renderers.ts).
+ * Returns false when WebGL is missing or the shader fails: the page simply stays dark.
+ */
+export function paintNebula(canvas: HTMLCanvasElement, scale: number): boolean {
+  const out = canvas.getContext('2d');
+  const size = nebulaSize(canvas, scale);
+  const shader = document.createElement('canvas');
+  shader.width = size.width;
+  shader.height = size.height;
+  const gl = shader.getContext('webgl', NEBULA_CONTEXT);
+  if (!gl || !out) return false;
+  try {
+    if (!renderNebula(gl, size)) return false;
+    canvas.width = size.width;
+    canvas.height = size.height;
+    out.drawImage(shader, 0, 0);
+    return true;
+  } finally {
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+  }
 }
