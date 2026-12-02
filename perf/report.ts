@@ -88,12 +88,15 @@ if (args.scroll && existsSync(args.scroll)) {
     p95FrameMs: number;
     cpuSlowdown: number;
     budget: { longFrameMs: number; maxLongFramesPct: number; maxP95FrameMs: number };
+    error?: string;
   };
-  const label = `landing scroll (CPU ${s.cpuSlowdown}x slower)`;
-  rows.push(
-    `| ${label} | Frames over ${s.budget.longFrameMs} ms | ${s.longFramesPct.toFixed(1)}% | ≤ ${s.budget.maxLongFramesPct}% | ${s.longFramesPct <= s.budget.maxLongFramesPct ? 'ok' : '**FAIL**'} |`,
-    `| ${label} | p95 frame | ${ms(s.p95FrameMs)} | ≤ ${ms(s.budget.maxP95FrameMs)} | ${s.p95FrameMs <= s.budget.maxP95FrameMs ? 'ok' : '**FAIL**'} |`,
-  );
+  const label = `landing scroll (CPU ${s.cpuSlowdown ?? '?'}x slower)`;
+  if (s.error) rows.push(`| ${label} | Could not measure | ${s.error} | | **FAIL** |`);
+  else
+    rows.push(
+      `| ${label} | Frames over ${s.budget.longFrameMs} ms | ${s.longFramesPct.toFixed(1)}% | ≤ ${s.budget.maxLongFramesPct}% | ${s.longFramesPct <= s.budget.maxLongFramesPct ? 'ok' : '**FAIL**'} |`,
+      `| ${label} | p95 frame | ${ms(s.p95FrameMs)} | ≤ ${ms(s.budget.maxP95FrameMs)} | ${s.p95FrameMs <= s.budget.maxP95FrameMs ? 'ok' : '**FAIL**'} |`,
+    );
 }
 
 console.log(

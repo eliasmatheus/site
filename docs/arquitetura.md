@@ -68,7 +68,7 @@ A performance da landing (`/`) é a métrica mais importante do site e não pode
 
 Os números são do Lighthouse com o preset mobile (4G lento e CPU 4x simulados), que é o que o CI roda; o "medido" é do Mac e do runner do CI, e a PR #92 tem os do runner. Os orçamentos ficam abaixo das metas gerais lá em cima (LCP 2,5 s, JS 100 KB) de propósito: o gate existe para pegar uma piora da landing de hoje, não para aceitar qualquer coisa até o limite. Se uma mudança precisar de mais, sobe o número no `budgets.json` na mesma PR, com o motivo na descrição.
 
-`/journey/` (só aviso): performance ≥ 70, LCP ≤ 2,5 s, TBT ≤ 1,5 s, CLS ≤ 0,1, 4 MB no total, 250 KB de JS.
+`/journey/` (só aviso): performance ≥ 70, LCP ≤ 6 s (o runner do CI não tem GPU e mede 4,8 s, sempre), TBT ≤ 1,5 s, CLS ≤ 0,1, 4 MB no total, 250 KB de JS.
 
 **Como mede (`perf/`)**
 
