@@ -6,7 +6,7 @@
 //     and payload (match | other | none: whether the triggering event was about it).
 //     --refresh records "still within budget" again when a deployment verified before is
 //     live again (after a rollback or a promote), so the history knows it was the last one live.
-//   node perf/rollback.ts record --id <deployment id> --sha <sha> --verdict ok|miss
+//   node perf/rollback.ts record --id <deployment id> --sha <sha> --verdict ok|miss|inconclusive
 //     Records a measurement as a commit status ("Production performance") on the deployed commit.
 //   node perf/rollback.ts rollback --measured <deployment id> --report rollback.md [--dry-run]
 //     The landing missed its budget while <deployment id> was live: plan with
@@ -113,12 +113,21 @@ async function production(): Promise<Deployment[]> {
   return body.deployments.map(toDeployment);
 }
 
-/** Recorded measurements of these deployments, from the commit statuses on their commits. */
-async function history(deployments: readonly Deployment[]): Promise<Verification[]> {
-  if (fixture) return fixture.history;
+type Recorded = 'ok' | 'miss' | 'inconclusive';
+const STATE: Record<Recorded, string> = { ok: 'success', miss: 'failure', inconclusive: 'error' };
+const WORDS: Record<Recorded, string> = {
+  ok: 'within budget',
+  miss: 'over budget',
+  inconclusive: 'inconclusive (could not measure)',
+};
+
+/** Every measurement recorded on these commits, inconclusive ones included. */
+async function recorded(
+  deployments: readonly Deployment[],
+): Promise<{ deploymentId: string; verdict: Recorded; at: number }[]> {
   const ids = new Set(deployments.map((d) => d.id));
   const shas = [...new Set(deployments.map((d) => d.sha).filter((s): s is string => !!s))];
-  const out: Verification[] = [];
+  const out: { deploymentId: string; verdict: Recorded; at: number }[] = [];
   for (const sha of shas) {
     const statuses = (await github(`/commits/${sha}/statuses?per_page=100`)) as {
       context: string;
@@ -128,18 +137,26 @@ async function history(deployments: readonly Deployment[]): Promise<Verification
     }[];
     for (const s of statuses) {
       const id = s.description?.split(' ')[0] ?? '';
-      if (s.context !== CONTEXT || !ids.has(id)) continue;
-      if (s.state !== 'success' && s.state !== 'failure') continue;
-      out.push({ deploymentId: id, ok: s.state === 'success', at: Date.parse(s.created_at) });
+      const verdict = (Object.keys(STATE) as Recorded[]).find((v) => STATE[v] === s.state);
+      if (s.context !== CONTEXT || !ids.has(id) || !verdict) continue;
+      out.push({ deploymentId: id, verdict, at: Date.parse(s.created_at) });
     }
   }
   return out;
 }
 
-async function record(id: string, sha: string, verdict: 'ok' | 'miss', note = ''): Promise<void> {
+/** Conclusive measurements only: the rollback history. Inconclusive ones say nothing. */
+async function history(deployments: readonly Deployment[]): Promise<Verification[]> {
+  if (fixture) return fixture.history;
+  return (await recorded(deployments))
+    .filter((r) => r.verdict !== 'inconclusive')
+    .map((r) => ({ deploymentId: r.deploymentId, ok: r.verdict === 'ok', at: r.at }));
+}
+
+async function record(id: string, sha: string, verdict: Recorded, note = ''): Promise<void> {
   // The event goes in too, so the history shows whether the deploy event or the hourly check measured it.
   const via = process.env['GITHUB_EVENT_NAME'] ? ` (${process.env['GITHUB_EVENT_NAME']})` : '';
-  const description = `${id} ${verdict === 'ok' ? 'within budget' : 'over budget'}${note}${via}`;
+  const description = `${id} ${WORDS[verdict]}${note}${via}`;
   if (fixture) {
     console.log(`(fixture) would record "${description}" on ${sha}`);
     return;
@@ -150,7 +167,7 @@ async function record(id: string, sha: string, verdict: 'ok' | 'miss', note = ''
   await github(`/statuses/${sha}`, {
     method: 'POST',
     body: JSON.stringify({
-      state: verdict === 'ok' ? 'success' : 'failure',
+      state: STATE[verdict],
       context: CONTEXT,
       description: description.slice(0, 140),
       ...(run ? { target_url: run } : {}),
@@ -180,15 +197,22 @@ const hostOf = (url: string): string => url.replace(/^https?:\/\//, '').replace(
 async function showLive(payloadUrl: string | undefined, refresh: boolean): Promise<void> {
   const d = await live();
   const all = await production();
-  const latest = latestVerdicts(await history(all.some((p) => p.id === d.id) ? all : [d, ...all]));
+  const known = all.some((p) => p.id === d.id) ? all : [d, ...all];
+  const latest = latestVerdicts(await history(known));
   const own = latest.get(d.id);
-  const verdict = own ? (own.ok ? 'ok' : 'miss') : 'none';
+  // The newest record of the live deployment, inconclusive included: an inconclusive one
+  // means an event did run, and the next try waits (see production-perf.yml).
+  const mine = fixture
+    ? own && { verdict: own.ok ? 'ok' : 'miss', at: own.at }
+    : (await recorded([d])).sort((a, b) => b.at - a.at)[0];
+  const verdict = mine?.verdict ?? 'none';
   const payload = !payloadUrl ? 'none' : hostOf(payloadUrl) === hostOf(d.url) ? 'match' : 'other';
   output('id', d.id);
   output('url', d.url);
   output('sha', d.sha ?? '');
   output('created', String(d.created));
   output('verdict', verdict);
+  output('verdict_at', String(mine?.at ?? 0));
   output('payload', payload);
   output('history', String(latest.size));
   console.log(`Live on ${process.env['PERF_DOMAIN'] ?? 'production'}: ${describe(d)}.`);
@@ -262,8 +286,8 @@ async function main(): Promise<void> {
     await showLive(values['payload-url'] || undefined, values.refresh);
   } else if (command === 'record') {
     const { id, sha, verdict } = values;
-    if (!id || !sha || (verdict !== 'ok' && verdict !== 'miss')) {
-      throw new Error('record needs --id, --sha and --verdict ok|miss');
+    if (!id || !sha || (verdict !== 'ok' && verdict !== 'miss' && verdict !== 'inconclusive')) {
+      throw new Error('record needs --id, --sha and --verdict ok|miss|inconclusive');
     }
     await record(id, sha, verdict);
   } else if (command === 'rollback') {
