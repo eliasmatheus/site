@@ -39,17 +39,67 @@ export function wanderer(t: number, width: number, height: number): { x: number;
   };
 }
 
+/** Points still bright enough to show. */
+export function visibleSpots(trail: readonly TrailPoint[]): TrailPoint[] {
+  return trail.filter((p) => p.s > 0.01);
+}
+
+/** The soft spots are drawn this many times smaller, then enlarged: they have no detail. */
+export const MASK_SHRINK = 4;
+
 /**
- * CSS mask for the lit copy of the nebula: one soft spot per visible point.
- * `offsetX` moves screen coordinates into the panned canvas (the current pan, in pixels).
+ * What the light looks like this frame: equal keys draw the same picture, so the canvas is only
+ * redrawn when the key changes. Spots are rounded to a CSS pixel and a hundredth of their
+ * strength (a 300 px soft light moving less than that is invisible); `pan`, the nebula's pan
+ * in CSS pixels, stays exact so the lit copy never slides off the painting under it.
  */
-export function lightMask(trail: readonly TrailPoint[], offsetX: number): string {
-  const spots = trail
-    .filter((p) => p.s > 0.01)
-    .map((p) => {
-      const a = p.s.toFixed(3);
-      const half = (p.s * 0.45).toFixed(3);
-      return `radial-gradient(circle ${LIGHT_RADIUS}px at ${(p.x + offsetX).toFixed(1)}px ${p.y.toFixed(1)}px, rgb(0 0 0 / ${a}), rgb(0 0 0 / ${half}) 40%, transparent)`;
-    });
-  return spots.length ? spots.join(', ') : 'linear-gradient(transparent, transparent)';
+export function lightKey(spots: readonly TrailPoint[], pan: number): string {
+  if (!spots.length) return '';
+  const parts = spots.map((p) => `${Math.round(p.x)},${Math.round(p.y)},${p.s.toFixed(2)}`);
+  return `${pan.toFixed(1)}|${parts.join(';')}`;
+}
+
+/**
+ * Draws the light: the nebula at full strength, seen through one soft spot per point.
+ * `ctx` covers the screen at `scale` canvas pixels per CSS pixel, the same density as the
+ * nebula painting `source`, which is panned `pan` CSS pixels to the left. The spots go into
+ * `mask`, a canvas MASK_SHRINK times smaller, so a frame costs two copies of the screen
+ * instead of a dozen full-size gradients.
+ */
+export function drawLight(
+  ctx: CanvasRenderingContext2D,
+  mask: CanvasRenderingContext2D,
+  source: CanvasImageSource,
+  spots: readonly TrailPoint[],
+  pan: number,
+  scale: number,
+): void {
+  const { width, height } = ctx.canvas;
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.clearRect(0, 0, width, height);
+  if (!spots.length) return;
+  const k = scale / MASK_SHRINK;
+  const mw = Math.ceil(width / MASK_SHRINK);
+  const mh = Math.ceil(height / MASK_SHRINK);
+  if (mask.canvas.width !== mw || mask.canvas.height !== mh) {
+    mask.canvas.width = mw;
+    mask.canvas.height = mh;
+  }
+  mask.clearRect(0, 0, mw, mh);
+  const r = LIGHT_RADIUS * k;
+  for (const p of spots) {
+    const x = p.x * k;
+    const y = p.y * k;
+    const g = mask.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, `rgb(0 0 0 / ${p.s.toFixed(3)})`);
+    g.addColorStop(0.4, `rgb(0 0 0 / ${(p.s * 0.45).toFixed(3)})`);
+    g.addColorStop(1, 'rgb(0 0 0 / 0)');
+    mask.fillStyle = g;
+    mask.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+  ctx.drawImage(mask.canvas, 0, 0, mw * MASK_SHRINK, mh * MASK_SHRINK);
+  // Keep the painting only where the spots are.
+  ctx.globalCompositeOperation = 'source-in';
+  ctx.drawImage(source, Math.round(pan * scale), 0, width, height, 0, 0, width, height);
+  ctx.globalCompositeOperation = 'source-over';
 }

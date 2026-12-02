@@ -3,11 +3,12 @@ import {
   fadeTrail,
   FADE_PER_SECOND,
   easeToward,
-  lightMask,
+  lightKey,
   pushPoint,
   TRAIL_SIZE,
   wanderer,
   type TrailPoint,
+  visibleSpots,
 } from './trail';
 
 describe('pushPoint', () => {
@@ -56,20 +57,32 @@ describe('wanderer', () => {
   });
 });
 
-describe('lightMask', () => {
-  it('lights one spot per visible point, shifted into the panned canvas', () => {
-    const mask = lightMask(
-      [
-        { x: 100, y: 50, s: 1 },
-        { x: 0, y: 0, s: 0 },
-      ],
-      400,
-    );
-    expect(mask.match(/radial-gradient/g)).toHaveLength(1);
-    expect(mask).toContain('at 500.0px 50.0px');
+describe('visibleSpots', () => {
+  it('keeps only the points still lit', () => {
+    const spots = visibleSpots([
+      { x: 100, y: 50, s: 1 },
+      { x: 0, y: 0, s: 0 },
+    ]);
+    expect(spots).toEqual([{ x: 100, y: 50, s: 1 }]);
+  });
+});
+
+describe('lightKey', () => {
+  it('is empty when nothing is lit, so a dark sky is drawn once', () => {
+    expect(lightKey([], 120)).toBe('');
   });
 
-  it('masks everything out when the trail is gone', () => {
-    expect(lightMask([], 0)).not.toContain('radial-gradient');
+  it('changes when a spot moves or fades, or the view pans', () => {
+    const spot = { x: 100, y: 50, s: 1 };
+    const key = lightKey([spot], 400);
+    expect(lightKey([{ ...spot }], 400)).toBe(key);
+    expect(lightKey([{ ...spot, x: 101 }], 400)).not.toBe(key);
+    expect(lightKey([{ ...spot, s: 0.9 }], 400)).not.toBe(key);
+    expect(lightKey([spot], 400.2)).not.toBe(key);
+  });
+
+  it('ignores changes too small to see', () => {
+    const key = lightKey([{ x: 100, y: 50, s: 1 }], 400);
+    expect(lightKey([{ x: 100.3, y: 49.8, s: 0.998 }], 400.01)).toBe(key);
   });
 });

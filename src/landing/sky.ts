@@ -1,8 +1,18 @@
 // Decoration for the landing: a still nebula painted once, a view that pans across it as the
 // visitor moves through the page, a light that follows the pointer, a nearer layer of stars and the ringed planet at the door.
 // Everything here is optional; the page reads fine without it.
-import { paintNebula } from './nebula';
-import { easeToward, fadeTrail, lightMask, pushPoint, wanderer, type TrailPoint } from './trail';
+import { nebulaPainter } from './paint';
+import { createSettle } from '../scenes/settle';
+import {
+  drawLight,
+  easeToward,
+  fadeTrail,
+  lightKey,
+  pushPoint,
+  visibleSpots,
+  wanderer,
+  type TrailPoint,
+} from './trail';
 import { stepView, viewTarget, type View } from './view';
 
 /** The panorama is this many screens wide (matches the CSS width of the nebula canvas). */
@@ -47,20 +57,32 @@ export function startSky(): void {
   const ring = document.querySelector<HTMLCanvasElement>('[data-ring]');
   if (!stars || !nebula || !light || !ring) return;
 
+  // The size of the screen, read on resize only: reading it inside a frame can force a layout.
+  let vw = window.innerWidth;
+  let vh = window.innerHeight;
+  window.addEventListener('resize', () => {
+    vw = window.innerWidth;
+    vh = window.innerHeight;
+  });
   const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const coarse = window.matchMedia('(pointer: coarse)').matches;
-  // The lit copy is the same painting at full strength, shown only around the pointer.
-  const paintBoth = (): boolean => {
-    if (!paintNebula(nebula, coarse ? 0.4 : 0.5)) return false;
-    light.width = nebula.width;
+  // The light is the same painting at full strength, seen through soft spots around the
+  // pointer. It is drawn into a screen-sized canvas at the painting's own density, and only
+  // when it changes: a CSS mask on the wide painting would repaint all of it every frame.
+  const glow2d = light.getContext('2d');
+  const mask2d = document.createElement('canvas').getContext('2d');
+  /** Canvas pixels per CSS pixel of the painting (0 until it is painted). */
+  let density = 0;
+  let lightDrawn: string | null = null;
+  const painter = nebulaPainter(nebula, coarse ? 0.4 : 0.5);
+  const painted = (): void => {
+    density = nebula.width / (vw * PANORAMA);
+    light.width = Math.max(1, Math.round(vw * density));
     light.height = nebula.height;
-    light.getContext('2d')?.drawImage(nebula, 0, 0);
-    return true;
-  };
-  if (paintBoth()) {
+    lightDrawn = null;
     nebula.dataset['ready'] = '';
     light.dataset['ready'] = '';
-  }
+  };
 
   // ---------- the light around the pointer ----------
   const trail: TrailPoint[] = [];
@@ -113,28 +135,41 @@ export function startSky(): void {
       passive: true,
     });
   }
-  const panWidth = (): number => window.innerWidth * (PANORAMA - 1);
+  const panWidth = (): number => vw * (PANORAMA - 1);
   // Leaving the résumé, the nebula brightens: it peaks at the door to the journey, like the
   // lights before a film. Then the journey fades in over it, black.
+  // Where the door starts in the page, measured when the layout changes, never in a frame:
+  // reading it there would force a layout on every frame of the scroll.
   const door = document.getElementById('door');
+  let doorTop = Infinity;
+  const measureDoor = (): void => {
+    if (door) doorTop = door.getBoundingClientRect().top + window.scrollY;
+  };
+  measureDoor();
+  new ResizeObserver(measureDoor).observe(document.body);
   const approach = (): number => {
-    if (!door) return 0;
-    const top = door.getBoundingClientRect().top / window.innerHeight;
+    if (!Number.isFinite(doorTop)) return 0;
+    const top = (doorTop - window.scrollY) / vh;
     const t = Math.min(1, Math.max(0, 1.2 - top));
     return t * t * (3 - 2 * t);
   };
+  // Styles are written only when they change, so a sky at rest costs no style work.
+  let moved = '';
+  let shown = '';
   function applyView(): void {
-    if (!nebula || !light) return;
+    if (!nebula) return;
     const pan = view.x * panWidth();
     const move = `translate3d(${(-pan).toFixed(1)}px, 0, 0)`;
-    nebula.style.transform = move;
-    light.style.transform = move;
+    if (move !== moved) nebula.style.transform = moved = move;
     const glow = coarse ? TOUCH_GLOW_OPACITY : GLOW_OPACITY;
-    const lit = REST_OPACITY + glow * view.glow + DOOR_GLOW * approach();
-    nebula.style.setProperty('--glow', Math.min(0.95, lit).toFixed(3));
-    const mask = lightMask(wander.s > 0.01 ? [...trail, wander] : trail, pan);
-    light.style.maskImage = mask;
-    light.style.setProperty('-webkit-mask-image', mask);
+    const lit = Math.min(0.95, REST_OPACITY + glow * view.glow + DOOR_GLOW * approach()).toFixed(3);
+    if (lit !== shown) nebula.style.setProperty('--glow', (shown = lit));
+    if (!glow2d || !mask2d || !density) return;
+    const spots = visibleSpots(wander.s > 0.01 ? [...trail, wander] : trail);
+    const key = lightKey(spots, pan);
+    if (key === lightDrawn) return;
+    lightDrawn = key;
+    drawLight(glow2d, mask2d, nebula, spots, pan, density);
   }
 
   // ---------- nearer stars, a little faster than the nebula ----------
@@ -148,8 +183,8 @@ export function startSky(): void {
   function drawStars(now: number): void {
     if (!sky || !stars) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const w = window.innerWidth;
-    const h = window.innerHeight;
+    const w = vw;
+    const h = vh;
     if (stars.width !== Math.round(w * dpr) || stars.height !== Math.round(h * dpr)) {
       stars.width = Math.round(w * dpr);
       stars.height = Math.round(h * dpr);
@@ -179,50 +214,68 @@ export function startSky(): void {
   new IntersectionObserver(([e]) => (ringVisible = !!e?.isIntersecting), {
     rootMargin: '200px',
   }).observe(ring);
-  function drawRing(now: number): void {
-    if (!rc || !ring) return;
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const size = ring.clientWidth;
-    if (ring.width !== Math.round(size * dpr)) ring.width = ring.height = Math.round(size * dpr);
-    rc.setTransform(dpr, 0, 0, dpr, 0, 0);
-    rc.clearRect(0, 0, size, size);
+  let ringSize = ring.clientWidth;
+  new ResizeObserver(([e]) => (ringSize = e?.contentRect.width ?? ringSize)).observe(ring);
+  // The planet and its rings never change: they are drawn once into a picture of their own.
+  // Each frame copies it and draws only the pulsing star.
+  const planet = document.createElement('canvas');
+  const pc = planet.getContext('2d');
+  function drawPlanet(size: number, dpr: number): void {
+    if (!pc) return;
+    planet.width = planet.height = Math.round(size * dpr);
+    pc.setTransform(dpr, 0, 0, dpr, 0, 0);
     const c = size / 2;
     const r = size * 0.19;
     const tilt = -0.3;
     const rings = (front: boolean): void => {
-      rc.save();
-      rc.translate(c, c);
-      rc.rotate(tilt);
+      pc.save();
+      pc.translate(c, c);
+      pc.rotate(tilt);
       for (let i = 0; i < 64; i++) {
         const k = i / 64;
         const rr = r * (1.28 + k * 0.95);
         // Bands and a dark gap, like the real thing.
         const band = 0.55 + 0.45 * Math.sin(k * 40) * Math.sin(k * 11 + 1);
         const gap = Math.abs(k - 0.62) < 0.035 ? 0.1 : 1;
-        rc.beginPath();
-        rc.ellipse(0, 0, rr, rr * 0.2, 0, front ? 0 : Math.PI, front ? Math.PI : 2 * Math.PI);
-        rc.strokeStyle = `rgba(226,206,174,${(0.05 + 0.2 * (1 - k)) * band * gap})`;
-        rc.lineWidth = 1.3;
-        rc.stroke();
+        pc.beginPath();
+        pc.ellipse(0, 0, rr, rr * 0.2, 0, front ? 0 : Math.PI, front ? Math.PI : 2 * Math.PI);
+        pc.strokeStyle = `rgba(226,206,174,${(0.05 + 0.2 * (1 - k)) * band * gap})`;
+        pc.lineWidth = 1.3;
+        pc.stroke();
       }
-      rc.restore();
+      pc.restore();
     };
     rings(false);
     // The planet: lit from behind and above-left, so only a crescent of its limb shows.
-    rc.beginPath();
-    rc.arc(c, c, r, 0, Math.PI * 2);
-    rc.fillStyle = 'rgb(214,192,156)';
-    rc.fill();
-    rc.beginPath();
-    rc.arc(c + r * 0.1, c + r * 0.07, r * 0.985, 0, Math.PI * 2);
-    rc.fillStyle = '#060608';
-    rc.fill();
-    rc.beginPath();
-    rc.arc(c, c, r * 1.03, Math.PI * 0.85, Math.PI * 1.6);
-    rc.strokeStyle = 'rgba(255,226,186,.35)';
-    rc.lineWidth = 2;
-    rc.stroke();
+    pc.beginPath();
+    pc.arc(c, c, r, 0, Math.PI * 2);
+    pc.fillStyle = 'rgb(214,192,156)';
+    pc.fill();
+    pc.beginPath();
+    pc.arc(c + r * 0.1, c + r * 0.07, r * 0.985, 0, Math.PI * 2);
+    pc.fillStyle = '#060608';
+    pc.fill();
+    pc.beginPath();
+    pc.arc(c, c, r * 1.03, Math.PI * 0.85, Math.PI * 1.6);
+    pc.strokeStyle = 'rgba(255,226,186,.35)';
+    pc.lineWidth = 2;
+    pc.stroke();
     rings(true);
+  }
+  function drawRing(now: number): void {
+    if (!rc || !ring) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const size = ringSize;
+    if (ring.width !== Math.round(size * dpr) || planet.width !== ring.width) {
+      ring.width = ring.height = Math.round(size * dpr);
+      drawPlanet(size, dpr);
+    }
+    rc.setTransform(1, 0, 0, 1, 0, 0);
+    rc.clearRect(0, 0, ring.width, ring.height);
+    rc.drawImage(planet, 0, 0);
+    rc.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const c = size / 2;
+    const r = size * 0.19;
     // The star, just past the planet's edge.
     const sx = c - r * 1.55;
     const sy = c - r * 1.05;
@@ -250,7 +303,8 @@ export function startSky(): void {
   }
 
   // The page keeps one live WebGL context (src/engine/renderers.ts). Painting the nebula opens
-  // one for a moment, so while a journey scene holds the context, a repaint waits for it.
+  // one for a moment, so while a journey scene holds the context, a repaint waits for it, and
+  // a painting in flight when a scene takes the context is dropped and done again later.
   let journeyGl = false;
   let stale = false;
   const repaintNebula = (): void => {
@@ -259,11 +313,23 @@ export function startSky(): void {
       return;
     }
     stale = false;
-    paintBoth();
-    paint(performance.now());
+    void painter.paint().then((ok) => {
+      if (ok === null) return;
+      if (ok) painted();
+      paint(performance.now());
+    });
   };
+  // The painting runs in a worker (src/landing/paint.ts), but the GPU still has to draw a few
+  // million pixels of noise, and inside the first scroll or touch that froze the gesture. The
+  // stars and the light start at once; the painting waits until the scroll has been quiet
+  // for a moment.
+  createSettle().wait(repaintNebula);
   window.addEventListener('journey:gl', (e) => {
     journeyGl = (e as CustomEvent<boolean>).detail;
+    if (journeyGl && painter.busy) {
+      painter.cancel();
+      stale = true;
+    }
     if (!journeyGl && stale) repaintNebula();
   });
   // Phones resize on every toolbar show and hide; only a new width needs a new painting.
@@ -309,7 +375,7 @@ export function startSky(): void {
     // With a mouse the sky goes dark again at rest; on touch the drifting light fades back
     // in a moment after the finger leaves.
     if (coarse) {
-      const p = wanderer(time, window.innerWidth, window.innerHeight);
+      const p = wanderer(time, vw, vh);
       wander.x = p.x;
       wander.y = p.y;
       const target = now - lastTouch > WANDER_DELAY ? WANDER_STRENGTH : 0;
