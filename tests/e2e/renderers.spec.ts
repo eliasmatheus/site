@@ -121,7 +121,7 @@ test.describe('one live WebGL renderer', () => {
   });
   test.use({ deviceScaleFactor: 1 });
 
-  test('down the whole journey and back up, never more than one, never off screen', async ({
+  test('down the whole journey and back up, never more than one, never off screen @slow', async ({
     page,
   }) => {
     heavy();
