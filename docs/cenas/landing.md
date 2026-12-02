@@ -15,7 +15,7 @@ Quem está com pressa resolve tudo aqui em 10 segundos: quem é, o que faz, onde
 ## Tempero
 
 - Céu escuro com estrelas discretas e leve paralaxe.
-- Fundo parado em CSS (02/12/2026, issue #91): um gradiente escuro, frio no alto e com uma névoa quente embaixo, pintado uma vez, sem WebGL. É provisório: o visual vai ser refinado por um agente de design.
+- Fundo parado em CSS (02/12/2026, issue #91), com as cores do handoff de design (`reference/handoff/2026-12-02-landing-design/landing-spec.md`, decisão do Elias: só as cores de fundo, o resto do design fica): base sólida `#101419` e `linear-gradient(155deg, #181E24 0%, #101419 55%)` sobre a primeira tela. Sem WebGL. Contraste no ponto mais claro (`#181E24`): texto 13,95, secundário 6,30, corpo 8,22, acento 5,90 (WCAG AA).
 - Histórico: até 02/12/2026 havia uma nebulosa no estilo da árvore de habilidades do Skyrim, pintada uma vez em WebGL (1,7 tela de largura, paleta de Duna: Parte Três), com uma vista que deslizava entre pontos do céu por seção e uma luz em volta do mouse (no celular, sob o dedo e uma luz que passeava). O Elias decidiu tirá-la para simplificar a landing: a luz era uma máscara CSS numa cópia da pintura que repintava a camada inteira a cada quadro, e o primeiro scroll ou toque rodava o shader dentro do evento. Era o stutter da issue #91. O código está no histórico do git (`src/landing/nebula.ts`, `view.ts`, `trail.ts`) e na PR #95, que tentou otimizá-la (worker com `OffscreenCanvas`) antes da decisão.
 - Um satélite pequeno orbitando ao lado do nome.
 - Itens da lista se destacam ao passar o mouse (os outros esmaecem).
