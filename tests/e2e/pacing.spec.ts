@@ -291,8 +291,22 @@ test.describe('pacing', () => {
   });
 });
 
+/**
+ * These walks draw every scene for a minute or more. They run at one device pixel per CSS pixel
+ * and, on desktop, in a small window, so they do not starve the timing tests beside them
+ * (tests/e2e/renderers.spec.ts does the same). Touch runs on both phones and the wheel on both
+ * desktops; the keyboard and reduced motion, which do not depend on the browser's scrolling,
+ * run once.
+ */
 test.describe('the whole journey, beat by beat', () => {
   test.describe.configure({ timeout: 240_000 });
+  test.use({ deviceScaleFactor: 1 });
+  test.beforeEach(async ({ page, isMobile }) => {
+    if (!isMobile) await page.setViewportSize({ width: 900, height: 560 });
+  });
+  const once = (): void => {
+    test.skip(test.info().project.name !== 'chromium-desktop', 'once is enough');
+  };
 
   for (const fast of [false, true]) {
     const pace = fast ? 'fast' : 'slow';
@@ -301,13 +315,17 @@ test.describe('the whole journey, beat by beat', () => {
     });
   }
 
-  test('down and back up with the keyboard', async ({ page, isMobile }) => {
-    test.skip(isMobile, 'a keyboard is a desktop thing');
+  test('down and back up with the keyboard', async ({ page }) => {
+    once();
     await walk(page, (d) => page.keyboard.press(d > 0 ? 'PageDown' : 'PageUp'), true);
   });
 
-  test('down and back up with reduced motion: a cut per beat', async ({ browser, isMobile }) => {
-    const ctx = await browser.newContext({ reducedMotion: 'reduce', hasTouch: isMobile });
+  test('down and back up with reduced motion: a cut per beat', async ({ browser }) => {
+    once();
+    const ctx = await browser.newContext({
+      reducedMotion: 'reduce',
+      viewport: { width: 900, height: 560 },
+    });
     const page = await ctx.newPage();
     await walk(page, (d) => page.keyboard.press(d > 0 ? 'ArrowDown' : 'ArrowUp'), false, true);
     await ctx.close();
