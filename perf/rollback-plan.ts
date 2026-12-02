@@ -41,10 +41,19 @@ export function planRollback(
       reason: `${live.id} was created more than ${MAX_AGE_MS / 3_600_000} h ago, so it is not a fresh deploy`,
     };
   }
+  const ready = production.filter((d) => (d.state ?? 'READY') === 'READY');
+  // A newer deployment exists but an older one is live: a rollback is already in place (maybe
+  // ours, whose own promoted event started this run). Never roll back twice in a row.
+  const newer = ready.find((d) => d.id !== live.id && d.created > live.created);
+  if (newer) {
+    return {
+      action: 'skip',
+      reason: ` is newer than the live deployment, so a rollback is already in place`,
+    };
+  }
   // On the Hobby plan Instant Rollback only goes to the production deployment right before.
-  const previous = production
+  const previous = ready
     .filter((d) => d.id !== live.id && d.created < live.created)
-    .filter((d) => (d.state ?? 'READY') === 'READY')
     .sort((a, b) => b.created - a.created)[0];
   if (!previous) return { action: 'skip', reason: 'there is no earlier production deployment' };
   if (previous.isRollbackCandidate === false) {
