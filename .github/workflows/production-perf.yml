@@ -211,11 +211,27 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
+      # The report comes from the job without secrets, so it is untrusted: it lands outside the
+      # checkout, and only a plain report.md file is kept, copied out as text. Anything else in
+      # the artifact (a directory, a symlink, other files) is dropped and never run.
       - uses: actions/download-artifact@v4
         if: needs.measure.result != 'skipped'
         continue-on-error: true
         with:
           name: production-report
+          path: ${{ runner.temp }}/measure-out
+      - name: Take the report
+        if: needs.measure.result != 'skipped'
+        run: |
+          src="$RUNNER_TEMP/measure-out/report.md"
+          if [ -f "$src" ] && [ ! -L "$src" ]; then
+            cat -- "$src" > "$RUNNER_TEMP/report.md"
+          else
+            echo "::warning::The measurement report is missing or not a plain file; ignoring it."
+          fi
+          extra=$(find "$RUNNER_TEMP/measure-out" -mindepth 1 ! -path "$src" 2>/dev/null | head -5)
+          if [ -n "$extra" ]; then echo "::warning::Ignoring unexpected files in the report artifact."; fi
+          rm -rf -- "$RUNNER_TEMP/measure-out"
       - name: Record the measurement
         id: record
         if: env.FORCE != 'true' && env.SHA != '' && env.VERDICT != ''
@@ -234,7 +250,7 @@ jobs:
           ${{ env.DRY_RUN == 'true' && '--dry-run' || '' }}
       - name: Summary
         if: always()
-        run: cat report.md rollback.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
+        run: cat "$RUNNER_TEMP/report.md" rollback.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
 
       # Every run that misses, cannot measure, misses its trigger, breaks or is cut short tells someone.
       - name: Alert
@@ -282,7 +298,7 @@ jobs:
             echo
             echo "Live deployment: \`${LIVE:-unknown}\` on https://$PERF_DOMAIN. Event: \`$EVENT\`. Run: $RUN"
             [ -f rollback.md ] && { echo; cat rollback.md; }
-            [ -f report.md ] && { echo; echo "<details><summary>Numbers</summary>"; echo; cat report.md; echo; echo "</details>"; }
+            [ -f "$RUNNER_TEMP/report.md" ] && { echo; echo "<details><summary>Numbers</summary>"; echo; cat "$RUNNER_TEMP/report.md"; echo; echo "</details>"; }
           } > alert.md
           issue=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "in:title \"$ALERT_TITLE\"" \
             --json number,title --jq "map(select(.title == \"$ALERT_TITLE\"))[0].number // empty")
