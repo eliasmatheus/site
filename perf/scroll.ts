@@ -19,6 +19,7 @@ const budget = budgets.pages.landing.scroll;
 
 interface Run extends FrameStats {
   distance: number;
+  source: 'touch' | 'mouse';
   /** How far the page actually scrolled: a gesture that does not scroll would look smooth. */
   scrolled: number;
   scrollEvents: number;
@@ -76,14 +77,32 @@ async function measureOnce(browser: Browser, url: string): Promise<Run> {
     });
   });
 
-  // A real touch fling (compositor and main thread) at a brisk reading pace.
-  await cdp.send('Input.synthesizeScrollGesture', {
-    x: 195,
-    y: 600,
-    yDistance: -distance,
-    speed: 1500,
-    gestureSourceType: 'touch',
-  });
+  // A real touch fling (compositor and main thread) at a brisk reading pace. Some headless
+  // builds ignore synthetic touch; the mouse wheel then does the same scroll.
+  let source: 'touch' | 'mouse' = 'touch';
+  const fling = (gestureSourceType: 'touch' | 'mouse'): Promise<unknown> =>
+    cdp.send('Input.synthesizeScrollGesture', {
+      x: 195,
+      y: 600,
+      yDistance: -distance,
+      speed: 1500,
+      gestureSourceType,
+    });
+  await fling('touch');
+  if ((await page.evaluate(() => window.scrollY)) < distance * 0.9) {
+    source = 'mouse';
+    await page.evaluate(() => {
+      window.scrollTo(0, 0);
+      const w = window as unknown as { perfFrames: number[]; perfScrolls: number };
+      w.perfFrames.length = 0;
+      w.perfScrolls = 0;
+    });
+    await page.waitForTimeout(300);
+    await page.evaluate(() => {
+      (window as unknown as { perfFrames: number[] }).perfFrames.length = 0;
+    });
+    await fling('mouse');
+  }
 
   const { deltas, scrolled, scrollEvents } = await page.evaluate(() => {
     const w = window as unknown as {
@@ -103,10 +122,11 @@ async function measureOnce(browser: Browser, url: string): Promise<Run> {
   // The frames only mean something if the page really moved under the finger.
   if (scrolled < distance * 0.9 || scrollEvents < 10) {
     throw new Error(
-      `The scroll gesture did not scroll the landing: ${scrolled} of ${distance}px, ${scrollEvents} scroll events.`,
+      `The scroll gesture did not scroll the landing: ${scrolled} of ${distance}px, ` +
+        `${scrollEvents} scroll events, ${deltas.length} frames (${source}).`,
     );
   }
-  return { distance, scrolled, scrollEvents, ...frameStats(deltas, budget.longFrameMs) };
+  return { distance, source, scrolled, scrollEvents, ...frameStats(deltas, budget.longFrameMs) };
 }
 
 async function main(): Promise<void> {
@@ -129,11 +149,16 @@ async function main(): Promise<void> {
       const r = await measureOnce(browser, url);
       results.push(r);
       console.log(
-        `run ${i + 1}: ${r.frames} frames, scrolled ${r.scrolled} of ${r.distance}px (${r.scrollEvents} scroll events), ` +
+        `run ${i + 1} (${r.source}): ${r.frames} frames, scrolled ${r.scrolled} of ${r.distance}px (${r.scrollEvents} scroll events), ` +
           `${r.longFrames} over ${budget.longFrameMs} ms ` +
           `(${r.longFramesPct.toFixed(1)}%), p95 ${r.p95FrameMs.toFixed(1)} ms, worst ${r.worstFrameMs.toFixed(1)} ms`,
       );
     }
+  } catch (error) {
+    // Keep the reason next to the numbers: the JSON is uploaded even when the log is not read.
+    if (args.json)
+      writeFileSync(args.json, JSON.stringify({ url, error: String(error), results }, null, 2));
+    throw error;
   } finally {
     await browser.close();
     await served?.close();
