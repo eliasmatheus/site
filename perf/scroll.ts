@@ -1,0 +1,151 @@
+// Scroll smoothness of the landing: a touch fling from the top of / to the end of the door to
+// the journey, on a phone-sized Chromium with the CPU slowed down, counting the frames that take
+// too long. Budgets: perf/budgets.json (pages.landing.scroll). Each run is a fresh page load and
+// the verdict uses the median of the runs, so one noisy run does not fail the gate.
+//
+//   node perf/scroll.ts                     serves dist/ (run `npm run build` first)
+//   node perf/scroll.ts --url https://...   measures a live site
+//   node perf/scroll.ts --json out.json     also writes the numbers
+//   PERF_DEBUG=1 node perf/scroll.ts        prints every frame time
+//
+// Exits with 1 when the median misses a budget.
+import { writeFileSync } from 'node:fs';
+import { parseArgs } from 'node:util';
+import { chromium, type Browser } from '@playwright/test';
+import budgets from './budgets.json' with { type: 'json' };
+import { frameStats, median, type FrameStats } from './stats.ts';
+
+const budget = budgets.pages.landing.scroll;
+
+interface Run extends FrameStats {
+  distance: number;
+}
+
+/** Serves dist/ with `astro preview`, like the E2E suite. */
+async function serveDist(port: number): Promise<{ url: string; close: () => Promise<void> }> {
+  const { preview } = await import('astro');
+  const server = await preview({ root: process.cwd(), logLevel: 'error', server: { port } });
+  return { url: `http://localhost:${port}/`, close: () => server.stop() };
+}
+
+async function measureOnce(browser: Browser, url: string): Promise<Run> {
+  // iPhone-sized, like the mobile Lighthouse run and the E2E mobile projects.
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    deviceScaleFactor: 3,
+    isMobile: true,
+    hasTouch: true,
+  });
+  const page = await context.newPage();
+  await page.goto(url, { waitUntil: 'load' });
+  // Let the load settle at full speed, then slow the CPU down for the scroll only.
+  await page.waitForTimeout(500);
+  const cdp = await context.newCDPSession(page);
+  await cdp.send('Emulation.setCPUThrottlingRate', { rate: budget.cpuSlowdown });
+
+  // The landing ends with the door's section: past it the journey takes over.
+  const distance = await page.evaluate(() => {
+    const door = document.getElementById('door');
+    const end = door ? door.offsetTop + door.offsetHeight : document.body.scrollHeight;
+    return Math.max(0, end - window.innerHeight);
+  });
+
+  await page.evaluate(() => {
+    const w = window as unknown as { perfFrames: number[]; perfRecording: boolean };
+    w.perfFrames = [];
+    w.perfRecording = true;
+    let last = 0;
+    const tick = (now: number): void => {
+      if (!w.perfRecording) return;
+      w.perfFrames.push(now - last);
+      last = now;
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame((now) => {
+      last = now;
+      requestAnimationFrame(tick);
+    });
+  });
+
+  // A real touch fling (compositor and main thread) at a brisk reading pace.
+  await cdp.send('Input.synthesizeScrollGesture', {
+    x: 195,
+    y: 600,
+    yDistance: -distance,
+    speed: 1500,
+    gestureSourceType: 'touch',
+  });
+
+  const deltas = await page.evaluate(() => {
+    const w = window as unknown as { perfFrames: number[]; perfRecording: boolean };
+    w.perfRecording = false;
+    return w.perfFrames;
+  });
+  if (process.env['PERF_DEBUG']) console.log(deltas.map((d) => Math.round(d)).join(' '));
+  await context.close();
+  return { distance, ...frameStats(deltas, budget.longFrameMs) };
+}
+
+async function main(): Promise<void> {
+  const { values: args } = parseArgs({
+    options: {
+      url: { type: 'string' },
+      runs: { type: 'string' },
+      json: { type: 'string' },
+    },
+  });
+  const runs = Number(args.runs ?? process.env['PERF_RUNS'] ?? budgets.runs);
+  const served = args.url ? null : await serveDist(4329);
+  const url = args.url ?? served?.url ?? '';
+  // CI points this at the runner's Chrome, the one Lighthouse uses too.
+  const executablePath = process.env['CHROME_PATH'];
+  const browser = await chromium.launch(executablePath ? { executablePath } : {});
+  const results: Run[] = [];
+  try {
+    for (let i = 0; i < runs; i++) {
+      const r = await measureOnce(browser, url);
+      results.push(r);
+      console.log(
+        `run ${i + 1}: ${r.frames} frames over ${r.distance}px, ${r.longFrames} over ${budget.longFrameMs} ms ` +
+          `(${r.longFramesPct.toFixed(1)}%), p95 ${r.p95FrameMs.toFixed(1)} ms, worst ${r.worstFrameMs.toFixed(1)} ms`,
+      );
+    }
+  } finally {
+    await browser.close();
+    await served?.close();
+  }
+
+  const longFramesPct = median(results.map((r) => r.longFramesPct));
+  const p95FrameMs = median(results.map((r) => r.p95FrameMs));
+  const failures: string[] = [];
+  if (longFramesPct > budget.maxLongFramesPct) {
+    failures.push(`long frames ${longFramesPct.toFixed(1)}% > ${budget.maxLongFramesPct}%`);
+  }
+  if (p95FrameMs > budget.maxP95FrameMs) {
+    failures.push(`p95 frame ${p95FrameMs.toFixed(1)} ms > ${budget.maxP95FrameMs} ms`);
+  }
+  const summary = {
+    url,
+    cpuSlowdown: budget.cpuSlowdown,
+    runs,
+    longFramesPct,
+    p95FrameMs,
+    budget,
+    failures,
+  };
+  if (args.json) writeFileSync(args.json, JSON.stringify(summary, null, 2));
+
+  console.log(
+    `median of ${runs}: ${longFramesPct.toFixed(1)}% frames over ${budget.longFrameMs} ms ` +
+      `(budget ${budget.maxLongFramesPct}%), p95 ${p95FrameMs.toFixed(1)} ms (budget ${budget.maxP95FrameMs} ms), ` +
+      `CPU ${budget.cpuSlowdown}x slower`,
+  );
+  if (failures.length) {
+    console.error(`Scroll budget missed: ${failures.join('; ')}`);
+    process.exitCode = 1;
+  } else {
+    console.log('Scroll budget met.');
+  }
+}
+
+await main();
