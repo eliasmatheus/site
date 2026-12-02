@@ -121,10 +121,12 @@ const notches = (page: Page, dir = 1, n = 5) =>
   wheelRun(page, Array<number>(n).fill(100 * dir), 40);
 
 /**
- * A finger swipe (dir 1: the page moves down). Touch events are built by hand (WebKit has no
- * Touch constructor); whatever the page does not cancel scrolls natively, then coasts like iOS
- * momentum. `cancelable: false` is iOS once it has started scrolling on its own: the page can no
- * longer hold the finger.
+ * A finger swipe (dir 1: the page moves down), as iOS sends it. Touch events are built by hand
+ * (WebKit has no Touch constructor). The finger starts slowly, a few px per move, then speeds
+ * up. As on iOS, the first move the page does not cancel starts a native scroll, and from then
+ * on no move can be cancelled: the page scrolls under the finger, then coasts like iOS momentum.
+ * `cancelable: false` is a swipe iOS has already taken over from the start. Resolves to whether
+ * the swipe scrolled natively.
  */
 const swipe = (page: Page, dir = 1, cancelable = true) =>
   page.evaluate(
@@ -133,9 +135,10 @@ const swipe = (page: Page, dir = 1, cancelable = true) =>
       const x = innerWidth / 2;
       const y0 = d > 0 ? innerHeight * 0.7 : innerHeight * 0.3;
       const target = document.elementFromPoint(x, y0) ?? document.body;
+      let native = !c;
       const make = (type: string, y: number): Event => {
         const touch = { identifier: 1, target, clientX: x, clientY: y };
-        const ev = new Event(type, { cancelable: c, bubbles: true });
+        const ev = new Event(type, { cancelable: !native, bubbles: true });
         const list = type === 'touchend' ? [] : [touch];
         Object.defineProperty(ev, 'touches', { value: list });
         Object.defineProperty(ev, 'changedTouches', { value: [touch] });
@@ -143,20 +146,19 @@ const swipe = (page: Page, dir = 1, cancelable = true) =>
       };
       const frame = () => new Promise((r) => requestAnimationFrame(r));
       target.dispatchEvent(make('touchstart', y0));
-      let native = true;
       let last = y0;
-      for (let i = 1; i <= 8; i++) {
+      for (let i = 1; i <= 10; i++) {
         await frame();
-        const y = y0 - (dy * i) / 8;
+        const y = y0 - dy * (i / 10) ** 2;
         const ev = make('touchmove', y);
         target.dispatchEvent(ev);
-        if (ev.defaultPrevented) native = false;
-        else if (native) scrollBy(0, last - y);
+        if (!ev.defaultPrevented) native = true;
+        if (native) scrollBy(0, last - y);
         last = y;
       }
       target.dispatchEvent(make('touchend', last));
-      if (!native) return;
-      let v = dy / 130;
+      if (!native) return false;
+      let v = dy / 100;
       for (let expected = scrollY; Math.abs(v) > 0.02; v *= 0.968) {
         await frame();
         if (Math.abs(scrollY - expected) > 2) break;
@@ -164,6 +166,7 @@ const swipe = (page: Page, dir = 1, cancelable = true) =>
         scrollBy(0, v * 16);
         expected = scrollY;
       }
+      return true;
     },
     [dir, cancelable] as const,
   );
@@ -481,9 +484,10 @@ test.describe('pacing', () => {
     await page.goto('/journey');
     const stops = await stopsFor(page);
     await goTo(page, stops[5] ?? 0);
-    await swipe(page);
+    // The page holds the finger from its very first move, so iOS never takes the swipe over.
+    expect(await swipe(page), 'the swipe went native').toBe(false);
     await expect.poll(() => scrollTop(page), { timeout: 20_000 }).toBe(stops[6]);
-    await swipe(page, -1);
+    expect(await swipe(page, -1), 'the swipe went native').toBe(false);
     await expect.poll(() => scrollTop(page), { timeout: 20_000 }).toBe(stops[5]);
   });
 

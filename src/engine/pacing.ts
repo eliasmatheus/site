@@ -345,6 +345,13 @@ export function createPacer(stops: () => Stops, reduced: () => boolean): Pacer {
     };
   };
 
+  /** A swipe from `y` lands on a stop whichever way it goes: the page holds the finger. */
+  const paged = (y: number): boolean => {
+    const st = stops();
+    const h = window.innerHeight;
+    return stopFor(st, y, h) !== undefined || stopFor(st, y, -h) !== undefined;
+  };
+
   const onTouchMove = (e: TouchEvent): void => {
     const t = e.touches[0];
     if (!touch || !t) return;
@@ -358,7 +365,12 @@ export function createPacer(stops: () => Stops, reduced: () => boolean): Pacer {
       return;
     }
     if (touch.mode === 'wait') {
-      if (Math.abs(dy) < 8) return;
+      if (Math.abs(dy) < 8) {
+        // Inside the journey, even the first few px are the page's: on iOS, one move left to
+        // the browser starts a native scroll, and after it no move can be cancelled.
+        if (e.cancelable && paged(touch.s0)) e.preventDefault();
+        return;
+      }
       // A swipe inside the journey, or within a screen of it, is paged: it lands on the next
       // stop (or the first). One from further away (the landing) scrolls natively and its
       // momentum is caught at the first stop it crosses.
