@@ -507,6 +507,30 @@ test.describe('pacing', () => {
     await expect.poll(() => scrollTop(page), { timeout: 90_000 }).toBe(stops[6]);
   });
 
+  test('on frames that take a third of a second, that swipe still stops at the next beat', async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(!isMobile, 'touch');
+    await page.goto('/journey');
+    const stops = await stopsFor(page);
+    await goTo(page, stops[5] ?? 0);
+    // A slow phone, or a test runner drawing WebGL on its CPU: every frame takes 350 ms, longer
+    // than the momentum's idle time, so only frames can tell the coast is still going.
+    await page.evaluate(() => {
+      const jank = (): void => {
+        const end = performance.now() + 350;
+        while (performance.now() < end) {
+          // Busy: this frame takes 350 ms.
+        }
+        requestAnimationFrame(jank);
+      };
+      requestAnimationFrame(jank);
+    });
+    await swipe(page, 1, false);
+    await expect.poll(() => scrollTop(page), { timeout: 90_000 }).toBe(stops[6]);
+  });
+
   test('a swipe up from the first stop, or the door, goes back to the landing', async ({
     page,
     isMobile,

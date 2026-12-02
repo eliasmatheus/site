@@ -30,7 +30,10 @@ export const MAX_AHEAD = 2;
  * slows the glide down instead of jumping it ahead, so every beat still gets drawn.
  */
 const MAX_FRAME_MS = 100;
-/** A native swipe's momentum is over once the page has not moved for this long (ms). */
+/**
+ * A native swipe's momentum is over once the page has stood still for this long (ms) and for
+ * a few frames in a row: on a slow device a single frame can take longer than this.
+ */
 const MOMENTUM_IDLE_MS = 300;
 
 /**
@@ -212,7 +215,7 @@ export function createPacer(stops: () => Stops, reduced: () => boolean): Pacer {
    * ends once the scroll has been still for MOMENTUM_IDLE_MS, however long it coasted.
    */
   let momentum = false;
-  let momentumIdle = 0;
+  let momentumWatch = 0;
   let lastY = window.scrollY;
 
   const jump = (top: number): void => {
@@ -402,20 +405,36 @@ export function createPacer(stops: () => Stops, reduced: () => boolean): Pacer {
       const to = stopFor(stops(), here(), Math.sign(touch.dy) * window.innerHeight);
       if (to !== undefined) step(to);
     } else if (touch.mode === 'native') {
-      momentum = true;
-      clearTimeout(momentumIdle);
-      momentumIdle = window.setTimeout(() => (momentum = false), MOMENTUM_IDLE_MS);
+      watchMomentum();
     }
     lastY = window.scrollY;
     touch = undefined;
+  };
+
+  /** Watch a native swipe's momentum, frame by frame, until the page stands still. */
+  const watchMomentum = (): void => {
+    momentum = true;
+    cancelAnimationFrame(momentumWatch);
+    let y = window.scrollY;
+    let moved = performance.now();
+    let still = 0;
+    const look = (now: number): void => {
+      if (!momentum) return;
+      if (window.scrollY !== y) {
+        y = window.scrollY;
+        moved = now;
+        still = 0;
+      } else still++;
+      if (still >= 3 && now - moved >= MOMENTUM_IDLE_MS) momentum = false;
+      else momentumWatch = requestAnimationFrame(look);
+    };
+    momentumWatch = requestAnimationFrame(look);
   };
 
   /** A native swipe's momentum stops at the first stop it crosses. */
   const onScroll = (): void => {
     const y = window.scrollY;
     if (momentum && !touch && !glide) {
-      clearTimeout(momentumIdle);
-      momentumIdle = window.setTimeout(() => (momentum = false), MOMENTUM_IDLE_MS);
       const s = crossedStop(stops(), lastY, y);
       if (s !== undefined) {
         momentum = false;
@@ -441,7 +460,7 @@ export function createPacer(stops: () => Stops, reduced: () => boolean): Pacer {
   return {
     destroy() {
       stop();
-      clearTimeout(momentumIdle);
+      cancelAnimationFrame(momentumWatch);
       window.removeEventListener('wheel', onWheel);
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('touchstart', onTouchStart);
