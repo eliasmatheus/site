@@ -76,11 +76,6 @@ export interface EngineOptions {
    */
   onStage?(inView: boolean): void;
   /**
-   * The page's one WebGL context changed hands: the scene that owns it now, or null. Code
-   * outside the journey (the landing's sky) waits for null before it opens a context.
-   */
-  onRenderer?(id: string | null): void;
-  /**
    * The journey fades in over one screen of the content before it (the landing's door)
    * instead of scrolling up from below. The root overlaps that screen (CSS) and the stage
    * stays pinned while it fades in.
@@ -174,8 +169,10 @@ export function createEngine(opts: EngineOptions): Engine {
         call(j, 'onHide');
       });
       handOver(-1);
-      // Start loading the first scenes a couple of screens before the journey.
-      if (raw > -3 * window.innerHeight) prefetch(loc.f);
+      // A few screens before the journey, load its first scene only. The next one (Horizon:
+      // three.js and its textures, about 900 KB) waits until the journey reaches the screen,
+      // so a visitor who only reads the landing never downloads it (issue #91).
+      if (raw > -3 * window.innerHeight) prefetch(0, 0);
       return;
     }
 
@@ -235,13 +232,12 @@ export function createEngine(opts: EngineOptions): Engine {
     const old = live;
     live = owner;
     if (old >= 0) call(old, 'onFree');
-    opts.onRenderer?.(owner >= 0 ? (placements[owner]?.id ?? null) : null);
     if (owner >= 0) call(owner, 'onBuild');
   }
 
-  function prefetch(f: number): void {
+  function prefetch(f: number, reach: number): void {
     state.forEach((st, j) => {
-      if (!st.near && Math.abs(j - f) <= 1) {
+      if (!st.near && Math.abs(j - f) <= reach) {
         st.near = true;
         call(j, 'onNear');
       }
