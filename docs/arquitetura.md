@@ -50,6 +50,7 @@ Não é a versão desktop encolhida. A narrativa é a mesma; a encenação muda.
 - JS inicial da home < 100 KB gzip. three.js e cenas pesadas por import dinâmico.
 - Imagens AVIF com fallback WebP, `srcset`, dimensões fixas. Fontes com `font-display: swap` e subset.
 - Canvas e animações param quando a cena não está visível.
+- **A landing é a métrica mais importante do site (regra do Elias, 02/12/2026):** nenhuma queda de performance em `/` é aceitável; a jornada pode ser menos rígida. Medido com trace (CDP, CPU 4x mais lenta, 390 px e desktop) antes e depois de cada mudança no céu (issue #91). O que ficou de regra: nada que mude a cada quadro pode repintar uma camada grande (máscara CSS, filtro, gradiente animado); nenhuma leitura de layout dentro do quadro (`getBoundingClientRect`, `clientWidth`, `innerWidth` medidos no resize ou por `ResizeObserver`); estilos escritos só quando mudam; trabalho longo (WebGL) fora do gesto e fora da thread principal. A nebulosa pinta num worker com `OffscreenCanvas` (`src/landing/paint.ts`), que só perde o contexto depois que a página copiou a imagem (o `ImageBitmap` vive na memória do contexto), e espera o scroll ficar 300 ms parado (`src/scenes/settle.ts`): a GPU ainda desenha alguns milhões de pixels de ruído. Sem WebGL em worker, pinta na thread principal, também adiada.
 
 ## Acessibilidade
 
