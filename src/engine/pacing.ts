@@ -30,6 +30,8 @@ export const MAX_AHEAD = 2;
  * slows the glide down instead of jumping it ahead, so every beat still gets drawn.
  */
 const MAX_FRAME_MS = 100;
+/** A native swipe's momentum is over once the page has not moved for this long (ms). */
+const MOMENTUM_IDLE_MS = 300;
 
 /**
  * Where a scroll of `delta` px from `y` should land, or undefined to let the browser scroll.
@@ -56,12 +58,27 @@ export function crossedStop(stops: Stops, from: number, to: number): number | un
     : stops.findLast((s) => s < from - EPS && s >= to);
 }
 
-/** Position of `y` in stop units: 2.5 is halfway from the third stop to the fourth. */
+/** Gap (px) between the first two stops, and between the last two: units outside the run. */
+const edges = (stops: Stops): [number, number] => {
+  const n = stops.length;
+  const head = n > 1 ? (stops[1] ?? 0) - (stops[0] ?? 0) : 1;
+  const tail = n > 1 ? (stops[n - 1] ?? 0) - (stops[n - 2] ?? 0) : 1;
+  return [head || 1, tail || 1];
+};
+
+/**
+ * Position of `y` in stop units: 2.5 is halfway from the third stop to the fourth. Outside the
+ * run it goes on at the pace of the nearest step, so a glide in from the landing has a length
+ * (-0.6 is six tenths of a step above the first stop).
+ */
 export function stopIndex(stops: Stops, y: number): number {
   const n = stops.length;
   if (n === 0) return 0;
-  if (y <= (stops[0] ?? 0)) return 0;
-  if (y >= (stops[n - 1] ?? 0)) return n - 1;
+  const first = stops[0] ?? 0;
+  const last = stops[n - 1] ?? 0;
+  const [head, tail] = edges(stops);
+  if (y <= first) return (y - first) / head;
+  if (y >= last) return n - 1 + (y - last) / tail;
   const k = stops.findLastIndex((s) => s <= y);
   const a = stops[k] ?? 0;
   const b = stops[k + 1] ?? a;
@@ -72,7 +89,10 @@ export function stopIndex(stops: Stops, y: number): number {
 export function stopY(stops: Stops, s: number): number {
   const n = stops.length;
   if (n === 0) return 0;
-  const c = Math.min(n - 1, Math.max(0, s));
+  const [head, tail] = edges(stops);
+  if (s <= 0) return (stops[0] ?? 0) + s * head;
+  if (s >= n - 1) return (stops[n - 1] ?? 0) + (s - (n - 1)) * tail;
+  const c = s;
   const k = Math.min(n - 2, Math.floor(c));
   if (k < 0) return stops[0] ?? 0;
   const a = stops[k] ?? 0;
@@ -111,23 +131,36 @@ export function glideAt(
 }
 
 /**
- * Splits a stream of wheel events into gestures. A trackpad flick goes on sending events
- * (momentum) for a second or more, with shrinking deltas. A new gesture starts after a pause,
- * when the direction flips, or when the deltas jump well above the fading tail.
+ * Splits a stream of wheel events into gestures. A trackpad flick ramps up as the fingers
+ * speed up, then goes on sending events (momentum) for a second or more, with shrinking
+ * deltas. A mouse wheel sends a run of even deltas while it turns. A new gesture starts after
+ * a pause, when the direction flips, or when, once the gesture has peaked and is fading, the
+ * deltas jump well above the tail (a new flick over the old one's momentum). The ramp of a flick
+ * never counts as a new one, and a wheel kept turning stays one gesture until it rests.
  */
 export function createWheelGestures(gapMs = 180): (delta: number, time: number) => boolean {
   let last = -Infinity;
   let sign = 0;
   let recent: number[] = [];
+  let peak = 0;
+  let fading = false;
   return (delta, time) => {
     const size = Math.abs(delta);
     const s = Math.sign(delta);
     const avg = recent.length ? recent.reduce((a, b) => a + b, 0) / recent.length : 0;
-    const fresh =
-      time - last > gapMs || s !== sign || (recent.length >= 3 && size > 12 && size > avg * 2.2);
+    const push = fading && recent.length >= 3 && size > 12 && size > avg * 2.2;
+    const fresh = time - last > gapMs || s !== sign || push;
     last = time;
     sign = s;
-    recent = fresh ? [size] : [...recent.slice(-3), size];
+    if (fresh) {
+      recent = [size];
+      peak = size;
+      fading = false;
+    } else {
+      recent = [...recent.slice(-3), size];
+      peak = Math.max(peak, size);
+      if (size < peak * 0.6) fading = true;
+    }
     return fresh;
   };
 }
@@ -159,8 +192,6 @@ export function createPacer(stops: () => Stops, reduced: () => boolean): Pacer {
   let wrote = -1;
   /** The current wheel gesture already moved a stop: swallow the rest of it. */
   let holding = false;
-  /** Largest delta of the current wheel gesture. */
-  let peak = 0;
   let touch:
     | {
         y0: number;
@@ -168,11 +199,19 @@ export function createPacer(stops: () => Stops, reduced: () => boolean): Pacer {
         t0: number;
         mode: 'wait' | 'page' | 'native' | 'queue';
         dy: number;
+        /** The finger's speed at its last move, scroll px per ms. */
+        v: number;
+        /** Time of the last move. */
+        tm: number;
         to?: number | undefined;
       }
     | undefined;
-  /** After a native swipe, its momentum is watched until this time. */
-  let momentumUntil = 0;
+  /**
+   * After a native swipe, its momentum is watched for as long as the page keeps moving: it
+   * ends once the scroll has been still for MOMENTUM_IDLE_MS, however long it coasted.
+   */
+  let momentum = false;
+  let momentumIdle = 0;
   let lastY = window.scrollY;
 
   const jump = (top: number): void => {
@@ -213,14 +252,18 @@ export function createPacer(stops: () => Stops, reduced: () => boolean): Pacer {
     } else raf = requestAnimationFrame(tick);
   };
 
-  const glideTo = (to: number): void => {
+  /** Glide to `to`. A glide under way keeps its speed; a finger just let go lends its own. */
+  const glideTo = (to: number, fling = 0): void => {
     const st = stops();
     if (reduced()) {
       stop();
       jump(to);
       return;
     }
-    const { at, speed } = glideNow(st);
+    const now = glideNow(st);
+    const at = now.at;
+    const y = window.scrollY;
+    const speed = glide ? now.speed : fling * (stopIndex(st, y + 1) - stopIndex(st, y));
     const target = stopIndex(st, to);
     if (Math.abs(target - at) * BEAT_MS < 1 && !glide) {
       jump(to);
@@ -251,11 +294,9 @@ export function createPacer(stops: () => Stops, reduced: () => boolean): Pacer {
     if (e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
     const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? window.innerHeight : 1;
     const delta = e.deltaY * unit;
-    let fresh = isNewGesture(delta, e.timeStamp);
-    // A mouse wheel kept turning after the glide ended is a new push; a trackpad's momentum
-    // has faded far below its peak by then.
-    if (!fresh && holding && !glide && Math.abs(delta) >= peak * 0.5) fresh = true;
-    peak = fresh ? Math.abs(delta) : Math.max(peak, Math.abs(delta));
+    // One gesture, one stop, however long it lasts: with reduced motion (no glide at all), a
+    // trackpad's momentum or a wheel kept turning would otherwise cut through beat after beat.
+    const fresh = isNewGesture(delta, e.timeStamp);
     if (!fresh && holding) {
       e.preventDefault();
       return;
@@ -291,7 +332,7 @@ export function createPacer(stops: () => Stops, reduced: () => boolean): Pacer {
       touch = undefined;
       return;
     }
-    momentumUntil = 0;
+    momentum = false;
     // A swipe during a glide queues the next stop; the glide keeps playing under the finger.
     touch = {
       y0: t.clientY,
@@ -299,6 +340,8 @@ export function createPacer(stops: () => Stops, reduced: () => boolean): Pacer {
       t0: e.timeStamp,
       mode: glide ? 'queue' : 'wait',
       dy: 0,
+      v: 0,
+      tm: e.timeStamp,
     };
   };
 
@@ -306,6 +349,9 @@ export function createPacer(stops: () => Stops, reduced: () => boolean): Pacer {
     const t = e.touches[0];
     if (!touch || !t) return;
     const dy = touch.y0 - t.clientY;
+    const dt = e.timeStamp - touch.tm;
+    if (dt > 0) touch.v = (dy - touch.dy) / dt;
+    touch.tm = e.timeStamp;
     touch.dy = dy;
     if (touch.mode === 'queue') {
       if (e.cancelable) e.preventDefault();
@@ -333,12 +379,15 @@ export function createPacer(stops: () => Stops, reduced: () => boolean): Pacer {
     if (touch.mode === 'page' && touch.to !== undefined) {
       const moved = Math.abs(window.scrollY - touch.s0);
       const fast = moved / Math.max(1, e.timeStamp - touch.t0) > 0.3;
-      glideTo(moved > 40 || (moved > 12 && fast) ? touch.to : touch.s0);
+      const on = moved > 40 || (moved > 12 && fast);
+      glideTo(on ? touch.to : touch.s0, on ? touch.v : 0);
     } else if (touch.mode === 'queue' && Math.abs(touch.dy) > 24) {
       const to = stopFor(stops(), here(), Math.sign(touch.dy) * window.innerHeight);
       if (to !== undefined) step(to);
     } else if (touch.mode === 'native') {
-      momentumUntil = performance.now() + 2500;
+      momentum = true;
+      clearTimeout(momentumIdle);
+      momentumIdle = window.setTimeout(() => (momentum = false), MOMENTUM_IDLE_MS);
     }
     lastY = window.scrollY;
     touch = undefined;
@@ -347,10 +396,12 @@ export function createPacer(stops: () => Stops, reduced: () => boolean): Pacer {
   /** A native swipe's momentum stops at the first stop it crosses. */
   const onScroll = (): void => {
     const y = window.scrollY;
-    if (momentumUntil > performance.now() && !touch && !glide) {
+    if (momentum && !touch && !glide) {
+      clearTimeout(momentumIdle);
+      momentumIdle = window.setTimeout(() => (momentum = false), MOMENTUM_IDLE_MS);
       const s = crossedStop(stops(), lastY, y);
       if (s !== undefined) {
-        momentumUntil = 0;
+        momentum = false;
         // iOS ignores a programmatic scroll during momentum unless the scroll is cut first.
         html.style.overflow = 'hidden';
         jump(s);
@@ -373,6 +424,7 @@ export function createPacer(stops: () => Stops, reduced: () => boolean): Pacer {
   return {
     destroy() {
       stop();
+      clearTimeout(momentumIdle);
       window.removeEventListener('wheel', onWheel);
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('touchstart', onTouchStart);

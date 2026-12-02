@@ -56,9 +56,14 @@ describe('stop units', () => {
     const uneven = [0, 100, 1100, 1200];
     expect(stopIndex(uneven, 50)).toBe(0.5);
     expect(stopIndex(uneven, 600)).toBe(1.5);
-    expect(stopIndex(uneven, -50)).toBe(0);
-    expect(stopIndex(uneven, 5000)).toBe(3);
     for (const s of [0, 0.25, 1, 1.5, 2.9, 3]) expect(stopIndex(uneven, stopY(uneven, s))).toBe(s);
+  });
+
+  it('goes on outside the run, so a glide in from the landing has a length', () => {
+    const uneven = [1000, 1100, 2100, 2200];
+    expect(stopIndex(uneven, 400)).toBe(-6);
+    expect(stopIndex(uneven, 2250)).toBe(3.5);
+    for (const s of [-6, -0.5, 3.5]) expect(stopIndex(uneven, stopY(uneven, s))).toBeCloseTo(s);
   });
 });
 
@@ -98,6 +103,18 @@ describe('wheel gestures', () => {
     const deltas = [8, 30, 60, 55, 40, 30, 22, 15, 10, 6, 4, 2, 1];
     const starts = deltas.map((d, i) => fresh(d, i * 16));
     expect(starts.filter(Boolean)).toHaveLength(1);
+  });
+
+  it('reads the ramp of a flick, as the fingers speed up, as the same gesture', () => {
+    const fresh = createWheelGestures();
+    const deltas = [2, 3, 10, 25, 48, 105, 200, 320, 300, 260, 180, 120, 80, 40, 20, 10, 5, 2];
+    expect(deltas.map((d, i) => fresh(d, i * 16)).filter(Boolean)).toHaveLength(1);
+  });
+
+  it('reads a wheel kept turning, or a slow steady drag, as one gesture', () => {
+    const fresh = createWheelGestures();
+    const turns = Array.from({ length: 80 }, (_, i) => fresh(100, i * 40));
+    expect(turns.filter(Boolean)).toHaveLength(1);
   });
 
   it('starts a new gesture after a pause, a flip or a fresh push over the tail', () => {
