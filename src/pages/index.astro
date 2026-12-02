@@ -131,14 +131,16 @@ const profiles = [work.contact.links.github, work.contact.links.linkedin];
 
   trackSections();
 
-  // THROWAWAY (proof for #92, never merge): a slower landing. 400 ms of work at startup and
-  // 25 ms on every scroll event, as a careless analytics or parallax script would add.
-  const busy = (ms: number): void => {
-    const end = performance.now() + ms;
-    while (performance.now() < end) Math.sqrt(Math.random());
+  // THROWAWAY (proof for #92, never merge): a slower landing. CPU work at startup and on every
+  // scroll event, as a careless analytics or parallax script would add. Counted in iterations,
+  // not milliseconds, so a slower CPU makes it slower.
+  const busy = (n: number): number => {
+    let x = 0;
+    for (let i = 0; i < n; i++) x += Math.sqrt(i);
+    return x;
   };
-  busy(400);
-  window.addEventListener('scroll', () => busy(25), { passive: true });
+  busy(40_000_000);
+  window.addEventListener('scroll', () => busy(2_000_000), { passive: true });
   // The sky is decoration: it waits for the first sign of a visitor, or a few seconds after load.
   let started = false;
   const start = (): void => {
