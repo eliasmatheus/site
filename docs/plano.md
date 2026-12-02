@@ -10,6 +10,7 @@ Cada fase termina com deploy funcionando. Uma cena só conta como pronta quando 
 - [x] Deploy de preview por PR (Cloudflare Pages ou Vercel). Vercel, projeto `eliasmatheus-site` no time `eliasmatheus-projects`, ligado ao repositório (Astro, `npm run build`, `dist/`, Node 22).
 - [x] Extrair o copy de `reference/prototype/World.dc.html` para `src/content/` (um arquivo por cena, inglês).
 - [x] `src/models/exposure.ts` e `src/models/footing.ts` com testes (ver `docs/modelos.md`).
+- [x] Gate de performance da landing (#92): orçamentos em `perf/budgets.json`, job `perf` no CI que falha quando `/` piora, e checagem depois de cada deploy de produção com rollback automático. Ver `docs/arquitetura.md#performance`.
 
 ## Fase 1 · Esqueleto
 
