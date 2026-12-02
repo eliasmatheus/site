@@ -78,20 +78,27 @@ jobs:
           path: dist/
       - name: Playwright version
         id: pw
-        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+        run: |
+          echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+          echo "month=$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
+      # Browsers and the .deb files of their system deps. The runner starts clean, so the
+      # deps still install every run, but from these files instead of a slow apt mirror.
+      # The month in the key picks up new Ubuntu packages now and then.
       - name: Cache Playwright browsers
         id: pw-cache
         uses: actions/cache@v4
         with:
-          path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}-${{ matrix.cache }}
+          path: |
+            ~/.cache/ms-playwright
+            ~/.cache/playwright-debs
+          key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}-${{ matrix.cache }}-${{ steps.pw.outputs.month }}
       - name: Install browsers and system deps
-        if: steps.pw-cache.outputs.cache-hit != 'true'
-        run: npx playwright install --with-deps ${{ matrix.browsers }}
-      # The runner starts clean, so the system libraries are not in the cache.
-      - name: Install system deps only
-        if: steps.pw-cache.outputs.cache-hit == 'true'
-        run: npx playwright install-deps ${{ matrix.browsers }}
+        run: |
+          echo 'Binary::apt::APT::Keep-Downloaded-Packages "true";' | sudo tee /etc/apt/apt.conf.d/99keep-debs
+          mkdir -p ~/.cache/playwright-debs
+          sudo cp ~/.cache/playwright-debs/*.deb /var/cache/apt/archives/ 2>/dev/null || true
+          npx playwright install --with-deps ${{ matrix.browsers }}
+          cp /var/cache/apt/archives/*.deb ~/.cache/playwright-debs/ 2>/dev/null || true
       - run: npx playwright test ${{ matrix.args }}
       - uses: actions/upload-artifact@v4
         if: failure()
