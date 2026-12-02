@@ -146,6 +146,7 @@ jobs:
         if: ${{ !cancelled() }}
         with:
           name: lighthouse-reports
+          include-hidden-files: true
           path: |
             .lighthouseci/reports/
             scroll.json
