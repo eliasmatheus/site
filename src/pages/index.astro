@@ -130,6 +130,15 @@ const profiles = [work.contact.links.github, work.contact.links.linkedin];
   import { startSky, trackSections } from '../landing/sky';
 
   trackSections();
+
+  // THROWAWAY (proof for #92, never merge): a slower landing. 400 ms of work at startup and
+  // 25 ms on every scroll event, as a careless analytics or parallax script would add.
+  const busy = (ms: number): void => {
+    const end = performance.now() + ms;
+    while (performance.now() < end) Math.sqrt(Math.random());
+  };
+  busy(400);
+  window.addEventListener('scroll', () => busy(25), { passive: true });
   // The sky is decoration: it waits for the first sign of a visitor, or a few seconds after load.
   let started = false;
   const start = (): void => {
