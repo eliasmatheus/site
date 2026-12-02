@@ -88,3 +88,9 @@ Das alternativas, ficam as que mais se aproximam do estilo visual do filme (paco
 - **07, por baixo dos anéis:** `07-under-rings-desktop-alt`. O planeta enorme quase todo no escuro, só a borda iluminada por trás, os anéis em arco e a nave minúscula como silhueta. A outra versão mostrava a nave grande contra os anéis claros, mais ilustração e menos escala.
 - **08, o wormhole:** `08-wormhole-desktop-alt`. Uma esfera escura e sutil que curva as estrelas e a Via Láctea em volta, como uma lente. A outra tinha uma galáxia espiral nítida dentro, mais cartão-postal. O shader atual (galáxia dentro, borda, lente) deve ir para esse tom: menos galáxia, mais distorção.
 - **15b, a aproximação do tesseract:** `15b-tesseract-approach-desktop-alt`. A treliça dourada com estantes acesas nos nós, vista de cima com os pés do astronauta, na paleta âmbar do tesseract do filme. Vira momento próprio (10b em `docs/viagem.md`), entre a esfera com a rachadura e a colmeia cúbica. A outra versão, cinza com fagulhas, repetia a colmeia do quadro 16.
+
+## Ritmo (02/12/2026, #86)
+
+- A mola da câmera saiu (`src/engine/follow.ts` não existe mais). A imagem, o texto, o HUD e os alertas saem do mesmo progresso; a suavidade vem do deslize da engine entre paradas (`docs/arquitetura.md`, "Ritmo").
+- Paradas na cena inteira, não só na partida: além das dez da partida, Elias no Off-axis (`atQ(0.36)`), o ponto de não retorno (`atQ(0.6)`), o primeiro alerta (`atQ(0.8)`) e a última fala com os quatro alertas (`LAST_LINE`, `atQ(0.91)`). O clarão começa em `FLASH_FROM` (0,95) e toca no voo para a The fall.
+- Voltando da queda, os alertas apagam também num corte (antes ficavam acesos se o progresso pulava direto para antes da queda).
