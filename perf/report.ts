@@ -99,8 +99,17 @@ if (args.scroll && existsSync(args.scroll)) {
     );
 }
 
+// The verdict of perf/verdict.ts, when there is one: a broken measurement says why.
+const verdict = existsSync('verdict.json')
+  ? (JSON.parse(readFileSync('verdict.json', 'utf8')) as { verdict: string; reasons: string[] })
+  : null;
+const verdictLines = verdict
+  ? [`**Verdict: ${verdict.verdict}**`, ...verdict.reasons.map((r) => `- ${r}`), '']
+  : [];
+
 console.log(
   [
+    ...verdictLines,
     `Median of ${budgets.runs} runs. Budgets: \`perf/budgets.json\`. The landing fails on a miss; the journey only warns.`,
     '',
     '| Page | Metric | Median | Budget | |',

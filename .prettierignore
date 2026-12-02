@@ -10,3 +10,5 @@ docs/
 CLAUDE.md
 .lighthouseci/
 scroll.json
+verdict.json
+attempts.md
