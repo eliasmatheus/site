@@ -286,11 +286,25 @@ test.describe('one live WebGL renderer', () => {
 
   test('the landing paints its sky without keeping a context', async ({ page }) => {
     await page.goto('/');
-    await expect(page.locator('[data-nebula]')).toHaveAttribute('data-ready', '', {
-      timeout: 20_000,
-    });
-    const { live, opened } = await census(page, 0);
-    expect(opened).toBeGreaterThan(0);
+    const nebula = page.locator('[data-nebula]');
+    await expect(nebula).toHaveAttribute('data-ready', '', { timeout: 20_000 });
+    // Where it can, the landing paints in a worker (src/landing/paint.ts), whose context this
+    // census cannot see; the fallback paints here. Either way nothing stays live, and the
+    // painting really arrived.
+    const { live, overlaps } = await census(page, 0);
     expect(live).toEqual([]);
+    expect(overlaps).toBe(0);
+    const lit = await nebula.evaluate((c: HTMLCanvasElement) => {
+      const copy = document.createElement('canvas');
+      copy.width = c.width;
+      copy.height = c.height;
+      const ctx = copy.getContext('2d');
+      ctx?.drawImage(c, 0, 0);
+      const data = ctx?.getImageData(0, 0, c.width, c.height).data ?? [];
+      let sum = 0;
+      for (let i = 0; i < data.length; i += 4) sum += (data[i] ?? 0) + (data[i + 1] ?? 0);
+      return sum;
+    });
+    expect(lit).toBeGreaterThan(0);
   });
 });
