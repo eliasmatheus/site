@@ -19,6 +19,9 @@ const budget = budgets.pages.landing.scroll;
 
 interface Run extends FrameStats {
   distance: number;
+  /** How far the page actually scrolled: a gesture that does not scroll would look smooth. */
+  scrolled: number;
+  scrollEvents: number;
 }
 
 /** Serves dist/ with `astro preview`, like the E2E suite. */
@@ -51,9 +54,15 @@ async function measureOnce(browser: Browser, url: string): Promise<Run> {
   });
 
   await page.evaluate(() => {
-    const w = window as unknown as { perfFrames: number[]; perfRecording: boolean };
+    const w = window as unknown as {
+      perfFrames: number[];
+      perfRecording: boolean;
+      perfScrolls: number;
+    };
     w.perfFrames = [];
     w.perfRecording = true;
+    w.perfScrolls = 0;
+    window.addEventListener('scroll', () => w.perfScrolls++, { passive: true });
     let last = 0;
     const tick = (now: number): void => {
       if (!w.perfRecording) return;
@@ -76,14 +85,28 @@ async function measureOnce(browser: Browser, url: string): Promise<Run> {
     gestureSourceType: 'touch',
   });
 
-  const deltas = await page.evaluate(() => {
-    const w = window as unknown as { perfFrames: number[]; perfRecording: boolean };
+  const { deltas, scrolled, scrollEvents } = await page.evaluate(() => {
+    const w = window as unknown as {
+      perfFrames: number[];
+      perfRecording: boolean;
+      perfScrolls: number;
+    };
     w.perfRecording = false;
-    return w.perfFrames;
+    return {
+      deltas: w.perfFrames,
+      scrolled: Math.round(window.scrollY),
+      scrollEvents: w.perfScrolls,
+    };
   });
   if (process.env['PERF_DEBUG']) console.log(deltas.map((d) => Math.round(d)).join(' '));
   await context.close();
-  return { distance, ...frameStats(deltas, budget.longFrameMs) };
+  // The frames only mean something if the page really moved under the finger.
+  if (scrolled < distance * 0.9 || scrollEvents < 10) {
+    throw new Error(
+      `The scroll gesture did not scroll the landing: ${scrolled} of ${distance}px, ${scrollEvents} scroll events.`,
+    );
+  }
+  return { distance, scrolled, scrollEvents, ...frameStats(deltas, budget.longFrameMs) };
 }
 
 async function main(): Promise<void> {
@@ -106,7 +129,8 @@ async function main(): Promise<void> {
       const r = await measureOnce(browser, url);
       results.push(r);
       console.log(
-        `run ${i + 1}: ${r.frames} frames over ${r.distance}px, ${r.longFrames} over ${budget.longFrameMs} ms ` +
+        `run ${i + 1}: ${r.frames} frames, scrolled ${r.scrolled} of ${r.distance}px (${r.scrollEvents} scroll events), ` +
+          `${r.longFrames} over ${budget.longFrameMs} ms ` +
           `(${r.longFramesPct.toFixed(1)}%), p95 ${r.p95FrameMs.toFixed(1)} ms, worst ${r.worstFrameMs.toFixed(1)} ms`,
       );
     }
