@@ -194,6 +194,7 @@ export function createPacer(stops: () => Stops, reduced: () => boolean): Pacer {
   let holding = false;
   let touch:
     | {
+        x0: number;
         y0: number;
         s0: number;
         t0: number;
@@ -335,6 +336,7 @@ export function createPacer(stops: () => Stops, reduced: () => boolean): Pacer {
     momentum = false;
     // A swipe during a glide queues the next stop; the glide keeps playing under the finger.
     touch = {
+      x0: t.clientX,
       y0: t.clientY,
       s0: window.scrollY,
       t0: e.timeStamp,
@@ -345,17 +347,17 @@ export function createPacer(stops: () => Stops, reduced: () => boolean): Pacer {
     };
   };
 
-  /** A swipe from `y` lands on a stop whichever way it goes: the page holds the finger. */
-  const paged = (y: number): boolean => {
-    const st = stops();
-    const h = window.innerHeight;
-    return stopFor(st, y, h) !== undefined || stopFor(st, y, -h) !== undefined;
-  };
+  /** A swipe from `y` in direction `dir` lands on a stop: the page holds the finger. */
+  const paged = (y: number, dir: number): boolean =>
+    dir !== 0 && stopFor(stops(), y, dir * window.innerHeight) !== undefined;
+  /** Pinch-zoomed in: the finger pans the zoomed page, the browser's job. */
+  const zoomed = (): boolean => (window.visualViewport?.scale ?? 1) > 1.01;
 
   const onTouchMove = (e: TouchEvent): void => {
     const t = e.touches[0];
     if (!touch || !t) return;
     const dy = touch.y0 - t.clientY;
+    const dx = t.clientX - touch.x0;
     const dt = e.timeStamp - touch.tm;
     if (dt > 0) touch.v = (dy - touch.dy) / dt;
     touch.tm = e.timeStamp;
@@ -365,17 +367,20 @@ export function createPacer(stops: () => Stops, reduced: () => boolean): Pacer {
       return;
     }
     if (touch.mode === 'wait') {
+      // Sideways, or on a pinch-zoomed page, the finger pans: the browser's, not a beat.
+      const pan = zoomed() || Math.abs(dx) > Math.abs(dy);
       if (Math.abs(dy) < 8) {
-        // Inside the journey, even the first few px are the page's: on iOS, one move left to
-        // the browser starts a native scroll, and after it no move can be cancelled.
-        if (e.cancelable && paged(touch.s0)) e.preventDefault();
+        // Towards a stop, even the first few px are the page's: on iOS, one move left to the
+        // browser starts a native scroll, and after it no move can be cancelled. Away from the
+        // journey (up from its first stop, back to the landing) they stay the browser's.
+        if (e.cancelable && !pan && paged(touch.s0, Math.sign(dy))) e.preventDefault();
         return;
       }
       // A swipe inside the journey, or within a screen of it, is paged: it lands on the next
       // stop (or the first). One from further away (the landing) scrolls natively and its
       // momentum is caught at the first stop it crosses.
       const to = stopFor(stops(), touch.s0, Math.sign(dy) * window.innerHeight);
-      touch.mode = to !== undefined && e.cancelable ? 'page' : 'native';
+      touch.mode = to !== undefined && e.cancelable && !pan ? 'page' : 'native';
       touch.to = to;
     }
     if (touch.mode !== 'page' || touch.to === undefined) return;

@@ -500,6 +500,73 @@ test.describe('pacing', () => {
     await expect.poll(() => scrollTop(page), { timeout: 20_000 }).toBe(stops[6]);
   });
 
+  test('a swipe up from the first stop, or the door, goes back to the landing', async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(!isMobile, 'touch');
+    await page.goto('/');
+    const stops = await stopsFor(page);
+    const first = stops[0] ?? 0;
+    const vh = await page.evaluate(() => window.innerHeight);
+    for (const from of [first, first - Math.round(vh * 0.5)]) {
+      await goTo(page, from);
+      // No stop that way: the browser takes the swipe from its first move.
+      expect(await swipe(page, -1), `from ${from}: the swipe went native`).toBe(true);
+      expect(await rest(page, from), `from ${from}: back on the landing`).toBeLessThan(from);
+    }
+  });
+
+  test('a sideways drag in the journey is left to the browser', async ({ page, isMobile }) => {
+    test.skip(!isMobile, 'touch');
+    await page.goto('/journey');
+    const stops = await stopsFor(page);
+    await goTo(page, stops[5] ?? 0);
+    const held = await page.evaluate(async () => {
+      const target = document.elementFromPoint(innerWidth / 2, innerHeight / 2) ?? document.body;
+      const make = (type: string, x: number, y: number): Event => {
+        const touch = { identifier: 1, target, clientX: x, clientY: y };
+        const ev = new Event(type, { cancelable: true, bubbles: true });
+        Object.defineProperty(ev, 'touches', { value: type === 'touchend' ? [] : [touch] });
+        Object.defineProperty(ev, 'changedTouches', { value: [touch] });
+        return ev;
+      };
+      const y = innerHeight / 2;
+      target.dispatchEvent(make('touchstart', 100, y));
+      const prevented: boolean[] = [];
+      for (const [dx, dy] of [
+        [3, 1],
+        [8, 2],
+        [20, 3],
+        [40, 5],
+      ] as const) {
+        const ev = make('touchmove', 100 + dx, y - dy);
+        target.dispatchEvent(ev);
+        prevented.push(ev.defaultPrevented);
+      }
+      target.dispatchEvent(make('touchend', 140, y - 5));
+      return prevented;
+    });
+    expect(held, 'touchmoves the page cancelled').toEqual([false, false, false, false]);
+    expect(await scrollTop(page)).toBe(stops[5]);
+  });
+
+  test('pinch-zoomed in, a swipe pans the page instead of moving a beat', async ({
+    page,
+    isMobile,
+    browserName,
+  }) => {
+    test.skip(!isMobile || browserName !== 'chromium', 'zoom is set through Chromium (CDP)');
+    await page.goto('/journey');
+    const stops = await stopsFor(page);
+    await goTo(page, stops[5] ?? 0);
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Emulation.setPageScaleFactor', { pageScaleFactor: 2 });
+    await expect.poll(() => page.evaluate(() => window.visualViewport?.scale ?? 1)).toBe(2);
+    expect(await swipe(page), 'the browser took the swipe').toBe(true);
+    await cdp.send('Emulation.setPageScaleFactor', { pageScaleFactor: 1 });
+  });
+
   test('from the landing, the journey glides in, it does not cut', async ({ page, isMobile }) => {
     test.setTimeout(60_000);
     await page.goto('/');
