@@ -1,11 +1,11 @@
 /**
- * Horizon controller. Scroll (the dwell progress) drives the camera, the copy and the fall;
+ * Horizon controller. Scroll (the scene's progress) drives the camera, the copy and the fall,
+ * all from the same value, so the picture and the words never part;
  * a render loop draws the shader and the lens flare only while the layer is visible. The
  * shader lives only while the scene owns the page's one WebGL context (onBuild, onFree).
  * The shader starts on the first sign of a visitor (pointer, touch, scroll or key) so the
  * text paints first, and quality drops on its own when frames run slow.
  */
-import { createFollow } from '../../engine/follow';
 import { createGlSlot } from '../gl-slot';
 import { createSettle } from '../settle';
 import type { SceneController } from '../registry';
@@ -14,6 +14,7 @@ import {
   CLOSE_SHARE,
   UNDER_SHARE,
   DEPARTURE_END,
+  FLASH_FROM,
   horizonFrame,
   instruments,
   smooth,
@@ -656,15 +657,9 @@ const horizonScene: SceneController = ({ el, mode }) => {
   const flare = createFlare();
 
   let p = 0;
-  // The camera follows the scroll with some mass: moves start and end slow.
-  // Heavier in the departure: a wheel click pushes it gently and the motion carries on
-  // between clicks, and it never plays faster than a film would.
-  const view = createFollow(1.8);
-  /** Departure pace: the whole planet flyby takes at least about eight seconds. */
-  const FILM_SPEED = 0.022;
-  /** Going back, the tape rewinds: about five times the film's pace, visibly a rewind. */
-  const REWIND_SPEED = 0.11;
-  let rewinding = false;
+  /** The progress the last frame drew, and how fast it moves (progress per second). */
+  let drawn = 0;
+  let speed = 0;
   let beat = 0;
   let alertsUp = -1;
   let renderer: Renderer | null = null;
@@ -715,26 +710,19 @@ const horizonScene: SceneController = ({ el, mode }) => {
     last = now;
     const w = el.clientWidth;
     const h = el.clientHeight;
-    // The camera never jumps through the departure: a fast flick still plays every take at
-    // the film's pace, and going back rewinds. Only past it (the black hole) does a far jump
-    // cut straight there.
-    const inFilm = view.value < DEPARTURE_END || p < DEPARTURE_END;
-    if (reduce || (!inFilm && Math.abs(p - view.value) > 0.3)) {
-      view.snap(p);
-      operator.ready = false;
-    }
-    const back = p < view.value;
-    const shown = view.step(p, dt, inFilm ? (back ? REWIND_SPEED : FILM_SPEED) : 0.25);
-    const rewind = inFilm && view.speed < -0.01;
-    if (rewind !== rewinding) {
-      rewinding = rewind;
-      window.dispatchEvent(new CustomEvent('journey:rewind', { detail: rewind }));
-    }
+    // The picture is the scroll, like the copy: the engine's glide (src/engine/pacing.ts)
+    // gives each beat its time. A far jump (an anchor, the scroll bar) is a cut.
+    const shown = p;
+    const cut = Math.abs(shown - drawn) > 0.05;
+    if (reduce || cut) operator.ready = false;
+    const moved = cut ? 0 : (shown - drawn) / Math.max(dt, 1e-3);
+    speed += (moved - speed) * Math.min(1, dt * 8);
+    drawn = shown;
     const f = horizonFrame(shown, w / Math.max(1, h));
     // Moving fast through the wormhole, the sparks rush faster; in the calm they slow away to
     // nothing, and the still sky does not move at all.
     const rush = (1 + f.turbulence * 2) * (1 - f.calm * 0.9) * (1 - f.still);
-    clock += dt * (reduce ? 0.3 : (1 + Math.min(5, Math.abs(view.speed) * 40)) * rush);
+    clock += dt * (reduce ? 0.3 : (1 + Math.min(5, Math.abs(speed) * 40)) * rush);
     diskTime += dt * (reduce ? 0.25 : 1);
 
     // In the tunnel the view shakes and bright parts of the universe flash past.
@@ -752,7 +740,7 @@ const horizonScene: SceneController = ({ el, mode }) => {
           ? `translate(${((Math.random() - 0.5) * quake).toFixed(1)}px, ${((Math.random() - 0.5) * quake).toFixed(1)}px)`
           : '';
     }
-    if (flash) flash.style.opacity = String(smooth(0.94, 1, shown));
+    if (flash) flash.style.opacity = String(smooth(FLASH_FROM, 1, shown));
     if (vignette) vignette.style.opacity = String(f.fall * 0.9);
 
     if (renderer) {
@@ -870,17 +858,14 @@ const horizonScene: SceneController = ({ el, mode }) => {
     },
     onShow() {
       visible = true;
-      view.snap(p);
+      drawn = p;
+      speed = 0;
       operator.ready = false;
       start();
       run();
     },
     onHide() {
       visible = false;
-      if (rewinding) {
-        rewinding = false;
-        window.dispatchEvent(new CustomEvent('journey:rewind', { detail: false }));
-      }
       stop();
     },
     onProgress(progress) {
@@ -899,13 +884,16 @@ const horizonScene: SceneController = ({ el, mode }) => {
       // The still planet follows the film: dark first, then the planet comes up.
       if (stillPlanet) stillPlanet.style.opacity = p > DEPARTURE_END ? '' : f.planet.toFixed(3);
       hud?.toggleAttribute('data-on', f.fall > 0.02 && f.fall < 0.97);
-      if (f.fall <= 0) return;
       const ins = instruments(f);
-      if (dist) dist.textContent = `${ins.distance.toFixed(2)} rs`;
-      if (time) time.textContent = `×${ins.dilation.toFixed(3)}`;
-      if (hull) hull.textContent = `${ins.hull}%`;
-      if (hullBar) hullBar.style.transform = `scaleX(${ins.hull / 100})`;
-      hullRow?.toggleAttribute('data-bad', ins.hull < 50);
+      // Before the fall no alert is up: a cut back from the fall (reduced motion, an anchor)
+      // clears them too.
+      if (f.fall > 0) {
+        if (dist) dist.textContent = `${ins.distance.toFixed(2)} rs`;
+        if (time) time.textContent = `×${ins.dilation.toFixed(3)}`;
+        if (hull) hull.textContent = `${ins.hull}%`;
+        if (hullBar) hullBar.style.transform = `scaleX(${ins.hull / 100})`;
+        hullRow?.toggleAttribute('data-bad', ins.hull < 50);
+      }
       if (ins.alerts !== alertsUp) {
         alertsUp = ins.alerts;
         alerts.forEach((a, i) => a.toggleAttribute('data-on', i < ins.alerts));

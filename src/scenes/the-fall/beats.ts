@@ -1,5 +1,5 @@
 /**
- * The fall: maps the scene's dwell progress (0 to 1) to the descent and the overlays. Pure.
+ * The fall: maps the scene's progress (0 to 1) to the descent and the overlays. Pure.
  *
  *   0    to 0.03  the white flash of the fall fades; a slow tumble settles
  *   0.03 to 0.82  free fall down the shaft, then a diagonal glide past four memories
@@ -21,13 +21,31 @@ export const THROUGH_END = 0.9;
 /** Inverse of the smoothstep in `fallAt`: the progress that reaches a point of the path. */
 const unsmooth = (y: number): number => 0.5 - Math.sin(Math.asin(1 - 2 * y) / 3);
 
-/** When each memory is passed, in dwell progress. */
+/** When each memory is passed, in scene progress. */
 export const GAPS: readonly { at: number }[] = MEMORY_T.map((t) => ({
   at: FALL_START + (FALL_END - FALL_START) * unsmooth(t),
 }));
 
 /** The first computer waits at the bottom: the descent slows on it. */
 export const BOTTOM_AT = 0.79;
+
+/** The old computer's screens: loading, then the save file, then its menu. */
+export const SAVE_AT = 0.93;
+export const MENU_AT = 0.96;
+
+/**
+ * The scene's stops, one gesture each (src/engine/pacing.ts): the title once the white has
+ * gone, each memory as it is passed, the first computer at the bottom, the iris open on its
+ * screen, the save file and the menu.
+ */
+export const FALL_STOPS: readonly number[] = [
+  0.06,
+  ...GAPS.map((g) => g.at),
+  BOTTOM_AT,
+  THROUGH_END,
+  (SAVE_AT + MENU_AT) / 2,
+  1,
+];
 
 /** How far along the path (0 to 1, src/scenes/the-fall/path.ts) the camera is. */
 export const fallAt = (p: number): number => smooth(FALL_START, FALL_END, p);
@@ -69,6 +87,6 @@ export function fallState(p: number): FallState {
     intro: smooth(0.004, 0.025, p) * (1 - smooth(0.1, 0.14, p)),
     glimpse,
     hole,
-    retro: p < 0.93 ? 0 : p < 0.96 ? 1 : 2,
+    retro: p < SAVE_AT ? 0 : p < MENU_AT ? 1 : 2,
   };
 }

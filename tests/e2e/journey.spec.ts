@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { MODE_CONFIG } from '../../src/engine/engine';
-import { createTimeline } from '../../src/engine/timeline';
+import { createTimeline, scrollFor } from '../../src/engine/timeline';
 import { SCENES } from '../../src/scenes/registry';
 
 const [first, second] = SCENES;
@@ -8,7 +8,7 @@ if (!first || !second) throw new Error('The journey needs at least two scenes.')
 /** Scroll (px) where the flight from the first scene to the second starts, per mode. */
 const firstFlight = (mode: string | null): number => {
   const m = mode === 'stack' || mode === 'fade' ? mode : 'fly';
-  return (createTimeline(SCENES, MODE_CONFIG[m]).starts[0] ?? 0) + first.dwell;
+  return scrollFor(createTimeline(SCENES, MODE_CONFIG[m]), 0, first.stops.at(-1) ?? 0);
 };
 
 const active = (page: Page) => page.locator('[data-stage]').getAttribute('data-active');
@@ -48,7 +48,7 @@ test.describe('journey', () => {
   test('the scene waiting in depth never paints over the current one', async ({ page }) => {
     await page.goto('/journey');
     const mode = await page.locator('[data-stage]').getAttribute('data-mode');
-    await page.evaluate((y) => window.scrollTo(0, y), firstFlight(mode) - 100);
+    await page.evaluate((y) => window.scrollTo(0, y), Math.max(0, firstFlight(mode) - 100));
     await expect.poll(() => active(page)).toBe(first.id);
     const topmost = await page.evaluate(() => {
       const el = document.elementFromPoint(window.innerWidth / 2, window.innerHeight / 2);
@@ -103,7 +103,7 @@ test.describe('journey', () => {
     test.slow();
     await page.goto('/journey');
     const mode = await page.locator('[data-stage]').getAttribute('data-mode');
-    const travel = mode === 'fly' ? 1000 : 600;
+    const travel = MODE_CONFIG[mode === 'stack' ? 'stack' : 'fly'].step;
     for (let u = 0; u <= 1; u += 0.125) {
       await page.evaluate((y) => window.scrollTo(0, y), firstFlight(mode) + u * travel);
       await expect

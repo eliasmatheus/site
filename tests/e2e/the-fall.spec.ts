@@ -1,20 +1,18 @@
 import { expect, test, type Page } from '@playwright/test';
 import { MODE_CONFIG } from '../../src/engine/engine';
 import type { StageMode } from '../../src/engine/layers';
-import { createTimeline } from '../../src/engine/timeline';
+import { createTimeline, scrollFor } from '../../src/engine/timeline';
 import { SCENES } from '../../src/scenes/registry';
 import { BOTTOM_AT, GAPS } from '../../src/scenes/the-fall/beats';
 
 const index = SCENES.findIndex((s) => s.id === 'the-fall');
-const dwell = SCENES[index]?.dwell ?? 0;
 const scene = (page: Page) => page.locator('[data-scene="the-fall"]');
 
-/** Scroll to a point of The fall's dwell (0 to 1). */
+/** Scroll to a point of The fall (0 to 1). */
 const at = async (page: Page, p: number) => {
   const mode = ((await page.locator('[data-stage]').getAttribute('data-mode')) ??
     'fly') as StageMode;
-  const start = createTimeline(SCENES, MODE_CONFIG[mode]).starts[index] ?? 0;
-  const y = Math.round(start + dwell * p);
+  const y = Math.round(scrollFor(createTimeline(SCENES, MODE_CONFIG[mode]), index, p));
   await expect
     .poll(() =>
       page.evaluate((top) => {

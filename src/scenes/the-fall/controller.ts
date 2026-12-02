@@ -1,6 +1,6 @@
 /**
- * The fall controller. Scroll (the dwell progress) drives the overlays at once and the descent
- * through a spring; a render loop draws the tesseract only while the layer is visible. three.js
+ * The fall controller. Scroll (the scene's progress) drives the overlays and the descent, both
+ * from the same value; a render loop draws the tesseract only while the layer is visible. three.js
  * loads on the first sign of a visitor (scroll, pointer, touch or key), so it never weighs on
  * the first paint. The world is built only while the scene owns the page's one WebGL context
  * (onBuild) and torn down when it gives it back (onFree), leaving its last frame as a still.
@@ -8,7 +8,6 @@
  * still opens.
  */
 import { theFall } from '../../content/the-fall';
-import { createFollow } from '../../engine/follow';
 import { createGlSlot } from '../gl-slot';
 import { createSettle } from '../settle';
 import type { SceneController } from '../registry';
@@ -43,14 +42,9 @@ const theFallScene: SceneController = ({ el, mode }) => {
   let visible = false;
   let raf = 0;
   let p = 0;
-  // The camera follows the scroll with mass: a flick becomes one flight that starts and ends
-  // slow. Copy and overlays stay on the raw scroll.
-  const view = createFollow(3.6);
-  /** The fall plays at most this fast (dwell per second), so a flick never skips it. */
-  const FALL_SPEED = 0.16;
-  /** Going back, the tape rewinds, visibly faster. */
-  const REWIND_SPEED = 0.5;
-  let rewinding = false;
+  /** The progress the last frame drew, and how fast it moves (progress per second). */
+  let drawn = 0;
+  let pace = 0;
   let lastTime = 0;
   let glimpseAt = -2;
   let screen = -1;
@@ -70,15 +64,15 @@ const theFallScene: SceneController = ({ el, mode }) => {
     look.y += (look.ty - look.y) * 0.05;
     const dt = lastTime ? Math.min(0.1, (now - lastTime) / 1000) : 1 / 60;
     lastTime = now;
-    if (still) view.snap(p);
-    const s = fallState(view.step(p, dt, p < view.value ? REWIND_SPEED : FALL_SPEED));
-    const rewind = !still && view.speed < -0.02;
-    if (rewind !== rewinding) {
-      rewinding = rewind;
-      window.dispatchEvent(new CustomEvent('journey:rewind', { detail: rewind }));
-    }
-    // Progress per second: a hard flick is about 0.3.
-    const speed = Math.min(1, Math.abs(view.speed) / 0.3);
+    // The descent is the scroll, like the overlays: the engine's glide (src/engine/pacing.ts)
+    // gives each beat its time.
+    const s = fallState(p);
+    // A far jump (an anchor, the scroll bar) is not a rush down the shaft.
+    const moved = Math.abs(p - drawn) > 0.2 ? 0 : (p - drawn) / dt;
+    pace = still ? 0 : pace + (moved - pace) * Math.min(1, dt * 8);
+    drawn = p;
+    // Progress per second: one beat of the shaft in a glide is about 0.3.
+    const speed = Math.min(1, Math.abs(pace) / 0.3);
     const fresh = !last;
     last = { fall: s.fall, through: s.through, lookX: look.x, lookY: look.y, speed, now };
     world.draw(last);
@@ -152,16 +146,13 @@ const theFallScene: SceneController = ({ el, mode }) => {
     },
     onShow() {
       visible = true;
-      view.snap(p);
+      drawn = p;
+      pace = 0;
       lastTime = 0;
       window.addEventListener('pointermove', onPointer, { passive: true });
       run();
     },
     onHide() {
-      if (rewinding) {
-        rewinding = false;
-        window.dispatchEvent(new CustomEvent('journey:rewind', { detail: false }));
-      }
       visible = false;
       window.removeEventListener('pointermove', onPointer);
       cancelAnimationFrame(raf);

@@ -39,10 +39,15 @@ describe('glOwner', () => {
   });
 
   it('keeps one owner, and only visible scenes, through a whole journey down and back up', () => {
-    const scenes = Array.from({ length: 12 }, (_, i) => ({ id: `s${i}`, dwell: 800, x: 0, y: 0 }));
+    const scenes = Array.from({ length: 12 }, (_, i) => ({
+      id: `s${i}`,
+      stops: [0, 1],
+      x: 0,
+      y: 0,
+    }));
     const gl = scenes.map((_, i) => i % 3 !== 2);
     for (const mode of ['fly', 'stack', 'fade'] as StageMode[]) {
-      const tl = createTimeline(scenes, { travel: 1000, zStep: 3000 });
+      const tl = createTimeline(scenes, { step: 1000, zStep: 3000 });
       let owner = -1;
       let handoffs = 0;
       const path = Array.from({ length: 1101 }, (_, k) => (k / 1100) * 11);
