@@ -15,11 +15,8 @@ Quem está com pressa resolve tudo aqui em 10 segundos: quem é, o que faz, onde
 ## Tempero
 
 - Céu escuro com estrelas discretas e leve paralaxe.
-- Nebulosa no estilo da árvore de habilidades do Skyrim (homenagem só no estilo): uma pintura larga e parada do céu (faixa de gás com filamentos, faixas de poeira escura, aglomerados de estrelas), 1,7 tela de largura, pintada uma vez em WebGL. Paleta de Duna: Parte Três (referências do Elias, pôsteres e teasers): preto azulado com verde-azulado e um brilho ciano no alto do céu, laranja-dourado de especiaria embaixo, realces cor de areia e partículas douradas de poeira no ar quente. A troca entre frio e quente é curta para não virar verde-oliva.
-- O céu fica escuro (17% de opacidade em repouso). A luz em volta do mouse acende a nebulosa por inteiro, com um rastro que se apaga em ~2,5 s.
-- No celular o dedo é o mouse: tocar e arrastar (o próprio gesto de rolar) acende a nebulosa sob o dedo, com o mesmo rastro (eventos de toque continuam durante o scroll; os de ponteiro são cancelados). Sem dedo na tela, uma única luz desliza devagar pelo céu (força 0,6) e volta 1,2 s depois que o dedo sai, entrando e saindo suave, sem piscar. Ao deslizar entre seções, o céu clareia mais no celular (até +45%) do que no desktop (+23%).
-- A nebulosa não se mexe; o que muda é para onde olhamos. Cada parte da página tem um ponto no céu (About, Experience, Projects, a porta). Ao rolar até outra parte, a vista desliza até lá e o céu clareia um pouco durante o movimento. O mouse inclina a vista de leve. Uma camada de estrelas mais próxima anda um pouco mais rápido (paralaxe).
-- Histórico: a primeira versão (gás revelado só pelo cursor) parecia arte abstrata; a segunda (nebulosa parada e clara, frio à esquerda e quente à direita) perdeu o contraste. A atual junta os desenhos da segunda com a luz da primeira, na paleta de Duna: Parte Três. No celular, a primeira luz que passeia era fraca demais e o céu parecia só estrelas; a segunda piscava (só soltava um ponto novo quando o anterior apagava). Em telas em pé, a faixa de gás se abre na vertical (proporcional à largura sobre a altura da tela) para o topo da página não ficar sem nebulosa. Testado no WebKit emulando iPhone 13; ainda falta o Simulator do Xcode ou um iPhone real.
+- Fundo parado em CSS (02/12/2026, issue #91): um gradiente escuro, frio no alto e com uma névoa quente embaixo, pintado uma vez, sem WebGL. É provisório: o visual vai ser refinado por um agente de design.
+- Histórico: até 02/12/2026 havia uma nebulosa no estilo da árvore de habilidades do Skyrim, pintada uma vez em WebGL (1,7 tela de largura, paleta de Duna: Parte Três), com uma vista que deslizava entre pontos do céu por seção e uma luz em volta do mouse (no celular, sob o dedo e uma luz que passeava). O Elias decidiu tirá-la para simplificar a landing: a luz era uma máscara CSS numa cópia da pintura que repintava a camada inteira a cada quadro, e o primeiro scroll ou toque rodava o shader dentro do evento. Era o stutter da issue #91. O código está no histórico do git (`src/landing/nebula.ts`, `view.ts`, `trail.ts`) e na PR #95, que tentou otimizá-la (worker com `OffscreenCanvas`) antes da decisão.
 - Um satélite pequeno orbitando ao lado do nome.
 - Itens da lista se destacam ao passar o mouse (os outros esmaecem).
 
@@ -38,11 +35,11 @@ Quem está com pressa resolve tudo aqui em 10 segundos: quem é, o que faz, onde
 
 ## Implementação
 
-- Página: `src/pages/index.astro`. Conteúdo: `src/content/landing.ts` + `src/content/work.ts`. Céu: `src/landing/` (`sky.ts`, `nebula.ts`, `view.ts` e `trail.ts` com testes).
+- Página: `src/pages/index.astro`. Conteúdo: `src/content/landing.ts` + `src/content/work.ts`. Céu: `src/landing/sky.ts` (estrelas e o planeta da porta, em 2D) e o fundo em CSS (`.backdrop`).
 - A jornada está em `/` logo abaixo da porta (componente `src/components/Journey.astro`, com `below`) e também sozinha em `/journey`. `/work` redireciona para `/` (308 na Vercel via `vercel.json`, meta refresh no build estático).
 - O céu só liga na primeira interação (mouse, toque, scroll, tecla) ou 3 s depois do load, para não pesar no LCP nem no TBT.
-- Vista: `src/landing/view.ts` (pontos por seção, inclinação do mouse, suavização e brilho, com testes). Luz: `src/landing/trail.ts` (rastro, luz que passeia e a máscara CSS de uma cópia acesa da pintura, com testes). A nebulosa é repintada só quando muda a largura da janela. O rastro se apaga pelo tempo real, mesmo com quadros lentos. O texto do registro tem sombra escura.
-- Reduced motion: a vista pula direto para o ponto da seção, sem deslizar nem brilhar.
+- Estrelas: 200 pontos num canvas do tamanho da tela, com paralaxe vertical leve e cintilar. O planeta e os anéis da porta são desenhados uma vez num canvas fora da tela; a cada quadro só se copia a imagem e se desenha a estrela que pulsa. Tamanhos de tela e do planeta são lidos no resize (`ResizeObserver`), nunca dentro do quadro. O texto do registro tem sombra escura.
+- Reduced motion: estrelas e planeta parados, redesenhados só quando a página rola.
 - O "About" está em rascunho com fatos que já estão no site (estruturas, igrejas, sondagens, 2020, pagamentos, internet banking, agritech). Revisar com o Elias.
 
 Prints: `docs/screens/fase-4/landing-*.jpg`.

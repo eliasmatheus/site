@@ -50,6 +50,7 @@ Não é a versão desktop encolhida. A narrativa é a mesma; a encenação muda.
 - JS inicial da home < 100 KB gzip. three.js e cenas pesadas por import dinâmico.
 - Imagens AVIF com fallback WebP, `srcset`, dimensões fixas. Fontes com `font-display: swap` e subset.
 - Canvas e animações param quando a cena não está visível.
+- **A landing é a métrica mais importante do site (regra do Elias, 02/12/2026):** nenhuma queda de performance em `/` é aceitável; a jornada pode ser menos rígida. Mudanças no céu da landing são medidas com trace (CDP, CPU 4x mais lenta, 390 px e desktop) antes e depois, além do Lighthouse mobile. O que a issue #91 ensinou: nada que mude a cada quadro pode repintar uma camada grande (máscara CSS, filtro, gradiente animado); nenhuma leitura de layout dentro do quadro; nada de trabalho longo (WebGL, shader) dentro de um gesto. A landing hoje não abre nenhum contexto WebGL (a nebulosa saiu, ver `docs/cenas/landing.md`); o trecho sobre a nebulosa em "Um renderer WebGL vivo por vez" e o evento `journey:gl` da engine ficaram sem uso e saem depois da PR #87, que mexe nesses arquivos.
 
 ## Acessibilidade
 
