@@ -77,3 +77,8 @@ Em aberto: a memória das estruturas ainda passa perto da borda do quadro; no ce
 ## Estantes nos nós (30/11/2026)
 
 Decidido pelo Elias: as estantes nos nós do tesseract fazem parte da cena, não são easter egg (#35). Cada cruzamento de vigas pode carregar uma estante acesa, como no quadro 17 e na aproximação 15b (versão `-alt`, a treliça dourada). Vale a regra das homenagens: estilo próprio, sem copiar assets do filme.
+
+## Ritmo (02/12/2026, #86)
+
+- A mola da câmera saiu; a descida e as sobreposições saem do mesmo progresso, e a suavidade vem do deslize da engine (`docs/arquitetura.md`, "Ritmo").
+- As paradas voltaram, agora pela regra da jornada inteira (`FALL_STOPS`): o título depois do branco, cada memória, o primeiro computador, a íris aberta, o save e o menu. O branco que se desfaz toca no voo que chega da Horizon.

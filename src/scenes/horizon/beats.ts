@@ -1,9 +1,9 @@
 /**
- * Horizon timeline: the scene's dwell (0 to 1) mapped to the departure (the ringed planet,
+ * Horizon timeline: the scene's progress (0 to 1) mapped to the departure (the ringed planet,
  * the wormhole, the tunnel, the calm, a still sky) and then the camera around the black hole,
  * the fall and the instruments. Pure functions, no DOM. docs/viagem.md, acts I and II.
  *
- * The black hole part keeps its own timeline (`q`, 0.2 to 1) and is mapped onto the dwell
+ * The black hole part keeps its own timeline (`q`, 0.2 to 1) and is mapped onto the progress
  * after the departure, so its beats and framings did not have to change.
  */
 
@@ -32,10 +32,31 @@ export const DEPARTURE_END = 0.5;
 export const CLOSE_SHARE = 0.45;
 export const UNDER_SHARE = 0.85;
 const take = (share: number): number => PAN_END + (PLANET_END - PAN_END) * share;
+
+/** The black hole's own timeline (q). */
+const Q_START = 0.2;
+/** Drifting in to the Off-axis view. */
+export const ARRIVE_END = 0.46;
+/** The dive towards the hole starts. */
+export const DIVE_START = 0.5;
+/** Instruments, shaking and alerts. */
+export const FALL_START = 0.7;
+
+/** Scene progress where the black hole timeline reaches q. */
+export const atQ = (q: number): number =>
+  DEPARTURE_END + ((q - Q_START) / (1 - Q_START)) * (1 - DEPARTURE_END);
+
+/** The last line, every alert up, just before the flash (FLASH_FROM). */
+export const LAST_LINE = atQ(0.91);
+/** The white flash of the fall into the next scene, from here to the end. */
+export const FLASH_FROM = 0.95;
+
 /**
- * Stops through the departure: one gesture plays one beat (the first frame, the pan, each
- * take, the way to the wormhole, its mouth, the tunnel, the calm, the still sky), so a fast
- * flick never skips the story. Past the last one the scroll is native again.
+ * The scene's stops, one gesture each (src/engine/pacing.ts). Through the departure: the first
+ * frame, the pan, each take, the way to the wormhole, its mouth, the tunnel, the calm, the still
+ * sky. Then the black hole, on its own timeline: Elias at the Off-axis view, the dive and its
+ * point of no return, the first alert, the last line with every alert up. The next
+ * gesture is the flash and the fall into the next scene.
  */
 export const HORIZON_STOPS: readonly number[] = [
   0,
@@ -48,21 +69,13 @@ export const HORIZON_STOPS: readonly number[] = [
   TUNNEL_END,
   CALM_END,
   DEPARTURE_END,
+  atQ(0.36),
+  atQ(0.6),
+  atQ(0.8),
+  LAST_LINE,
 ];
 
-/** The black hole's own timeline (q). */
-const Q_START = 0.2;
-/** Drifting in to the Off-axis view. */
-export const ARRIVE_END = 0.46;
-/** The dive towards the hole starts. */
-export const DIVE_START = 0.5;
-/** Instruments, shaking and alerts. */
-export const FALL_START = 0.7;
-
-/** Dwell progress where the black hole timeline reaches q. */
-export const atQ = (q: number): number =>
-  DEPARTURE_END + ((q - Q_START) / (1 - Q_START)) * (1 - DEPARTURE_END);
-/** Black hole timeline at dwell progress p (Q_START before the departure ends). */
+/** Black hole timeline at scene progress p (Q_START before the departure ends). */
 const qAt = (p: number): number =>
   p <= DEPARTURE_END
     ? Q_START

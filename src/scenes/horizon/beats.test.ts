@@ -8,6 +8,9 @@ import {
   DAWN_END,
   DEPARTURE_END,
   FALL_START as FALL_Q,
+  FLASH_FROM,
+  HORIZON_STOPS,
+  LAST_LINE,
   horizonFrame,
   instruments,
   MOUTH_AT,
@@ -120,5 +123,14 @@ describe('beatAt', () => {
     expect(beatAt(atQ(0.6))).toBe(2);
     expect(beatAt(atQ(0.8))).toBe(-1);
     expect(beatAt(atQ(0.95))).toBe(3);
+  });
+});
+
+describe('stops', () => {
+  it('rest on each black hole beat: Elias, the point of no return, an alert, the last line', () => {
+    const hole = HORIZON_STOPS.filter((p) => p > DEPARTURE_END);
+    expect(hole.map((p) => beatAt(p))).toEqual([1, 2, -1, 3]);
+    expect(hole.map((p) => instruments(horizonFrame(p, 1.6)).alerts)).toEqual([0, 0, 1, 4]);
+    expect(LAST_LINE).toBeLessThan(FLASH_FROM);
   });
 });

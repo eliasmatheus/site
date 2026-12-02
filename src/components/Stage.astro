@@ -45,12 +45,7 @@ const length = createTimeline(SCENES, MODE_CONFIG.fly).length;
   const header = document.querySelector<HTMLElement>('[data-header]');
   if (root && stage) {
     let lastProgress = 0;
-    let lastBack = -Infinity;
-    // A scene can hold the rewind on while its own camera is still running back.
-    let sceneRewind = false;
-    window.addEventListener('journey:rewind', (e) => {
-      sceneRewind = (e as CustomEvent<boolean>).detail;
-    });
+    let rewindOff = 0;
     const layers = SCENES.map((s) => stage.querySelector<HTMLElement>(`[data-scene="${s.id}"]`));
     if (layers.every((l): l is HTMLElement => l !== null)) {
       const engine = createEngine({
@@ -61,11 +56,14 @@ const length = createTimeline(SCENES, MODE_CONFIG.fly).length;
         entry: root.hasAttribute('data-entry'),
         onJourney(progress) {
           header?.style.setProperty('--journey', progress.toFixed(4));
-          // Going back in the middle of the story reads as a tape rewinding.
-          const now = performance.now();
-          if (progress < lastProgress - 1e-5 && progress > 0.002) lastBack = now;
+          // Going back in the middle of the story reads as a tape rewinding. The progress counts
+          // beats, so it moves back with every step back, inside a scene too.
+          if (progress < lastProgress - 1e-5 && progress > 0.002) {
+            stage.setAttribute('data-rewind', '');
+            clearTimeout(rewindOff);
+            rewindOff = window.setTimeout(() => stage.removeAttribute('data-rewind'), 260);
+          }
           lastProgress = progress;
-          stage.toggleAttribute('data-rewind', sceneRewind || now - lastBack < 260);
         },
         onRenderer(id) {
           // The landing's sky opens a context of its own only while the journey holds none.
