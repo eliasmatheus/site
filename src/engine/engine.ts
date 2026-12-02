@@ -169,9 +169,10 @@ export function createEngine(opts: EngineOptions): Engine {
         call(j, 'onHide');
       });
       handOver(-1);
-      // A few screens before the journey, load its first scene only. The next one (Horizon:
-      // three.js and its textures, about 900 KB) waits until the journey reaches the screen,
-      // so a visitor who only reads the landing never downloads it (issue #91).
+      // Three screens before the journey, load its first scene only (Start: its controller,
+      // start/main and three.js, about 167 KB gzipped). On the landing this happens without a
+      // click: after about a screen of scroll on a phone, right away on a tall desktop. The next
+      // scene (Horizon's controller) waits until the journey reaches the screen (issue #91).
       if (raw > -3 * window.innerHeight) prefetch(0, 0);
       return;
     }
