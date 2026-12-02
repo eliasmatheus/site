@@ -16,6 +16,8 @@ jobs:
   check:
     name: Check, test, build
     runs-on: ubuntu-latest
+    outputs:
+      lanes: ${{ steps.lanes.outputs.lanes }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -26,12 +28,17 @@ jobs:
       - run: npm run check
       - run: npm test
       - run: npm run build
-      # The one build of this run: every E2E job serves it.
+      # The one build of this run: every E2E job serves it. Kept a week so a later
+      # "Re-run failed jobs" still finds it.
       - uses: actions/upload-artifact@v4
         with:
           name: dist
           path: dist/
-          retention-days: 1
+          retention-days: 7
+      # The E2E lanes come from playwright.config.ts, so a new project is never left out.
+      - name: E2E lanes
+        id: lanes
+        run: echo "lanes=$(node scripts/e2e-lanes.mjs)" >> "$GITHUB_OUTPUT"
 
   e2e:
     name: E2E (${{ matrix.lane }})
@@ -39,30 +46,9 @@ jobs:
     needs: check
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          # One job per Playwright project, without the journey-wide tests.
-          - lane: chromium-desktop
-            browsers: chromium
-            cache: chromium
-            args: --project=chromium-desktop --grep-invert @slow
-          - lane: chromium-mobile
-            browsers: chromium
-            cache: chromium
-            args: --project=chromium-mobile --grep-invert @slow
-          - lane: webkit-desktop
-            browsers: webkit
-            cache: webkit
-            args: --project=webkit-desktop --grep-invert @slow
-          - lane: webkit-mobile
-            browsers: webkit
-            cache: webkit
-            args: --project=webkit-mobile --grep-invert @slow
-          # The journey-wide tests (tagged @slow), on all four projects, in their own job.
-          - lane: slow
-            browsers: chromium webkit
-            cache: chromium-webkit
-            args: --grep @slow
+      # One lane per Playwright project without the journey-wide tests (tagged @slow),
+      # and one lane for the @slow tests on every project.
+      matrix: ${{ fromJSON(needs.check.outputs.lanes) }}
     env:
       E2E_PREBUILT: '1'
     steps:
@@ -76,30 +62,54 @@ jobs:
         with:
           name: dist
           path: dist/
-      - name: Playwright version
-        id: pw
-        run: |
-          echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
-          echo "month=$(date -u +%Y-%m)" >> "$GITHUB_OUTPUT"
       # Browsers and the .deb files of their system deps. The runner starts clean, so the
       # deps still install every run, but from these files instead of a slow apt mirror.
-      # The month in the key picks up new Ubuntu packages now and then.
-      - name: Cache Playwright browsers
+      # Playwright's builds are per distro, so the runner image is in the key.
+      - name: Cache key
+        id: pw
+        run: |
+          version=$(node -p "require('@playwright/test/package.json').version")
+          echo "prefix=playwright-${ImageOS}-${version}-${{ matrix.cache }}-" >> "$GITHUB_OUTPUT"
+      - name: Restore Playwright browsers
         id: pw-cache
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: |
             ~/.cache/ms-playwright
             ~/.cache/playwright-debs
-          key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}-${{ matrix.cache }}-${{ steps.pw.outputs.month }}
+          key: ${{ steps.pw.outputs.prefix }}
+          restore-keys: ${{ steps.pw.outputs.prefix }}
       - name: Install browsers and system deps
+        id: install
+        env:
+          BROWSERS: ${{ matrix.browsers }}
         run: |
           echo 'Binary::apt::APT::Keep-Downloaded-Packages "true";' | sudo tee /etc/apt/apt.conf.d/99keep-debs
           mkdir -p ~/.cache/playwright-debs
           sudo cp ~/.cache/playwright-debs/*.deb /var/cache/apt/archives/ 2>/dev/null || true
-          npx playwright install --with-deps ${{ matrix.browsers }}
-          cp /var/cache/apt/archives/*.deb ~/.cache/playwright-debs/ 2>/dev/null || true
-      - run: npx playwright test ${{ matrix.args }}
+          npx playwright install --with-deps $BROWSERS
+          # Keep only the .deb files of the versions now installed, so the cache follows
+          # Ubuntu's updates instead of growing.
+          rm -rf ~/.cache/playwright-debs && mkdir -p ~/.cache/playwright-debs
+          for f in /var/cache/apt/archives/*.deb; do
+            [ -e "$f" ] || continue
+            pkg=$(dpkg-deb -f "$f" Package) ver=$(dpkg-deb -f "$f" Version)
+            [ "$(dpkg-query -W -f='${Version}' "$pkg" 2>/dev/null)" = "$ver" ] && cp "$f" ~/.cache/playwright-debs/
+          done
+          hash=$( (ls ~/.cache/ms-playwright; ls ~/.cache/playwright-debs) | sha256sum | cut -c1-16)
+          echo "key=${{ steps.pw.outputs.prefix }}${hash}" >> "$GITHUB_OUTPUT"
+      # Saved again only when the browsers or the packages changed.
+      - name: Save Playwright browsers
+        if: steps.install.outputs.key != steps.pw-cache.outputs.cache-matched-key
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.cache/ms-playwright
+            ~/.cache/playwright-debs
+          key: ${{ steps.install.outputs.key }}
+      - run: npx playwright test ${PROJECT:+--project="$PROJECT"} ${{ matrix.grep }} @slow
+        env:
+          PROJECT: ${{ matrix.project }}
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
