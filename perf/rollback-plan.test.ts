@@ -40,7 +40,7 @@ describe('planRollback', () => {
     const plan = planRollback(before, 'before', [live, before, older], now);
     expect(plan).toMatchObject({
       action: 'skip',
-      reason: expect.stringContaining('already in place'),
+      reason: 'new is newer than the live deployment, so a rollback is already in place',
     });
   });
 

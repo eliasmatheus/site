@@ -48,7 +48,7 @@ export function planRollback(
   if (newer) {
     return {
       action: 'skip',
-      reason: ` is newer than the live deployment, so a rollback is already in place`,
+      reason: `${newer.id} is newer than the live deployment, so a rollback is already in place`,
     };
   }
   // On the Hobby plan Instant Rollback only goes to the production deployment right before.
