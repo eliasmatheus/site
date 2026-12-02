@@ -1,0 +1,116 @@
+name: Production performance
+
+# After each production deploy, measures the live landing against perf/budgets.json. If it
+# misses the budget twice in a row, rolls production back to the previous deployment (Vercel
+# Instant Rollback) and opens an issue with the numbers. Docs: docs/arquitetura.md#performance.
+#
+# Trigger: Vercel sends `vercel.deployment.promoted` as a repository_dispatch when a deployment
+# becomes production. Vercel only sends it to workflows on the default branch.
+# By hand: Actions > Production performance > Run workflow. It is a dry run by default.
+
+on:
+  repository_dispatch:
+    types: [vercel.deployment.promoted]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Measure and plan, but do not roll back or open an issue
+        type: boolean
+        default: true
+      force:
+        description: Treat the landing as over budget (dry run only, to test the rollback path)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  issues: write
+
+# One check at a time, and never cut one short in the middle of a rollback.
+concurrency:
+  group: production-perf
+  cancel-in-progress: false
+
+env:
+  PERF_DOMAIN: www.eliasmatheus.com.br
+  PERF_BASE_URL: https://www.eliasmatheus.com.br
+  # Only the landing can trigger a rollback, so only the landing is measured.
+  PERF_PAGES: landing
+  VERCEL_PROJECT_ID: prj_nJ35frwQBaohqgmkfNt0EkJAomRp
+  VERCEL_TEAM_ID: team_SyVwvWBizmgcGBo05oEqaYAo
+  VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+  CHROME_PATH: /usr/bin/google-chrome
+  # A forced run never rolls back.
+  DRY_RUN: ${{ inputs.dry_run == true || inputs.force == true }}
+
+jobs:
+  landing:
+    name: Landing on production
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Check the token
+        run: |
+          if [ -z "$VERCEL_TOKEN" ]; then
+            echo "::error::The VERCEL_TOKEN secret is not set (see docs/arquitetura.md#performance)."
+            exit 1
+          fi
+      # The promoted event can arrive a moment before every edge serves the new deployment.
+      - name: Let the deploy settle
+        if: github.event_name == 'repository_dispatch'
+        run: sleep 30
+      - name: Deployment being measured
+        id: live
+        run: node perf/rollback.ts live
+
+      - name: Measure
+        id: first
+        continue-on-error: true
+        run: perf/measure.sh
+      # A miss is measured again from scratch before anything is rolled back.
+      - name: Measure again to confirm
+        id: confirm
+        if: steps.first.outcome == 'failure'
+        continue-on-error: true
+        run: perf/measure.sh
+      - name: Summary
+        if: ${{ !cancelled() }}
+        run: node perf/report.ts --scroll scroll.json | tee report.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Roll back
+        id: rollback
+        if: steps.confirm.outcome == 'failure' || inputs.force == true
+        run: node perf/rollback.ts rollback --measured "${{ steps.live.outputs.id }}" --report rollback.md ${{ env.DRY_RUN == 'true' && '--dry-run' || '' }}
+      - name: Rollback summary
+        if: steps.rollback.outcome == 'success'
+        run: cat rollback.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Open an issue
+        if: steps.rollback.outcome == 'success' && env.DRY_RUN != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          {
+            echo "The landing on https://$PERF_DOMAIN missed its performance budget twice in a row after deployment \`${{ steps.live.outputs.id }}\` went live."
+            echo
+            cat rollback.md
+            echo
+            echo "## Numbers (second measurement)"
+            echo
+            cat report.md
+            echo
+            echo "Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          } > issue.md
+          gh issue create --title "Production landing missed its performance budget" --body-file issue.md
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: production-lighthouse
+          path: |
+            .lighthouseci/reports/
+            scroll.json
+          retention-days: 30
