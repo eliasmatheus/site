@@ -1,57 +1,114 @@
 /**
- * Pacing: some moments of the journey are told in steps (a line of dialogue, an action) and a
- * fast flick or a long trackpad glide would carry the visitor past several of them. A scene can
- * declare stops (points of its dwell). Inside a run of stops, one gesture moves exactly one
- * stop: the wheel, a swipe or a key starts a short glide to the next one and the rest of that
- * gesture (its momentum) is absorbed. Past the last stop the scroll is native again, so nothing
- * ever locks: every gesture still moves the story forward.
+ * Pacing: the journey is told one beat at a time. Native scroll with momentum (a trackpad
+ * flick, a swipe on a phone) would carry the visitor past several beats at once, at a pace that
+ * changes with the length of each scene. So inside the journey's run of stops (one per beat,
+ * src/engine/timeline.ts) one gesture moves exactly one stop: the wheel, a swipe or a key starts
+ * a glide to the next stop and the rest of that gesture (its momentum) is absorbed. Every step
+ * takes the same time, wherever it is. A gesture during a glide queues the next stop, up to
+ * MAX_AHEAD stops ahead, so a fast visitor goes faster but never past a beat unseen.
+ *
+ * Nothing locks: every gesture moves the story, and past the last stop (or above the first,
+ * on the landing) the scroll is native. The scroll bar and programmatic scrolls (anchors,
+ * tests) do not go through the stops.
  *
  * The pure helpers at the top are tested; `createPacer` wires them to the window.
  */
 
-/** A run of stops: absolute scroll positions (px), ascending. */
-export type Zone = readonly number[];
+/** The journey's stops: absolute scroll positions (px), ascending. */
+export type Stops = readonly number[];
 
 /** Positions closer than this (px) count as the same stop. */
 const EPS = 2;
+/** How long one step, stop to stop, takes to play (ms). */
+export const BEAT_MS = 1000;
+/** A glide never takes less than this, even for a short hop back to a stop (ms). */
+const MIN_GLIDE_MS = 300;
+/** How many stops a glide can run ahead of the picture when gestures pile up. */
+export const MAX_AHEAD = 2;
+/**
+ * The longest frame a glide counts (ms). A slow frame (a renderer being built, a slow phone)
+ * slows the glide down instead of jumping it ahead, so every beat still gets drawn.
+ */
+const MAX_FRAME_MS = 100;
 
 /**
  * Where a scroll of `delta` px from `y` should land, or undefined to let the browser scroll.
- * Inside a zone it is the next stop in the direction of the scroll. From outside, a scroll
- * that would jump into or across a zone lands on its first (or last) stop instead.
+ * Inside the stops it is the next stop in the direction of the scroll. From outside, a scroll
+ * that would jump into or across them lands on the first (or last) stop instead.
  */
-export function stopFor(zones: readonly Zone[], y: number, delta: number): number | undefined {
-  if (delta === 0) return undefined;
-  for (const zone of zones) {
-    const first = zone[0];
-    const last = zone[zone.length - 1];
-    if (first === undefined || last === undefined) continue;
-    if (y >= first - EPS && y <= last + EPS) {
-      return delta > 0 ? zone.find((s) => s > y + EPS) : zone.findLast((s) => s < y - EPS);
-    }
-    if (delta > 0 && y < first && y + delta >= first) return first;
-    if (delta < 0 && y > last && y + delta <= last) return last;
+export function stopFor(stops: Stops, y: number, delta: number): number | undefined {
+  const first = stops[0];
+  const last = stops[stops.length - 1];
+  if (delta === 0 || first === undefined || last === undefined) return undefined;
+  if (y >= first - EPS && y <= last + EPS) {
+    return delta > 0 ? stops.find((s) => s > y + EPS) : stops.findLast((s) => s < y - EPS);
   }
+  if (delta > 0 && y < first && y + delta >= first) return first;
+  if (delta < 0 && y > last && y + delta <= last) return last;
   return undefined;
 }
 
 /** The first stop a native scroll from `from` to `to` passed over (for touch momentum). */
-export function crossedStop(zones: readonly Zone[], from: number, to: number): number | undefined {
+export function crossedStop(stops: Stops, from: number, to: number): number | undefined {
   if (to === from) return undefined;
-  const all = zones.flat();
   return to > from
-    ? all.filter((s) => s > from + EPS && s <= to).sort((a, b) => a - b)[0]
-    : all.filter((s) => s < from - EPS && s >= to).sort((a, b) => b - a)[0];
+    ? stops.find((s) => s > from + EPS && s <= to)
+    : stops.findLast((s) => s < from - EPS && s >= to);
 }
 
-/** Glide length (ms) for a distance (px): short hops are quick, long ones read as travel. */
-export function glideMs(distance: number): number {
-  return Math.round(Math.min(1100, Math.max(550, Math.abs(distance) * 1.6)));
+/** Position of `y` in stop units: 2.5 is halfway from the third stop to the fourth. */
+export function stopIndex(stops: Stops, y: number): number {
+  const n = stops.length;
+  if (n === 0) return 0;
+  if (y <= (stops[0] ?? 0)) return 0;
+  if (y >= (stops[n - 1] ?? 0)) return n - 1;
+  const k = stops.findLastIndex((s) => s <= y);
+  const a = stops[k] ?? 0;
+  const b = stops[k + 1] ?? a;
+  return k + (b > a ? (y - a) / (b - a) : 0);
 }
 
-/** Ease in and out (cubic). */
-export const glideEase = (t: number): number =>
-  t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+/** Scroll position (px) of a position in stop units. */
+export function stopY(stops: Stops, s: number): number {
+  const n = stops.length;
+  if (n === 0) return 0;
+  const c = Math.min(n - 1, Math.max(0, s));
+  const k = Math.min(n - 2, Math.floor(c));
+  if (k < 0) return stops[0] ?? 0;
+  const a = stops[k] ?? 0;
+  const b = stops[k + 1] ?? a;
+  return a + (b - a) * (c - k);
+}
+
+/** Glide length (ms) for a distance in stops: the same time for every step. */
+export function glideMs(steps: number): number {
+  return Math.max(MIN_GLIDE_MS, Math.round(Math.abs(steps) * BEAT_MS));
+}
+
+/**
+ * A glide from `from` (moving at `speed`, stops per ms) to `to`, at rest there after `ms`:
+ * position and speed at time t. A cubic Hermite curve: from rest it is a smoothstep, and a glide
+ * extended mid-way keeps its speed instead of starting over. The start speed is capped so the
+ * curve never overshoots the stop.
+ */
+export function glideAt(
+  from: number,
+  speed: number,
+  to: number,
+  ms: number,
+  t: number,
+): { at: number; speed: number } {
+  const d = to - from;
+  const u = Math.min(1, Math.max(0, t / ms));
+  // Moving away from the stop, or faster than the curve can absorb: start from rest.
+  const m =
+    d === 0 || speed * d < 0 ? 0 : Math.min(Math.abs(speed * ms), 3 * Math.abs(d)) * Math.sign(d);
+  const u2 = u * u;
+  const u3 = u2 * u;
+  const at = from + d * (3 * u2 - 2 * u3) + m * (u3 - 2 * u2 + u);
+  const v = (d * (6 * u - 6 * u2) + m * (3 * u2 - 4 * u + 1)) / ms;
+  return { at, speed: u >= 1 ? 0 : v };
+}
 
 /**
  * Splits a stream of wheel events into gestures. A trackpad flick goes on sending events
@@ -83,22 +140,34 @@ const KEYS_DOWN = new Set(['ArrowDown', 'PageDown', ' ']);
 const KEYS_UP = new Set(['ArrowUp', 'PageUp']);
 
 /**
- * Steps the window's scroll through the zones. `zones` is read on every gesture, so it can
- * follow resizes and mode changes.
+ * Steps the window's scroll through the stops. `stops` is read on every gesture, so it can
+ * follow resizes and mode changes. With `reduced`, a step is a cut, not a glide.
  */
-export function createPacer(zones: () => readonly Zone[], reduced: () => boolean): Pacer {
+export function createPacer(stops: () => Stops, reduced: () => boolean): Pacer {
   const html = document.documentElement;
   const isNewGesture = createWheelGestures();
-  let glide = 0;
+  let raf = 0;
+  /**
+   * The glide under way, in stop units, or undefined. `t` is the time it has played (ms),
+   * counted frame by frame, `last` the time of the frame that drew it.
+   */
+  let glide:
+    { from: number; speed: number; to: number; ms: number; t: number; last: number } | undefined;
+  /** Where the glide ends (px). */
   let aim: number | undefined;
-  /** The current wheel gesture already landed on a stop: swallow the rest of it. */
+  /** The last scroll position the glide wrote: anything else means the visitor took over. */
+  let wrote = -1;
+  /** The current wheel gesture already moved a stop: swallow the rest of it. */
   let holding = false;
+  /** Largest delta of the current wheel gesture. */
+  let peak = 0;
   let touch:
     | {
         y0: number;
         s0: number;
         t0: number;
-        mode: 'wait' | 'page' | 'native';
+        mode: 'wait' | 'page' | 'native' | 'queue';
+        dy: number;
         to?: number | undefined;
       }
     | undefined;
@@ -106,30 +175,74 @@ export function createPacer(zones: () => readonly Zone[], reduced: () => boolean
   let momentumUntil = 0;
   let lastY = window.scrollY;
 
-  const jump = (top: number): void => window.scrollTo({ top, behavior: 'instant' });
+  const jump = (top: number): void => {
+    wrote = Math.round(top);
+    window.scrollTo({ top, behavior: 'instant' });
+  };
 
-  const glideTo = (to: number): void => {
-    cancelAnimationFrame(glide);
-    glide = 0;
-    aim = to;
-    const from = window.scrollY;
-    if (reduced() || Math.abs(to - from) < 1) {
-      jump(to);
-      aim = undefined;
+  const stop = (): void => {
+    cancelAnimationFrame(raf);
+    raf = 0;
+    glide = undefined;
+    aim = undefined;
+  };
+
+  /** Position and speed of the glide on screen, in stop units. */
+  const glideNow = (st: Stops): { at: number; speed: number } =>
+    glide
+      ? glideAt(glide.from, glide.speed, glide.to, glide.ms, glide.t)
+      : { at: stopIndex(st, window.scrollY), speed: 0 };
+
+  const tick = (now: number): void => {
+    raf = 0;
+    if (!glide) return;
+    // The scroll bar, a link or a key the pacer does not handle moved the page: let it.
+    if (Math.abs(window.scrollY - wrote) > EPS) {
+      stop();
       return;
     }
-    const ms = glideMs(to - from);
-    const t0 = performance.now();
-    const step = (now: number): void => {
-      const t = Math.min(1, (now - t0) / ms);
-      jump(from + (to - from) * glideEase(t));
-      if (t < 1) glide = requestAnimationFrame(step);
-      else {
-        glide = 0;
-        aim = undefined;
-      }
-    };
-    glide = requestAnimationFrame(step);
+    const st = stops();
+    glide.t += Math.min(MAX_FRAME_MS, Math.max(0, now - glide.last));
+    glide.last = now;
+    const { at } = glideNow(st);
+    const done = glide.t >= glide.ms;
+    jump(done ? stopY(st, glide.to) : stopY(st, at));
+    if (done) {
+      glide = undefined;
+      aim = undefined;
+    } else raf = requestAnimationFrame(tick);
+  };
+
+  const glideTo = (to: number): void => {
+    const st = stops();
+    if (reduced()) {
+      stop();
+      jump(to);
+      return;
+    }
+    const { at, speed } = glideNow(st);
+    const target = stopIndex(st, to);
+    if (Math.abs(target - at) * BEAT_MS < 1 && !glide) {
+      jump(to);
+      return;
+    }
+    const last = glide?.last ?? performance.now();
+    glide = { from: at, speed, to: target, ms: glideMs(target - at), t: 0, last };
+    aim = to;
+    if (!raf) {
+      wrote = Math.round(window.scrollY);
+      raf = requestAnimationFrame(tick);
+    }
+  };
+
+  /** One more stop in the direction of `delta`, unless the glide already runs far enough ahead. */
+  const step = (to: number): void => {
+    const st = stops();
+    if (glide) {
+      const at = glideNow(st).at;
+      if (Math.abs(stopIndex(st, to) - at) > MAX_AHEAD + 0.5) return;
+    }
+    glideTo(to);
   };
 
   const here = (): number => aim ?? window.scrollY;
@@ -138,19 +251,24 @@ export function createPacer(zones: () => readonly Zone[], reduced: () => boolean
     if (e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
     const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? window.innerHeight : 1;
     const delta = e.deltaY * unit;
-    const fresh = isNewGesture(delta, e.timeStamp);
+    let fresh = isNewGesture(delta, e.timeStamp);
+    // A mouse wheel kept turning after the glide ended is a new push; a trackpad's momentum
+    // has faded far below its peak by then.
+    if (!fresh && holding && !glide && Math.abs(delta) >= peak * 0.5) fresh = true;
+    peak = fresh ? Math.abs(delta) : Math.max(peak, Math.abs(delta));
     if (!fresh && holding) {
       e.preventDefault();
       return;
     }
-    const to = stopFor(zones(), here(), delta);
-    if (to === undefined) {
+    const to = stopFor(stops(), here(), delta);
+    // Gliding to the first or last stop already: the extra push waits, it does not scroll on.
+    if (to === undefined && !glide) {
       holding = false;
       return;
     }
     e.preventDefault();
     holding = true;
-    glideTo(to);
+    if (to !== undefined) step(to);
   };
 
   const onKey = (e: KeyboardEvent): void => {
@@ -161,10 +279,10 @@ export function createPacer(zones: () => readonly Zone[], reduced: () => boolean
     const up = KEYS_UP.has(e.key) || (e.key === ' ' && e.shiftKey);
     if (!down && !up) return;
     const big = e.key === 'ArrowDown' || e.key === 'ArrowUp' ? 40 : window.innerHeight * 0.85;
-    const to = stopFor(zones(), here(), down ? big : -big);
-    if (to === undefined) return;
+    const to = stopFor(stops(), here(), down ? big : -big);
+    if (to === undefined && !glide) return;
     e.preventDefault();
-    glideTo(to);
+    if (to !== undefined) step(to);
   };
 
   const onTouchStart = (e: TouchEvent): void => {
@@ -174,26 +292,33 @@ export function createPacer(zones: () => readonly Zone[], reduced: () => boolean
       return;
     }
     momentumUntil = 0;
-    touch = { y0: t.clientY, s0: here(), t0: e.timeStamp, mode: 'wait' };
+    // A swipe during a glide queues the next stop; the glide keeps playing under the finger.
+    touch = {
+      y0: t.clientY,
+      s0: window.scrollY,
+      t0: e.timeStamp,
+      mode: glide ? 'queue' : 'wait',
+      dy: 0,
+    };
   };
 
   const onTouchMove = (e: TouchEvent): void => {
     const t = e.touches[0];
     if (!touch || !t) return;
     const dy = touch.y0 - t.clientY;
+    touch.dy = dy;
+    if (touch.mode === 'queue') {
+      if (e.cancelable) e.preventDefault();
+      return;
+    }
     if (touch.mode === 'wait') {
       if (Math.abs(dy) < 8) return;
-      // A swipe inside a zone, or within a screen of it, is paged: it lands on the next stop
-      // (or the zone's first). One from further away scrolls natively and its momentum is
-      // caught at the first stop it crosses.
-      const to = stopFor(zones(), touch.s0, Math.sign(dy) * window.innerHeight);
+      // A swipe inside the journey, or within a screen of it, is paged: it lands on the next
+      // stop (or the first). One from further away (the landing) scrolls natively and its
+      // momentum is caught at the first stop it crosses.
+      const to = stopFor(stops(), touch.s0, Math.sign(dy) * window.innerHeight);
       touch.mode = to !== undefined && e.cancelable ? 'page' : 'native';
       touch.to = to;
-      if (touch.mode === 'page') {
-        cancelAnimationFrame(glide);
-        glide = 0;
-        aim = undefined;
-      }
     }
     if (touch.mode !== 'page' || touch.to === undefined) return;
     e.preventDefault();
@@ -209,6 +334,9 @@ export function createPacer(zones: () => readonly Zone[], reduced: () => boolean
       const moved = Math.abs(window.scrollY - touch.s0);
       const fast = moved / Math.max(1, e.timeStamp - touch.t0) > 0.3;
       glideTo(moved > 40 || (moved > 12 && fast) ? touch.to : touch.s0);
+    } else if (touch.mode === 'queue' && Math.abs(touch.dy) > 24) {
+      const to = stopFor(stops(), here(), Math.sign(touch.dy) * window.innerHeight);
+      if (to !== undefined) step(to);
     } else if (touch.mode === 'native') {
       momentumUntil = performance.now() + 2500;
     }
@@ -219,8 +347,8 @@ export function createPacer(zones: () => readonly Zone[], reduced: () => boolean
   /** A native swipe's momentum stops at the first stop it crosses. */
   const onScroll = (): void => {
     const y = window.scrollY;
-    if (momentumUntil > performance.now() && !touch && glide === 0) {
-      const s = crossedStop(zones(), lastY, y);
+    if (momentumUntil > performance.now() && !touch && !glide) {
+      const s = crossedStop(stops(), lastY, y);
       if (s !== undefined) {
         momentumUntil = 0;
         // iOS ignores a programmatic scroll during momentum unless the scroll is cut first.
@@ -244,7 +372,7 @@ export function createPacer(zones: () => readonly Zone[], reduced: () => boolean
 
   return {
     destroy() {
-      cancelAnimationFrame(glide);
+      stop();
       window.removeEventListener('wheel', onWheel);
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('touchstart', onTouchStart);

@@ -4,11 +4,11 @@ import { createTimeline } from './timeline';
 
 const tl = createTimeline(
   [
-    { id: 'a', dwell: 1000, x: 0, y: 0 },
-    { id: 'b', dwell: 1000, x: 400, y: -100 },
-    { id: 'c', dwell: 1000, x: 0, y: 0 },
+    { id: 'a', stops: [0, 1], x: 0, y: 0 },
+    { id: 'b', stops: [0, 1], x: 400, y: -100 },
+    { id: 'c', stops: [0, 1], x: 0, y: 0 },
   ],
-  { travel: 1000, zStep: 3000 },
+  { step: 1000, zStep: 3000 },
 );
 
 describe('fly mode', () => {

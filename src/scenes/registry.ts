@@ -1,11 +1,14 @@
 /**
- * The journey, in order. Each entry places a scene in the world and says how long the
- * camera rests on it. Scenes with client code expose a `load` that is only called when
- * the camera gets near (lazy load by proximity).
+ * The journey, in order. Each entry places a scene in the world and lists its stops: the
+ * beats of its story, as points of its progress (0 to 1). One gesture moves one stop and every
+ * step takes the same scroll and the same time, so a scene's length is its number of beats
+ * (src/engine/timeline.ts, docs/arquitetura.md, "Ritmo"). Scenes with client code expose a
+ * `load` that is only called when the camera gets near (lazy load by proximity).
  */
 import type { SceneHooks } from '../engine/engine';
 import type { ScenePlacement } from '../engine/timeline';
 import { HORIZON_STOPS } from './horizon/beats';
+import { FALL_STOPS } from './the-fall/beats';
 
 export interface SceneContext {
   /** The scene's layer element. */
@@ -21,14 +24,14 @@ export interface SceneEntry extends ScenePlacement {
   load?: () => Promise<{ default: SceneController }>;
 }
 
-// Positions and dwells from the prototype (World.dc.html, this.SC), Horizon from black-hole.html.
+// Positions from the prototype (World.dc.html, this.SC).
 export const SCENES: readonly SceneEntry[] = [
   {
     id: 'start',
     label: 'To the stars',
     // The first frame, on Earth: who he is and the way in. Start plays his walk out and jumps
-    // to Saturn; scrolling on just flies there.
-    dwell: 700,
+    // to Saturn; one gesture just flies there.
+    stops: [0],
     x: 0,
     y: 0,
     gl: true,
@@ -38,9 +41,7 @@ export const SCENES: readonly SceneEntry[] = [
     id: 'horizon',
     label: 'Horizon',
     // The departure (ringed planet, wormhole, tunnel, calm, still sky), then the black hole:
-    // arrival and the fall. A long dwell so each beat gets room, and stops through the
-    // departure so each take plays.
-    dwell: 12500,
+    // arrival and the fall. One stop per take, so each one plays.
     stops: HORIZON_STOPS,
     x: 0,
     y: 0,
@@ -50,9 +51,9 @@ export const SCENES: readonly SceneEntry[] = [
   {
     id: 'the-fall',
     label: 'The fall',
-    // Down the tesseract past four moments, to the first computer and its save file. No
-    // stops: the camera follows the scroll with mass, like a flight in a 3D game.
-    dwell: 5600,
+    // Down the tesseract past four moments, to the first computer and its save file. One stop
+    // per memory.
+    stops: FALL_STOPS,
     x: 0,
     y: 0,
     gl: true,
@@ -63,5 +64,5 @@ export const SCENES: readonly SceneEntry[] = [
   // The Call, Structures and The Desert left the journey on 26/11/2026 (docs/viagem.md,
   // decision 7): The Call is gone, Structures and The Desert come back as Act IV rooms. Their
   // code stays in src/scenes until then.
-  { id: 'to-be-continued', label: 'To be continued', dwell: 900, x: 0, y: 0 },
+  { id: 'to-be-continued', label: 'To be continued', stops: [0], x: 0, y: 0 },
 ];

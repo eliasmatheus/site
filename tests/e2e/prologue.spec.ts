@@ -1,9 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
-import { SCENES } from '../../src/scenes/registry';
 
-const prologue = SCENES.find((s) => s.id === 'prologue');
-// Parked: the Prologue is out of the registry for now, so the dwell falls back to 0.
-const dwell = prologue?.dwell ?? 0;
+// Parked: the Prologue is out of the registry for now, so it has no scroll of its own.
+const dwell = 0;
 const scene = (page: Page) => page.locator('[data-scene="prologue"]');
 
 /**

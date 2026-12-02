@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { MODE_CONFIG } from '../../src/engine/engine';
 import type { StageMode } from '../../src/engine/layers';
-import { createTimeline } from '../../src/engine/timeline';
+import { createTimeline, scrollFor } from '../../src/engine/timeline';
 import { SCENES } from '../../src/scenes/registry';
 
 /**
@@ -139,7 +139,9 @@ test.describe('one live WebGL renderer', () => {
     /** Resting in each WebGL scene, where its renderer must come up. */
     const rests = new Map(
       SCENES.flatMap((s, j) =>
-        s.gl ? [[Math.round((tl.starts[j] ?? 0) + s.dwell * 0.3), s.id] as const] : [],
+        s.gl
+          ? [[Math.round(scrollFor(tl, j, s.stops[s.stops.length >> 1] ?? 0)), s.id] as const]
+          : [],
       ),
     );
     const path = [

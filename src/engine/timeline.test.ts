@@ -1,56 +1,63 @@
 import { describe, expect, it } from 'vitest';
 import {
   activeIndex,
+  beatAt,
   cameraAt,
   createTimeline,
   ease,
   journeyProgress,
   locate,
   sceneProgress,
+  scrollFor,
   scrollForScene,
+  stopPositions,
 } from './timeline';
 
+// a: one beat. b: three, the first one a little into the scene and the last before its end.
+// c: two, from its start to its end.
 const scenes = [
-  { id: 'a', dwell: 1000, x: 0, y: 0 },
-  { id: 'b', dwell: 2000, x: 400, y: -100 },
-  { id: 'c', dwell: 500, x: -200, y: 50 },
+  { id: 'a', stops: [0], x: 0, y: 0 },
+  { id: 'b', stops: [0.2, 0.5, 0.8], x: 400, y: -100 },
+  { id: 'c', stops: [0, 1], x: -200, y: 50 },
 ];
-const tl = createTimeline(scenes, { travel: 1000, zStep: 3000 });
+const tl = createTimeline(scenes, { step: 1000, zStep: 3000 });
 
 describe('createTimeline', () => {
-  it('lays dwells and flights end to end', () => {
-    expect(tl.starts).toEqual([0, 2000, 5000]);
-    expect(tl.length).toBe(5500);
+  it('lays every stop one step apart, across scenes too', () => {
+    expect(tl.first).toEqual([0, 1, 4]);
+    expect(tl.starts).toEqual([0, 1000, 4000]);
+    expect(tl.count).toBe(6);
+    expect(tl.length).toBe(5000);
+    expect(stopPositions(tl)).toEqual([0, 1000, 2000, 3000, 4000, 5000]);
   });
 
-  it('refuses an empty journey', () => {
+  it('refuses an empty journey, a scene without stops and stops out of order', () => {
     expect(() => createTimeline([])).toThrow();
+    expect(() => createTimeline([{ id: 'x', stops: [], x: 0, y: 0 }])).toThrow();
+    expect(() => createTimeline([{ id: 'x', stops: [0.5, 0.2], x: 0, y: 0 }])).toThrow();
+    expect(() => createTimeline([{ id: 'x', stops: [0, 1.2], x: 0, y: 0 }])).toThrow();
   });
 });
 
 describe('locate', () => {
-  it('rests on a scene during its dwell', () => {
-    expect(locate(tl, 0)).toEqual({ f: 0, index: 0, progress: 0, travelling: false });
-    expect(locate(tl, 500)).toEqual({ f: 0, index: 0, progress: 0.5, travelling: false });
-    expect(locate(tl, 3000)).toMatchObject({ f: 1, index: 1, progress: 0.5 });
+  it('rests on a scene between its stops', () => {
+    expect(locate(tl, 1000)).toEqual({ f: 1, index: 1, progress: 0.2, travelling: false });
+    expect(locate(tl, 1500)).toEqual({ f: 1, index: 1, progress: 0.35, travelling: false });
+    expect(locate(tl, 3000)).toMatchObject({ f: 1, index: 1, progress: 0.8, travelling: false });
   });
 
-  it('flies between scenes with easing', () => {
-    const mid = locate(tl, 1500);
+  it('flies from a scene last stop to the next one first, with easing', () => {
+    const mid = locate(tl, 3500);
     expect(mid.travelling).toBe(true);
-    expect(mid.index).toBe(0);
-    expect(mid.progress).toBe(1);
-    expect(mid.f).toBeCloseTo(0.5);
-    expect(locate(tl, 1250).f).toBeCloseTo(ease(0.25));
-    expect(locate(tl, 1999.999).f).toBeCloseTo(1, 3);
-  });
-
-  it('arrives exactly on the next scene', () => {
-    expect(locate(tl, 2000)).toMatchObject({ f: 1, index: 1, progress: 0, travelling: false });
+    expect(mid.index).toBe(1);
+    expect(mid.f).toBeCloseTo(1.5);
+    expect(locate(tl, 3250).f).toBeCloseTo(1 + ease(0.25));
+    expect(locate(tl, 3999.999).f).toBeCloseTo(2, 3);
+    expect(locate(tl, 4000)).toMatchObject({ f: 2, index: 2, progress: 0, travelling: false });
   });
 
   it('clamps before the start and after the end', () => {
-    expect(locate(tl, -300)).toMatchObject({ f: 0, progress: 0 });
+    expect(locate(tl, -300)).toMatchObject({ f: 0, index: 0, travelling: false });
     expect(locate(tl, 99999)).toMatchObject({ f: 2, index: 2, progress: 1, travelling: false });
   });
 
@@ -64,27 +71,66 @@ describe('locate', () => {
   });
 });
 
-describe('progress and active scene', () => {
-  it('gives each scene its own progress', () => {
-    expect(sceneProgress(tl, 3000, 0)).toBe(1);
-    expect(sceneProgress(tl, 3000, 1)).toBe(0.5);
-    expect(sceneProgress(tl, 3000, 2)).toBe(0);
-    expect(sceneProgress(tl, 3000, 9)).toBe(0);
+describe('progress', () => {
+  it('plays what is left of a scene in the first half of the flight out', () => {
+    expect(sceneProgress(tl, 3000, 1)).toBeCloseTo(0.8);
+    expect(sceneProgress(tl, 3250, 1)).toBeCloseTo(0.9);
+    expect(sceneProgress(tl, 3500, 1)).toBe(1);
+    expect(sceneProgress(tl, 3900, 1)).toBe(1);
   });
 
+  it('plays what comes before the first stop in the second half of the flight in', () => {
+    expect(sceneProgress(tl, 0, 1)).toBe(0);
+    expect(sceneProgress(tl, 500, 1)).toBe(0);
+    expect(sceneProgress(tl, 750, 1)).toBeCloseTo(0.1);
+    expect(sceneProgress(tl, 1000, 1)).toBeCloseTo(0.2);
+  });
+
+  it('gives every scene its own progress, and only moves forward with the scroll', () => {
+    expect(sceneProgress(tl, 2000, 0)).toBe(1);
+    expect(sceneProgress(tl, 2000, 2)).toBe(0);
+    expect(sceneProgress(tl, 2000, 9)).toBe(0);
+    scenes.forEach((_, j) => {
+      let last = -1;
+      for (let y = -500; y <= tl.length + 500; y += 41) {
+        const p = sceneProgress(tl, y, j);
+        expect(p).toBeGreaterThanOrEqual(last);
+        last = p;
+      }
+    });
+  });
+
+  it('finds the scroll for any point of a scene', () => {
+    for (const [j, p] of [
+      [1, 0.1],
+      [1, 0.2],
+      [1, 0.42],
+      [1, 0.8],
+      [1, 0.95],
+      [2, 0.3],
+      [2, 1],
+    ] as const) {
+      expect(sceneProgress(tl, scrollFor(tl, j, p), j)).toBeCloseTo(p);
+      expect(activeIndex(locate(tl, scrollFor(tl, j, p)).f)).toBe(j);
+    }
+  });
+});
+
+describe('active scene and journey', () => {
   it('switches the active scene halfway through a flight', () => {
-    expect(activeIndex(locate(tl, 1400).f)).toBe(0);
-    expect(activeIndex(locate(tl, 1600).f)).toBe(1);
+    expect(activeIndex(locate(tl, 3400).f)).toBe(1);
+    expect(activeIndex(locate(tl, 3600).f)).toBe(2);
   });
 
-  it('reports journey progress for the header bar', () => {
+  it('reports journey progress in beats, for the header bar', () => {
     expect(journeyProgress(tl, 0)).toBe(0);
-    expect(journeyProgress(tl, 1)).toBe(0.5);
-    expect(journeyProgress(tl, 2)).toBe(1);
+    expect(journeyProgress(tl, 2500)).toBe(0.5);
+    expect(journeyProgress(tl, 5000)).toBe(1);
+    expect(beatAt(tl, 1500)).toBe(1.5);
   });
 
-  it('maps anchors to the start of each dwell', () => {
-    expect(scrollForScene(tl, 1)).toBe(2000);
+  it('maps anchors to the first stop of each scene', () => {
+    expect(scrollForScene(tl, 1)).toBe(1000);
     expect(locate(tl, scrollForScene(tl, 2)).index).toBe(2);
   });
 });

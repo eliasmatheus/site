@@ -1,22 +1,20 @@
 import { expect, test, type Page } from '@playwright/test';
 import { MODE_CONFIG } from '../../src/engine/engine';
 import type { StageMode } from '../../src/engine/layers';
-import { createTimeline } from '../../src/engine/timeline';
+import { createTimeline, scrollFor } from '../../src/engine/timeline';
 import { SCENES } from '../../src/scenes/registry';
 import { atQ, MOUTH_AT } from '../../src/scenes/horizon/beats';
 
 const index = SCENES.findIndex((s) => s.id === 'horizon');
 const horizon = SCENES[index];
 if (!horizon) throw new Error('The journey should go through Horizon.');
-const dwell = horizon.dwell;
 const scene = (page: Page) => page.locator('[data-scene="horizon"]');
 
-/** Scroll to a point of the Horizon dwell (0 to 1). It comes right after the first frame. */
+/** Scroll to a point of the Horizon (0 to 1). It comes right after the first frame. */
 const at = async (page: Page, p: number) => {
   const mode = ((await page.locator('[data-stage]').getAttribute('data-mode')) ??
     'fly') as StageMode;
-  const start = createTimeline(SCENES, MODE_CONFIG[mode]).starts[index] ?? 0;
-  const y = Math.round(start + dwell * p);
+  const y = Math.round(scrollFor(createTimeline(SCENES, MODE_CONFIG[mode]), index, p));
   await expect
     .poll(() =>
       page.evaluate((top) => {

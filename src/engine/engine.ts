@@ -1,11 +1,13 @@
 /**
  * Scroll engine runtime: one requestAnimationFrame loop that reads scrollY and writes
- * only transforms, opacity, visibility and CSS custom properties. The document scrolls
- * natively and its height is the timeline length plus one viewport. The one exception is a
- * scene with stops: there each gesture glides to the next stop (src/engine/pacing.ts).
+ * only transforms, opacity, visibility and CSS custom properties. The document's height is the
+ * timeline length plus one viewport. The journey is a run of stops, one per beat, and each
+ * gesture glides to the next one (src/engine/pacing.ts). scrollY is the only clock: every
+ * scene draws what it shows from the progress it gets here, never from a camera of its own
+ * that lags behind.
  */
 import { layerStyle, type StageMode } from './layers';
-import { createPacer, type Zone } from './pacing';
+import { createPacer } from './pacing';
 import { glOwner } from './renderers';
 import {
   activeIndex,
@@ -14,6 +16,7 @@ import {
   locate,
   sceneProgress,
   scrollForScene,
+  stopPositions,
   type ScenePlacement,
   type Timeline,
   type TimelineConfig,
@@ -31,9 +34,12 @@ export interface SceneHooks {
   onEnter?(): void;
   /** The visitor left the scene. */
   onLeave?(): void;
-  /** The camera landed on the scene: its flight is over and it rests in its dwell. */
+  /** The camera landed on the scene: its flight is over and it rests between its stops. */
   onRest?(): void;
-  /** Every frame while visible, with the dwell progress 0 to 1. Keep it cheap. */
+  /**
+   * Every frame while visible, with the scene's progress 0 to 1. Everything the scene shows
+   * comes from it, so the copy and the picture never part. Keep it cheap.
+   */
   onProgress?(progress: number): void;
   /**
    * WebGL scenes only (`gl` in the registry): the scene now owns the page's one WebGL
@@ -49,9 +55,9 @@ export interface SceneHooks {
 }
 
 export const MODE_CONFIG: Record<StageMode, TimelineConfig> = {
-  fly: { travel: 1000, zStep: 3000 },
-  stack: { travel: 600, zStep: 3000 },
-  fade: { travel: 400, zStep: 3000 },
+  fly: { step: 1000, zStep: 3000 },
+  stack: { step: 600, zStep: 3000 },
+  fade: { step: 400, zStep: 3000 },
 };
 
 export interface EngineOptions {
@@ -220,7 +226,7 @@ export function createEngine(opts: EngineOptions): Engine {
         history.replaceState(null, '', hash || window.location.pathname + window.location.search);
       }
     }
-    opts.onJourney?.(journeyProgress(tl, loc.f), placements[active]?.id ?? '');
+    opts.onJourney?.(journeyProgress(tl, y), placements[active]?.id ?? '');
   };
 
   /** One context at a time: the old owner frees it before the new one builds. */
@@ -271,18 +277,11 @@ export function createEngine(opts: EngineOptions): Engine {
       schedule();
       return;
     }
-    const loc = locate(tl, y);
-    const dwell = placements[loc.index]?.dwell ?? 0;
-    const dwellEnd = (tl.starts[loc.index] ?? 0) + dwell;
-    // Fraction of the flight already done (0 when resting).
-    const u = loc.travelling ? (y - dwellEnd) / tl.config.travel : 0;
+    // Same beat of the journey: only the length of a step changes with the mode.
+    const top = (y / tl.config.step) * MODE_CONFIG[next].step;
     mode = next;
     tl = createTimeline(placements, MODE_CONFIG[mode]);
     applyHeight();
-    const start = tl.starts[loc.index] ?? 0;
-    const top = loc.travelling
-      ? start + dwell + u * tl.config.travel
-      : start + dwell * loc.progress;
     window.scrollTo({ top: origin + top, behavior: 'instant' });
     schedule();
   };
@@ -312,15 +311,10 @@ export function createEngine(opts: EngineOptions): Engine {
   window.addEventListener('hashchange', goToHash);
   queries.forEach((q) => q.addEventListener('change', onModeChange));
   // Stops in document px, read on each gesture so they follow resizes and mode changes.
-  const zones = (): Zone[] =>
-    placements.flatMap((s, j) =>
-      s.stops?.length
-        ? [s.stops.map((p) => Math.round(origin + (tl.starts[j] ?? 0) + s.dwell * p))]
-        : [],
-    );
-  const pacer = placements.some((s) => s.stops?.length)
-    ? createPacer(zones, () => mode === 'fade')
-    : undefined;
+  const pacer = createPacer(
+    () => stopPositions(tl).map((y) => Math.round(origin + y)),
+    () => mode === 'fade',
+  );
   if (window.location.hash) goToHash();
   schedule();
 
@@ -348,7 +342,7 @@ export function createEngine(opts: EngineOptions): Engine {
       grows?.disconnect();
       window.removeEventListener('hashchange', goToHash);
       queries.forEach((q) => q.removeEventListener('change', onModeChange));
-      pacer?.destroy();
+      pacer.destroy();
     },
   };
 }
