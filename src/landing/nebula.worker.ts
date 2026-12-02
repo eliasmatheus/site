@@ -11,8 +11,7 @@ export interface NebulaRequest {
   size: NebulaSize;
 }
 export type NebulaReply = { id: number } & (
-  | { bitmap: ImageBitmap }
-  | { failed: 'no-webgl' | 'shader' }
+  { bitmap: ImageBitmap } | { failed: 'no-webgl' | 'shader' }
 );
 
 /** The page copied painting `drawn`: its context can go. */
