@@ -66,6 +66,9 @@ export function startSky(): void {
   // Each frame copies it and draws only the pulsing star.
   const planet = document.createElement('canvas');
   const pc = planet.getContext('2d');
+  /** Canvas pixels the planet was last drawn at (0: never). Not the canvas width: a new canvas
+   * is already 300 px wide, the size a 375 px screen asks for. */
+  let planetPx = 0;
   function drawPlanet(size: number, dpr: number): void {
     if (!pc) return;
     planet.width = planet.height = Math.round(size * dpr);
@@ -112,9 +115,11 @@ export function startSky(): void {
     if (!rc || !ring) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const size = ringSize;
-    if (ring.width !== Math.round(size * dpr) || planet.width !== ring.width) {
-      ring.width = ring.height = Math.round(size * dpr);
+    const px = Math.round(size * dpr);
+    if (px !== planetPx) {
+      ring.width = ring.height = px;
       drawPlanet(size, dpr);
+      planetPx = px;
     }
     rc.setTransform(1, 0, 0, 1, 0, 0);
     rc.clearRect(0, 0, ring.width, ring.height);
