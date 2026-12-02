@@ -185,7 +185,7 @@ const rest = async (page: Page, from: number | undefined): Promise<number> => {
         last = y;
         return still;
       },
-      { intervals: [300], timeout: 30_000 },
+      { intervals: [300], timeout: 90_000 },
     )
     .toBe(true);
   return last;
@@ -395,16 +395,23 @@ const reducedPage = async (browser: Browser) => {
 };
 
 test.describe('pacing', () => {
+  // On a slow machine (WebGL drawn on the CPU) a frame can take a second, and a glide counts
+  // at most 100 ms per frame: one beat can take ten seconds there. Light pages, and time.
+  test.describe.configure({ timeout: 120_000 });
+  test.use({ deviceScaleFactor: 1 });
+  test.beforeEach(async ({ page, isMobile }) => {
+    if (!isMobile) await page.setViewportSize({ width: 900, height: 560 });
+  });
   test('a long scroll from the first take stops at the next one', async ({ page, isMobile }) => {
     test.skip(isMobile, 'the wheel is a desktop gesture');
     await page.goto('/journey#horizon');
     const stops = await stopsFor(page);
     const index = SCENES.findIndex((s) => s.id === 'horizon');
     const horizon = createTimeline(SCENES).first[index] ?? 0;
-    await expect.poll(() => scrollTop(page), { timeout: 20_000 }).toBe(stops[horizon]);
+    await expect.poll(() => scrollTop(page), { timeout: 90_000 }).toBe(stops[horizon]);
     await page.mouse.move(700, 450);
     await page.mouse.wheel(0, 1500);
-    await expect.poll(() => scrollTop(page), { timeout: 20_000 }).toBe(stops[horizon + 1]);
+    await expect.poll(() => scrollTop(page), { timeout: 90_000 }).toBe(stops[horizon + 1]);
   });
 
   test('one flick moves one beat, ramp and momentum included, in both directions', async ({
@@ -418,9 +425,9 @@ test.describe('pacing', () => {
     await flick(page);
     expect(await rest(page, stops[3])).toBe(stops[4]);
     await flick(page);
-    await expect.poll(() => scrollTop(page), { timeout: 20_000 }).toBe(stops[5]);
+    await expect.poll(() => scrollTop(page), { timeout: 90_000 }).toBe(stops[5]);
     await flick(page, -1);
-    await expect.poll(() => scrollTop(page), { timeout: 20_000 }).toBe(stops[4]);
+    await expect.poll(() => scrollTop(page), { timeout: 90_000 }).toBe(stops[4]);
   });
 
   test('a flick that ramps up from a light touch is still one gesture', async ({
@@ -476,7 +483,7 @@ test.describe('pacing', () => {
     const stops = await stopsFor(page);
     await goTo(page, stops[2] ?? 0);
     await page.keyboard.press('ArrowDown');
-    await expect.poll(() => scrollTop(page), { timeout: 20_000 }).toBe(stops[3]);
+    await expect.poll(() => scrollTop(page), { timeout: 90_000 }).toBe(stops[3]);
   });
 
   test('a swipe moves one beat', async ({ page, isMobile }) => {
@@ -486,9 +493,9 @@ test.describe('pacing', () => {
     await goTo(page, stops[5] ?? 0);
     // The page holds the finger from its very first move, so iOS never takes the swipe over.
     expect(await swipe(page), 'the swipe went native').toBe(false);
-    await expect.poll(() => scrollTop(page), { timeout: 20_000 }).toBe(stops[6]);
+    await expect.poll(() => scrollTop(page), { timeout: 90_000 }).toBe(stops[6]);
     expect(await swipe(page, -1), 'the swipe went native').toBe(false);
-    await expect.poll(() => scrollTop(page), { timeout: 20_000 }).toBe(stops[5]);
+    await expect.poll(() => scrollTop(page), { timeout: 90_000 }).toBe(stops[5]);
   });
 
   test('a swipe the page cannot hold still stops at the next beat', async ({ page, isMobile }) => {
@@ -497,7 +504,7 @@ test.describe('pacing', () => {
     const stops = await stopsFor(page);
     await goTo(page, stops[5] ?? 0);
     await swipe(page, 1, false);
-    await expect.poll(() => scrollTop(page), { timeout: 20_000 }).toBe(stops[6]);
+    await expect.poll(() => scrollTop(page), { timeout: 90_000 }).toBe(stops[6]);
   });
 
   test('a swipe up from the first stop, or the door, goes back to the landing', async ({
@@ -578,7 +585,7 @@ test.describe('pacing', () => {
     await frames(page);
     if (isMobile) await swipe(page);
     else await page.keyboard.press('PageDown');
-    await expect.poll(() => scrollTop(page), { timeout: 20_000 }).toBe(first);
+    await expect.poll(() => scrollTop(page), { timeout: 90_000 }).toBe(first);
     const ys = await drawnYs(page);
     expect(largestMove(ys), `frames ${ys.join(' ')}`).toBeLessThan(step * 0.4);
   });
