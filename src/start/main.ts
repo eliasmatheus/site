@@ -338,26 +338,46 @@ void main() {
 export interface StartScreen {
   show(): void;
   hide(): void;
+  /**
+   * Tear it all down and lose the WebGL context (the page keeps one live context at a time).
+   * `freeze` runs right after a last frame is drawn, before the context goes, so a still can
+   * copy it.
+   */
+  destroy(freeze: (drew: boolean) => void): void;
 }
 
 /**
  * Mount the first frame in `root` (its canvas, its words and its Start link). Without WebGL
  * the screen is still its words and its two ways in: the canvas goes, and this returns null.
- * `onStart` runs once he has walked out and the screen has gone dark.
+ * `onStart` runs once he has walked out and the screen has gone dark; `onFirstFrame` once the
+ * first frame is up.
  */
-export function mountStart(root: HTMLElement, onStart: () => void): StartScreen | null {
+export function mountStart(
+  root: HTMLElement,
+  onStart: () => void,
+  onFirstFrame?: () => void,
+): StartScreen | null {
   const canvas = root.querySelector<HTMLCanvasElement>('[data-painted]');
   if (!canvas) return null;
   try {
-    return start(root, canvas, onStart);
+    return start(root, canvas, onStart, onFirstFrame);
   } catch {
     canvas.remove();
     return null;
   }
 }
 
-function start(root: HTMLElement, canvas: HTMLCanvasElement, onStart: () => void): StartScreen {
+function start(
+  root: HTMLElement,
+  canvas: HTMLCanvasElement,
+  onStart: () => void,
+  onFirstFrame?: () => void,
+): StartScreen {
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // Every listener goes with the screen when it is torn down.
+  const life = new AbortController();
+  const signal = life.signal;
+  let disposed = false;
   const pixelRatio = Math.min(devicePixelRatio, 2);
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false });
   renderer.setPixelRatio(pixelRatio);
@@ -492,7 +512,7 @@ function start(root: HTMLElement, canvas: HTMLCanvasElement, onStart: () => void
     }
   };
   resize();
-  addEventListener('resize', resize);
+  addEventListener('resize', resize, { signal });
 
   // Turn him: drag across him (mouse, or a sideways swipe on a phone; an up-down swipe still
   // scrolls). Let go and he spins on a little and stays where he stops.
@@ -523,40 +543,57 @@ function start(root: HTMLElement, canvas: HTMLCanvasElement, onStart: () => void
   };
   canvas.style.touchAction = 'pan-y';
   let visible = true;
-  addEventListener('pointerdown', (e) => {
-    if (!visible || !HERO_3D || hero3D.walking || (e.target as Element).closest('a, button, .card'))
-      return;
-    if (!overHero(e.clientX, e.clientY)) return;
-    turn.dragging = true;
-    turn.lastX = e.clientX;
-    turn.velocity = 0;
-    document.body.style.cursor = 'grabbing';
-  });
-  addEventListener('pointermove', (e) => {
-    // A drag whose release was missed (outside the window, a lost event): let go here.
-    if (turn.dragging && e.buttons === 0 && e.pointerType === 'mouse') release();
-    if (turn.dragging) {
-      const d = (e.clientX - turn.lastX) * 0.012;
-      turn.angle += d;
-      turn.velocity = d;
+  addEventListener(
+    'pointerdown',
+    (e) => {
+      if (
+        !visible ||
+        !HERO_3D ||
+        hero3D.walking ||
+        (e.target as Element).closest('a, button, .card')
+      )
+        return;
+      if (!overHero(e.clientX, e.clientY)) return;
+      turn.dragging = true;
       turn.lastX = e.clientX;
-    } else if (visible && HERO_3D && e.pointerType === 'mouse') {
-      const over =
-        overHero(e.clientX, e.clientY) && !(e.target as Element).closest('a, button, .card');
-      document.body.style.cursor = over ? 'grab' : '';
-    }
-  });
-  addEventListener('pointerup', release);
-  addEventListener('pointercancel', release);
-  addEventListener('mouseup', release);
-  addEventListener('blur', release);
+      turn.velocity = 0;
+      document.body.style.cursor = 'grabbing';
+    },
+    { signal },
+  );
+  addEventListener(
+    'pointermove',
+    (e) => {
+      // A drag whose release was missed (outside the window, a lost event): let go here.
+      if (turn.dragging && e.buttons === 0 && e.pointerType === 'mouse') release();
+      if (turn.dragging) {
+        const d = (e.clientX - turn.lastX) * 0.012;
+        turn.angle += d;
+        turn.velocity = d;
+        turn.lastX = e.clientX;
+      } else if (visible && HERO_3D && e.pointerType === 'mouse') {
+        const over =
+          overHero(e.clientX, e.clientY) && !(e.target as Element).closest('a, button, .card');
+        document.body.style.cursor = over ? 'grab' : '';
+      }
+    },
+    { signal },
+  );
+  addEventListener('pointerup', release, { signal });
+  addEventListener('pointercancel', release, { signal });
+  addEventListener('mouseup', release, { signal });
+  addEventListener('blur', release, { signal });
 
   // Parallax: the pointer on a desktop, a slow drift always.
   const pointer = new THREE.Vector2();
   const eased = new THREE.Vector2();
-  addEventListener('pointermove', (e) => {
-    pointer.set((e.clientX / innerWidth) * 2 - 1, (e.clientY / innerHeight) * 2 - 1);
-  });
+  addEventListener(
+    'pointermove',
+    (e) => {
+      pointer.set((e.clientX / innerWidth) * 2 - 1, (e.clientY / innerHeight) * 2 - 1);
+    },
+    { signal },
+  );
 
   const still = params.has('still');
   const parallax = num('par', 1);
@@ -574,9 +611,9 @@ function start(root: HTMLElement, canvas: HTMLCanvasElement, onStart: () => void
   let prev = 0;
   let raf = 0;
   let loaded = false;
-  const frame = (): void => {
-    raf = 0;
-    if (!visible) return;
+  let drawn = false;
+  /** One frame, drawn now. */
+  const paint = (): void => {
     const t = still ? num('t', 4) : (performance.now() - t0) / 1000;
     eased.lerp(pointer, 0.05);
     const drift = new THREE.Vector2(Math.sin(t * 0.13) * 0.5, Math.sin(t * 0.09) * 0.25);
@@ -599,6 +636,11 @@ function start(root: HTMLElement, canvas: HTMLCanvasElement, onStart: () => void
     renderer.render(skyScene, skyCamera);
     renderer.setRenderTarget(null);
     renderer.render(scene, camera);
+  };
+  const frame = (): void => {
+    raf = 0;
+    if (!visible || disposed) return;
+    paint();
     const now = performance.now();
     // Only back-to-back frames count, not the gap while the layer was hidden. The median, so a
     // few stalls (the next scene compiling its shaders) do not read as a slow machine.
@@ -607,6 +649,10 @@ function start(root: HTMLElement, canvas: HTMLCanvasElement, onStart: () => void
       if (gaps.length === 15) slow = (gaps.sort((x, y) => x - y)[7] ?? 0) > 120;
     }
     prev = now;
+    if (!drawn) {
+      drawn = true;
+      onFirstFrame?.();
+    }
     root.dataset['ready'] = '';
     if (still || slow) return;
     raf = requestAnimationFrame(frame);
@@ -619,15 +665,20 @@ function start(root: HTMLElement, canvas: HTMLCanvasElement, onStart: () => void
       // The game begins: he turns to the left and walks out, the screen's words fade, the screen
       // goes dark and the journey takes over. With reduced motion the link just goes there.
       const start = root.querySelector<HTMLAnchorElement>('a.start');
-      start?.addEventListener('click', (e) => {
-        if (reduced || slow || leaving || e.metaKey || e.ctrlKey || e.shiftKey) return;
-        e.preventDefault();
-        hero3D.walk();
-        root.classList.add('leaving');
-        leaving = window.setTimeout(onStart, 3600);
-      });
+      start?.addEventListener(
+        'click',
+        (e) => {
+          if (reduced || slow || leaving || e.metaKey || e.ctrlKey || e.shiftKey) return;
+          e.preventDefault();
+          hero3D.walk();
+          root.classList.add('leaving');
+          leaving = window.setTimeout(onStart, 3600);
+        },
+        { signal },
+      );
     });
   const whenLoaded = (): void => {
+    if (disposed) return;
     if (pending > 0) setTimeout(whenLoaded, 100);
     else {
       loaded = true;
@@ -654,6 +705,21 @@ function start(root: HTMLElement, canvas: HTMLCanvasElement, onStart: () => void
       leaving = 0;
       root.classList.remove('leaving');
       hero3D.reset();
+    },
+    destroy(freeze) {
+      if (disposed) return;
+      disposed = true;
+      cancelAnimationFrame(raf);
+      raf = 0;
+      clearTimeout(leaving);
+      release();
+      life.abort();
+      if (drawn) paint();
+      freeze(drawn);
+      skyTarget.dispose();
+      hero3D.target.dispose();
+      renderer.dispose();
+      renderer.forceContextLoss();
     },
   };
 }

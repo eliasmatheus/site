@@ -31,6 +31,7 @@ export const SCENES: readonly SceneEntry[] = [
     dwell: 700,
     x: 0,
     y: 0,
+    gl: true,
     load: () => import('./start/controller'),
   },
   {
@@ -43,6 +44,7 @@ export const SCENES: readonly SceneEntry[] = [
     stops: HORIZON_STOPS,
     x: 0,
     y: 0,
+    gl: true,
     load: () => import('./horizon/controller'),
   },
   {
@@ -53,6 +55,7 @@ export const SCENES: readonly SceneEntry[] = [
     dwell: 5600,
     x: 0,
     y: 0,
+    gl: true,
     load: () => import('./the-fall/controller'),
   },
   // The Prologue (photography) left the opening on 25/11/2026 (docs/plano.md, Fase 4). Its

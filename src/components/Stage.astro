@@ -67,6 +67,10 @@ const length = createTimeline(SCENES, MODE_CONFIG.fly).length;
           lastProgress = progress;
           stage.toggleAttribute('data-rewind', sceneRewind || now - lastBack < 260);
         },
+        onRenderer(id) {
+          // The landing's sky opens a context of its own only while the journey holds none.
+          window.dispatchEvent(new CustomEvent('journey:gl', { detail: id !== null }));
+        },
         onStage(inView) {
           // Below the landing, the header shows up with the journey, and the landing's sky
           // rests while the stage covers it.

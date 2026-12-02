@@ -6,6 +6,7 @@
  */
 import { layerStyle, type StageMode } from './layers';
 import { createPacer, type Zone } from './pacing';
+import { glOwner } from './renderers';
 import {
   activeIndex,
   createTimeline,
@@ -30,8 +31,21 @@ export interface SceneHooks {
   onEnter?(): void;
   /** The visitor left the scene. */
   onLeave?(): void;
+  /** The camera landed on the scene: its flight is over and it rests in its dwell. */
+  onRest?(): void;
   /** Every frame while visible, with the dwell progress 0 to 1. Keep it cheap. */
   onProgress?(progress: number): void;
+  /**
+   * WebGL scenes only (`gl` in the registry): the scene now owns the page's one WebGL
+   * context. Build the renderer. It comes while the layer is on screen, usually in the
+   * flight towards the scene, so a still has to cover the build (src/scenes/gl-slot.ts).
+   */
+  onBuild?(): void;
+  /**
+   * Give the context back, now: draw a last frame into the still, dispose the renderer and
+   * lose the context. The next owner builds right after this returns.
+   */
+  onFree?(): void;
 }
 
 export const MODE_CONFIG: Record<StageMode, TimelineConfig> = {
@@ -56,6 +70,11 @@ export interface EngineOptions {
    */
   onStage?(inView: boolean): void;
   /**
+   * The page's one WebGL context changed hands: the scene that owns it now, or null. Code
+   * outside the journey (the landing's sky) waits for null before it opens a context.
+   */
+  onRenderer?(id: string | null): void;
+  /**
    * The journey fades in over one screen of the content before it (the landing's door)
    * instead of scrolling up from below. The root overlaps that screen (CSS) and the stage
    * stays pinned while it fades in.
@@ -79,12 +98,14 @@ interface LayerState {
   /** undefined until the first frame writes it (CSS shows the first layer before that). */
   visible: boolean | undefined;
   near: boolean;
+  /** The camera rests on the layer (no flight). */
+  rest: boolean;
 }
 
 export function createEngine(opts: EngineOptions): Engine {
   const { root, stage, layers, placements } = opts;
   const hooks = new Map<string, SceneHooks>();
-  const state: LayerState[] = layers.map(() => ({ visible: undefined, near: false }));
+  const state: LayerState[] = layers.map(() => ({ visible: undefined, near: false, rest: false }));
   let mode: StageMode = detectMode();
   let tl: Timeline = createTimeline(placements, MODE_CONFIG[mode]);
   let active = -1;
@@ -93,6 +114,9 @@ export function createEngine(opts: EngineOptions): Engine {
   /** Where the journey starts in the document (0 when it is the whole page). */
   let origin = 0;
   let inView: boolean | undefined;
+  /** The scene that owns the page's one WebGL context (src/engine/renderers.ts), or -1. */
+  let live = -1;
+  const gl = placements.map((s) => s.gl === true);
 
   const findOrigin = (): number =>
     root.getBoundingClientRect().top + window.scrollY + (opts.entry ? window.innerHeight : 0);
@@ -137,11 +161,13 @@ export function createEngine(opts: EngineOptions): Engine {
     if (!visible) {
       layers.forEach((el, j) => {
         const st = state[j];
+        if (st) st.rest = false;
         if (!st?.visible) return;
         st.visible = false;
         el.style.visibility = 'hidden';
         call(j, 'onHide');
       });
+      handOver(-1);
       // Start loading the first scenes a couple of screens before the journey.
       if (raw > -3 * window.innerHeight) prefetch(loc.f);
       return;
@@ -161,6 +187,11 @@ export function createEngine(opts: EngineOptions): Engine {
         el.style.visibility = s.visible ? 'visible' : 'hidden';
         if (s.visible || !first) call(j, s.visible ? 'onShow' : 'onHide');
       }
+      const rest = s.visible && j === loc.f;
+      if (rest !== st.rest) {
+        st.rest = rest;
+        if (rest) call(j, 'onRest');
+      }
       if (!s.visible) return;
       el.style.opacity = String(s.opacity);
       el.style.transform = s.transform;
@@ -173,6 +204,10 @@ export function createEngine(opts: EngineOptions): Engine {
       const id = placements[j]?.id;
       if (id) hooks.get(id)?.onProgress?.(p);
     });
+
+    handOver(
+      glOwner({ gl, visible: state.map((st) => st.visible === true), f: loc.f, current: live }),
+    );
 
     if (now !== active) {
       if (active >= 0) call(active, 'onLeave');
@@ -187,6 +222,16 @@ export function createEngine(opts: EngineOptions): Engine {
     }
     opts.onJourney?.(journeyProgress(tl, loc.f), placements[active]?.id ?? '');
   };
+
+  /** One context at a time: the old owner frees it before the new one builds. */
+  function handOver(owner: number): void {
+    if (owner === live) return;
+    const old = live;
+    live = owner;
+    if (old >= 0) call(old, 'onFree');
+    opts.onRenderer?.(owner >= 0 ? (placements[owner]?.id ?? null) : null);
+    if (owner >= 0) call(owner, 'onBuild');
+  }
 
   function prefetch(f: number): void {
     state.forEach((st, j) => {
@@ -289,10 +334,13 @@ export function createEngine(opts: EngineOptions): Engine {
       if (st.near) h.onNear?.();
       if (st.visible) h.onShow?.();
       if (j === active) h.onEnter?.();
+      if (st.rest) h.onRest?.();
+      if (j === live) h.onBuild?.();
       schedule();
     },
     mode: () => mode,
     destroy() {
+      handOver(-1);
       destroyed = true;
       if (raf) cancelAnimationFrame(raf);
       window.removeEventListener('scroll', schedule);
