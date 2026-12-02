@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Browser, type Page } from '@playwright/test';
 import { MODE_CONFIG } from '../../src/engine/engine';
 import type { StageMode } from '../../src/engine/layers';
 import { createTimeline, stopPositions } from '../../src/engine/timeline';
@@ -7,10 +7,22 @@ import { SCENES } from '../../src/scenes/registry';
 // The journey is told one beat at a time: one gesture moves one stop, wherever it is, and
 // every beat shows once, in order, going down and coming back up.
 
+/**
+ * The journey's stops in document px, as the engine places them: below the landing on `/`, the
+ * journey starts at a fractional point of the page, rounded like the engine rounds it.
+ */
 const stopsFor = async (page: Page): Promise<number[]> => {
   const mode = ((await page.locator('[data-stage]').getAttribute('data-mode')) ??
     'fly') as StageMode;
-  return stopPositions(createTimeline(SCENES, MODE_CONFIG[mode]));
+  const origin = await page.evaluate(() => {
+    const root = document.querySelector<HTMLElement>('[data-journey]');
+    if (!root) return 0;
+    const entry = root.hasAttribute('data-entry') ? window.innerHeight : 0;
+    return root.getBoundingClientRect().top + window.scrollY + entry;
+  });
+  return stopPositions(createTimeline(SCENES, MODE_CONFIG[mode])).map((y) =>
+    Math.round(origin + y),
+  );
 };
 
 const scrollTop = (page: Page) => page.evaluate(() => Math.round(scrollY));
@@ -28,61 +40,169 @@ const goTo = async (page: Page, y: number) => {
 };
 
 /**
- * A trackpad flick: a burst of wheel deltas and a fading tail, about 2000 px in all. Sent in
- * one go from the page: synthetic events are stamped when they are created, so a busy test
- * browser could otherwise stretch the flick into two gestures (real ones carry input time).
+ * Wheel deltas sent one by one, `gap` ms apart, by the page's own clock: synthetic events are
+ * stamped when they are created, so they are spaced by a busy-wait, not by timers a busy test
+ * browser could stretch (real events carry the input device's time).
  */
-const flick = (page: Page, dir = 1) =>
-  page.evaluate((d) => {
-    for (const delta of [80, 200, 320, 300, 260, 220, 180, 140, 100, 80, 60, 40, 20, 10]) {
-      window.dispatchEvent(
-        new WheelEvent('wheel', { deltaY: delta * d, cancelable: true, bubbles: true }),
-      );
-    }
-  }, dir);
+const wheelRun = (page: Page, deltas: number[], gap: number) =>
+  page.evaluate(
+    ([ds, ms]) => {
+      for (const delta of ds) {
+        const t = performance.now() + ms;
+        window.dispatchEvent(new WheelEvent('wheel', { deltaY: delta, cancelable: true }));
+        while (performance.now() < t) {
+          // Busy-wait: the next event is stamped `ms` later.
+        }
+      }
+    },
+    [deltas, gap] as const,
+  );
 
 /**
- * A finger swipe of `dy` px (positive: the page moves down). Touch events are built by hand
- * (WebKit has no Touch constructor); whatever the page does not cancel scrolls natively, then
- * coasts like iOS momentum.
+ * A trackpad flick as a Mac sends it: the fingers speed up (a ramp of small deltas), a peak,
+ * then a long momentum tail, one event every 16 ms, about 1700 px and a second in all.
  */
-const swipe = (page: Page, dir = 1) =>
-  page.evaluate(async (d) => {
-    const dy = d * 260;
-    const x = innerWidth / 2;
-    const y0 = d > 0 ? innerHeight * 0.7 : innerHeight * 0.3;
-    const target = document.elementFromPoint(x, y0) ?? document.body;
-    const make = (type: string, y: number): Event => {
-      const touch = { identifier: 1, target, clientX: x, clientY: y };
-      const ev = new Event(type, { cancelable: true, bubbles: true });
-      const list = type === 'touchend' ? [] : [touch];
-      Object.defineProperty(ev, 'touches', { value: list });
-      Object.defineProperty(ev, 'changedTouches', { value: [touch] });
-      return ev;
+const FLICK = [
+  2,
+  4,
+  10,
+  25,
+  48,
+  105,
+  180,
+  240,
+  220,
+  190,
+  160,
+  130,
+  105,
+  85,
+  68,
+  54,
+  43,
+  34,
+  27,
+  21,
+  17,
+  13,
+  10,
+  8,
+  6,
+  5,
+  4,
+  3,
+  3,
+  2,
+  2,
+  ...Array<number>(25).fill(1),
+];
+const flick = (page: Page, dir = 1) =>
+  wheelRun(
+    page,
+    FLICK.map((d) => d * dir),
+    16,
+  );
+
+/** A flick as one burst of events with the same stamp, optionally after a ramp (fast walks). */
+const burst = (page: Page, dir = 1, ramp: number[] = []) =>
+  page.evaluate(
+    ([d, r]) => {
+      for (const delta of [...r, 80, 200, 320, 300, 260, 220, 180, 140, 100, 80, 60, 40, 20, 10]) {
+        window.dispatchEvent(
+          new WheelEvent('wheel', { deltaY: delta * d, cancelable: true, bubbles: true }),
+        );
+      }
+    },
+    [dir, ramp] as const,
+  );
+
+/** A mouse wheel turned a few notches in one go. */
+const notches = (page: Page, dir = 1, n = 5) =>
+  wheelRun(page, Array<number>(n).fill(100 * dir), 40);
+
+/**
+ * A finger swipe (dir 1: the page moves down). Touch events are built by hand (WebKit has no
+ * Touch constructor); whatever the page does not cancel scrolls natively, then coasts like iOS
+ * momentum. `cancelable: false` is iOS once it has started scrolling on its own: the page can no
+ * longer hold the finger.
+ */
+const swipe = (page: Page, dir = 1, cancelable = true) =>
+  page.evaluate(
+    async ([d, c]) => {
+      const dy = d * 260;
+      const x = innerWidth / 2;
+      const y0 = d > 0 ? innerHeight * 0.7 : innerHeight * 0.3;
+      const target = document.elementFromPoint(x, y0) ?? document.body;
+      const make = (type: string, y: number): Event => {
+        const touch = { identifier: 1, target, clientX: x, clientY: y };
+        const ev = new Event(type, { cancelable: c, bubbles: true });
+        const list = type === 'touchend' ? [] : [touch];
+        Object.defineProperty(ev, 'touches', { value: list });
+        Object.defineProperty(ev, 'changedTouches', { value: [touch] });
+        return ev;
+      };
+      const frame = () => new Promise((r) => requestAnimationFrame(r));
+      target.dispatchEvent(make('touchstart', y0));
+      let native = true;
+      let last = y0;
+      for (let i = 1; i <= 8; i++) {
+        await frame();
+        const y = y0 - (dy * i) / 8;
+        const ev = make('touchmove', y);
+        target.dispatchEvent(ev);
+        if (ev.defaultPrevented) native = false;
+        else if (native) scrollBy(0, last - y);
+        last = y;
+      }
+      target.dispatchEvent(make('touchend', last));
+      if (!native) return;
+      let v = dy / 130;
+      for (let expected = scrollY; Math.abs(v) > 0.02; v *= 0.968) {
+        await frame();
+        if (Math.abs(scrollY - expected) > 2) break;
+        if (document.documentElement.style.overflow === 'hidden') break;
+        scrollBy(0, v * 16);
+        expected = scrollY;
+      }
+    },
+    [dir, cancelable] as const,
+  );
+
+/**
+ * Wait until the scroll has left `from` and rests (two reads 300 ms apart agree), and return
+ * where. A gesture's glide may not have started yet when the first read comes in.
+ */
+const rest = async (page: Page, from: number | undefined): Promise<number> => {
+  let last = -1;
+  await expect
+    .poll(
+      async () => {
+        const y = await scrollTop(page);
+        const still = y === last && y !== from;
+        last = y;
+        return still;
+      },
+      { intervals: [300], timeout: 30_000 },
+    )
+    .toBe(true);
+  return last;
+};
+
+/** Every scroll position the page drew, frame by frame, from now on. */
+const frames = (page: Page) =>
+  page.evaluate(() => {
+    const w = window as unknown as { __ys: number[] };
+    w.__ys = [];
+    const read = (): void => {
+      w.__ys.push(Math.round(scrollY));
+      requestAnimationFrame(read);
     };
-    const frame = () => new Promise((r) => requestAnimationFrame(r));
-    target.dispatchEvent(make('touchstart', y0));
-    let native = true;
-    let last = y0;
-    for (let i = 1; i <= 8; i++) {
-      await frame();
-      const y = y0 - (dy * i) / 8;
-      const ev = make('touchmove', y);
-      target.dispatchEvent(ev);
-      if (ev.defaultPrevented) native = false;
-      else if (native) scrollBy(0, last - y);
-      last = y;
-    }
-    target.dispatchEvent(make('touchend', last));
-    if (!native) return;
-    let v = dy / 130;
-    for (let expected = scrollY; Math.abs(v) > 0.02; v *= 0.968) {
-      await frame();
-      if (Math.abs(scrollY - expected) > 2) break;
-      scrollBy(0, v * 16);
-      expected = scrollY;
-    }
-  }, dir);
+    requestAnimationFrame(read);
+  });
+const drawnYs = (page: Page) => page.evaluate(() => (window as unknown as { __ys: number[] }).__ys);
+/** Largest move from one drawn frame to the next. */
+const largestMove = (ys: number[]): number =>
+  Math.max(0, ...ys.slice(1).map((y, i) => Math.abs(y - (ys[i] ?? y))));
 
 /** What the visitor sees, every frame: each channel of the story, while its scene shows. */
 function record(): void {
@@ -137,48 +257,65 @@ const CHANNELS: [keyof Sample, (v: unknown) => boolean][] = [
   ['retro', (v) => v === ''],
 ];
 
+interface Walk {
+  /** Gestures pile up mid-glide instead of waiting for each glide to end. */
+  fast?: boolean;
+  /** Reduced motion: each beat is a cut, exactly one step. */
+  cuts?: boolean;
+  /** Where the visitor comes from: the journey's own page, or the landing above it. */
+  from?: '/journey' | '/';
+}
+
 /**
  * Walks the whole journey down to its last stop and back up to the first, one gesture at a
  * time: slowly (each glide ends before the next gesture) or fast (gestures pile up mid-glide).
- * Checks that the scroll never skipped a stop, that each beat showed once and in order, and
- * that coming back up shows the same beats in reverse.
+ * From the landing, the walk starts most of a screen above the first stop. Checks that every
+ * gesture moved one stop (slowly) or at most one (fast), that the scroll glided frame by frame,
+ * entry from the landing included, that each beat showed once and in order, and that coming
+ * back up shows the same beats in reverse.
  */
 async function walk(
   page: Page,
   gesture: (dir: number) => Promise<unknown>,
-  fast: boolean,
-  cuts = false,
+  { fast = false, cuts = false, from = '/journey' }: Walk = {},
 ) {
   await page.addInitScript(record);
-  await page.goto('/journey');
-  await page.mouse.move(700, 450).catch(() => {});
+  await page.goto(from);
+  await page.mouse.move(450, 280).catch(() => {});
   const stops = await stopsFor(page);
   const step = (stops[1] ?? 0) - (stops[0] ?? 0);
+  if (from === '/') {
+    const vh = await page.evaluate(() => window.innerHeight);
+    await goTo(page, (stops[0] ?? 0) - Math.round(vh * 0.75));
+  }
   const at = (y: number) => stops.findIndex((s) => Math.abs(s - y) <= 2);
-  /** Wait for the glide to end: the scroll rests on a stop. */
   /** Two frames drawn: the trace has seen where the scroll is now. */
   const drawn = () =>
     page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   /** Wait for the glide to end: the scroll rests on a stop other than `from`. */
-  const settle = async (from = -1) => {
+  const settle = async (before = -2) => {
     let last = -1;
     await expect
       .poll(
         async () => {
           const y = await scrollTop(page);
-          const still = y === last && at(y) >= 0 && at(y) !== from;
+          const still = y === last && at(y) >= 0 && at(y) !== before;
           last = y;
           return still;
         },
-        { intervals: [250], timeout: 20_000 },
+        {
+          message: `the glide from stop ${before} rests on a stop`,
+          intervals: [250],
+          timeout: 20_000,
+        },
       )
-      .toBe(true)
-      .catch(() => {});
+      .toBe(true);
     await drawn();
   };
   const legs: Sample[][] = [];
   for (const dir of [1, -1]) {
     const end = dir > 0 ? stops.length - 1 : 0;
+    const start = at(await scrollTop(page));
     await page.evaluate(() => {
       (window as unknown as { __trace: unknown[] }).__trace.length = 0;
     });
@@ -199,12 +336,17 @@ async function walk(
       expect(at(await scrollTop(page)), `one gesture from stop ${before}`).toBe(before + dir);
     }
     await settle();
+    // No gesture moved more than one stop, fast ones included.
+    expect(gestures, 'gestures, at most one stop each').toBeGreaterThanOrEqual(
+      Math.abs(end - start),
+    );
     legs.push(await page.evaluate(() => (window as unknown as { __trace: Sample[] }).__trace));
   }
   const [down = [], up = []] = legs;
-  // The scroll never jumped over a stop: frame to frame it glides less than one step (with
-  // reduced motion each beat is a cut, exactly one step).
-  const inside = (y: number) => y >= (stops[0] ?? 0) - 2 && y <= (stops.at(-1) ?? 0) + 2;
+  // The scroll glided: frame to frame it moves well under a step, entry from the landing
+  // included (with reduced motion each beat is a cut, exactly one step). Past the last stop
+  // the scroll is native and not checked.
+  const inside = (y: number) => y <= (stops.at(-1) ?? 0) + 2;
   for (const leg of [down, up]) {
     const moves = leg
       .slice(1)
@@ -212,15 +354,12 @@ async function walk(
       .filter((m) => inside(m.from) && inside(m.to));
     const big = moves.reduce(
       (a, m) => (Math.abs(m.to - m.from) > Math.abs(a.to - a.from) ? m : a),
-      {
-        from: 0,
-        to: 0,
-      },
+      { from: 0, to: 0 },
     );
     expect(
       Math.abs(big.to - big.from),
       `largest move in one frame, ${big.from} to ${big.to}`,
-    ).toBeLessThanOrEqual(cuts ? step + 2 : step * 0.75);
+    ).toBeLessThanOrEqual(cuts ? step + 2 : step * 0.4);
   }
   const expected: Record<string, unknown[]> = {
     scene: SCENES.map((s) => s.id),
@@ -242,6 +381,16 @@ async function walk(
   expect(runs(down, 'glimpse', (v) => v === '')).toHaveLength(5);
 }
 
+/** A context with reduced motion, sized like the walks' desktop window. */
+const reducedPage = async (browser: Browser) => {
+  const ctx = await browser.newContext({
+    reducedMotion: 'reduce',
+    viewport: { width: 900, height: 560 },
+    deviceScaleFactor: 1,
+  });
+  return { ctx, page: await ctx.newPage() };
+};
+
 test.describe('pacing', () => {
   test('a long scroll from the first take stops at the next one', async ({ page, isMobile }) => {
     test.skip(isMobile, 'the wheel is a desktop gesture');
@@ -255,19 +404,67 @@ test.describe('pacing', () => {
     await expect.poll(() => scrollTop(page), { timeout: 20_000 }).toBe(stops[horizon + 1]);
   });
 
-  test('one flick moves one beat, in both directions', async ({ page, isMobile }) => {
+  test('one flick moves one beat, ramp and momentum included, in both directions', async ({
+    page,
+    isMobile,
+  }) => {
     test.skip(isMobile, 'the wheel is a desktop gesture');
     await page.goto('/journey');
     const stops = await stopsFor(page);
     await goTo(page, stops[3] ?? 0);
     await flick(page);
-    await expect.poll(() => scrollTop(page), { timeout: 20_000 }).toBe(stops[4]);
-    await page.waitForTimeout(300);
+    expect(await rest(page, stops[3])).toBe(stops[4]);
     await flick(page);
     await expect.poll(() => scrollTop(page), { timeout: 20_000 }).toBe(stops[5]);
-    await page.waitForTimeout(300);
     await flick(page, -1);
     await expect.poll(() => scrollTop(page), { timeout: 20_000 }).toBe(stops[4]);
+  });
+
+  test('a flick that ramps up from a light touch is still one gesture', async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(isMobile, 'the wheel is a desktop gesture');
+    await page.goto('/journey');
+    const stops = await stopsFor(page);
+    await goTo(page, stops[3] ?? 0);
+    await burst(page, 1, [3, 10, 25]);
+    expect(await rest(page, stops[3])).toBe(stops[4]);
+  });
+
+  test('a wheel turned a few notches moves one beat, and one more after a rest', async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(isMobile, 'the wheel is a desktop gesture');
+    await page.goto('/journey');
+    const stops = await stopsFor(page);
+    await goTo(page, stops[3] ?? 0);
+    await notches(page, 1, 30);
+    expect(await rest(page, stops[3]), 'a wheel kept turning is one gesture').toBe(stops[4]);
+    await notches(page);
+    expect(await rest(page, stops[4])).toBe(stops[5]);
+  });
+
+  test('with reduced motion, a flick or a turn of the wheel cuts one beat', async ({
+    browser,
+    isMobile,
+  }) => {
+    test.skip(isMobile, 'the wheel is a desktop gesture');
+    const { ctx, page } = await reducedPage(browser);
+    await page.goto('/journey');
+    const stops = await stopsFor(page);
+    await goTo(page, stops[3] ?? 0);
+    for (const [i, move] of [
+      () => flick(page),
+      () => burst(page),
+      () => burst(page, 1, [3, 10, 25]),
+      () => notches(page, 1, 30),
+    ].entries()) {
+      await move();
+      expect(await rest(page, stops[3 + i]), `gesture ${i}: one cut`).toBe(stops[4 + i]);
+    }
+    await ctx.close();
   });
 
   test('the arrow keys step through the beats too', async ({ page, isMobile }) => {
@@ -289,45 +486,94 @@ test.describe('pacing', () => {
     await swipe(page, -1);
     await expect.poll(() => scrollTop(page), { timeout: 20_000 }).toBe(stops[5]);
   });
+
+  test('a swipe the page cannot hold still stops at the next beat', async ({ page, isMobile }) => {
+    test.skip(!isMobile, 'touch');
+    await page.goto('/journey');
+    const stops = await stopsFor(page);
+    await goTo(page, stops[5] ?? 0);
+    await swipe(page, 1, false);
+    await expect.poll(() => scrollTop(page), { timeout: 20_000 }).toBe(stops[6]);
+  });
+
+  test('from the landing, the journey glides in, it does not cut', async ({ page, isMobile }) => {
+    test.setTimeout(60_000);
+    await page.goto('/');
+    const stops = await stopsFor(page);
+    const first = stops[0] ?? 0;
+    const step = (stops[1] ?? 0) - first;
+    const vh = await page.evaluate(() => window.innerHeight);
+    await goTo(page, first - Math.round(vh * 0.75));
+    await frames(page);
+    if (isMobile) await swipe(page);
+    else await page.keyboard.press('PageDown');
+    await expect.poll(() => scrollTop(page), { timeout: 20_000 }).toBe(first);
+    const ys = await drawnYs(page);
+    expect(largestMove(ys), `frames ${ys.join(' ')}`).toBeLessThan(step * 0.4);
+  });
 });
 
 /**
  * These walks draw every scene for a minute or more. They run at one device pixel per CSS pixel
  * and, on desktop, in a small window, so they do not starve the timing tests beside them
  * (tests/e2e/renderers.spec.ts does the same). Touch runs on both phones and the wheel on both
- * desktops; the keyboard and reduced motion, which do not depend on the browser's scrolling,
- * run once.
+ * desktops; the rest runs on one browser each.
  */
 test.describe('the whole journey, beat by beat', () => {
-  test.describe.configure({ timeout: 240_000 });
+  test.describe.configure({ timeout: 300_000 });
   test.use({ deviceScaleFactor: 1 });
   test.beforeEach(async ({ page, isMobile }) => {
     if (!isMobile) await page.setViewportSize({ width: 900, height: 560 });
   });
-  const once = (): void => {
-    test.skip(test.info().project.name !== 'chromium-desktop', 'once is enough');
+  const only = (...projects: string[]): void => {
+    test.skip(!projects.includes(test.info().project.name), `on ${projects.join(' and ')}`);
   };
 
-  for (const fast of [false, true]) {
-    const pace = fast ? 'fast' : 'slow';
-    test(`down and back up, ${pace}`, async ({ page, isMobile }) => {
-      await walk(page, (d) => (isMobile ? swipe(page, d) : flick(page, d)), fast);
-    });
-  }
+  test('down and back up, slow', async ({ page, isMobile }) => {
+    await walk(page, (d) => (isMobile ? swipe(page, d) : flick(page, d)));
+  });
+
+  test('down and back up, fast', async ({ page, isMobile }) => {
+    await walk(page, (d) => (isMobile ? swipe(page, d) : burst(page, d)), { fast: true });
+  });
+
+  test('from the landing, down and back up', async ({ page, isMobile }) => {
+    only('chromium-desktop', 'webkit-mobile');
+    // On the landing the wheel scrolls natively, which synthetic wheel events cannot do: the
+    // way in is a real wheel event from the test browser, then flicks inside the journey.
+    let inside = false;
+    await walk(
+      page,
+      async (d) => {
+        if (isMobile) return swipe(page, d);
+        if (inside) return flick(page, d);
+        inside = true;
+        return page.mouse.wheel(0, 500);
+      },
+      { from: '/' },
+    );
+  });
 
   test('down and back up with the keyboard', async ({ page }) => {
-    once();
-    await walk(page, (d) => page.keyboard.press(d > 0 ? 'PageDown' : 'PageUp'), true);
+    only('chromium-desktop');
+    await walk(page, (d) => page.keyboard.press(d > 0 ? 'PageDown' : 'PageUp'), { fast: true });
   });
 
-  test('down and back up with reduced motion: a cut per beat', async ({ browser }) => {
-    once();
-    const ctx = await browser.newContext({
-      reducedMotion: 'reduce',
-      viewport: { width: 900, height: 560 },
-    });
-    const page = await ctx.newPage();
-    await walk(page, (d) => page.keyboard.press(d > 0 ? 'ArrowDown' : 'ArrowUp'), false, true);
-    await ctx.close();
+  test('down and back up with a mouse wheel', async ({ page }) => {
+    only('webkit-desktop');
+    await walk(page, (d) => notches(page, d));
   });
+
+  for (const [name, move] of [
+    ['the keyboard', (p: Page, d: number) => p.keyboard.press(d > 0 ? 'ArrowDown' : 'ArrowUp')],
+    ['a trackpad', (p: Page, d: number) => flick(p, d)],
+    ['a mouse wheel', (p: Page, d: number) => notches(p, d)],
+  ] as const) {
+    test(`with reduced motion and ${name}: a cut per beat`, async ({ browser }) => {
+      only('chromium-desktop');
+      const { ctx, page } = await reducedPage(browser);
+      await walk(page, (d) => move(page, d), { cuts: true });
+      await ctx.close();
+    });
+  }
 });
