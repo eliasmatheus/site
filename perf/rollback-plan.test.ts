@@ -35,10 +35,19 @@ describe('planRollback', () => {
     expect(planRollback(oldLive, 'before', [older, oldLive], now).action).toBe('skip');
   });
 
-  it('skips failed builds and newer deployments when looking for the target', () => {
+  it('does not roll back again while an earlier rollback is in place', () => {
+    // Our rollback put 'before' live; its promoted event measures it while 'new' still exists.
+    const plan = planRollback(before, 'before', [live, before, older], now);
+    expect(plan).toMatchObject({
+      action: 'skip',
+      reason: expect.stringContaining('already in place'),
+    });
+  });
+
+  it('skips failed and unfinished builds when looking for the target', () => {
     const failed = dpl('failed', minutesAgo(30), { state: 'ERROR' });
-    const queued = dpl('queued', minutesAgo(1));
-    const plan = planRollback(live, 'new', [queued, failed, before], now);
+    const building = dpl('building', minutesAgo(1), { state: 'BUILDING' });
+    const plan = planRollback(live, 'new', [building, failed, before], now);
     expect(plan).toMatchObject({ action: 'rollback', to: { id: 'before' } });
   });
 
