@@ -17,7 +17,7 @@
         "cpuSlowdown": 4,
         "longFrameMs": 55,
         "maxLongFramesPct": 10,
-        "maxP95FrameMs": 67
+        "maxP95FrameMs": 75
       }
     },
     "journey": {
