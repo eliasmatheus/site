@@ -181,6 +181,7 @@ async function main(): Promise<void> {
     p95FrameMs,
     budget,
     failures,
+    results,
   };
   if (args.json) writeFileSync(args.json, JSON.stringify(summary, null, 2));
 
