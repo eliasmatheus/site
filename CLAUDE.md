@@ -40,3 +40,13 @@ O rosto real do Elias aparece só em momentos-chave da jornada (o astronauta, um
 - Antes de dar algo por pronto: `npm run build`, `npm run check`, testes, e Lighthouse mobile da página.
 - Commits pequenos, mensagens em inglês.
 - Build in public: tudo o que fica público no GitHub é em inglês (commits, comentários no código, títulos e descrições de PR, comentários). Sem rodapé ou trailer de IA ("Generated with Claude Code", `Co-Authored-By: Claude`, link de sessão). Os docs em `docs/` e a conversa continuam em português.
+
+## Agent skills
+
+### Issue tracker
+
+Issues e specs ficam no GitHub Issues de `eliasmatheus/site`, via `gh`. Veja `docs/agents/issue-tracker.md`.
+
+### Domain docs
+
+Docs de domínio em contexto único: `GLOSSARY.md` e `docs/adr/` na raiz. Veja `docs/agents/domain.md`.
