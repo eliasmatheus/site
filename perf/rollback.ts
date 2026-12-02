@@ -1,20 +1,32 @@
 // Production side of the landing's performance gate (.github/workflows/production-perf.yml).
 //
-//   node perf/rollback.ts live
-//     Prints the deployment serving the production domain (and writes `id` to GITHUB_OUTPUT).
-//   node perf/rollback.ts rollback --measured <deployment id> --report report.md [--dry-run]
-//     The landing missed its budget while <deployment id> was live: roll production back to
-//     the deployment right before it with Instant Rollback, wait until the domain serves it,
-//     and write a Markdown report. --dry-run does every read and prints the call it would make.
+//   node perf/rollback.ts live [--payload-url <url>] [--refresh]
+//     The deployment serving the production domain, and what is known about it. Writes to
+//     GITHUB_OUTPUT: id, url, sha, verdict (ok | miss | none: its last recorded measurement)
+//     and payload (match | other | none: whether the triggering event was about it).
+//     --refresh records "still within budget" again when a deployment verified before is
+//     live again (after a rollback or a promote), so the history knows it was the last one live.
+//   node perf/rollback.ts record --id <deployment id> --sha <sha> --verdict ok|miss
+//     Records a measurement as a commit status ("Production performance") on the deployed commit.
+//   node perf/rollback.ts rollback --measured <deployment id> --report rollback.md [--dry-run]
+//     The landing missed its budget while <deployment id> was live: plan with
+//     perf/rollback-plan.ts, roll production back with Instant Rollback, wait until the domain
+//     serves the target, and write a Markdown report. --dry-run does every read, no write.
 //
-// Env: VERCEL_TOKEN, VERCEL_PROJECT_ID, VERCEL_TEAM_ID, PERF_DOMAIN.
-// PERF_FIXTURE=<file.json> replaces the Vercel API with recorded answers ({ live, production }),
-// for a dry run without a token.
+// Env: VERCEL_TOKEN, VERCEL_PROJECT_ID, VERCEL_TEAM_ID, PERF_DOMAIN, GITHUB_TOKEN,
+// GITHUB_REPOSITORY. PERF_FIXTURE=<file.json> replaces both APIs with recorded answers
+// ({ live, production, history }) and never writes, for a dry run without tokens.
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
-import { planRollback, type Deployment } from './rollback-plan.ts';
+import {
+  latestVerdicts,
+  planRollback,
+  type Deployment,
+  type Verification,
+} from './rollback-plan.ts';
 
-const API = 'https://api.vercel.com';
+const VERCEL = 'https://api.vercel.com';
+const CONTEXT = 'Production performance';
 const env = (name: string): string => {
   const value = process.env[name];
   if (!value) throw new Error(`${name} is not set`);
@@ -24,23 +36,42 @@ const env = (name: string): string => {
 interface Fixture {
   live: Deployment;
   production: Deployment[];
+  history: Verification[];
 }
 const fixture: Fixture | null = process.env['PERF_FIXTURE']
   ? (JSON.parse(readFileSync(process.env['PERF_FIXTURE'], 'utf8')) as Fixture)
   : null;
 
-async function vercel(path: string, init: RequestInit = {}): Promise<unknown> {
-  const url = new URL(path, API);
-  url.searchParams.set('teamId', env('VERCEL_TEAM_ID'));
+async function call(url: URL, token: string, init: RequestInit = {}): Promise<unknown> {
   const res = await fetch(url, {
     ...init,
-    headers: { Authorization: `Bearer ${env('VERCEL_TOKEN')}`, 'Content-Type': 'application/json' },
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+    },
   });
   const text = await res.text();
-  if (!res.ok)
-    throw new Error(`${init.method ?? 'GET'} ${url.pathname} failed: ${res.status} ${text}`);
+  // The body, never the headers: the token stays out of the log.
+  if (!res.ok) {
+    throw new Error(
+      `${init.method ?? 'GET'} ${url.host}${url.pathname} failed: ${res.status} ${text}`,
+    );
+  }
   return text ? JSON.parse(text) : null;
 }
+
+const vercel = (path: string, init?: RequestInit): Promise<unknown> => {
+  const url = new URL(path, VERCEL);
+  url.searchParams.set('teamId', env('VERCEL_TEAM_ID'));
+  return call(url, env('VERCEL_TOKEN'), init);
+};
+const github = (path: string, init?: RequestInit): Promise<unknown> =>
+  call(
+    new URL(`/repos/${env('GITHUB_REPOSITORY')}${path}`, 'https://api.github.com'),
+    env('GITHUB_TOKEN'),
+    init,
+  );
 
 interface ApiDeployment {
   id?: string;
@@ -50,7 +81,6 @@ interface ApiDeployment {
   created?: number;
   state?: string;
   readyState?: string;
-  isRollbackCandidate?: boolean;
   meta?: { githubCommitSha?: string };
 }
 
@@ -62,7 +92,6 @@ function toDeployment(d: ApiDeployment): Deployment {
     url: d.url,
     created: d.createdAt ?? d.created ?? 0,
     ...(state ? { state } : {}),
-    ...(d.isRollbackCandidate === undefined ? {} : { isRollbackCandidate: d.isRollbackCandidate }),
     ...(sha ? { sha } : {}),
   };
 }
@@ -70,8 +99,7 @@ function toDeployment(d: ApiDeployment): Deployment {
 /** The deployment the production domain serves right now. */
 async function live(): Promise<Deployment> {
   if (fixture) return fixture.live;
-  const domain = env('PERF_DOMAIN');
-  return toDeployment((await vercel(`/v13/deployments/${domain}`)) as ApiDeployment);
+  return toDeployment((await vercel(`/v13/deployments/${env('PERF_DOMAIN')}`)) as ApiDeployment);
 }
 
 async function production(): Promise<Deployment[]> {
@@ -79,10 +107,56 @@ async function production(): Promise<Deployment[]> {
   const q = new URLSearchParams({
     projectId: env('VERCEL_PROJECT_ID'),
     target: 'production',
-    limit: '10',
+    limit: '20',
   });
   const body = (await vercel(`/v6/deployments?${q}`)) as { deployments: ApiDeployment[] };
   return body.deployments.map(toDeployment);
+}
+
+/** Recorded measurements of these deployments, from the commit statuses on their commits. */
+async function history(deployments: readonly Deployment[]): Promise<Verification[]> {
+  if (fixture) return fixture.history;
+  const ids = new Set(deployments.map((d) => d.id));
+  const shas = [...new Set(deployments.map((d) => d.sha).filter((s): s is string => !!s))];
+  const out: Verification[] = [];
+  for (const sha of shas) {
+    const statuses = (await github(`/commits/${sha}/statuses?per_page=100`)) as {
+      context: string;
+      state: string;
+      description: string | null;
+      created_at: string;
+    }[];
+    for (const s of statuses) {
+      const id = s.description?.split(' ')[0] ?? '';
+      if (s.context !== CONTEXT || !ids.has(id)) continue;
+      if (s.state !== 'success' && s.state !== 'failure') continue;
+      out.push({ deploymentId: id, ok: s.state === 'success', at: Date.parse(s.created_at) });
+    }
+  }
+  return out;
+}
+
+async function record(id: string, sha: string, verdict: 'ok' | 'miss', note = ''): Promise<void> {
+  // The event goes in too, so the history shows whether the deploy event or the hourly check measured it.
+  const via = process.env['GITHUB_EVENT_NAME'] ? ` (${process.env['GITHUB_EVENT_NAME']})` : '';
+  const description = `${id} ${verdict === 'ok' ? 'within budget' : 'over budget'}${note}${via}`;
+  if (fixture) {
+    console.log(`(fixture) would record "${description}" on ${sha}`);
+    return;
+  }
+  const run = process.env['GITHUB_RUN_ID']
+    ? `${process.env['GITHUB_SERVER_URL']}/${env('GITHUB_REPOSITORY')}/actions/runs/${process.env['GITHUB_RUN_ID']}`
+    : undefined;
+  await github(`/statuses/${sha}`, {
+    method: 'POST',
+    body: JSON.stringify({
+      state: verdict === 'ok' ? 'success' : 'failure',
+      context: CONTEXT,
+      description: description.slice(0, 140),
+      ...(run ? { target_url: run } : {}),
+    }),
+  });
+  console.log(`Recorded "${description}" on ${sha.slice(0, 7)}.`);
 }
 
 function output(key: string, value: string): void {
@@ -99,11 +173,39 @@ async function waitUntilLive(id: string): Promise<boolean> {
 }
 
 const describe = (d: Deployment): string =>
-  `\`${d.id}\` (${d.sha ? `commit ${d.sha.slice(0, 7)}, ` : ''}${new Date(d.created).toISOString()})`;
+  `\`${d.id}\` (${d.sha ? `commit ${d.sha.slice(0, 7)}, ` : ''}created ${new Date(d.created).toISOString()})`;
+
+const hostOf = (url: string): string => url.replace(/^https?:\/\//, '').replace(/\/.*$/, '');
+
+async function showLive(payloadUrl: string | undefined, refresh: boolean): Promise<void> {
+  const d = await live();
+  const all = await production();
+  const latest = latestVerdicts(await history(all.some((p) => p.id === d.id) ? all : [d, ...all]));
+  const own = latest.get(d.id);
+  const verdict = own ? (own.ok ? 'ok' : 'miss') : 'none';
+  const payload = !payloadUrl ? 'none' : hostOf(payloadUrl) === hostOf(d.url) ? 'match' : 'other';
+  output('id', d.id);
+  output('url', d.url);
+  output('sha', d.sha ?? '');
+  output('created', String(d.created));
+  output('verdict', verdict);
+  output('payload', payload);
+  output('history', String(latest.size));
+  console.log(`Live on ${process.env['PERF_DOMAIN'] ?? 'production'}: ${describe(d)}.`);
+  console.log(`Last recorded measurement: ${verdict}. Triggering event: ${payload}.`);
+
+  // Live again after a rollback or a promote: refresh its record so it counts as the last
+  // deployment that was live (the rollback target), without measuring it again.
+  const newestOk = [...latest.values()].filter((v) => v.ok).sort((a, b) => b.at - a.at)[0];
+  if (refresh && own?.ok && newestOk && newestOk.deploymentId !== d.id && d.sha) {
+    await record(d.id, d.sha, 'ok', ', live again');
+  }
+}
 
 async function rollback(measured: string, report: string, dryRun: boolean): Promise<void> {
-  const [now, all] = [await live(), await production()];
-  const plan = planRollback(now, measured, all, Date.now());
+  const now = await live();
+  const all = await production();
+  const plan = planRollback(now, measured, all, await history(all));
   const lines: string[] = [];
   let action: string;
 
@@ -115,9 +217,10 @@ async function rollback(measured: string, report: string, dryRun: boolean): Prom
     if (dryRun) {
       action = 'would-roll-back';
       lines.push(
-        `Dry run: production would roll back from ${describe(plan.from)} to ${describe(plan.to)}.`,
+        `Dry run, production was **not** rolled back. It would go from ${describe(plan.from)} to ${describe(plan.to)}, ` +
+          'the deployment most recently measured within budget on production.',
         '',
-        `Call it would make: \`POST ${API}${path}\``,
+        `Call it would make: \`POST ${VERCEL}${path}\``,
       );
     } else {
       await vercel(path, { method: 'POST' });
@@ -126,8 +229,8 @@ async function rollback(measured: string, report: string, dryRun: boolean): Prom
       lines.push(
         `Production was rolled back from ${describe(plan.from)} to ${describe(plan.to)}.`,
         ok
-          ? 'The domain serves the earlier deployment again.'
-          : 'The rollback was requested, but the domain did not serve the earlier deployment within 2 minutes. Check the Vercel dashboard.',
+          ? 'The domain serves that deployment again.'
+          : 'The rollback was requested, but the domain did not serve that deployment within 2 minutes. Check the Vercel dashboard.',
         '',
         'While a rollback is in place, Vercel does not put new production deployments live on its own. ' +
           'Fix the regression, then promote the fixed deployment (Vercel dashboard, "Promote", or `vercel promote <url>`), ' +
@@ -147,20 +250,28 @@ async function main(): Promise<void> {
       measured: { type: 'string' },
       report: { type: 'string', default: 'rollback.md' },
       'dry-run': { type: 'boolean', default: false },
+      'payload-url': { type: 'string' },
+      refresh: { type: 'boolean', default: false },
+      id: { type: 'string' },
+      sha: { type: 'string' },
+      verdict: { type: 'string' },
     },
   });
   const command = positionals[0];
   if (command === 'live') {
-    const d = await live();
-    output('id', d.id);
-    output('url', d.url);
-    console.log(`Live on ${process.env['PERF_DOMAIN'] ?? 'production'}: ${describe(d)}`);
+    await showLive(values['payload-url'] || undefined, values.refresh);
+  } else if (command === 'record') {
+    const { id, sha, verdict } = values;
+    if (!id || !sha || (verdict !== 'ok' && verdict !== 'miss')) {
+      throw new Error('record needs --id, --sha and --verdict ok|miss');
+    }
+    await record(id, sha, verdict);
   } else if (command === 'rollback') {
     if (!values.measured) throw new Error('--measured <deployment id> is required');
     await rollback(values.measured, values.report, values['dry-run']);
   } else {
     throw new Error(
-      'usage: node perf/rollback.ts live | rollback --measured <id> [--report f] [--dry-run]',
+      'usage: node perf/rollback.ts live | record | rollback (see the top of the file)',
     );
   }
 }
