@@ -277,8 +277,9 @@ export function createEngine(opts: EngineOptions): Engine {
       schedule();
       return;
     }
-    // Same beat of the journey: only the length of a step changes with the mode.
-    const top = (y / tl.config.step) * MODE_CONFIG[next].step;
+    // Same beat of the journey: only the length of a step changes with the mode. A glide cut
+    // short by the change lands on the nearest stop, not between two.
+    const top = Math.round(y / tl.config.step) * MODE_CONFIG[next].step;
     mode = next;
     tl = createTimeline(placements, MODE_CONFIG[mode]);
     applyHeight();

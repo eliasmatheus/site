@@ -56,6 +56,12 @@ describe('locate', () => {
     expect(locate(tl, 4000)).toMatchObject({ f: 2, index: 2, progress: 0, travelling: false });
   });
 
+  it('rests on a stop the scroll lands on within a pixel (a fractional journey start)', () => {
+    expect(locate(tl, 3999.56)).toMatchObject({ f: 2, index: 2, progress: 0, travelling: false });
+    expect(locate(tl, 4000.4)).toMatchObject({ f: 2, travelling: false });
+    expect(locate(tl, 3998).travelling).toBe(true);
+  });
+
   it('clamps before the start and after the end', () => {
     expect(locate(tl, -300)).toMatchObject({ f: 0, index: 0, travelling: false });
     expect(locate(tl, 99999)).toMatchObject({ f: 2, index: 2, progress: 1, travelling: false });

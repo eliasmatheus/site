@@ -92,9 +92,19 @@ const clamp01 = (v: number): number => Math.min(1, Math.max(0, v));
 /** Smoothstep easing for flights. */
 export const ease = (u: number): number => u * u * (3 - 2 * u);
 
-/** Position in the run of stops: 2.5 is halfway from the third stop to the fourth. */
+/** Within this many px of a stop, the camera is on it (scroll lands on whole px). */
+const ON_STOP_PX = 1;
+
+/**
+ * Position in the run of stops: 2.5 is halfway from the third stop to the fourth. The journey
+ * can start at a fractional point of the page (below the landing) while the scroll lands on
+ * whole pixels, so a position within a pixel of a stop is that stop: the camera rests there.
+ */
 export function beatAt(tl: Timeline, scrollY: number): number {
-  return Math.min(tl.count - 1, Math.max(0, scrollY / tl.config.step));
+  const b = scrollY / tl.config.step;
+  const r = Math.round(b);
+  const at = Math.abs(scrollY - r * tl.config.step) < ON_STOP_PX ? r : b;
+  return Math.min(tl.count - 1, Math.max(0, at));
 }
 
 const lastStop = (tl: Timeline, j: number): number =>
