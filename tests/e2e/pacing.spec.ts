@@ -590,7 +590,7 @@ test.describe('pacing', () => {
  * (tests/e2e/renderers.spec.ts does the same). Touch runs on both phones and the wheel on both
  * desktops; the rest runs on one browser each.
  */
-test.describe('the whole journey, beat by beat', () => {
+test.describe('the whole journey, beat by beat @slow', () => {
   test.describe.configure({ timeout: 300_000 });
   test.use({ deviceScaleFactor: 1 });
   test.beforeEach(async ({ page, isMobile }) => {
