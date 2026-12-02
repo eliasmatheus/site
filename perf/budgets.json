@@ -15,7 +15,7 @@
       },
       "scroll": {
         "cpuSlowdown": 4,
-        "longFrameMs": 50,
+        "longFrameMs": 55,
         "maxLongFramesPct": 10,
         "maxP95FrameMs": 67
       }

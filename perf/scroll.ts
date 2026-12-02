@@ -13,13 +13,15 @@ import { writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { chromium, type Browser } from '@playwright/test';
 import budgets from './budgets.json' with { type: 'json' };
-import { frameStats, median, type FrameStats } from './stats.ts';
+import { frameStats, median, vsyncHistogram, type FrameStats } from './stats.ts';
 
 const budget = budgets.pages.landing.scroll;
 
 interface Run extends FrameStats {
   distance: number;
   source: 'touch' | 'mouse';
+  /** How many frames took 1, 2, 3... vsyncs, to see how close the frames sit to the limit. */
+  vsyncs: Record<string, number>;
   /** How far the page actually scrolled: a gesture that does not scroll would look smooth. */
   scrolled: number;
   scrollEvents: number;
@@ -47,12 +49,16 @@ async function measureOnce(browser: Browser, url: string): Promise<Run> {
   const cdp = await context.newCDPSession(page);
   await cdp.send('Emulation.setCPUThrottlingRate', { rate: budget.cpuSlowdown });
 
-  // The landing ends with the door's section: past it the journey takes over.
+  // The landing ends with the door's section: past it the journey takes over. Without the
+  // door this is not the landing (an error or bot-challenge page), so there is nothing to time.
   const distance = await page.evaluate(() => {
     const door = document.getElementById('door');
-    const end = door ? door.offsetTop + door.offsetHeight : document.body.scrollHeight;
-    return Math.max(0, end - window.innerHeight);
+    return door ? Math.max(0, door.offsetTop + door.offsetHeight - window.innerHeight) : -1;
   });
+  if (distance < 0) {
+    await context.close();
+    throw new Error(`${url} has no #door: it is not the landing (an error or challenge page?)`);
+  }
 
   await page.evaluate(() => {
     const w = window as unknown as {
@@ -126,7 +132,14 @@ async function measureOnce(browser: Browser, url: string): Promise<Run> {
         `${scrollEvents} scroll events, ${deltas.length} frames (${source}).`,
     );
   }
-  return { distance, source, scrolled, scrollEvents, ...frameStats(deltas, budget.longFrameMs) };
+  return {
+    distance,
+    source,
+    scrolled,
+    scrollEvents,
+    vsyncs: vsyncHistogram(deltas),
+    ...frameStats(deltas, budget.longFrameMs),
+  };
 }
 
 async function main(): Promise<void> {

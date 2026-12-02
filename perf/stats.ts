@@ -34,3 +34,13 @@ export function frameStats(deltas: readonly number[], longFrameMs: number): Fram
     worstFrameMs: sorted.at(-1) ?? 0,
   };
 }
+
+/** Frames counted by how many 60 Hz vsyncs they took (16.7 ms = 1, 33.3 ms = 2, ...). */
+export function vsyncHistogram(deltas: readonly number[]): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const d of deltas) {
+    const n = String(Math.max(1, Math.round(d / (1000 / 60))));
+    out[n] = (out[n] ?? 0) + 1;
+  }
+  return out;
+}

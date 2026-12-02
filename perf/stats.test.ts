@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { frameStats, median, percentile } from './stats';
+import { frameStats, median, percentile, vsyncHistogram } from './stats';
 
 describe('frame stats', () => {
   it('takes the median of odd and even counts', () => {
@@ -22,6 +22,15 @@ describe('frame stats', () => {
       longFrames: 2,
       longFramesPct: 20,
       worstFrameMs: 500,
+    });
+  });
+
+  it('groups frames by vsyncs', () => {
+    expect(vsyncHistogram([16.7, 16.6, 33.4, 50.0, 50.1, 66.7, 8])).toEqual({
+      '1': 3,
+      '2': 1,
+      '3': 2,
+      '4': 1,
     });
   });
 });
