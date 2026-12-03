@@ -211,8 +211,12 @@ export function createEngine(opts: EngineOptions): Engine {
       }
       return;
     }
-    // Reached without a sign of intent first (a link, a programmatic scroll): it counts.
-    if (stage.hasAttribute('data-dormant')) wake();
+    // Reached without a sign of intent first (a link, a programmatic scroll): it counts. The
+    // scenes in reach load first, so their stills are asked for before the stage lays out.
+    if (stage.hasAttribute('data-dormant')) {
+      prefetch(loc.f, 1);
+      wake();
+    }
 
     layers.forEach((el, j) => {
       const s = layerStyle(tl, loc.f, j, mode);
