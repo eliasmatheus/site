@@ -9,6 +9,7 @@
 import { layerStyle, type StageMode } from './layers';
 import { createPacer } from './pacing';
 import { glOwner } from './renderers';
+import { createSettle } from '../scenes/settle';
 import {
   activeIndex,
   createTimeline,
@@ -128,10 +129,23 @@ export function createEngine(opts: EngineOptions): Engine {
   const gl = placements.map((s) => s.gl === true);
   let wanted = opts.waitForIntent !== true;
 
+  /**
+   * Laying the whole stage out is a long task on a slow phone: done in the middle of a fling
+   * it drops a frame of the landing's scroll. Above the journey it waits until the scroll goes
+   * quiet (a visitor reading the door); reaching the journey wakes it at once.
+   */
+  const settle = createSettle();
   /** The stage joins the layout: its fonts and images can load. */
   const wake = (): void => {
     wanted = true;
+    settle.cancel();
     stage.removeAttribute('data-dormant');
+  };
+  let waking = false;
+  const wakeWhenQuiet = (): void => {
+    if (waking || !stage.hasAttribute('data-dormant')) return;
+    waking = true;
+    settle.wait(wake);
   };
 
   const findOrigin = (): number =>
@@ -188,12 +202,12 @@ export function createEngine(opts: EngineOptions): Engine {
       handOver(-1);
       // Three screens before the journey, once the visitor has shown intent (issue #98), load
       // its first scene only (Start: its controller, start/main and three.js, about 167 KB
-      // gzipped) and bring the stage into the layout. With no interaction the landing loads
-      // nothing of the journey. The next scene (Horizon's controller) waits until the journey
-      // reaches the screen (issue #91).
+      // gzipped), and bring the stage into the layout once the scroll is quiet. With no
+      // interaction the landing loads nothing of the journey. The next scene (Horizon's
+      // controller) waits until the journey reaches the screen (issue #91).
       if (wanted && raw > -3 * window.innerHeight) {
-        wake();
         prefetch(0, 0);
+        wakeWhenQuiet();
       }
       return;
     }
@@ -360,6 +374,7 @@ export function createEngine(opts: EngineOptions): Engine {
     },
     mode: () => mode,
     destroy() {
+      settle.cancel();
       handOver(-1);
       destroyed = true;
       if (raf) cancelAnimationFrame(raf);
