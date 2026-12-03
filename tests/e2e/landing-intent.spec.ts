@@ -67,7 +67,7 @@ test.describe('landing before intent', () => {
       }).observe(stage, { attributes: true });
     });
     await page.locator('#door').evaluate((el: HTMLElement) => {
-      window.scrollTo(0, el.offsetTop + el.offsetHeight - window.innerHeight);
+      window.scrollTo(0, el.offsetTop);
     });
     await expect(page.locator('[data-stage]')).not.toHaveAttribute('data-dormant');
     const t = await page.evaluate(() => ({
