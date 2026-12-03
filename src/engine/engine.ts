@@ -81,10 +81,18 @@ export interface EngineOptions {
    * stays pinned while it fades in.
    */
   entry?: boolean;
+  /**
+   * The journey sits below the landing and nothing of it loads until the visitor shows intent
+   * (`intent()`, issue #98): no scene code, and the stage stays out of the layout
+   * (`data-dormant`), so its fonts and images wait too. Reaching the journey counts as intent.
+   */
+  waitForIntent?: boolean;
 }
 
 export interface Engine {
   register(id: string, hooks: SceneHooks): void;
+  /** The visitor may go on into the journey: it can start loading (see `waitForIntent`). */
+  intent(): void;
   mode(): StageMode;
   destroy(): void;
 }
@@ -118,6 +126,13 @@ export function createEngine(opts: EngineOptions): Engine {
   /** The scene that owns the page's one WebGL context (src/engine/renderers.ts), or -1. */
   let live = -1;
   const gl = placements.map((s) => s.gl === true);
+  let wanted = opts.waitForIntent !== true;
+
+  /** The stage joins the layout: its fonts and images can load. */
+  const wake = (): void => {
+    wanted = true;
+    stage.removeAttribute('data-dormant');
+  };
 
   const findOrigin = (): number =>
     root.getBoundingClientRect().top + window.scrollY + (opts.entry ? window.innerHeight : 0);
@@ -169,13 +184,19 @@ export function createEngine(opts: EngineOptions): Engine {
         call(j, 'onHide');
       });
       handOver(-1);
-      // Three screens before the journey, load its first scene only (Start: its controller,
-      // start/main and three.js, about 167 KB gzipped). On the landing this happens without a
-      // click: after about a screen of scroll on a phone, right away on a tall desktop. The next
-      // scene (Horizon's controller) waits until the journey reaches the screen (issue #91).
-      if (raw > -3 * window.innerHeight) prefetch(0, 0);
+      // Three screens before the journey, once the visitor has shown intent (issue #98), load
+      // its first scene only (Start: its controller, start/main and three.js, about 167 KB
+      // gzipped) and bring the stage into the layout. With no interaction the landing loads
+      // nothing of the journey. The next scene (Horizon's controller) waits until the journey
+      // reaches the screen (issue #91).
+      if (wanted && raw > -3 * window.innerHeight) {
+        wake();
+        prefetch(0, 0);
+      }
       return;
     }
+    // Reached without a sign of intent first (a link, a programmatic scroll): it counts.
+    if (stage.hasAttribute('data-dormant')) wake();
 
     layers.forEach((el, j) => {
       const s = layerStyle(tl, loc.f, j, mode);
@@ -328,6 +349,11 @@ export function createEngine(opts: EngineOptions): Engine {
       if (j === active) h.onEnter?.();
       if (st.rest) h.onRest?.();
       if (j === live) h.onBuild?.();
+      schedule();
+    },
+    intent() {
+      if (wanted) return;
+      wanted = true;
       schedule();
     },
     mode: () => mode,
