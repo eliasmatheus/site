@@ -62,6 +62,76 @@ test.describe('landing before intent', () => {
     await expect(page.locator('[data-scene="horizon"]')).toBeVisible();
   });
 
+  test('a swipe from the door goes into the journey: the plate first, never a blank frame', async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(!isMobile, 'touch');
+    await page.goto('/', { waitUntil: 'load' });
+    await expect(page.locator('[data-stage]')).toHaveAttribute('data-dormant', '');
+    // The visitor scrolls down to the door (the sign of intent) and swipes on into the journey.
+    const three = page.waitForRequest(/three\.module/);
+    await page.locator('#door').evaluate((el) => {
+      window.scrollTo(0, el.offsetTop + el.offsetHeight - window.innerHeight);
+    });
+    await three;
+    // A finger swipe up, as iOS sends it (WebKit has no Touch constructor), with its momentum.
+    // Above the journey the scroll is native; the engine stops it on the journey's first stop
+    // (tests/e2e/pacing.spec.ts has the full model).
+    await page.evaluate(async () => {
+      const x = innerWidth / 2;
+      const y0 = innerHeight * 0.7;
+      const target = document.elementFromPoint(x, y0) ?? document.body;
+      const make = (type: string, y: number): Event => {
+        const touch = { identifier: 1, target, clientX: x, clientY: y };
+        const ev = new Event(type, { cancelable: !native, bubbles: true });
+        Object.defineProperty(ev, 'touches', { value: type === 'touchend' ? [] : [touch] });
+        Object.defineProperty(ev, 'changedTouches', { value: [touch] });
+        return ev;
+      };
+      const frame = () => new Promise((r) => requestAnimationFrame(r));
+      let native = false;
+      target.dispatchEvent(make('touchstart', y0));
+      let last = y0;
+      for (let i = 1; i <= 10; i++) {
+        await frame();
+        const y = y0 - 260 * (i / 10) ** 2;
+        const ev = make('touchmove', y);
+        target.dispatchEvent(ev);
+        if (!ev.defaultPrevented) native = true;
+        if (native) scrollBy(0, last - y);
+        last = y;
+      }
+      target.dispatchEvent(make('touchend', last));
+      if (!native) return;
+      let v = 260 / 100;
+      for (let expected = scrollY; Math.abs(v) > 0.02; v *= 0.968) {
+        await frame();
+        if (Math.abs(scrollY - expected) > 2) break;
+        if (document.documentElement.style.overflow === 'hidden') break;
+        scrollBy(0, v * 16);
+        expected = scrollY;
+      }
+    });
+    const stage = page.locator('[data-stage]');
+    await expect(stage).toHaveAttribute('data-active', 'start', { timeout: 15_000 });
+    await expect(stage).not.toHaveAttribute('data-entering', { timeout: 15_000 });
+    await expect(page.getByRole('heading', { name: 'To the stars' })).toBeVisible();
+    // Until the painting draws, the scene shows its painted plate, not an empty frame.
+    const start = page.locator('[data-scene="start"]');
+    const ready = await start.evaluate((el) => el.hasAttribute('data-ready'));
+    if (!ready) {
+      expect(await start.evaluate((el) => getComputedStyle(el).backgroundImage)).toContain(
+        'painting/bg.webp',
+      );
+      expect(
+        await start.evaluate(
+          (el) => getComputedStyle(el.querySelector('canvas[data-painted]') as Element).opacity,
+        ),
+      ).toBe('0');
+    }
+  });
+
   test('/journey loads Start right away', async ({ page }) => {
     const three = page.waitForRequest(/three\.module/);
     await page.goto('/journey');
