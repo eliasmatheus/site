@@ -99,3 +99,27 @@ test.describe('landing with reduced motion', () => {
     await expect(page.locator('.orbit .sat')).toHaveCSS('animation-name', 'none');
   });
 });
+
+test.describe('landing at 375 px and one device pixel per CSS pixel', () => {
+  test.use({ viewport: { width: 375, height: 667 }, deviceScaleFactor: 1 });
+
+  test('the door shows the whole planet, not only its star', async ({ page }) => {
+    // The ring canvas is min(420px, 80vw) = 300 px here: the size of a brand new canvas.
+    await page.goto('/');
+    await page.locator('#door').scrollIntoViewIfNeeded();
+    // The sky starts on the first sign of a visitor.
+    await page.mouse.move(10, 10);
+    const ring = page.locator('[data-ring]');
+    await expect(ring).toHaveJSProperty('width', 300);
+    // Lit pixels on the ring canvas: the star alone is about 2,500; with the planet and its
+    // rings, about 10,000.
+    const lit = (): Promise<number> =>
+      ring.evaluate((c: HTMLCanvasElement) => {
+        const data = c.getContext('2d')?.getImageData(0, 0, c.width, c.height).data ?? [];
+        let n = 0;
+        for (let i = 3; i < data.length; i += 4) if ((data[i] ?? 0) > 0) n++;
+        return n;
+      });
+    await expect.poll(lit).toBeGreaterThan(6000);
+  });
+});

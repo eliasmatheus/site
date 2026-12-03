@@ -256,43 +256,22 @@ test.describe('one live WebGL renderer', () => {
     await expect(horizon.locator('canvas[data-still]')).toHaveCount(0, { timeout: 30_000 });
   });
 
-  test('the landing waits for the journey to give its context back before it repaints', async ({
-    page,
-  }) => {
+  test('the landing opens no WebGL context of its own', async ({ page }) => {
     await page.goto('/');
-    const nebula = page.locator('[data-nebula]');
-    await expect(nebula).toHaveAttribute('data-ready', '', { timeout: 20_000 });
-    // Into the journey: a scene owns the context now.
-    const journey = await page.evaluate(
-      () =>
-        (document.querySelector<HTMLElement>('[data-journey]')?.getBoundingClientRect().top ?? 0) +
-        window.scrollY +
-        window.innerHeight * 1.5,
+    // The sky starts on the first sign of a visitor: stars and the planet at the door, in 2D.
+    await page.mouse.move(100, 100);
+    await page.evaluate(
+      () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))),
     );
-    await census(page, journey);
-    const width = (): Promise<number> => nebula.evaluate((c: HTMLCanvasElement) => c.width);
-    const before = await width();
-    // A phone turned: a new width asks for a new painting, but not while the journey may hold
-    // the context.
-    const size = page.viewportSize() ?? { width: 390, height: 844 };
-    await page.setViewportSize({ width: size.height, height: size.width });
-    await page.waitForTimeout(600);
-    await census(page, journey);
-    expect(await width()).toBe(before);
-    // Back up on the landing, the journey lets go and the sky is painted for the new width.
-    await expect.poll(async () => (await census(page, 0), await width())).not.toBe(before);
-    const end = await census(page, 0);
-    expect(end.live).toEqual([]);
-    expect(end.overlaps).toBe(0);
-  });
-
-  test('the landing paints its sky without keeping a context', async ({ page }) => {
-    await page.goto('/');
-    await expect(page.locator('[data-nebula]')).toHaveAttribute('data-ready', '', {
-      timeout: 20_000,
-    });
-    const { live, opened } = await census(page, 0);
-    expect(opened).toBeGreaterThan(0);
-    expect(live).toEqual([]);
+    const top = await census(page, 0);
+    expect(top.opened).toBe(0);
+    // Down to the door and back: what opens there belongs to the journey, never beside it.
+    const door = await page.evaluate(
+      () => (document.getElementById('door')?.getBoundingClientRect().top ?? 0) + window.scrollY,
+    );
+    await census(page, door);
+    const back = await census(page, 0);
+    expect(back.overlaps).toBe(0);
+    expect(back.live.filter((c) => c.scene === '')).toEqual([]);
   });
 });
