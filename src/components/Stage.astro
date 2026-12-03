@@ -80,6 +80,8 @@ const length = createTimeline(SCENES, MODE_CONFIG.fly).length;
         if (!load || !el) return;
         engine.register(scene.id, {
           onNear() {
+            // Network only, no layout: the still is cached before the stage shows the scene.
+            for (const src of scene.preload ?? []) new Image().src = src;
             void load().then((m) =>
               engine.register(scene.id, m.default({ el, mode: engine.mode() })),
             );
