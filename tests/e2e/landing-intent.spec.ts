@@ -71,7 +71,7 @@ test.describe('landing before intent', () => {
     await expect(page.locator('[data-stage]')).toHaveAttribute('data-dormant', '');
     // The visitor scrolls down to the door (the sign of intent) and swipes on into the journey.
     const three = page.waitForRequest(/three\.module/);
-    await page.locator('#door').evaluate((el) => {
+    await page.locator('#door').evaluate((el: HTMLElement) => {
       window.scrollTo(0, el.offsetTop + el.offsetHeight - window.innerHeight);
     });
     await three;
