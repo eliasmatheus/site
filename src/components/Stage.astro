@@ -25,7 +25,7 @@ const length = createTimeline(SCENES, MODE_CONFIG.fly).length;
   data-entry={entry ? '' : undefined}
   style={`--journey-length: ${length}px`}
 >
-  <div class="stage" data-stage data-mode="fly">
+  <div class="stage" data-stage data-mode="fly" data-dormant={entry ? '' : undefined}>
     <div class="stars" aria-hidden="true"></div>
     <slot />
     <div class="rewind" aria-hidden="true">
@@ -38,6 +38,7 @@ const length = createTimeline(SCENES, MODE_CONFIG.fly).length;
 
 <script>
   import { createEngine } from '../engine/engine';
+  import { onIntent } from '../engine/intent';
   import { SCENES } from '../scenes/registry';
 
   const root = document.querySelector<HTMLElement>('[data-journey]');
@@ -54,6 +55,7 @@ const length = createTimeline(SCENES, MODE_CONFIG.fly).length;
         layers,
         placements: SCENES,
         entry: root.hasAttribute('data-entry'),
+        waitForIntent: stage.hasAttribute('data-dormant'),
         onJourney(progress) {
           header?.style.setProperty('--journey', progress.toFixed(4));
           // Going back in the middle of the story reads as a tape rewinding. The progress counts
@@ -78,12 +80,20 @@ const length = createTimeline(SCENES, MODE_CONFIG.fly).length;
         if (!load || !el) return;
         engine.register(scene.id, {
           onNear() {
+            // Network only, no layout: the still is cached before the stage shows the scene.
+            for (const src of scene.preload ?? []) new Image().src = src;
             void load().then((m) =>
               engine.register(scene.id, m.default({ el, mode: engine.mode() })),
             );
           },
         });
       });
+      // Below the landing, the journey waits for the first sign that the visitor may go on
+      // (issue #98). Elements marked data-journey-door lead into it: hovering one counts.
+      if (stage.hasAttribute('data-dormant')) {
+        const doors = [...document.querySelectorAll<HTMLElement>('[data-journey-door]')];
+        onIntent(window, doors, () => engine.intent());
+      }
     }
   }
 </script>
@@ -189,6 +199,14 @@ const length = createTimeline(SCENES, MODE_CONFIG.fly).length;
   :global(html.js) .journey[data-entry] .stage {
     opacity: 0;
     visibility: hidden;
+  }
+
+  /*
+   * Before the visitor shows intent, the stage stays out of the layout, so the landing loads
+   * none of the journey's fonts and images (issue #98). The engine wakes it.
+   */
+  :global(html.js) .journey[data-entry] .stage[data-dormant] {
+    display: none;
   }
 
   /* While fading in over the door, clicks go to the page underneath. */

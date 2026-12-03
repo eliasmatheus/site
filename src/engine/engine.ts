@@ -9,6 +9,7 @@
 import { layerStyle, type StageMode } from './layers';
 import { createPacer } from './pacing';
 import { glOwner } from './renderers';
+import { createSettle } from '../scenes/settle';
 import {
   activeIndex,
   createTimeline,
@@ -81,10 +82,18 @@ export interface EngineOptions {
    * stays pinned while it fades in.
    */
   entry?: boolean;
+  /**
+   * The journey sits below the landing and nothing of it loads until the visitor shows intent
+   * (`intent()`, issue #98): no scene code, and the stage stays out of the layout
+   * (`data-dormant`), so its fonts and images wait too. Reaching the journey counts as intent.
+   */
+  waitForIntent?: boolean;
 }
 
 export interface Engine {
   register(id: string, hooks: SceneHooks): void;
+  /** The visitor may go on into the journey: it can start loading (see `waitForIntent`). */
+  intent(): void;
   mode(): StageMode;
   destroy(): void;
 }
@@ -118,6 +127,26 @@ export function createEngine(opts: EngineOptions): Engine {
   /** The scene that owns the page's one WebGL context (src/engine/renderers.ts), or -1. */
   let live = -1;
   const gl = placements.map((s) => s.gl === true);
+  let wanted = opts.waitForIntent !== true;
+
+  /**
+   * Laying the whole stage out is a long task on a slow phone: done in the middle of a fling
+   * it drops a frame of the landing's scroll. Above the journey it waits until the scroll goes
+   * quiet (a visitor reading the door); reaching the journey wakes it at once.
+   */
+  const settle = createSettle();
+  /** The stage joins the layout: its fonts and images can load. */
+  const wake = (): void => {
+    wanted = true;
+    settle.cancel();
+    stage.removeAttribute('data-dormant');
+  };
+  let waking = false;
+  const wakeWhenQuiet = (): void => {
+    if (waking || !stage.hasAttribute('data-dormant')) return;
+    waking = true;
+    settle.wait(wake);
+  };
 
   const findOrigin = (): number =>
     root.getBoundingClientRect().top + window.scrollY + (opts.entry ? window.innerHeight : 0);
@@ -147,8 +176,10 @@ export function createEngine(opts: EngineOptions): Engine {
     if (opts.entry) {
       // Over the end of the last screen before the journey, the stage fades in on top of it.
       // It waits until the door is half gone, so the door reads clean first.
+      // The journey starts at a fractional px and the scroll lands on whole ones: within 1 px
+      // of it, the stage is in (otherwise it would stay at 0.999, never taking a tap).
       const span = window.innerHeight * 0.6;
-      const fade = Math.min(1, Math.max(0, (raw + span) / span));
+      const fade = raw > -1 ? 1 : Math.min(1, Math.max(0, (raw + span) / span));
       stage.style.opacity = fade.toFixed(3);
       stage.style.visibility = fade > 0 ? '' : 'hidden';
       // Layers set their own pointer-events, so the whole stage opts out while it fades in.
@@ -169,12 +200,22 @@ export function createEngine(opts: EngineOptions): Engine {
         call(j, 'onHide');
       });
       handOver(-1);
-      // Three screens before the journey, load its first scene only (Start: its controller,
-      // start/main and three.js, about 167 KB gzipped). On the landing this happens without a
-      // click: after about a screen of scroll on a phone, right away on a tall desktop. The next
-      // scene (Horizon's controller) waits until the journey reaches the screen (issue #91).
-      if (raw > -3 * window.innerHeight) prefetch(0, 0);
+      // Three screens before the journey, once the visitor has shown intent (issue #98), load
+      // its first scene only (Start: its controller, start/main and three.js, about 167 KB
+      // gzipped), and bring the stage into the layout once the scroll is quiet. With no
+      // interaction the landing loads nothing of the journey. The next scene (Horizon's
+      // controller) waits until the journey reaches the screen (issue #91).
+      if (wanted && raw > -3 * window.innerHeight) {
+        prefetch(0, 0);
+        wakeWhenQuiet();
+      }
       return;
+    }
+    // Reached without a sign of intent first (a link, a programmatic scroll): it counts. The
+    // scenes in reach load first, so their stills are asked for before the stage lays out.
+    if (stage.hasAttribute('data-dormant')) {
+      prefetch(loc.f, 1);
+      wake();
     }
 
     layers.forEach((el, j) => {
@@ -330,8 +371,14 @@ export function createEngine(opts: EngineOptions): Engine {
       if (j === live) h.onBuild?.();
       schedule();
     },
+    intent() {
+      if (wanted) return;
+      wanted = true;
+      schedule();
+    },
     mode: () => mode,
     destroy() {
+      settle.cancel();
       handOver(-1);
       destroyed = true;
       if (raf) cancelAnimationFrame(raf);

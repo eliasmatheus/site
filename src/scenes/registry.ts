@@ -22,6 +22,11 @@ export interface SceneEntry extends ScenePlacement {
   /** Short label for the progress bar and screen readers. */
   label: string;
   load?: () => Promise<{ default: SceneController }>;
+  /**
+   * Images the scene shows on its first frame, fetched with its code when the camera gets
+   * near, so they are in the cache before the stage lays the scene out (issue #98).
+   */
+  preload?: readonly string[];
 }
 
 // Positions from the prototype (World.dc.html, this.SC).
@@ -36,6 +41,8 @@ export const SCENES: readonly SceneEntry[] = [
     y: 0,
     gl: true,
     load: () => import('./start/controller'),
+    // Its still painted plate (Start.astro), shown until the painting draws.
+    preload: ['/models/start/painting/bg.webp'],
   },
   {
     id: 'horizon',
