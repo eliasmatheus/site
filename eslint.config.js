@@ -16,6 +16,7 @@ export default defineConfig(
       'public/models/lab/',
       'playwright-report/',
       'test-results/',
+      '.lighthouseci/',
     ],
   },
   js.configs.recommended,
@@ -27,5 +28,11 @@ export default defineConfig(
   },
   {
     languageOptions: { globals: { ...globals.browser, ...globals.node } },
+  },
+  {
+    // CommonJS configs for tools that load them with require() (Lighthouse CI).
+    files: ['**/*.cjs'],
+    languageOptions: { sourceType: 'commonjs' },
+    rules: { '@typescript-eslint/no-require-imports': 'off' },
   },
 );

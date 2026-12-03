@@ -13,3 +13,9 @@ reference/handoff/
 
 # Lab-only models (sources in reference/inspiration)
 public/models/lab/
+
+# Lighthouse CI reports
+.lighthouseci/
+scroll.json
+verdict.json
+attempts.md

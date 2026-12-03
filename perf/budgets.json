@@ -1,0 +1,36 @@
+{
+  "$comment": "The only place for performance budgets. landing (/) fails CI and rolls production back; journey only warns. Documented in docs/arquitetura.md#performance.",
+  "runs": 5,
+  "pages": {
+    "landing": {
+      "path": "/",
+      "level": "error",
+      "lighthouse": {
+        "performance": 0.95,
+        "largest-contentful-paint": 1800,
+        "total-blocking-time": 150,
+        "cumulative-layout-shift": 0.02,
+        "total-byte-weight": 300000,
+        "script-weight": 30000
+      },
+      "scroll": {
+        "cpuSlowdown": 4,
+        "longFrameMs": 55,
+        "maxLongFramesPct": 10,
+        "maxP95FrameMs": 75
+      }
+    },
+    "journey": {
+      "path": "/journey/",
+      "level": "warn",
+      "lighthouse": {
+        "performance": 0.7,
+        "largest-contentful-paint": 6000,
+        "total-blocking-time": 1500,
+        "cumulative-layout-shift": 0.1,
+        "total-byte-weight": 4000000,
+        "script-weight": 250000
+      }
+    }
+  }
+}

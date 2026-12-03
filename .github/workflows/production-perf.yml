@@ -1,0 +1,309 @@
+name: Production performance
+
+# Measures the live landing against perf/budgets.json after each production deploy. Docs:
+# docs/arquitetura.md#performance.
+#
+# - A measurement that cannot see the landing (5xx, edge down, bot challenge, a page that does
+#   not scroll, a crash of the verdict itself) is inconclusive: retried and reported, never a miss.
+# - Two conclusive misses in a row: roll production back to the deployment most recently
+#   measured within budget (Vercel Instant Rollback). Only when the repository variable
+#   PERF_ROLLBACK is `on`; until then it is a dry run that reports what it would do.
+# - Every miss, inconclusive run, failure, cancellation or timeout opens (or comments on) the
+#   issue "Production performance alert", mentioning Elias.
+# - Every measurement is recorded as a commit status ("Production performance") on the
+#   deployed commit. That history picks the rollback target and avoids measuring twice.
+#
+# Three jobs, so the code that measures (Lighthouse, Playwright and their dependencies) never
+# runs next to a secret: `live` and `act` hold the tokens and run only this repository's own
+# scripts on a fresh checkout without npm ci; `measure` has no secret and read-only permissions,
+# and hands over only its verdict and a Markdown report.
+#
+# Triggers: Vercel's repository_dispatch events (only delivered to workflows on the default
+# branch), and an hourly check that measures any production deployment not measured yet, in
+# case an event never arrives. By hand: Actions > Production performance > Run workflow.
+
+on:
+  repository_dispatch:
+    types: [vercel.deployment.promoted, vercel.deployment.success]
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Never roll back, even with PERF_ROLLBACK on
+        type: boolean
+        default: true
+      force:
+        description: Treat the landing as over budget, to test the rollback path (dry run, writes nothing, no issue)
+        type: boolean
+        default: false
+
+permissions: {}
+
+# One check at a time, and never cut one short in the middle of a rollback.
+concurrency:
+  group: production-perf
+  cancel-in-progress: false
+
+env:
+  PERF_DOMAIN: www.eliasmatheus.com.br
+  PERF_BASE_URL: https://www.eliasmatheus.com.br
+  # Only the landing can trigger a rollback, so only the landing is measured.
+  PERF_PAGES: landing
+  VERCEL_PROJECT_ID: prj_nJ35frwQBaohqgmkfNt0EkJAomRp
+  VERCEL_TEAM_ID: team_SyVwvWBizmgcGBo05oEqaYAo
+  # A real rollback needs PERF_ROLLBACK=on (repository variable). Off until a real production
+  # event has been seen working end to end.
+  DRY_RUN: ${{ vars.PERF_ROLLBACK != 'on' || inputs.dry_run == true || inputs.force == true }}
+  FORCE: ${{ inputs.force == true }}
+  ALERT_TITLE: Production performance alert
+
+jobs:
+  live:
+    name: Deployment serving production
+    # Preview events are dropped here when Vercel labels them; the URL check below catches the rest.
+    if: github.event_name != 'repository_dispatch' || github.event.client_payload.environment != 'preview'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      statuses: write
+    outputs:
+      id: ${{ steps.live.outputs.id }}
+      sha: ${{ steps.live.outputs.sha }}
+      measure: ${{ steps.decide.outputs.measure }}
+      missed_trigger: ${{ steps.decide.outputs.missed_trigger }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      # A deploy event can arrive a moment before every edge serves the new deployment.
+      - name: Let the deploy settle
+        if: github.event_name == 'repository_dispatch'
+        run: sleep 30
+      - name: Ask Vercel and the history
+        id: live
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
+          PAYLOAD_URL: ${{ github.event.client_payload.url }}
+        run: |
+          if [ -z "$VERCEL_TOKEN" ]; then
+            echo "::error::The VERCEL_TOKEN secret is not set (see docs/arquitetura.md#performance)."
+            exit 1
+          fi
+          # A forced test run writes nothing.
+          refresh=--refresh
+          if [ "$FORCE" = true ]; then refresh=; fi
+          node perf/rollback.ts live --payload-url "$PAYLOAD_URL" $refresh
+      - name: Decide
+        id: decide
+        env:
+          EVENT: ${{ github.event_name }}
+          VERDICT: ${{ steps.live.outputs.verdict }}
+          VERDICT_AT: ${{ steps.live.outputs.verdict_at }}
+          PAYLOAD: ${{ steps.live.outputs.payload }}
+          CREATED: ${{ steps.live.outputs.created }}
+          HISTORY: ${{ steps.live.outputs.history }}
+        run: |
+          now=$(date +%s)
+          age=$(( now - CREATED / 1000 ))
+          since=$(( now - VERDICT_AT / 1000 ))
+          measure=true
+          missed=false
+          if [ "$EVENT" = workflow_dispatch ]; then
+            :
+          elif [ "$VERDICT" = ok ] || [ "$VERDICT" = miss ]; then
+            measure=false; echo "Already measured on production: $VERDICT."
+          elif [ "$VERDICT" = inconclusive ] && [ "$since" -lt 21600 ]; then
+            # Tried and could not measure: the alert is out; try again every 6 h, not every hour.
+            measure=false; echo "Inconclusive $((since / 60)) min ago; next try after 6 h."
+          elif [ "$EVENT" = repository_dispatch ] && [ "$PAYLOAD" = other ]; then
+            measure=false; echo "The event is about another deployment (a preview, or not live yet)."
+          fi
+          # The hourly check found a deployment live for 30 min that nothing measured or tried to.
+          # (Not on the very first run, when nothing has been recorded yet.)
+          if [ "$EVENT" = schedule ] && [ "$VERDICT" = none ] && [ "$age" -gt 1800 ] && [ "$HISTORY" -gt 0 ]; then
+            missed=true; echo "::warning::No deploy event measured this deployment; the hourly check does."
+          fi
+          echo "measure=$measure" >> "$GITHUB_OUTPUT"
+          echo "missed_trigger=$missed" >> "$GITHUB_OUTPUT"
+
+  measure:
+    name: Measure the landing (no secrets)
+    needs: live
+    if: needs.live.outputs.measure == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    outputs:
+      verdict: ${{ steps.check.outputs.verdict }}
+    env:
+      CHROME_PATH: /usr/bin/google-chrome
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: Measure
+        id: check
+        run: perf/check-production.sh
+      - name: Report
+        if: ${{ !cancelled() }}
+        run: |
+          {
+            node perf/report.ts --scroll scroll.json
+            echo
+            echo "### Attempts"
+            cat attempts.md 2>/dev/null
+          } | tee report.md >> "$GITHUB_STEP_SUMMARY"
+      # Only text goes to the next job: it is read with cat, never run.
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: production-report
+          path: report.md
+          retention-days: 30
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: production-lighthouse
+          include-hidden-files: true
+          path: |
+            .lighthouseci/reports/
+            scroll.json
+            verdict.json
+            attempts.md
+          retention-days: 30
+
+  act:
+    name: Record, roll back, alert
+    needs: [live, measure]
+    # Runs after a measurement, and also when anything before it failed, was cancelled or timed out.
+    if: >-
+      always() && (needs.measure.result == 'success' || needs.measure.result == 'failure' ||
+      needs.measure.result == 'cancelled' || needs.live.result == 'failure' ||
+      needs.live.result == 'cancelled' || needs.live.outputs.missed_trigger == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: write
+      statuses: write
+    env:
+      LIVE: ${{ needs.live.outputs.id }}
+      SHA: ${{ needs.live.outputs.sha }}
+      # Forced runs pretend the landing was over budget.
+      VERDICT: ${{ inputs.force == true && needs.measure.result == 'success' && 'miss' || needs.measure.outputs.verdict }}
+    steps:
+      # A fresh runner and checkout: nothing the measurement ran can be here.
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      # The report comes from the job without secrets, so it is untrusted: it lands outside the
+      # checkout, and only a plain report.md file is kept, copied out as text. Anything else in
+      # the artifact (a directory, a symlink, other files) is dropped and never run.
+      - uses: actions/download-artifact@v4
+        if: needs.measure.result != 'skipped'
+        continue-on-error: true
+        with:
+          name: production-report
+          path: ${{ runner.temp }}/measure-out
+      - name: Take the report
+        if: needs.measure.result != 'skipped'
+        run: |
+          src="$RUNNER_TEMP/measure-out/report.md"
+          if [ -f "$src" ] && [ ! -L "$src" ]; then
+            cat -- "$src" > "$RUNNER_TEMP/report.md"
+          else
+            echo "::warning::The measurement report is missing or not a plain file; ignoring it."
+          fi
+          extra=$(find "$RUNNER_TEMP/measure-out" -mindepth 1 ! -path "$src" 2>/dev/null | head -5)
+          if [ -n "$extra" ]; then echo "::warning::Ignoring unexpected files in the report artifact."; fi
+          rm -rf -- "$RUNNER_TEMP/measure-out"
+      - name: Record the measurement
+        id: record
+        if: env.FORCE != 'true' && env.SHA != '' && env.VERDICT != ''
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node perf/rollback.ts record --id "$LIVE" --sha "$SHA" --verdict "$VERDICT"
+      - name: Roll back
+        id: rollback
+        if: ${{ !cancelled() && env.VERDICT == 'miss' }}
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: >-
+          node perf/rollback.ts rollback --measured "$LIVE" --report rollback.md
+          ${{ env.DRY_RUN == 'true' && '--dry-run' || '' }}
+      - name: Summary
+        if: always()
+        run: cat "$RUNNER_TEMP/report.md" rollback.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
+
+      # Every run that misses, cannot measure, misses its trigger, breaks or is cut short tells someone.
+      - name: Alert
+        if: >-
+          always() && env.FORCE != 'true' && (needs.live.result == 'failure' || needs.live.result == 'cancelled' ||
+          needs.measure.result == 'failure' ||
+          needs.measure.result == 'cancelled' || env.VERDICT == 'miss' || env.VERDICT == 'inconclusive' ||
+          needs.live.outputs.missed_trigger == 'true' || steps.record.outcome == 'failure' ||
+          steps.rollback.outcome == 'failure')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ACTION: ${{ steps.rollback.outputs.action }}
+          ROLLBACK: ${{ steps.rollback.outcome }}
+          RECORD: ${{ steps.record.outcome }}
+          LIVE_RESULT: ${{ needs.live.result }}
+          MEASURE_RESULT: ${{ needs.measure.result }}
+          MISSED: ${{ needs.live.outputs.missed_trigger }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          lines=()
+          case "$LIVE_RESULT" in
+            success) ;;
+            cancelled) lines+=("**The run was cancelled or timed out** before it knew what is live.") ;;
+            *) lines+=("**The check failed before measuring** (VERCEL_TOKEN missing or expired? Vercel API down?).") ;;
+          esac
+          case "$MEASURE_RESULT" in
+            cancelled) lines+=("**The measurement was cancelled or timed out.** Nothing was rolled back.") ;;
+            failure) lines+=("**The measurement job failed.** Nothing was rolled back.") ;;
+          esac
+          case "$VERDICT:$ROLLBACK:$ACTION" in
+            miss:success:rolled-back) lines+=("Over budget twice in a row. **Production was rolled back.**") ;;
+            miss:success:rollback-unconfirmed) lines+=("Over budget twice in a row. A rollback was requested but not confirmed.") ;;
+            miss:success:would-roll-back) lines+=("Over budget twice in a row. **Not rolled back** (dry run: PERF_ROLLBACK is not on).") ;;
+            miss:success:skipped) lines+=("Over budget twice in a row. **Not rolled back** (see why below).") ;;
+            miss:*) lines+=("Over budget twice in a row. **The rollback step failed**, production was not rolled back.") ;;
+            inconclusive:*) lines+=("**Could not measure** the landing after 4 tries. Nothing was rolled back; the next try is in 6 h.") ;;
+          esac
+          if [ "$RECORD" = failure ]; then lines+=("Recording the measurement on the commit failed (GitHub statuses API), so the history misses this run."); fi
+          if [ "$MISSED" = true ]; then lines+=("No deploy event measured \`$LIVE\`; the hourly check had to."); fi
+          if [ ${#lines[@]} -eq 0 ]; then lines+=("Something in the run went wrong; see the run log."); fi
+          {
+            echo "@eliasmatheus"
+            printf -- '- %s\n' "${lines[@]}"
+            echo
+            echo "Live deployment: \`${LIVE:-unknown}\` on https://$PERF_DOMAIN. Event: \`$EVENT\`. Run: $RUN"
+            [ -f rollback.md ] && { echo; cat rollback.md; }
+            [ -f "$RUNNER_TEMP/report.md" ] && { echo; echo "<details><summary>Numbers</summary>"; echo; cat "$RUNNER_TEMP/report.md"; echo; echo "</details>"; }
+          } > alert.md
+          issue=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "in:title \"$ALERT_TITLE\"" \
+            --json number,title --jq "map(select(.title == \"$ALERT_TITLE\"))[0].number // empty")
+          if [ -n "$issue" ]; then
+            gh issue comment "$issue" --repo "$GITHUB_REPOSITORY" --body-file alert.md
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$ALERT_TITLE" --body-file alert.md
+          fi

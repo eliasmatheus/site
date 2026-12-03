@@ -68,6 +68,63 @@ Não é a versão desktop encolhida. A narrativa é a mesma; a encenação muda.
 - Canvas e animações param quando a cena não está visível.
 - **A landing é a métrica mais importante do site (regra do Elias, 02/12/2026):** nenhuma queda de performance em `/` é aceitável; a jornada pode ser menos rígida. Mudanças no céu da landing são medidas com trace (CDP, CPU 4x mais lenta, 390 px e desktop) antes e depois, além do Lighthouse mobile. O que a issue #91 ensinou: nada que mude a cada quadro pode repintar uma camada grande (máscara CSS, filtro, gradiente animado); nenhuma leitura de layout dentro do quadro; nada de trabalho longo (WebGL, shader) dentro de um gesto. A landing hoje não abre nenhum contexto WebGL (a nebulosa saiu, ver `docs/cenas/landing.md`) mas ainda baixa o three.js: a jornada pré-carrega a primeira cena (Start, com three.js e `start/main`, ~167 KB com gzip) quando faltam três telas para ela, o que numa tela grande acontece sem scroll. O Lighthouse mobile não vê esse preload; um gate de desktop veria.
 
+### Gate da landing (#92, 02/12/2026)
+
+A performance da landing (`/`) é a métrica mais importante do site e não pode cair. Os orçamentos ficam num arquivo só, `perf/budgets.json`, lido pelo CI, pela checagem de produção e pelo relatório. A jornada (`/journey/`) tem orçamentos mais frouxos que só avisam.
+
+| `/` (falha o CI e faz rollback) | Orçamento | Runner do CI em 02/12 (mediana) |
+| --- | --- | --- |
+| Lighthouse mobile, performance | ≥ 95 | 100 |
+| LCP | ≤ 1800 ms | ~0,9 s |
+| TBT | ≤ 150 ms | 0 ms |
+| CLS | ≤ 0,02 | 0,007 |
+| Peso total | ≤ 300 KB | 224 KB |
+| JS | ≤ 30 KB | 12 KB |
+| Rolagem com CPU 4x mais lenta: quadros acima de 55 ms | ≤ 10% | 0 a 1,6% (16 jobs) |
+| Rolagem: p95 do quadro | ≤ 75 ms | 33 a 50 ms |
+
+Os números do Lighthouse são do preset mobile (4G lento e CPU 4x simulados). A coluna da direita veio de três execuções no runner do CI (no Mac os números do Lighthouse são iguais; os da rolagem, não, e o orçamento vale para o runner). Os orçamentos ficam abaixo das metas gerais lá em cima (LCP 2,5 s, JS 100 KB) de propósito: o gate existe para pegar uma piora da landing de hoje, não para aceitar qualquer coisa até o limite. Se uma mudança precisar de mais, sobe o número no `budgets.json` na mesma PR, com o motivo na descrição.
+
+`/journey/` (só aviso): performance ≥ 70, LCP ≤ 6 s (o runner do CI não tem GPU e mede 4,8 s, sempre), TBT ≤ 1,5 s, CLS ≤ 0,1, 4 MB no total, 250 KB de JS.
+
+**Como mede (`perf/`)**
+
+- `perf/measure.sh` roda tudo: Lighthouse CI (`perf/lighthouserc.cjs`) 5 vezes por página e afirma sobre a rodada mediana (`median-run`), então uma rodada ruim não derruba o gate; depois `perf/scroll.ts`; depois `perf/verdict.ts` decide. Sai com 0 (dentro do orçamento), 1 (estourou) ou 2 (**inconclusivo**: o Lighthouse não carregou a página, ela respondeu com status de erro, terminou em outro host, não tem `#door`, ou a rolagem não rolou). Uma tela de erro ou de desafio de bot "estoura" tudo, mas não é a landing: por isso nunca conta como estouro. As regras estão em `perf/verdict-rules.ts`, com testes.
+- Limite do quadro longo: 55 ms, não 50. No runner os quadros caem em degraus de vsync (16,7, 33,3, 50,0, 66,7 ms) e 50 ms ficava em cima do degrau de 3 vsyncs: um quadro de 50,0 não contava e um de 50,1 contava. Com 55, só quadros de 4 vsyncs ou mais contam. Em 16 jobs no runner (80 rodadas, 6045 quadros), 9,5% dos quadros caíram exatos em 3 vsyncs (os que oscilavam) e só 0,6% em 4 ou mais; a mediana por job ficou entre 0 e 1,6% e a pior rodada isolada em 7,7%, contra 10%. O p95 ficou em 33 ou 50 ms; 2 das 80 rodadas tiveram 66,7 (4 vsyncs), em cima do antigo limite de 67, por isso o limite do p95 é 75 ms, entre o degrau de 4 vsyncs (66,7) e o de 5 (83,3). Cada rodada grava o histograma de vsyncs no `scroll.json` (`vsyncs`).
+- `perf/scroll.ts`: Chromium do tamanho de um iPhone (390 x 844, toque), CPU 4x mais lenta (`Emulation.setCPUThrottlingRate`), um fling de toque de verdade (`Input.synthesizeScrollGesture`) do topo até o fim da porta para a jornada. No runner do CI (Linux) o toque sintético não rola a página; aí o script repete o gesto com a roda do mouse, que também passa pelo compositor, e grava qual usou (`source` no `scroll.json`). Se nenhum dos dois rolar, a medição é inconclusiva em vez de medir uma página parada. Isso pega regressão de main thread durante a rolagem (a #94 provou); não diz como um iPhone de verdade se comporta, que usa WebKit e rolagem de toque. Conta o tempo entre `requestAnimationFrame`s. Cinco carregamentos, mediana. O pior quadro não entra no orçamento porque varia demais (0,5 a 3 s), sempre no começo ou no fim da rolagem: é o céu pintando a nebulosa no primeiro scroll e a jornada pré-carregando perto da porta. Vale uma issue própria.
+- `perf/report.ts` faz a tabela que vai no resumo do job e na issue de produção.
+- No CI, o job `perf` usa o mesmo `dist/` do job `check` (layout da #88) e o Chrome do runner. Os relatórios HTML ficam no artefato `lighthouse-reports`.
+- Rodar local: `npm run build && CHROME_PATH=<chrome> perf/measure.sh`. `PERF_DEBUG=1` imprime cada quadro da rolagem.
+
+**Produção: rollback automático**
+
+Escolha: um workflow do GitHub Actions (`.github/workflows/production-perf.yml`) que mede o domínio e usa o Instant Rollback da Vercel pela API. Por quê:
+
+- Rolling Releases é só Pro/Enterprise; o projeto está no Hobby.
+- A Vercel deste projeto publica commit statuses, não GitHub Deployments, então `deployment_status` nunca dispararia. O gatilho é o `repository_dispatch` que a Vercel manda (`vercel.deployment.promoted`, quando um deploy vira produção).
+- Deployment Checks bloqueariam a promoção antes de ir ao ar, mas exigem medir a URL do deploy, que está atrás da Vercel Authentication (`all_except_custom_domains`): mais um segredo (bypass) e mais ajuste no painel. Medir o domínio de produção mede o que o visitante recebe, com um segredo só. O CI já barra quase tudo antes do merge; produção é a rede de segurança.
+
+Fluxo (`.github/workflows/production-perf.yml`):
+
+1. **Gatilhos.** Os `repository_dispatch` da Vercel `vercel.deployment.promoted` e `vercel.deployment.success` (o `success` também vem de preview; o workflow compara o `url` do evento com o deploy que a API diz estar no ar e ignora os outros), e um **agendamento de hora em hora**. A doc da Vercel não garante que um deploy automático da `main` gere `promoted`, e não dá para provar antes do merge (a Vercel só manda esses eventos para workflows que já estão na `main`). O agendamento cobre isso: mede qualquer deploy de produção que ainda não foi medido. Se ele encontra um deploy no ar há mais de 30 min que nenhum evento mediu (e já existe histórico), abre alerta "No deploy event measured...". Cada medição grava o evento que a disparou, então o commit mostra se foi `repository_dispatch` ou `schedule`.
+2. **Histórico.** Toda medição conclusiva vira um commit status "Production performance" no commit do deploy, com o id do deploy na descrição ("dpl_x within budget (repository_dispatch)"). Um deploy já medido não é medido de novo pelos eventos nem pelo agendamento (só à mão). Quando um deploy medido antes volta ao ar (rollback ou promote), o status é regravado ("live again"), para o histórico saber qual foi o último no ar.
+3. **Medição.** `perf/check-production.sh` mede até ter resposta: um `ok` basta; estouro só com **dois estouros conclusivos seguidos**; inconclusivo espera 60 s e tenta de novo, até 4 vezes. Inconclusivo nunca leva a rollback. O veredito vem do `verdict.json`, não só do código de saída: um estouro só conta com exit 1 **e** `verdict.json` dizendo `miss`; se o próprio `verdict.ts` quebrar (JSON truncado, formato inesperado), ele sai com 2 e a tentativa é inconclusiva. O inconclusivo também é gravado no histórico (status `error`): a checagem de hora em hora não mede de novo esse deploy antes de 6 h nem acusa gatilho perdido.
+4. **Rollback.** `perf/rollback-plan.ts` (testado) escolhe o alvo pelo histórico, não pela data de criação: o deploy **medido dentro do orçamento em produção mais recentemente**, cujo último veredito ainda é bom. Um deploy que já estourou nunca é alvo, e um deploy que nunca esteve no ar (construído durante um rollback e nunca promovido) não tem medição, então também não. Não faz rollback se outro deploy entrou durante a medição, ou se o deploy no ar já foi medido dentro do orçamento antes (então a regressão não veio dele; isso também impede rollback em cascata). No Hobby a Vercel só aceita voltar para o deploy imediatamente anterior; se ela recusar o alvo, o passo falha e o alerta sai.
+5. **Desligado por padrão.** O rollback real só acontece com a variável de repositório `PERF_ROLLBACK=on`. Sem ela, tudo roda e o alerta diz "would roll back to ...". Ligar só depois de ver um evento real de produção funcionando de ponta a ponta.
+6. **Alerta.** Todo estouro, medição inconclusiva, gatilho perdido, falha (token vencido, erro da API, falha ao gravar o status), cancelamento ou timeout abre a issue "Production performance alert" mencionando o Elias, ou comenta nela se já estiver aberta. O texto diz logo de cara se houve rollback ou não e por quê.
+7. **Isolamento.** Três jobs. `live` (pergunta à Vercel o que está no ar e lê o histórico) e `act` (grava a medição, faz o rollback e o alerta) têm os tokens, mas rodam só scripts deste repositório, num checkout novo, sem `npm ci` e com `persist-credentials: false`. `measure` roda o Lighthouse, o Playwright e as dependências deles sem segredo nenhum e com permissão só de leitura, e entrega só o veredito (uma palavra) e um relatório em Markdown, que o `act` só lê com `cat`. Assim, uma dependência comprometida no meio da medição não alcança o `VERCEL_TOKEN` nem pode reescrever o script que o usa. O relatório chega como artefato não confiável: o `act` o baixa fora do checkout (`$RUNNER_TEMP/measure-out`), aceita só um arquivo comum `report.md` (nem diretório, nem symlink), copia o texto e apaga o resto, então nada do artefato pode cair por cima de `perf/rollback.ts`. Limite aceito: um `measure` comprometido ainda pode declarar `miss` e provocar um rollback (com `PERF_ROLLBACK=on`) para o último deploy medido dentro do orçamento; o alvo vem do `live` e do histórico, que ele não alcança.
+
+Depois de um rollback, a Vercel **para de promover sozinha** os novos deploys de produção. Corrigida a regressão, é preciso promover o deploy bom (painel, "Promote", ou `vercel promote <url>`), o que religa os deploys automáticos.
+
+Rodar à mão: Actions → Production performance → Run workflow. `dry_run` (padrão ligado) nunca faz rollback. `force` finge que a landing estourou, para testar o caminho do rollback; sempre dry run, não grava nada (nem medição, nem "live again") e não abre issue.
+
+O que precisa estar configurado:
+
+- Secret `VERCEL_TOKEN`: token da Vercel com escopo só do time `eliasmatheus-projects` e com validade (se vencer, o alerta avisa).
+- Variável `PERF_ROLLBACK=on`, só depois de o primeiro evento real de produção aparecer em Actions e o dry run mostrar o alvo certo.
+- No ruleset da `main`, o check "Performance (landing gate)" como obrigatório. Sem isso uma PR vermelha ainda pode ser mergeada.
+- Se um dia ligar Firewall, Attack Challenge Mode ou BotID na Vercel: a medição vira inconclusiva (alerta, sem rollback); liberar o runner.
+
 ## Acessibilidade
 
 - `prefers-reduced-motion`: sem voo, sem partículas, cenas viram seções com fade simples; quests continuam usáveis.
