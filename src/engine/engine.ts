@@ -162,8 +162,10 @@ export function createEngine(opts: EngineOptions): Engine {
     if (opts.entry) {
       // Over the end of the last screen before the journey, the stage fades in on top of it.
       // It waits until the door is half gone, so the door reads clean first.
+      // The journey starts at a fractional px and the scroll lands on whole ones: within 1 px
+      // of it, the stage is in (otherwise it would stay at 0.999, never taking a tap).
       const span = window.innerHeight * 0.6;
-      const fade = Math.min(1, Math.max(0, (raw + span) / span));
+      const fade = raw > -1 ? 1 : Math.min(1, Math.max(0, (raw + span) / span));
       stage.style.opacity = fade.toFixed(3);
       stage.style.visibility = fade > 0 ? '' : 'hidden';
       // Layers set their own pointer-events, so the whole stage opts out while it fades in.
