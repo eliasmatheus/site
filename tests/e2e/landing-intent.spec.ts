@@ -55,6 +55,30 @@ test.describe('landing before intent', () => {
     await expect(page.locator('[data-header]')).toBeHidden();
   });
 
+  test("Start's plate is asked for with its code, before the stage wakes", async ({ page }) => {
+    await page.goto('/', { waitUntil: 'load' });
+    // When the stage leaves data-dormant (a fling straight in wakes it a moment before the
+    // fade): the plate must already be on its way, or the fade starts on an empty frame.
+    await page.evaluate(() => {
+      const stage = document.querySelector('[data-stage]') as HTMLElement;
+      const w = window as unknown as { woke?: number };
+      new MutationObserver(() => {
+        if (!stage.hasAttribute('data-dormant')) w.woke ??= performance.now();
+      }).observe(stage, { attributes: true });
+    });
+    await page.locator('#door').evaluate((el: HTMLElement) => {
+      window.scrollTo(0, el.offsetTop + el.offsetHeight - window.innerHeight);
+    });
+    await expect(page.locator('[data-stage]')).not.toHaveAttribute('data-dormant');
+    const t = await page.evaluate(() => ({
+      woke: (window as unknown as { woke?: number }).woke ?? 0,
+      plate:
+        performance.getEntriesByType('resource').find((r) => r.name.includes('/painting/bg.webp'))
+          ?.startTime ?? Infinity,
+    }));
+    expect(t.plate).toBeLessThan(t.woke);
+  });
+
   test('a deep link into the journey opens it, no gesture needed', async ({ page }) => {
     await page.goto('/#horizon');
     await expect(page.locator('[data-stage]')).toHaveAttribute('data-active', 'horizon');
