@@ -75,6 +75,14 @@ export const HORIZON_STOPS: readonly number[] = [
   LAST_LINE,
 ];
 
+/**
+ * The point of no return of the departure: one gesture past the wormhole's mouth and the
+ * tunnel and the calm play by themselves, about five seconds, and the scroll is the visitor's
+ * again once the tunnel has opened (docs/viagem.md, decision 2). Scrolling up on the way
+ * rewinds to the mouth.
+ */
+export const HORIZON_AUTOPILOT = { from: MOUTH_AT, to: CALM_END, ms: 5000 } as const;
+
 /** Black hole timeline at scene progress p (Q_START before the departure ends). */
 const qAt = (p: number): number =>
   p <= DEPARTURE_END
