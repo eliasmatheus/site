@@ -2,18 +2,25 @@
  * Horizon controller. Scroll (the scene's progress) drives the camera, the copy and the fall,
  * all from the same value, so the picture and the words never part;
  * a render loop draws the shader and the lens flare only while the layer is visible. The
- * shader lives only while the scene owns the page's one WebGL context (onBuild, onFree).
- * The shader starts on the first sign of a visitor (pointer, touch, scroll or key) so the
- * text paints first, and quality drops on its own when frames run slow.
+ * shaders live only while the scene owns the page's one WebGL context (onBuild, onFree).
+ * They start on the first sign of a visitor (pointer, touch, scroll or key) so the text
+ * paints first, and quality drops on its own when frames run slow (under 50 fps).
+ *
+ * Two full-screen programs, the departure and the black hole, swap by the scene's progress:
+ * each frame runs one of them, never both (shader.ts).
  */
 import { createGlSlot } from '../gl-slot';
 import { createSettle } from '../settle';
 import type { SceneController } from '../registry';
 import {
+  atQ,
+  ARRIVE_END,
   beatAt,
   CLOSE_SHARE,
+  GLOW_Q,
+  ORBIT_Q,
   UNDER_SHARE,
-  DEPARTURE_END,
+  CALM_END,
   FLASH_FROM,
   horizonFrame,
   instruments,
@@ -21,7 +28,7 @@ import {
   type HorizonFrame,
 } from './beats';
 import { createFlare } from './flare';
-import { FRAGMENT, UNIFORMS, VERTEX } from './shader';
+import { DEPARTURE_FRAGMENT, HOLE_FRAGMENT, UNIFORMS, VERTEX } from './shader';
 import { createStarfield } from './starfield';
 
 type Uniform = (typeof UNIFORMS)[number];
@@ -436,7 +443,14 @@ function departureLayout(
 
 interface Renderer {
   readonly gl: WebGLRenderingContext;
-  draw(f: HorizonFrame, time: number, clock: number, lay: Layout, flash: number): void;
+  draw(
+    f: HorizonFrame,
+    time: number,
+    clock: number,
+    flow: number,
+    lay: Layout,
+    flash: number,
+  ): void;
   slower(): boolean;
 }
 
@@ -450,6 +464,9 @@ interface Quality {
   /** Extra resolution for the planet while frames keep up. */
   bonus: number;
 }
+
+/** A frame slower than this (50 fps, with a little slack for timer jitter) counts as slow. */
+const SLOW_FRAME = 1 / 50 + 0.001;
 
 /** A renderer, or null with the context it opened already lost. */
 function createRenderer(canvas: HTMLCanvasElement, quality: Quality): Renderer | null {
@@ -470,32 +487,64 @@ function buildRenderer(
     if (!s) return null;
     gl.shaderSource(s, src);
     gl.compileShader(s);
-    return gl.getShaderParameter(s, gl.COMPILE_STATUS) ? s : null;
+    return s;
   };
   const vs = compile(gl.VERTEX_SHADER, VERTEX);
-  const fs = compile(gl.FRAGMENT_SHADER, FRAGMENT);
-  const program = gl.createProgram();
-  if (!vs || !fs || !program) return null;
-  gl.attachShader(program, vs);
-  gl.attachShader(program, fs);
-  gl.linkProgram(program);
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return null;
-  gl.useProgram(program);
+  if (!vs) return null;
+  // Both programs are handed to the driver now. Where it compiles in parallel
+  // (KHR_parallel_shader_compile) the black hole's is only waited for when first needed;
+  // until then the departure program can draw the far-off star on its own.
+  const parallel = gl.getExtension('KHR_parallel_shader_compile');
+  const link = (src: string): WebGLProgram | null => {
+    const fs = compile(gl.FRAGMENT_SHADER, src);
+    const program = gl.createProgram();
+    if (!fs || !program) return null;
+    gl.attachShader(program, vs);
+    gl.attachShader(program, fs);
+    gl.linkProgram(program);
+    return program;
+  };
+  const departure = link(DEPARTURE_FRAGMENT);
+  const holeProgram = link(HOLE_FRAGMENT);
+  if (!departure || !gl.getProgramParameter(departure, gl.LINK_STATUS)) return null;
+  const locate = (program: WebGLProgram) => ({
+    u: Object.fromEntries(UNIFORMS.map((n) => [n, gl.getUniformLocation(program, n)])) as Record<
+      Uniform,
+      WebGLUniformLocation | null
+    >,
+    loc: gl.getAttribLocation(program, 'p'),
+  });
+  const programs = new Map<WebGLProgram, ReturnType<typeof locate>>([
+    [departure, locate(departure)],
+  ]);
+  /** The black hole's program, once linked; false if it failed. */
+  let hole: WebGLProgram | false | null = null;
+  const holeReady = (wait: boolean): WebGLProgram | false | null => {
+    if (hole !== null || !holeProgram) return hole ?? false;
+    if (!wait && parallel && !gl.getProgramParameter(holeProgram, parallel.COMPLETION_STATUS_KHR))
+      return null;
+    if (!gl.getProgramParameter(holeProgram, gl.LINK_STATUS)) return (hole = false);
+    programs.set(holeProgram, locate(holeProgram));
+    return (hole = holeProgram);
+  };
   const quad = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, quad);
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-  const loc = gl.getAttribLocation(program, 'p');
   // The real sky (the catalogue loads on its own; procedural stars stand in until then).
   const starfield = createStarfield(gl, '/data/bright-stars.bin');
-  const u = Object.fromEntries(
-    UNIFORMS.map((n) => [n, gl.getUniformLocation(program, n)]),
-  ) as Record<Uniform, WebGLUniformLocation | null>;
 
   const q = quality;
 
   return {
     gl,
-    draw(f, time, clock, lay, flash) {
+    draw(f, time, clock, flow, lay, flash) {
+      // One program a frame: the black hole's once the departure's sky has gone, and always
+      // once it comes into focus (it waits for the link then, rather than show nothing).
+      const ready = f.warp < 0.001 || f.focus > 0 ? holeReady(f.focus > 0) : null;
+      const program = ready || departure;
+      const found = programs.get(program);
+      if (!found) return;
+      const { u, loc } = found;
       gl.useProgram(program);
       gl.bindBuffer(gl.ARRAY_BUFFER, quad);
       gl.enableVertexAttribArray(loc);
@@ -545,9 +594,14 @@ function buildRenderer(
       gl.uniform1f(u.uCalm, f.calm);
       gl.uniform1f(u.uStill, f.still);
       gl.uniform1f(u.uFlash, flash);
+      gl.uniform1f(u.uStar, f.star);
+      gl.uniform1f(u.uBlur, f.blur);
+      gl.uniform1f(u.uFocus, f.focus);
+      gl.uniform1f(u.uNear, f.near);
+      gl.uniform1f(u.uFlow, flow);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       gl.disableVertexAttribArray(loc);
-      if (catalog) {
+      if (catalog && program === departure) {
         const gain = sv.exposure * f.planet * f.dawn * f.warp;
         starfield?.draw(
           { cam: sv.pos, fw: sv.fw, rt: sv.rt, up: sv.up, fov: sv.fov },
@@ -698,6 +752,8 @@ const horizonScene: SceneController = ({ el, mode }) => {
   let last = performance.now();
   let clock = 0;
   let diskTime = 0;
+  /** How far the disk's clouds have rushed past the camera, in radii along the orbit. */
+  let flow = 0;
   let burst = 0;
   const look = { x: 0, y: 0 };
   const operator: Operator = { fw: [0, 0, -1], fov: 0.2, ready: false, shot: 0 };
@@ -724,6 +780,8 @@ const horizonScene: SceneController = ({ el, mode }) => {
     const rush = (1 + f.turbulence * 2) * (1 - f.calm * 0.9) * (1 - f.still);
     clock += dt * (reduce ? 0.3 : (1 + Math.min(5, Math.abs(speed) * 40)) * rush);
     diskTime += dt * (reduce ? 0.25 : 1);
+    // Skimming the disk the clouds rush past, faster and faster towards the dive.
+    flow += dt * (reduce ? 0.1 : 0.3 + 2.6 * Math.pow(f.rush, 1.5));
 
     // In the tunnel the view shakes and bright parts of the universe flash past.
     if (!reduce && f.turbulence > 0.3 && Math.random() < dt * 2.5) burst = 1;
@@ -745,12 +803,13 @@ const horizonScene: SceneController = ({ el, mode }) => {
 
     if (renderer) {
       const r = renderer;
-      const args = [f, diskTime, clock, lay, burst * f.turbulence] as const;
+      const args = [f, diskTime, clock, flow, lay, burst * f.turbulence] as const;
       r.draw(...args);
       if (!redraw) slot.drawn();
       redraw = () => r.draw(...args);
       if (!el.hasAttribute('data-ready')) el.setAttribute('data-ready', '');
-      if (dt > 0.028) slowFrames++;
+      // Under 50 fps for a while: draw less (resolution first, then ray-marching steps).
+      if (dt > SLOW_FRAME) slowFrames++;
       else slowFrames = Math.max(0, slowFrames - 1);
       if (slowFrames > 30) {
         slowFrames = 0;
@@ -789,8 +848,10 @@ const horizonScene: SceneController = ({ el, mode }) => {
       }
       return;
     }
-    // The flare that followed the pointer is gone: the flare belongs to real lights, at
-    // key moments only.
+    // The star in the still sky catches the lens too; the flare goes as the star swells into
+    // a glow and nobody can call it a star any more.
+    const star = f.star * (1 - Math.min(1, f.blur / 0.025)) * (1 - f.focus);
+    if (star > 0.01) flare(fx, w / 2 + f.sx * h, h / 2 - f.sy * h, w, h, star, 0.5 * h);
   }
 
   const run = (): void => {
@@ -876,13 +937,22 @@ const horizonScene: SceneController = ({ el, mode }) => {
         beats.forEach((node, i) => node.toggleAttribute('data-on', i === b));
       }
       if (hint) hint.style.opacity = p < 0.02 ? '1' : '0';
-      el.toggleAttribute('data-past', p > DEPARTURE_END);
+      // Which still stands behind the text without the shader: the ringed planet, the star,
+      // the black hole, the disk from above.
+      el.dataset['still'] =
+        p < CALM_END
+          ? 'planet'
+          : p < atQ((GLOW_Q + ARRIVE_END) / 2)
+            ? 'star'
+            : p < atQ((ARRIVE_END + ORBIT_Q) / 2)
+              ? 'hole'
+              : 'disk';
       // The planet's shots are cutscenes; the way out to the wormhole is the visitor's own.
       const cut = horizonFrame(p, el.clientWidth / Math.max(1, el.clientHeight));
       el.toggleAttribute('data-cutscene', !reduce && cut.shot2 < UNDER_END && cut.planet > 0.5);
       const f = horizonFrame(p, el.clientWidth / Math.max(1, el.clientHeight));
       // The still planet follows the film: dark first, then the planet comes up.
-      if (stillPlanet) stillPlanet.style.opacity = p > DEPARTURE_END ? '' : f.planet.toFixed(3);
+      if (stillPlanet) stillPlanet.style.opacity = p < CALM_END ? f.planet.toFixed(3) : '';
       hud?.toggleAttribute('data-on', f.fall > 0.02 && f.fall < 0.97);
       const ins = instruments(f);
       // Before the fall no alert is up: a cut back from the fall (reduced motion, an anchor)
