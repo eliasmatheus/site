@@ -77,7 +77,7 @@ Prints: `docs/screens/fase-4/horizon-*.jpg`.
 - **Imagem parada:** Saturno em gradientes CSS (crescente, anel inclinado, estrela). Uma regra antiga do celular pintava o buraco negro em todo `.still`; agora vale só para `.hole`.
 - **Landing:** a porta mostrava um buraco negro e dizia "The long one starts at the edge of a black hole.", o que estragava a surpresa. Agora desenha um planeta com anéis contra a luz e diz "The long one starts out past Saturn." (a descrição de `/journey` acompanha).
 
-Não verificado: LCP mobile de `/journey` deu 2,6 s com a máquina carregada (load average 9); medir de novo com a máquina tranquila. A partida ainda não tem o piloto automático do ponto de não retorno (passo próprio no plano).
+Não verificado: LCP mobile de `/journey` deu 2,6 s com a máquina carregada (load average 9); medir de novo com a máquina tranquila. O piloto automático do ponto de não retorno veio depois, na #30 (ver o fim deste arquivo).
 
 Prints: `docs/screens/fase-4b/horizon-departure-*.jpg` e `landing-door-planet.jpg`.
 
@@ -94,3 +94,4 @@ Das alternativas, ficam as que mais se aproximam do estilo visual do filme (paco
 - A mola da câmera saiu (`src/engine/follow.ts` não existe mais). A imagem, o texto, o HUD e os alertas saem do mesmo progresso; a suavidade vem do deslize da engine entre paradas (`docs/arquitetura.md`, "Ritmo").
 - Paradas na cena inteira, não só na partida: além das dez da partida, Elias no Off-axis (`atQ(0.36)`), o ponto de não retorno (`atQ(0.6)`), o primeiro alerta (`atQ(0.8)`) e a última fala com os quatro alertas (`LAST_LINE`, `atQ(0.91)`). O clarão começa em `FLASH_FROM` (0,95) e toca no voo para a The fall.
 - Voltando da queda, os alertas apagam também num corte (antes ficavam acesos se o progresso pulava direto para antes da queda).
+- **Piloto automático no túnel (#30, 06/12/2026):** a boca do wormhole é o ponto de não retorno. Um gesto para baixo ali e o túnel e a calmaria tocam sozinhos, em 5 s, até `CALM_END`; o scroll volta ao visitante com o túnel aberto. Rolar para cima no caminho rebobina até a boca. Com reduced motion é um corte da boca para o fim da calmaria. Regra geral em `docs/arquitetura.md`, "Ritmo", item 10.
