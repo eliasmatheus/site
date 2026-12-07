@@ -3,7 +3,14 @@ import { MODE_CONFIG } from '../../src/engine/engine';
 import type { StageMode } from '../../src/engine/layers';
 import { createTimeline, scrollFor } from '../../src/engine/timeline';
 import { SCENES } from '../../src/scenes/registry';
-import { atQ, MOUTH_AT } from '../../src/scenes/horizon/beats';
+import {
+  ARRIVE_END,
+  atQ,
+  DEPARTURE_END,
+  GLOW_Q,
+  MOUTH_AT,
+  ORBIT_Q,
+} from '../../src/scenes/horizon/beats';
 
 const index = SCENES.findIndex((s) => s.id === 'horizon');
 const horizon = SCENES[index];
@@ -64,6 +71,38 @@ test.describe('horizon', () => {
     await expect(scene(page).locator('.still.hole')).toHaveCSS('opacity', '0');
     await expect(
       scene(page).getByRole('heading', { name: 'The long version starts far from here.' }),
+    ).toBeVisible();
+  });
+
+  test('without WebGL a still sits behind the text: the star, the black hole, the disk', async ({
+    page,
+  }) => {
+    // A browser that cannot draw WebGL.
+    await page.addInitScript(() => {
+      const get = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, id: string) {
+        if (id.startsWith('webgl') || id === 'experimental-webgl') return null;
+        // eslint-disable-next-line prefer-rest-params
+        return get.apply(this, arguments as unknown as Parameters<typeof get>);
+      } as typeof get;
+    });
+    await page.goto('/journey#horizon');
+    const still = (name: string) => scene(page).locator(`.still.${name}`);
+    await at(page, DEPARTURE_END);
+    await expect(scene(page).locator('[data-no-webgl]')).toBeVisible();
+    await expect(still('star')).toHaveCSS('opacity', '1');
+    // The star is a surprise: no black hole yet, not even while it glows.
+    await expect(still('hole')).toHaveCSS('opacity', '0');
+    await at(page, atQ(GLOW_Q));
+    await expect(still('star')).toHaveCSS('opacity', '1');
+    await at(page, atQ(ARRIVE_END));
+    await expect(still('hole')).toHaveCSS('opacity', '1');
+    await expect(scene(page).getByRole('heading', { level: 1, name: 'Meet Elias.' })).toBeVisible();
+    await at(page, atQ(ORBIT_Q));
+    await expect(still('disk')).toHaveCSS('opacity', '1');
+    await expect(still('hole')).toHaveCSS('opacity', '0');
+    await expect(
+      scene(page).getByRole('heading', { name: 'Every story has a point of no return.' }),
     ).toBeVisible();
   });
 
