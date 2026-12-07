@@ -28,6 +28,21 @@ export interface ScenePlacement {
    * hands it to the WebGL scene nearest the camera (src/engine/renderers.ts).
    */
   gl?: boolean;
+  /**
+   * Points of no return (docs/arquitetura.md, "Ritmo"): past `from`, the story plays by itself
+   * to `to` in `ms`, then hands the scroll back. Both are stops of the scene; any stops between
+   * them are only rested on the way back up.
+   */
+  autopilot?: readonly Autopilot[];
+}
+
+export interface Autopilot {
+  /** The point of no return: a stop of the scene (its progress, 0 to 1). */
+  from: number;
+  /** Where the visitor gets the scroll back: a later stop of the scene. */
+  to: number;
+  /** How long it plays (ms). */
+  ms: number;
 }
 
 export interface TimelineConfig {
@@ -64,6 +79,12 @@ export function createTimeline(
       s.stops.length > 0 &&
       s.stops.every((p, i) => p >= 0 && p <= 1 && (i === 0 || p > (s.stops[i - 1] ?? 0)));
     if (!ok) throw new Error(`Scene ${s.id} needs stops in 0 to 1, ascending.`);
+    for (const a of s.autopilot ?? []) {
+      const from = s.stops.indexOf(a.from);
+      if (from < 0 || s.stops.indexOf(a.to) <= from || !(a.ms > 0)) {
+        throw new Error(`Scene ${s.id}: an autopilot runs from one of its stops to a later one.`);
+      }
+    }
     first.push(count);
     count += s.stops.length;
   }
@@ -200,6 +221,24 @@ export function scrollForScene(tl: Timeline, j: number): number {
 /** Scroll position (px) of every stop of the journey, in order. */
 export function stopPositions(tl: Timeline): number[] {
   return Array.from({ length: tl.count }, (_, i) => i * tl.config.step);
+}
+
+/** An autopilot in scroll px: from its point of no return to where it hands the scroll back. */
+export interface AutopilotSpan {
+  from: number;
+  to: number;
+  ms: number;
+}
+
+/** Every autopilot of the journey, in scroll px, in order. */
+export function autopilotSpans(tl: Timeline): AutopilotSpan[] {
+  return tl.scenes.flatMap((s, j) =>
+    (s.autopilot ?? []).map((a) => ({
+      from: ((tl.first[j] ?? 0) + s.stops.indexOf(a.from)) * tl.config.step,
+      to: ((tl.first[j] ?? 0) + s.stops.indexOf(a.to)) * tl.config.step,
+      ms: a.ms,
+    })),
+  );
 }
 
 /** Overall journey progress 0 to 1, for the header bar: how many beats are behind. */
