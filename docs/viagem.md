@@ -26,8 +26,8 @@ Tempo de leitura pensado para quem só rola, sem parar nas quests. "Work →" co
 
 | # | Momento | O que já existe | O que falta |
 | --- | --- | --- | --- |
-| 6 | **Uma estrela, e não é.** Um ponto com flare, depois um brilho difuso, depois a primeira vista nítida. "Meet Elias." | O buraco negro em shader, o enquadramento Off-axis | A transição de estrela para buraco negro |
-| 7 | **A órbita no limite.** Passamos por cima do disco, rápido e acelerando, como uma estação orbital sobre nuvens douradas. "Every story has a point of no return." | | O disco visto de cima, a órbita |
+| 6 | **Uma estrela, e não é.** Um ponto com flare, depois um brilho difuso, depois a primeira vista nítida. "Meet Elias." | Feito (#31): a estrela no céu parado, o brilho, o foco no Off-axis | |
+| 7 | **A órbita no limite.** Passamos por cima do disco, rápido e acelerando, como uma estação orbital sobre nuvens douradas. "Every story has a point of no return." | Feito (#31): o disco visto de cima, as nuvens passando cada vez mais rápido | |
 | 8 | **Desacoplar e cair.** Brilho extremo no horizonte, o universo distorcendo para trás, um poço que se fecha, escuridão total. | A queda com HUD e alertas | O poço, a escuridão |
 | 9 | **A tempestade.** Uma nuvem de partículas (spray de onda batendo), fagulhas incandescentes vindo como tiros. Apagão. Alarme: "Eject". | | Partículas e fagulhas, o apagão |
 | 10 | **A paz.** Queda suave na direção de uma esfera com uma rachadura de luz no centro. | | A esfera de cubos vista de longe |
