@@ -320,7 +320,8 @@ async function walk(
         {
           message: `the glide from stop ${before} rests on a stop`,
           intervals: [250],
-          timeout: 20_000,
+          // An autopilot plays for seconds, and frames drawn on the CPU stretch it further.
+          timeout: 60_000,
         },
       )
       .toBe(true);

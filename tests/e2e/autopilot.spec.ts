@@ -143,13 +143,26 @@ test.describe('autopilot', () => {
     await page.waitForTimeout(600);
     expect(await scrollTop(page), 'it hands the scroll back where it ends').toBe(ap.to);
     const ys = await drawn(page);
-    const left = ys.find(([y]) => y > ap.from + 2)?.[1] ?? 0;
-    const arrived = ys.find(([y]) => y >= ap.to)?.[1] ?? 0;
-    // A slow test browser stretches a glide (a frame counts at most 100 ms), never shortens it.
+    // From the first frame past the point to the first one on its end (it rests there after).
+    const startAt = ys.findIndex(([y]) => y > ap.from + 2);
+    const endAt = ys.findIndex(([y]) => y >= ap.to);
+    const run = ys.slice(startAt, endAt + 1);
+    const wall = (run.at(-1)?.[1] ?? 0) - (run[0]?.[1] ?? 0);
+    // The pacer's own clock: each frame counts at most 100 ms, so a slow test browser (WebGL
+    // drawn on the CPU) stretches the run on the wall clock but not on this one.
+    const played = run
+      .slice(1)
+      .reduce((t, [, at], i) => t + Math.min(100, at - (run[i]?.[1] ?? at)), 0);
     // A finger drags the first stretch past the point itself, then lets the autopilot go on.
-    expect(arrived - left, 'how long it played (ms)').toBeGreaterThan(ap.ms * 0.7);
-    // And it is a few seconds, not a crawl (a busy test browser gets twice the time).
-    expect(arrived - left, 'how long it played (ms)').toBeLessThan(ap.ms * 2);
+    expect(
+      played,
+      `how long it played (ms), ${Math.round(wall)} ms on the wall clock`,
+    ).toBeGreaterThan(ap.ms * 0.7);
+    // And no longer than its few seconds.
+    expect(
+      played,
+      `how long it played (ms), ${Math.round(wall)} ms on the wall clock`,
+    ).toBeLessThan(ap.ms * 1.2);
     // It glided all the way: no frame skipped a stretch of the tunnel.
     const step = ap.to - ap.from;
     const moves = ys.slice(1).map(([y], i) => Math.abs(y - (ys[i]?.[0] ?? y)));
