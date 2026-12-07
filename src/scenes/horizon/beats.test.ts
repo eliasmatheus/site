@@ -1,20 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ALERT_AT,
   ARRIVE_END as ARRIVE_Q,
   atQ,
-  beatAt,
   CALM_END,
   DAWN_END,
   DEPARTURE_END,
   DIVE_START as DIVE_Q,
   FALL_START as FALL_Q,
-  GLOW_Q,
   FLASH_FROM,
+  GLOW_Q,
   HORIZON_STOPS,
   LAST_LINE,
-  horizonFrame,
-  instruments,
   MOUTH_AT,
   ORBIT_Q,
   PAN_END,
@@ -22,6 +18,7 @@ import {
   TITLE_AT,
   TUNNEL_END,
 } from './beats';
+import { ALERT_AT, beatAt, horizonFrame, instruments } from './frame';
 
 const ARRIVE_END = atQ(ARRIVE_Q);
 const GLOW = atQ(GLOW_Q);

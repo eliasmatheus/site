@@ -15,18 +15,14 @@ import type { SceneController } from '../registry';
 import {
   atQ,
   ARRIVE_END,
-  beatAt,
   CLOSE_SHARE,
   GLOW_Q,
   ORBIT_Q,
   UNDER_SHARE,
   CALM_END,
   FLASH_FROM,
-  horizonFrame,
-  instruments,
-  smooth,
-  type HorizonFrame,
 } from './beats';
+import { beatAt, horizonFrame, instruments, smooth, type HorizonFrame } from './frame';
 import { createFlare } from './flare';
 import { DEPARTURE_FRAGMENT, HOLE_FRAGMENT, UNIFORMS, VERTEX } from './shader';
 import { createStarfield } from './starfield';
