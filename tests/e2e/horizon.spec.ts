@@ -89,7 +89,14 @@ test.describe('horizon', () => {
     await page.goto('/journey#horizon');
     const still = (name: string) => scene(page).locator(`.still.${name}`);
     await at(page, DEPARTURE_END);
-    await expect(scene(page).locator('[data-no-webgl]')).toBeVisible();
+    // The shader only tries once the visitor shows up. WebKit on CI may fire no scroll event
+    // for a programmatic jump after the scene's code has loaded, so move the pointer.
+    await expect
+      .poll(async () => {
+        await page.mouse.move(20 + Math.random() * 40, 200);
+        return scene(page).locator('[data-no-webgl]').isVisible();
+      })
+      .toBe(true);
     await expect(still('star')).toHaveCSS('opacity', '1');
     // The star is a surprise: no black hole yet, not even while it glows.
     await expect(still('hole')).toHaveCSS('opacity', '0');
