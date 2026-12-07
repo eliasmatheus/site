@@ -103,6 +103,39 @@ export function stopY(stops: Stops, s: number): number {
   return a + (b - a) * (c - k);
 }
 
+/**
+ * A point of no return (src/engine/timeline.ts, `autopilot`), in scroll px: a step down from
+ * `from` plays by itself to `to` in `ms`, then the scroll is the visitor's again.
+ */
+export interface AutopilotSpan {
+  from: number;
+  to: number;
+  ms: number;
+}
+
+/**
+ * The autopilot a step down from `y` sets off: `y` is on its point of no return, or past it
+ * and short of its end (rewound part of the way, say).
+ */
+export function autopilotFrom(
+  spans: readonly AutopilotSpan[],
+  y: number,
+): AutopilotSpan | undefined {
+  return spans.find((a) => y >= a.from - EPS && y < a.to - EPS);
+}
+
+/**
+ * How long the autopilot plays from `at` (stop units) to its end: its own pace inside the span,
+ * one beat a step for whatever is left before the point (a glide still on its way there).
+ */
+export function autopilotMs(stops: Stops, span: AutopilotSpan, at: number): number {
+  const from = stopIndex(stops, span.from);
+  const to = stopIndex(stops, span.to);
+  const before = Math.max(0, from - at);
+  const inside = Math.min(1, (to - Math.max(at, from)) / (to - from || 1));
+  return Math.max(MIN_GLIDE_MS, Math.round(before * BEAT_MS + inside * span.ms));
+}
+
 /** Glide length (ms) for a distance in stops: the same time for every step. */
 export function glideMs(steps: number): number {
   return Math.max(MIN_GLIDE_MS, Math.round(Math.abs(steps) * BEAT_MS));
@@ -179,7 +212,11 @@ const KEYS_UP = new Set(['ArrowUp', 'PageUp']);
  * Steps the window's scroll through the stops. `stops` is read on every gesture, so it can
  * follow resizes and mode changes. With `reduced`, a step is a cut, not a glide.
  */
-export function createPacer(stops: () => Stops, reduced: () => boolean): Pacer {
+export function createPacer(
+  stops: () => Stops,
+  reduced: () => boolean,
+  autopilots: () => readonly AutopilotSpan[] = () => [],
+): Pacer {
   const html = document.documentElement;
   const isNewGesture = createWheelGestures();
   let raf = 0;
@@ -188,7 +225,17 @@ export function createPacer(stops: () => Stops, reduced: () => boolean): Pacer {
    * counted frame by frame, `last` the time of the frame that drew it.
    */
   let glide:
-    { from: number; speed: number; to: number; ms: number; t: number; last: number } | undefined;
+    | {
+        from: number;
+        speed: number;
+        to: number;
+        ms: number;
+        t: number;
+        last: number;
+        /** Past a point of no return: the story plays by itself (src/engine/timeline.ts). */
+        auto?: AutopilotSpan | undefined;
+      }
+    | undefined;
   /** Where the glide ends (px). */
   let aim: number | undefined;
   /** The last scroll position the glide wrote: anything else means the visitor took over. */
@@ -256,8 +303,11 @@ export function createPacer(stops: () => Stops, reduced: () => boolean): Pacer {
     } else raf = requestAnimationFrame(tick);
   };
 
-  /** Glide to `to`. A glide under way keeps its speed; a finger just let go lends its own. */
-  const glideTo = (to: number, fling = 0): void => {
+  /**
+   * Glide to `to`. A glide under way keeps its speed; a finger just let go lends its own. With
+   * `auto`, it is an autopilot's run to its end, at the autopilot's pace (a cut when reduced).
+   */
+  const glideTo = (to: number, fling = 0, auto?: AutopilotSpan): void => {
     const st = stops();
     if (reduced()) {
       stop();
@@ -274,7 +324,8 @@ export function createPacer(stops: () => Stops, reduced: () => boolean): Pacer {
       return;
     }
     const last = glide?.last ?? performance.now();
-    glide = { from: at, speed, to: target, ms: glideMs(target - at), t: 0, last };
+    const ms = auto ? autopilotMs(st, auto, at) : glideMs(target - at);
+    glide = { from: at, speed, to: target, ms, t: 0, last, auto };
     aim = to;
     if (!raf) {
       wrote = Math.round(window.scrollY);
@@ -282,17 +333,27 @@ export function createPacer(stops: () => Stops, reduced: () => boolean): Pacer {
     }
   };
 
-  /** One more stop in the direction of `delta`, unless the glide already runs far enough ahead. */
+  const here = (): number => aim ?? window.scrollY;
+
+  /**
+   * One more stop in the direction of `to`, unless the glide already runs far enough ahead.
+   * Past a point of no return the story plays by itself: a step down sets the autopilot off,
+   * more steps down wait for it, and a step up rewinds to the point.
+   */
   const step = (to: number): void => {
     const st = stops();
+    const down = to > here();
+    if (glide?.auto) {
+      if (!down) glideTo(glide.auto.from);
+      return;
+    }
     if (glide) {
       const at = glideNow(st).at;
       if (Math.abs(stopIndex(st, to) - at) > MAX_AHEAD + 0.5) return;
     }
-    glideTo(to);
+    const auto = down ? autopilotFrom(autopilots(), here()) : undefined;
+    glideTo(auto ? auto.to : to, 0, auto);
   };
-
-  const here = (): number => aim ?? window.scrollY;
 
   const onWheel = (e: WheelEvent): void => {
     if (e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
@@ -320,6 +381,12 @@ export function createPacer(stops: () => Stops, reduced: () => boolean): Pacer {
     if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
     const t = e.target as HTMLElement | null;
     if (t?.closest('input, textarea, select, button, [contenteditable]')) return;
+    // Home and End are the browser's: a glide under way (a 5 s autopilot, say) lets go, or
+    // WebKit's smooth scroll to the end would be overwritten frame after frame.
+    if (e.key === 'Home' || e.key === 'End') {
+      stop();
+      return;
+    }
     const down = KEYS_DOWN.has(e.key) && !(e.key === ' ' && e.shiftKey);
     const up = KEYS_UP.has(e.key) || (e.key === ' ' && e.shiftKey);
     if (!down && !up) return;
@@ -400,7 +467,10 @@ export function createPacer(stops: () => Stops, reduced: () => boolean): Pacer {
       const moved = Math.abs(window.scrollY - touch.s0);
       const fast = moved / Math.max(1, e.timeStamp - touch.t0) > 0.3;
       const on = moved > 40 || (moved > 12 && fast);
-      glideTo(on ? touch.to : touch.s0, on ? touch.v : 0);
+      // A swipe down past a point of no return lets the autopilot take it from there.
+      const auto = on && touch.to > touch.s0 ? autopilotFrom(autopilots(), touch.s0) : undefined;
+      if (auto) glideTo(auto.to, touch.v, auto);
+      else glideTo(on ? touch.to : touch.s0, on ? touch.v : 0);
     } else if (touch.mode === 'queue' && Math.abs(touch.dy) > 24) {
       const to = stopFor(stops(), here(), Math.sign(touch.dy) * window.innerHeight);
       if (to !== undefined) step(to);
@@ -444,6 +514,9 @@ export function createPacer(stops: () => Stops, reduced: () => boolean): Pacer {
         requestAnimationFrame(() => {
           html.style.overflow = '';
         });
+        // Coasting down past a point of no return: the autopilot plays the rest of it.
+        const auto = y > lastY ? autopilotFrom(autopilots(), s) : undefined;
+        if (auto && s > auto.from + EPS) glideTo(auto.to, 0, auto);
       }
     }
     lastY = window.scrollY;

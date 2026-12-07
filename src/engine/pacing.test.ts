@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   BEAT_MS,
+  autopilotFrom,
+  autopilotMs,
   createWheelGestures,
   crossedStop,
   glideAt,
@@ -126,5 +128,28 @@ describe('wheel gestures', () => {
     const tail = createWheelGestures();
     [40, 20, 10, 6, 4].forEach((d, i) => tail(d, i * 16));
     expect(tail(40, 96)).toBe(true);
+  });
+});
+
+describe('autopilot', () => {
+  const span = { from: 1300, to: 1900, ms: 5000 };
+
+  it('goes off from its point of no return, or past it short of its end', () => {
+    expect(autopilotFrom([span], 1300)).toBe(span);
+    expect(autopilotFrom([span], 1301)).toBe(span);
+    expect(autopilotFrom([span], 1600)).toBe(span);
+    expect(autopilotFrom([span], 1000)).toBeUndefined();
+    expect(autopilotFrom([span], 1900)).toBeUndefined();
+    expect(autopilotFrom([], 1300)).toBeUndefined();
+  });
+
+  it('plays the whole span in its own time, and only what is left of it', () => {
+    expect(autopilotMs(stops, span, 1)).toBe(5000);
+    expect(autopilotMs(stops, span, 2)).toBe(2500);
+    expect(autopilotMs(stops, span, 2.5)).toBe(1250);
+  });
+
+  it('adds a beat a step for the way to the point', () => {
+    expect(autopilotMs(stops, span, 0.5)).toBe(BEAT_MS / 2 + 5000);
   });
 });
