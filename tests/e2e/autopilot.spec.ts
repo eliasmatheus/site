@@ -59,46 +59,65 @@ const drawn = (page: Page) =>
   page.evaluate(() => (window as unknown as { __ys: [number, number][] }).__ys);
 
 /**
- * A finger swipe down, as iOS sends it (tests/e2e/pacing.spec.ts has the long story). With
- * `cancelable` false iOS took it over from its first move: it scrolls natively, then coasts
- * like iOS momentum.
+ * A finger swipe (dir 1: the page moves down), as iOS sends it (tests/e2e/pacing.spec.ts has
+ * the long story). With `cancelable` false iOS took it over from its first move: it scrolls
+ * natively, then coasts like iOS momentum.
  */
-const swipe = (page: Page, cancelable = true) =>
-  page.evaluate(async (c) => {
-    let native = !c;
-    const frame = () => new Promise((r) => requestAnimationFrame(r));
-    const x = innerWidth / 2;
-    const y0 = innerHeight * 0.7;
-    const target = document.elementFromPoint(x, y0) ?? document.body;
-    const make = (type: string, y: number): Event => {
-      const touch = { identifier: 1, target, clientX: x, clientY: y };
-      const ev = new Event(type, { cancelable: !native, bubbles: true });
-      Object.defineProperty(ev, 'touches', { value: type === 'touchend' ? [] : [touch] });
-      Object.defineProperty(ev, 'changedTouches', { value: [touch] });
-      return ev;
-    };
-    target.dispatchEvent(make('touchstart', y0));
-    let last = y0;
-    for (let i = 1; i <= 10; i++) {
-      await frame();
-      const y = y0 - 260 * (i / 10) ** 2;
-      const ev = make('touchmove', y);
-      target.dispatchEvent(ev);
-      if (!ev.defaultPrevented) native = true;
-      if (native) scrollBy(0, last - y);
-      last = y;
-    }
-    target.dispatchEvent(make('touchend', last));
-    if (!native) return;
-    let v = 12;
-    for (let expected = scrollY; v > 0.02; v *= 0.985) {
-      await frame();
-      if (Math.abs(scrollY - expected) > 2) break;
-      if (document.documentElement.style.overflow === 'hidden') break;
-      scrollBy(0, v * 16);
-      expected = scrollY;
-    }
-  }, cancelable);
+const swipe = (page: Page, cancelable = true, dir = 1) =>
+  page.evaluate(
+    async ([c, d]) => {
+      let native = !c;
+      const frame = () => new Promise((r) => requestAnimationFrame(r));
+      const x = innerWidth / 2;
+      const y0 = d > 0 ? innerHeight * 0.7 : innerHeight * 0.3;
+      const target = document.elementFromPoint(x, y0) ?? document.body;
+      const make = (type: string, y: number): Event => {
+        const touch = { identifier: 1, target, clientX: x, clientY: y };
+        const ev = new Event(type, { cancelable: !native, bubbles: true });
+        Object.defineProperty(ev, 'touches', { value: type === 'touchend' ? [] : [touch] });
+        Object.defineProperty(ev, 'changedTouches', { value: [touch] });
+        return ev;
+      };
+      target.dispatchEvent(make('touchstart', y0));
+      let last = y0;
+      for (let i = 1; i <= 10; i++) {
+        await frame();
+        const y = y0 - d * 260 * (i / 10) ** 2;
+        const ev = make('touchmove', y);
+        target.dispatchEvent(ev);
+        if (!ev.defaultPrevented) native = true;
+        if (native) scrollBy(0, last - y);
+        last = y;
+      }
+      target.dispatchEvent(make('touchend', last));
+      if (!native) return;
+      let v = 12;
+      for (let expected = scrollY; v > 0.02; v *= 0.985) {
+        await frame();
+        if (Math.abs(scrollY - expected) > 2) break;
+        if (document.documentElement.style.overflow === 'hidden') break;
+        scrollBy(0, d * v * 16);
+        expected = scrollY;
+      }
+    },
+    [cancelable, dir] as const,
+  );
+
+/** Resolves true once the header shows the rewind mark (within 5 s). */
+const watchRewind = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<boolean>((resolve) => {
+        const stage = document.querySelector('[data-stage]');
+        const seen = () => stage?.hasAttribute('data-rewind') === true;
+        const look = (): void => {
+          if (seen()) resolve(true);
+          else requestAnimationFrame(look);
+        };
+        look();
+        setTimeout(() => resolve(seen()), 5000);
+      }),
+  );
 
 test.describe('autopilot', () => {
   test.describe.configure({ timeout: 120_000 });
@@ -129,6 +148,8 @@ test.describe('autopilot', () => {
     // A slow test browser stretches a glide (a frame counts at most 100 ms), never shortens it.
     // A finger drags the first stretch past the point itself, then lets the autopilot go on.
     expect(arrived - left, 'how long it played (ms)').toBeGreaterThan(ap.ms * 0.7);
+    // And it is a few seconds, not a crawl (a busy test browser gets twice the time).
+    expect(arrived - left, 'how long it played (ms)').toBeLessThan(ap.ms * 2);
     // It glided all the way: no frame skipped a stretch of the tunnel.
     const step = ap.to - ap.from;
     const moves = ys.slice(1).map(([y], i) => Math.abs(y - (ys[i]?.[0] ?? y)));
@@ -156,24 +177,61 @@ test.describe('autopilot', () => {
     await goTo(page, ap.from);
     await flick(page);
     await expect.poll(() => scrollTop(page)).toBeGreaterThan(ap.from + 50);
-    const rewound = page.evaluate(
-      () =>
-        new Promise<boolean>((resolve) => {
-          const stage = document.querySelector('[data-stage]');
-          const seen = () => stage?.hasAttribute('data-rewind') === true;
-          const look = (): void => {
-            if (seen()) resolve(true);
-            else requestAnimationFrame(look);
-          };
-          look();
-          setTimeout(() => resolve(seen()), 5000);
-        }),
-    );
+    const rewound = watchRewind(page);
     await flick(page, -1);
     expect(await rewound, 'the header shows the rewind').toBe(true);
     await expect.poll(() => scrollTop(page), { timeout: 90_000 }).toBe(ap.from);
     await page.waitForTimeout(600);
     expect(await scrollTop(page), 'it rests on the point').toBe(ap.from);
+  });
+
+  test('a swipe while it plays is absorbed, and a swipe up rewinds', async ({ page, isMobile }) => {
+    test.skip(!isMobile, 'touch');
+    await page.goto('/journey');
+    const ap = await autopilot(page);
+    await goTo(page, ap.from);
+    await swipe(page);
+    await expect.poll(() => scrollTop(page)).toBeGreaterThan(ap.from + 20);
+    // A swipe down mid-way does not queue anything past the autopilot's end.
+    await swipe(page);
+    await expect.poll(() => scrollTop(page), { timeout: 90_000 }).toBe(ap.to);
+    await page.waitForTimeout(600);
+    expect(await scrollTop(page), 'nothing queued past the end').toBe(ap.to);
+    // Once more, and a swipe up on the way rewinds to the point.
+    await goTo(page, ap.from);
+    await swipe(page);
+    await expect.poll(() => scrollTop(page)).toBeGreaterThan(ap.from + 50);
+    const rewound = watchRewind(page);
+    await swipe(page, true, -1);
+    expect(await rewound, 'the header shows the rewind').toBe(true);
+    await expect.poll(() => scrollTop(page), { timeout: 90_000 }).toBe(ap.from);
+    await page.waitForTimeout(600);
+    expect(await scrollTop(page), 'it rests on the point').toBe(ap.from);
+  });
+
+  test('a step up while a run is still on its way to the point goes back up', async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(isMobile, 'a keyboard is a desktop thing');
+    await page.goto('/journey');
+    const ap = await autopilot(page);
+    const before = ap.from - (ap.to - ap.from) / 2;
+    await goTo(page, before);
+    await record(page);
+    // Down, down again mid-glide (an autopilot queued before the point), then up.
+    await page.keyboard.press('ArrowDown');
+    await page.waitForTimeout(150);
+    await page.keyboard.press('ArrowDown');
+    await page.waitForTimeout(150);
+    const rewound = watchRewind(page);
+    await page.keyboard.press('ArrowUp');
+    expect(await rewound, 'the header shows the rewind').toBe(true);
+    await expect.poll(() => scrollTop(page), { timeout: 90_000 }).toBe(before);
+    await page.waitForTimeout(600);
+    expect(await scrollTop(page), 'back on the stop it came from').toBe(before);
+    const ys = (await drawn(page)).map(([y]) => y);
+    expect(Math.max(...ys), 'it never reached the point').toBeLessThan(ap.from);
   });
 
   test('the Work link leaves while it plays', async ({ page }) => {
@@ -201,6 +259,14 @@ test.describe('autopilot', () => {
     await page.waitForTimeout(ap.ms + 1000);
     const after = await scrollTop(page);
     expect(after >= end - 4 || after < ap.to - 10, `after End, at ${after}`).toBe(true);
+    // So does Home.
+    await goTo(page, ap.from);
+    await page.keyboard.press('ArrowDown');
+    await expect.poll(() => scrollTop(page)).toBeGreaterThan(ap.from + 20);
+    await page.keyboard.press('Home');
+    await page.waitForTimeout(ap.ms + 1000);
+    const home = await scrollTop(page);
+    expect(home <= 4 || home < ap.to - 10, `after Home, at ${home}`).toBe(true);
     // So does the scroll bar (a programmatic scroll here), mid-way through another run.
     await goTo(page, ap.from);
     await page.keyboard.press('ArrowDown');

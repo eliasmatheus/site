@@ -306,17 +306,19 @@ export function createPacer(
   /**
    * Glide to `to`. A glide under way keeps its speed; a finger just let go lends its own. With
    * `auto`, it is an autopilot's run to its end, at the autopilot's pace (a cut when reduced).
+   * `start` is where the page is when the caller just moved it (px): iOS may not report a
+   * scroll written during momentum yet, and the glide must not take that for the visitor's.
    */
-  const glideTo = (to: number, fling = 0, auto?: AutopilotSpan): void => {
+  const glideTo = (to: number, fling = 0, auto?: AutopilotSpan, start?: number): void => {
     const st = stops();
     if (reduced()) {
       stop();
       jump(to);
       return;
     }
-    const now = glideNow(st);
+    const y = start ?? window.scrollY;
+    const now = glide ? glideNow(st) : { at: stopIndex(st, y), speed: 0 };
     const at = now.at;
-    const y = window.scrollY;
     const speed = glide ? now.speed : fling * (stopIndex(st, y + 1) - stopIndex(st, y));
     const target = stopIndex(st, to);
     if (Math.abs(target - at) * BEAT_MS < 1 && !glide) {
@@ -328,7 +330,7 @@ export function createPacer(
     glide = { from: at, speed, to: target, ms, t: 0, last, auto };
     aim = to;
     if (!raf) {
-      wrote = Math.round(window.scrollY);
+      wrote = Math.round(y);
       raf = requestAnimationFrame(tick);
     }
   };
@@ -344,7 +346,12 @@ export function createPacer(
     const st = stops();
     const down = to > here();
     if (glide?.auto) {
-      if (!down) glideTo(glide.auto.from);
+      if (down) return;
+      // Up: rewind to the point once past it. A run queued on the way there (it has not
+      // reached the point yet) goes back to the stop above instead, the way it came.
+      const y = stopY(st, glideNow(st).at);
+      const back = y >= glide.auto.from - EPS ? glide.auto.from : st.findLast((v) => v < y - EPS);
+      if (back !== undefined) glideTo(back);
       return;
     }
     if (glide) {
@@ -516,7 +523,7 @@ export function createPacer(
         });
         // Coasting down past a point of no return: the autopilot plays the rest of it.
         const auto = y > lastY ? autopilotFrom(autopilots(), s) : undefined;
-        if (auto && s > auto.from + EPS) glideTo(auto.to, 0, auto);
+        if (auto && s > auto.from + EPS) glideTo(auto.to, 0, auto, s);
       }
     }
     lastY = window.scrollY;
