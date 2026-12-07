@@ -35,10 +35,17 @@ const take = (share: number): number => PAN_END + (PLANET_END - PAN_END) * share
 
 /** The black hole's own timeline (q). */
 const Q_START = 0.2;
-/** Drifting in to the Off-axis view. */
-export const ARRIVE_END = 0.46;
-/** The dive towards the hole starts. */
-export const DIVE_START = 0.5;
+/**
+ * Act II opens on a star: a point with a flare in the still sky (Q_START). It swells into a
+ * soft glow (GLOW_Q), then comes into focus, and the first sharp view is a black hole at the
+ * Off-axis view (ARRIVE_END, "Meet Elias.").
+ */
+export const GLOW_Q = 0.28;
+export const ARRIVE_END = 0.36;
+/** Down to the disk: the camera drops until it skims over the gas (ORBIT_Q). */
+export const ORBIT_Q = 0.5;
+/** Faster and faster over the disk; then it lets go and the dive towards the hole starts. */
+export const DIVE_START = 0.6;
 /** Instruments, shaking and alerts. */
 export const FALL_START = 0.7;
 
@@ -54,9 +61,10 @@ export const FLASH_FROM = 0.95;
 /**
  * The scene's stops, one gesture each (src/engine/pacing.ts). Through the departure: the first
  * frame, the pan, each take, the way to the wormhole, its mouth, the tunnel, the calm, the still
- * sky. Then the black hole, on its own timeline: Elias at the Off-axis view, the dive and its
- * point of no return, the first alert, the last line with every alert up. The next
- * gesture is the flash and the fall into the next scene.
+ * sky with a star in it. Then the black hole, on its own timeline: the star turned glow, Elias
+ * at the first sharp view, the orbit over the disk and its point of no return, the skim at
+ * full speed, the first alert, the last line with every alert up. The next gesture is the
+ * flash and the fall into the next scene.
  */
 export const HORIZON_STOPS: readonly number[] = [
   0,
@@ -69,8 +77,10 @@ export const HORIZON_STOPS: readonly number[] = [
   TUNNEL_END,
   CALM_END,
   DEPARTURE_END,
-  atQ(0.36),
-  atQ(0.6),
+  atQ(GLOW_Q),
+  atQ(ARRIVE_END),
+  atQ(ORBIT_Q),
+  atQ(DIVE_START),
   atQ(0.8),
   LAST_LINE,
 ];
@@ -102,8 +112,18 @@ export interface Framing {
 }
 
 export interface HorizonFrame extends Framing {
-  /** 1 during the departure, 0 once the black hole shows. */
+  /** 1 during the departure, 0 once the still sky has given way to the black hole's. */
   warp: number;
+  /** The far-off star that turns out to be the hole: 0 unseen, 1 bright. */
+  star: number;
+  /** How defocused the far-off light is, in fractions of the screen height. */
+  blur: number;
+  /** 0 a soft far-off light, 1 the black hole in sharp focus (ray marched). */
+  focus: number;
+  /** Close over the disk: 0 far, 1 skimming it (its clouds show up close). */
+  near: number;
+  /** How fast the clouds rush under the camera, 0 to 1. */
+  rush: number;
   /** The stars coming up out of the dark, 0 to 1. */
   dawn: number;
   /** The ringed planet: 1 in view, 0 gone. */
@@ -132,13 +152,35 @@ export interface HorizonFrame extends Framing {
   fall: number;
 }
 
-// Far after the stop, then Off-axis, then a dive to the center.
-const FAR: Framing = { dist: 34, tilt: 0.07, yaw: 0.35, roll: -0.3, sx: 0.12, sy: 0.05, fov: 0.85 };
+// The Off-axis view; then down over the disk, skimming it ever faster along the orbit (yaw is
+// the camera's place round the hole); then a dive to the center.
 const OFF: Framing = { dist: 15, tilt: 0.055, yaw: 0.5, roll: -0.48, sx: 0.3, sy: 0.12, fov: 0.95 };
-const DIVE: Framing = { dist: 2.4, tilt: 0.02, yaw: 0, roll: -0.05, sx: 0, sy: 0, fov: 1.25 };
+const ORBIT: Framing = {
+  dist: 7.2,
+  tilt: 0.16,
+  yaw: 1.1,
+  roll: -0.14,
+  sx: -0.04,
+  sy: 0.2,
+  fov: 1.3,
+};
+const SKIM: Framing = {
+  dist: 6.4,
+  tilt: 0.12,
+  yaw: 2.1,
+  roll: -0.22,
+  sx: -0.08,
+  sy: 0.22,
+  fov: 1.45,
+};
+const DIVE: Framing = { dist: 2.4, tilt: 0.02, yaw: 2.7, roll: -0.05, sx: 0, sy: 0, fov: 1.25 };
+/** How far the star is when it first shows, and when it has become a glow, in radii. */
+const STAR_DIST = 12000;
+const GLOW_DIST = 60;
 
 const clamp = (v: number, a: number, b: number): number => Math.min(b, Math.max(a, v));
 const mix = (a: number, b: number, t: number): number => a + (b - a) * t;
+const mixLog = (a: number, b: number, t: number): number => a * Math.pow(b / a, t);
 export const smooth = (a: number, b: number, v: number): number => {
   const t = clamp((v - a) / (b - a), 0, 1);
   return t * t * (3 - 2 * t);
@@ -147,21 +189,45 @@ export const smooth = (a: number, b: number, v: number): number => {
 /** Camera and effects at progress p, for a screen of the given width over height. */
 export function horizonFrame(p: number, aspect: number): HorizonFrame {
   const q = qAt(p);
-  const arrive = smooth(Q_START, ARRIVE_END, q);
+  const orbit = smooth(ARRIVE_END, ORBIT_Q, q);
+  // Skimming speeds up: the camera covers more of the orbit each moment.
+  const skim = Math.pow(clamp((q - ORBIT_Q) / (DIVE_START - ORBIT_Q), 0, 1), 1.6);
   const dive = smooth(DIVE_START, 1, q);
-  const at = (key: keyof Framing): number =>
-    dive > 0 ? mix(OFF[key], DIVE[key], Math.pow(dive, 1.3)) : mix(FAR[key], OFF[key], arrive);
+  const at = (key: keyof Framing): number => {
+    if (dive > 0) return mix(SKIM[key], DIVE[key], Math.pow(dive, 1.3));
+    if (skim > 0) return mix(ORBIT[key], SKIM[key], skim);
+    return mix(OFF[key], ORBIT[key], orbit);
+  };
+  // The star is so far that it is a point; it closes in to a glow, then to the Off-axis view.
+  // It sits where the hole will be, so the reveal happens in place.
+  const swell = smooth(Q_START, GLOW_Q, q);
+  const sharpen = smooth(GLOW_Q, ARRIVE_END, q);
+  const far =
+    q < ARRIVE_END
+      ? sharpen > 0
+        ? mixLog(GLOW_DIST, OFF.dist, sharpen)
+        : mixLog(STAR_DIST, GLOW_DIST, swell)
+      : 0;
+  const focus = smooth(GLOW_Q + 0.005, ARRIVE_END - 0.01, q);
   // On narrow screens the hole moves less off-center and the camera stays a bit farther.
   const narrow = Math.min(1, aspect / 1.2);
   return {
-    dist: at('dist') * (aspect < 0.8 ? 1.2 : 1),
+    dist: (far || at('dist')) * (aspect < 0.8 ? 1.2 : 1),
     tilt: at('tilt'),
     yaw: at('yaw'),
     roll: at('roll'),
     sx: at('sx') * narrow,
-    sy: at('sy'),
+    // Upright, the hole sits lower so the orbit's view of it is not cut off at the top.
+    sy: at('sy') * (aspect < 0.8 ? 0.6 : 1),
     fov: at('fov'),
-    warp: 1 - smooth(DEPARTURE_END - 0.025, DEPARTURE_END, p),
+    // The still sky stays through the star; it gives way to the black hole's sky as the star
+    // swells into a glow.
+    warp: 1 - smooth(DEPARTURE_END + 0.004, atQ(GLOW_Q) - 0.008, p),
+    star: smooth(CALM_END, DEPARTURE_END - 0.01, p),
+    blur: 0.06 * swell * (1 - focus),
+    focus,
+    near: smooth(ARRIVE_END + 0.02, ORBIT_Q - 0.02, q) * (1 - smooth(0.9, 1, q)),
+    rush: smooth(ARRIVE_END, DIVE_START, q),
     dawn: smooth(0, DAWN_END, p),
     // No fade in: the planet comes into view because we fly towards it.
     planet: 1 - smooth(PLANET_END - 0.01, PLANET_END + 0.01, p),
@@ -209,8 +275,8 @@ export function instruments(f: HorizonFrame): Instruments {
 // The first line rides the departure; the others keep their place on the black hole's own
 // timeline (q).
 const BEAT_RANGES_Q: readonly (readonly [number, number])[] = [
-  [0.24, 0.48],
-  [0.48, 0.7],
+  [0.33, 0.45],
+  [0.45, 0.7],
   [0.86, 1.01],
 ];
 export const BEAT_RANGES: readonly (readonly [number, number])[] = [
