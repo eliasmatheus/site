@@ -12,6 +12,7 @@ import { glOwner } from './renderers';
 import { createSettle } from '../scenes/settle';
 import {
   activeIndex,
+  autopilotSpans,
   createTimeline,
   journeyProgress,
   locate,
@@ -353,6 +354,12 @@ export function createEngine(opts: EngineOptions): Engine {
   const pacer = createPacer(
     () => stopPositions(tl).map((y) => Math.round(origin + y)),
     () => mode === 'fade',
+    () =>
+      autopilotSpans(tl).map((a) => ({
+        from: Math.round(origin + a.from),
+        to: Math.round(origin + a.to),
+        ms: a.ms,
+      })),
   );
   if (window.location.hash) goToHash();
   schedule();

@@ -54,7 +54,7 @@ A nova narrativa é a direção. O que não fizer mais sentido do que já foi fe
 
 - [x] Horizon v3, a partida: Saturno contra a luz com o flare no pan, o wormhole revelado aos poucos, o túnel visto da borda, a calmaria, o universo parado (Ato I). A porta da landing também troca o buraco negro pelo planeta. Falta medir o LCP com a máquina tranquila.
 - [ ] Horizon v3, o buraco negro: a estrela que vira buraco negro, a órbita sobre o disco, a queda, a tempestade de partículas e fagulhas, o apagão, a ejeção, a paz (Ato II).
-- [ ] Piloto automático no ponto de não retorno (engine), com rewind na ida e corte em reduced motion.
+- [x] Piloto automático no ponto de não retorno (engine), com rewind na ida e corte em reduced motion (#30). Primeiro uso: o túnel do wormhole na Horizon, 5 s. Falta ver a inércia num iPhone real.
 - [ ] The fall v4, a chegada: a colmeia cúbica, o poço, zero G, a fresta, o quarto do Elias e a interação (Ato III, momentos 11 a 14).
 - [ ] The fall v4, a escolha: quartos em todas as direções, a seleção de personagem no notebook (dev, civil, aeronáutico) como quest que falha, o rádio em língua inventada, a missão (Ato III, momentos 15 a 18).
 - [ ] O presente e a volta: ponto de inflexão, colapso do tesseract, volta gentil pelo wormhole, prata derretida e Saturno com o CTA de contato ou recomeçar (Ato V). Substitui o "To be continued". Construído antes das salas (decidido em 30/11/2026); na jornada, continua depois delas.

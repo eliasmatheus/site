@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   activeIndex,
+  autopilotSpans,
   beatAt,
   cameraAt,
   createTimeline,
@@ -146,5 +147,30 @@ describe('camera', () => {
     expect(cameraAt(tl, 1)).toEqual({ x: 400, y: -100, z: 3000 });
     expect(cameraAt(tl, 0.5)).toEqual({ x: 200, y: -50, z: 1500 });
     expect(cameraAt(tl, 2)).toEqual({ x: -200, y: 50, z: 6000 });
+  });
+});
+
+describe('autopilot', () => {
+  it('places each autopilot at its stops, in scroll px', () => {
+    const tl = createTimeline(
+      scenes.map((s) =>
+        s.id === 'b' ? { ...s, autopilot: [{ from: 0.2, to: 0.8, ms: 5000 }] } : s,
+      ),
+    );
+    expect(autopilotSpans(tl)).toEqual([{ from: 1000, to: 3000, ms: 5000 }]);
+  });
+
+  it('runs only from a stop of the scene to a later one', () => {
+    const bad =
+      (from: number, to: number, ms = 5000) =>
+      () =>
+        createTimeline([
+          { id: 'b', stops: [0.2, 0.5, 0.8], x: 0, y: 0, autopilot: [{ from, to, ms }] },
+        ]);
+    expect(bad(0.3, 0.8)).toThrow();
+    expect(bad(0.5, 0.2)).toThrow();
+    expect(bad(0.5, 0.5)).toThrow();
+    expect(bad(0.2, 0.5, 0)).toThrow();
+    expect(bad(0.2, 0.5)).not.toThrow();
   });
 });

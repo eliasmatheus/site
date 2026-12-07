@@ -1,11 +1,22 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { MODE_CONFIG } from '../../src/engine/engine';
 import type { StageMode } from '../../src/engine/layers';
-import { createTimeline, stopPositions } from '../../src/engine/timeline';
+import { autopilotSpans, createTimeline, stopPositions } from '../../src/engine/timeline';
 import { SCENES } from '../../src/scenes/registry';
 
 // The journey is told one beat at a time: one gesture moves one stop, wherever it is, and
-// every beat shows once, in order, going down and coming back up.
+// every beat shows once, in order, going down and coming back up. Past a point of no return
+// (an autopilot) one gesture down plays on by itself to the autopilot's end.
+
+/** Each autopilot as stop indices: one gesture down from `from` lands on `to`. */
+const AUTOPILOTS = (() => {
+  const tl = createTimeline(SCENES);
+  const ys = stopPositions(tl);
+  return autopilotSpans(tl).map((a) => ({ from: ys.indexOf(a.from), to: ys.indexOf(a.to) }));
+})();
+/** Where one gesture from stop `i` lands, going `dir`. */
+const nextStop = (i: number, dir: number): number =>
+  (dir > 0 ? AUTOPILOTS.find((a) => a.from === i)?.to : undefined) ?? i + dir;
 
 /**
  * The journey's stops in document px, as the engine places them: below the landing on `/`, the
@@ -309,7 +320,8 @@ async function walk(
         {
           message: `the glide from stop ${before} rests on a stop`,
           intervals: [250],
-          timeout: 20_000,
+          // An autopilot plays for seconds, and frames drawn on the CPU stretch it further.
+          timeout: 60_000,
         },
       )
       .toBe(true);
@@ -336,16 +348,21 @@ async function walk(
       }
       await settle(before);
       // Slowly, every gesture moves exactly one stop: the same beat of story each time.
-      expect(at(await scrollTop(page)), `one gesture from stop ${before}`).toBe(before + dir);
+      expect(at(await scrollTop(page)), `one gesture from stop ${before}`).toBe(
+        nextStop(before, dir),
+      );
     }
     await settle();
-    // No gesture moved more than one stop, fast ones included.
+    // No gesture moved more than one stop, fast ones included (an autopilot is one gesture).
+    const skipped = dir > 0 ? AUTOPILOTS.reduce((n, a) => n + a.to - a.from - 1, 0) : 0;
     expect(gestures, 'gestures, at most one stop each').toBeGreaterThanOrEqual(
-      Math.abs(end - start),
+      Math.abs(end - start) - skipped,
     );
     legs.push(await page.evaluate(() => (window as unknown as { __trace: Sample[] }).__trace));
   }
   const [down = [], up = []] = legs;
+  // With reduced motion an autopilot is one cut, from its point to its end.
+  const longestCut = Math.max(1, ...AUTOPILOTS.map((a) => a.to - a.from));
   // The scroll glided: frame to frame it moves well under a step, entry from the landing
   // included (with reduced motion each beat is a cut, exactly one step). Past the last stop
   // the scroll is native and not checked.
@@ -362,7 +379,7 @@ async function walk(
     expect(
       Math.abs(big.to - big.from),
       `largest move in one frame, ${big.from} to ${big.to}`,
-    ).toBeLessThanOrEqual(cuts ? step + 2 : step * 0.4);
+    ).toBeLessThanOrEqual(cuts ? longestCut * step + 2 : step * 0.4);
   }
   const expected: Record<string, unknown[]> = {
     scene: SCENES.map((s) => s.id),

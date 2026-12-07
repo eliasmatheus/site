@@ -7,7 +7,7 @@
  */
 import type { SceneHooks } from '../engine/engine';
 import type { ScenePlacement } from '../engine/timeline';
-import { HORIZON_STOPS } from './horizon/beats';
+import { HORIZON_AUTOPILOT, HORIZON_STOPS } from './horizon/beats';
 import { FALL_STOPS } from './the-fall/beats';
 
 export interface SceneContext {
@@ -50,6 +50,9 @@ export const SCENES: readonly SceneEntry[] = [
     // The departure (ringed planet, wormhole, tunnel, calm, still sky), then the black hole:
     // arrival and the fall. One stop per take, so each one plays.
     stops: HORIZON_STOPS,
+    // Past the wormhole's mouth there is no way but on: the tunnel and the calm play by
+    // themselves (docs/arquitetura.md, "Ritmo").
+    autopilot: [HORIZON_AUTOPILOT],
     x: 0,
     y: 0,
     gl: true,
