@@ -193,10 +193,14 @@ test.describe('autopilot', () => {
     await goTo(page, ap.from);
     await page.keyboard.press('ArrowDown');
     await expect.poll(() => scrollTop(page)).toBeGreaterThan(ap.from + 20);
-    // A key the pacer leaves to the browser (End) takes the page away from the autopilot.
+    // A key the pacer leaves to the browser (End) lets the autopilot go: the page goes to the
+    // end, or, where the browser's End does not scroll (headless Chromium on Linux), it stays
+    // where the key caught it instead of playing on to the autopilot's end.
     await page.keyboard.press('End');
     const end = await page.evaluate(() => document.documentElement.scrollHeight - innerHeight);
-    await expect.poll(() => scrollTop(page), { timeout: 10_000 }).toBeGreaterThan(end - 4);
+    await page.waitForTimeout(ap.ms + 1000);
+    const after = await scrollTop(page);
+    expect(after >= end - 4 || after < ap.to - 10, `after End, at ${after}`).toBe(true);
     // So does the scroll bar (a programmatic scroll here), mid-way through another run.
     await goTo(page, ap.from);
     await page.keyboard.press('ArrowDown');
