@@ -118,24 +118,28 @@ const centered = new Set([0, 3]);
 
   /* Past the wormhole, a still sky with one bright star in it: a point, a glow, four rays. */
   .star {
+    /* Where the star sits: where the still black hole will be, so it turns into it in place. */
+    --x: 70%;
+    --y: 38%;
+
     opacity: 0;
     background:
-      radial-gradient(circle at 70% 38%, #fff7e8 0 2px, transparent 3px),
-      radial-gradient(circle at 70% 38%, rgb(255 220 170 / 0.45), transparent 4vmin),
+      radial-gradient(circle at var(--x) var(--y), #fff7e8 0 2px, transparent 3px),
+      radial-gradient(circle at var(--x) var(--y), rgb(255 220 170 / 0.45), transparent 4vmin),
       linear-gradient(
           to right,
-          transparent calc(70% - 9vmin),
-          rgb(255 230 190 / 0.35) 70%,
-          transparent calc(70% + 9vmin)
+          transparent calc(var(--x) - 9vmin),
+          rgb(255 230 190 / 0.35) var(--x),
+          transparent calc(var(--x) + 9vmin)
         )
-        0 calc(38% - 0.5px) / 100% 1px no-repeat,
+        0 calc(var(--y) - 0.5px) / 100% 1px no-repeat,
       linear-gradient(
           to bottom,
-          transparent calc(38% - 6vmin),
-          rgb(255 230 190 / 0.3) 38%,
-          transparent calc(38% + 6vmin)
+          transparent calc(var(--y) - 6vmin),
+          rgb(255 230 190 / 0.3) var(--y),
+          transparent calc(var(--y) + 6vmin)
         )
-        calc(70% - 0.5px) 0 / 1px 100% no-repeat,
+        calc(var(--x) - 0.5px) 0 / 1px 100% no-repeat,
       #040508;
   }
 
@@ -529,7 +533,12 @@ const centered = new Set([0, 3]);
       width: calc(100% - 32px);
     }
 
-    /* On a phone the still black hole sits above the copy, centered. */
+    /* On a phone the still black hole sits above the copy, centered, and the star with it. */
+    .star {
+      --x: 50%;
+      --y: 34%;
+    }
+
     .hole {
       background:
         radial-gradient(circle at 50% 34%, #000 0 12vmin, transparent 12.3vmin),
