@@ -94,6 +94,26 @@ describe('act II: a star that turns out to be a black hole', () => {
     expect([star.sx, star.sy]).toEqual([sharp.sx, sharp.sy]);
   });
 
+  it.each([
+    ['desktop', 1.6],
+    ['phone', 390 / 844],
+  ])('on a %s, keeps the star where the hole comes into focus', (_, aspect) => {
+    const star = horizonFrame(DEPARTURE_END, aspect);
+    const sharp = horizonFrame(ARRIVE_END, aspect);
+    expect(star.sx).toBeCloseTo(sharp.sx);
+    expect(star.sy).toBeCloseTo(sharp.sy);
+  });
+
+  it('frames the orbit lower and farther on a phone, so the hole is not cut off at the top', () => {
+    const desk = horizonFrame(ORBIT, 1.6);
+    const phone = horizonFrame(ORBIT, 390 / 844);
+    expect(phone.sy).toBeLessThan(desk.sy);
+    expect(phone.dist).toBeGreaterThan(desk.dist);
+    // The hole's center stays in the upper part of the screen, inside it.
+    expect(phone.sy).toBeGreaterThan(0);
+    expect(phone.sy).toBeLessThan(0.25);
+  });
+
   it('only closes in, from the star to the Off-axis view', () => {
     let last = Infinity;
     for (let p = DEPARTURE_END; p <= ARRIVE_END; p += 0.002) {

@@ -89,14 +89,9 @@ test.describe('horizon', () => {
     await page.goto('/journey#horizon');
     const still = (name: string) => scene(page).locator(`.still.${name}`);
     await at(page, DEPARTURE_END);
-    // The shader only tries once the visitor shows up. WebKit on CI may fire no scroll event
-    // for a programmatic jump after the scene's code has loaded, so move the pointer.
-    await expect
-      .poll(async () => {
-        await page.mouse.move(20 + Math.random() * 40, 200);
-        return scene(page).locator('[data-no-webgl]').isVisible();
-      })
-      .toBe(true);
+    // The shader tries (and fails) once the visitor shows up. Moving the camera past the
+    // scene's first frame counts, even when the scene's code loaded after the scroll event.
+    await expect(scene(page).locator('[data-no-webgl]')).toBeVisible();
     await expect(still('star')).toHaveCSS('opacity', '1');
     // The star is a surprise: no black hole yet, not even while it glows.
     await expect(still('hole')).toHaveCSS('opacity', '0');
@@ -111,6 +106,31 @@ test.describe('horizon', () => {
     await expect(
       scene(page).getByRole('heading', { name: 'Every story has a point of no return.' }),
     ).toBeVisible();
+  });
+
+  test('if the black hole program will not link, its stills stand in', async ({ page }) => {
+    // A driver that links the departure but not the black hole's program.
+    await page.addInitScript(() => {
+      const proto = WebGLRenderingContext.prototype;
+      const param = proto.getProgramParameter;
+      proto.getProgramParameter = function (this: WebGLRenderingContext, program, name) {
+        const hole = (this.getAttachedShaders(program) ?? []).some((sh) =>
+          (this.getShaderSource(sh) ?? '').includes('vec3 hole('),
+        );
+        if (hole && name === this.LINK_STATUS) return false;
+        return param.call(this, program, name);
+      };
+    });
+    await page.goto('/journey#horizon');
+    const ready = scene(page);
+    await at(page, DEPARTURE_END);
+    await expect(ready).toHaveAttribute('data-ready', '', { timeout: 30_000 });
+    await at(page, atQ(ARRIVE_END));
+    await expect(ready).not.toHaveAttribute('data-ready');
+    await expect(scene(page).locator('.still.hole')).toHaveCSS('opacity', '1');
+    // Back at the star the departure's program draws again.
+    await at(page, DEPARTURE_END);
+    await expect(ready).toHaveAttribute('data-ready', '');
   });
 
   test('reduced motion never shakes the view', async ({ browser }) => {
