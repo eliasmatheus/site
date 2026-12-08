@@ -94,14 +94,24 @@ describe('the governor', () => {
     expect(raises).toBeLessThanOrEqual(2);
   });
 
-  it('does not count a pause (a hidden tab) or the frames right after it', () => {
-    const q = { ...TOP };
+  it('does not count a pause (a hidden tab coming back) or the frames right after it', () => {
     const gov = createGovernor();
     // The tab comes back: one huge frame, then the browser catching up for a few frames.
+    gov.pause();
     expect(gov.frame(4, false)).toBeNull();
     for (let i = 0; i < 9; i++) expect(gov.frame(at30, false)).toBeNull();
-    gov.pause();
-    for (let i = 0; i < 10; i++) expect(gov.frame(at30, false)).toBeNull();
-    expect(q).toEqual(TOP);
+  });
+
+  it('counts a lone long frame as one slow frame, not a reason to lower', () => {
+    const gov = createGovernor();
+    expect(gov.frame(0.6, false)).toBeNull();
+    for (let i = 0; i < 300; i++) expect(gov.frame(at60, false)).toBeNull();
+  });
+
+  it('still lowers on a device where every frame is very long (WebGL on the CPU)', () => {
+    const q = { ...TOP };
+    const said = run(q, createGovernor(), 0.5, 60);
+    expect(said.filter((v) => v === 'lower').length).toBeGreaterThanOrEqual(3);
+    expect(q.scale).toBeLessThan(0.5);
   });
 });

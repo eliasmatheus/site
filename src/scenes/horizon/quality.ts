@@ -5,8 +5,10 @@
  * first (only where it shows, at the departure), then resolution, then ray-marching steps.
  * It comes back up, one step at a time, once frames have kept well above that (55 fps) for
  * a few seconds. A step up that gets taken back soon after makes the next one wait twice as
- * long, so quality settles instead of see-sawing. A pause (a hidden tab, a long stall) is not
- * a slow frame: the frames right after it do not count.
+ * long, so quality settles instead of see-sawing. A pause the page knows about (the tab
+ * coming back, a rebuild, the scene coming back on screen) is not a slow frame: the frames
+ * right after it do not count. A long frame on its own is just one slow frame: on a device
+ * that draws WebGL on the CPU every frame is long, and quality has to come down there.
  */
 
 export interface Quality {
@@ -59,8 +61,6 @@ export const RAISE_AFTER = 3;
 const SEESAW = 10;
 /** The longest wait before a step up, in seconds. */
 const RAISE_MAX = 48;
-/** A frame this long is a pause, not a slow frame. */
-const PAUSE = 0.25;
 /** Frames ignored after a pause: the browser catching up. */
 const SETTLE_FRAMES = 10;
 
@@ -86,7 +86,6 @@ export function createGovernor(): Governor {
   let raisedAt = -Infinity;
   return {
     frame(dt, below) {
-      if (dt > PAUSE) skip = SETTLE_FRAMES;
       if (skip > 0) {
         skip--;
         slow = 0;
