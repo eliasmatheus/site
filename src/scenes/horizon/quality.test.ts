@@ -1,29 +1,51 @@
 import { describe, expect, it } from 'vitest';
 import {
+  below,
   createGovernor,
+  createQualityControl,
   lower,
   MIN_SCALE,
   MIN_STEPS,
   raise,
   RAISE_AFTER,
   type Quality,
+  type QualityControl,
 } from './quality';
 
 const TOP: Quality = { scale: 0.75, steps: 200, bonus: 0.25 };
 const at60 = 1 / 60;
 const at30 = 1 / 30;
+const at45 = 1 / 45;
 
-/** Feeds `seconds` of frames of `dt`, applying each verdict; returns them. */
-function run(q: Quality, gov = createGovernor(), dt: number, seconds: number, departure = false) {
+/**
+ * A device: given the quality, how long the next frame takes (n counts frames). Runs the
+ * scene's quality control on it for `seconds`; returns how quality moved, step by step.
+ */
+function run(
+  c: QualityControl,
+  device: (q: Quality, n: number) => number,
+  seconds: number,
+  departure = false,
+) {
   const said: string[] = [];
-  for (let t = 0; t < seconds; t += dt) {
-    const below = q.scale < TOP.scale || q.steps < TOP.steps || q.bonus < TOP.bonus;
-    const v = gov.frame(dt, below);
-    if (v === 'lower' && lower(q, departure)) said.push(v);
-    if (v === 'raise' && raise(q, TOP)) said.push(v);
+  const q = c.quality;
+  const level = () => q.scale * 1000 + q.steps + q.bonus;
+  let n = 0;
+  for (let t = 0; t < seconds; n++) {
+    const dt = device(q, n);
+    t += dt;
+    const was = level();
+    c.frame(dt, departure);
+    if (level() < was) said.push('lower');
+    if (level() > was) said.push('raise');
   }
   return said;
 }
+const control = () => createQualityControl(TOP);
+const steady = (dt: number) => () => dt;
+/** 60 fps with one dropped frame (33 ms) every `every` frames: a phone on a normal day. */
+const jitter = (every: number) => (_: Quality, n: number) =>
+  n % every === every - 1 ? at30 : at60;
 
 describe('quality steps', () => {
   it('go down resolution first, then steps, and stop at the floor', () => {
@@ -43,63 +65,96 @@ describe('quality steps', () => {
     expect(q).toEqual({ ...TOP, bonus: 0 });
   });
 
-  it('come back up to where they started, and no further', () => {
+  it('come back up resolution first, then steps, then the bonus, and no further', () => {
     const q = { ...TOP };
     while (lower(q, true));
-    while (raise(q, TOP));
+    raise(q, TOP, true);
+    expect(q.scale).toBeCloseTo(MIN_SCALE + 0.1);
+    expect(q.steps).toBe(MIN_STEPS);
+    while (raise(q, TOP, true));
     expect(q).toEqual(TOP);
+  });
+
+  it('past the departure, do not count or spend a raise on the bonus', () => {
+    const q = { ...TOP, bonus: 0 };
+    expect(below(q, TOP, false)).toBe(false);
+    expect(raise(q, TOP, false)).toBe(false);
+    expect(below(q, TOP, true)).toBe(true);
   });
 });
 
 describe('the governor', () => {
   it('lowers quality when frames stay under 50 fps', () => {
-    const q = { ...TOP };
-    expect(run(q, createGovernor(), at30, 2)).toContain('lower');
-    expect(q.scale).toBeLessThan(TOP.scale);
+    const c = control();
+    expect(run(c, steady(at30), 2)).toContain('lower');
+    expect(c.quality.scale).toBeLessThan(TOP.scale);
   });
 
   it('leaves a steady 60 fps alone, and a lone dropped frame too', () => {
-    const gov = createGovernor();
-    for (let i = 0; i < 600; i++) {
-      const v = gov.frame(i % 20 === 0 ? at30 : at60, false);
-      expect(v).toBeNull();
-    }
+    const c = control();
+    expect(run(c, jitter(20), 30)).toEqual([]);
+    expect(c.quality).toEqual(TOP);
   });
 
   it('raises it again, one step at a time, once frames have room to spare', () => {
-    const q = { ...TOP };
-    const gov = createGovernor();
-    run(q, gov, at30, 6);
-    const low = { ...q };
-    expect(low.scale).toBeLessThan(TOP.scale);
+    const c = control();
+    run(c, steady(at30), 6);
+    expect(c.quality.scale).toBeLessThan(TOP.scale);
     // Not right away.
-    expect(run(q, gov, at60, RAISE_AFTER - 0.5)).toEqual([]);
-    expect(run(q, gov, at60, 1)).toEqual(['raise']);
+    expect(run(c, steady(at60), RAISE_AFTER - 0.5)).toEqual([]);
+    expect(run(c, steady(at60), 1)).toEqual(['raise']);
     // Back to the top in time.
-    run(q, gov, at60, 120);
-    expect(q).toEqual(TOP);
+    run(c, steady(at60), 120);
+    expect(c.quality).toEqual(TOP);
   });
 
-  it('does not see-saw: a step up taken back makes the next one wait longer', () => {
-    const q = { ...TOP };
-    const gov = createGovernor();
-    run(q, gov, at30, 3);
-    // A device that only just keeps up at the lower step: up, then slow again, again and again.
-    let raises = 0;
-    for (let round = 0; round < 6; round++) {
-      raises += run(q, gov, at60, 4).filter((v) => v === 'raise').length;
-      run(q, gov, at30, 1.5);
-    }
-    // Waits grow to 6, 12, 24 s: at most two more raises in 6 rounds of 4 s.
-    expect(raises).toBeLessThanOrEqual(2);
+  it.each([60, 120])(
+    'raises it again with a dropped frame every %i frames, as on a real phone',
+    (every) => {
+      const c = control();
+      run(c, steady(at30), 6);
+      expect(c.quality.scale).toBeLessThan(TOP.scale);
+      run(c, jitter(every), 60);
+      expect(c.quality).toEqual(TOP);
+    },
+  );
+
+  it('does not raise while many frames still run short of 55 fps', () => {
+    const c = control();
+    run(c, steady(at30), 6);
+    const low = { ...c.quality };
+    // Every fifth frame dropped: 48 fps on average, not room to spare.
+    expect(run(c, jitter(5), 60)).not.toContain('raise');
+    expect(c.quality).toEqual(low);
+  });
+
+  it('settles on a device at the edge instead of see-sawing for ever', () => {
+    const c = control();
+    // Smooth at 0.55 and below, 45 fps above it.
+    const edge = (x: Quality) => (x.scale <= 0.55 + 1e-6 ? at60 : at45);
+    const said = run(c, edge, 600);
+    expect(said.filter((v) => v === 'raise').length).toBeLessThanOrEqual(3);
+    // Then it stays where it is smooth.
+    expect(run(c, edge, 600)).toEqual([]);
+    expect(c.quality.scale).toBeCloseTo(0.55);
+  });
+
+  it('gets resolution back on a device that is only short of ray-marching steps', () => {
+    const c = control();
+    // Slow only with more than 150 steps, whatever the resolution.
+    const stepsBound = (x: Quality) => (x.steps > 150 ? at30 : at60);
+    run(c, stepsBound, 600);
+    expect(c.quality.scale).toBeCloseTo(TOP.scale);
+    expect(c.quality.steps).toBe(140);
   });
 
   it('does not count a pause (a hidden tab coming back) or the frames right after it', () => {
+    const q = { ...TOP, scale: 0.55 };
     const gov = createGovernor();
     // The tab comes back: one huge frame, then the browser catching up for a few frames.
     gov.pause();
-    expect(gov.frame(4, false)).toBeNull();
-    for (let i = 0; i < 9; i++) expect(gov.frame(at30, false)).toBeNull();
+    expect(gov.frame(4, below(q, TOP, false))).toBeNull();
+    for (let i = 0; i < 9; i++) expect(gov.frame(at30, below(q, TOP, false))).toBeNull();
   });
 
   it('counts a lone long frame as one slow frame, not a reason to lower', () => {
@@ -109,9 +164,9 @@ describe('the governor', () => {
   });
 
   it('still lowers on a device where every frame is very long (WebGL on the CPU)', () => {
-    const q = { ...TOP };
-    const said = run(q, createGovernor(), 0.5, 60);
+    const c = control();
+    const said = run(c, steady(0.5), 60);
     expect(said.filter((v) => v === 'lower').length).toBeGreaterThanOrEqual(3);
-    expect(q.scale).toBeLessThan(0.5);
+    expect(c.quality.scale).toBeLessThan(0.5);
   });
 });

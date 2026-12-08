@@ -25,7 +25,7 @@ import {
 import { beatAt, horizonFrame, instruments, smooth, type HorizonFrame } from './frame';
 import { createFlare } from './flare';
 import { DEPARTURE_FRAGMENT, HOLE_FRAGMENT, UNIFORMS, VERTEX } from './shader';
-import { createGovernor, lower, raise, type Quality } from './quality';
+import { createQualityControl, type Quality } from './quality';
 import { createStarfield } from './starfield';
 
 type Uniform = (typeof UNIFORMS)[number];
@@ -697,15 +697,13 @@ const horizonScene: SceneController = ({ el, mode }) => {
   let renderer: Renderer | null = null;
   /** The renderer could not be built (no WebGL): the loop still runs the 2D effects. */
   let failed = false;
-  const quality: Quality = coarse
-    ? { scale: 0.55, steps: 120, bonus: 0.25 }
-    : { scale: 0.75, steps: 200, bonus: 0.25 };
-  /** Where quality starts, and the most it comes back up to. */
-  const top: Quality = { ...quality };
   /** Turns quality down under 50 fps and back up once frames have room (quality.ts). */
-  const governor = createGovernor();
+  const control = createQualityControl(
+    coarse ? { scale: 0.55, steps: 120, bonus: 0.25 } : { scale: 0.75, steps: 200, bonus: 0.25 },
+  );
+  const quality = control.quality;
   // A tab coming back is not a slow device.
-  document.addEventListener('visibilitychange', () => governor.pause());
+  document.addEventListener('visibilitychange', () => control.pause());
   /** Built once already: a rebuild waits for the flight to settle, under the still. */
   let built = false;
   const settle = createSettle();
@@ -794,11 +792,7 @@ const horizonScene: SceneController = ({ el, mode }) => {
         if (!el.hasAttribute('data-ready')) el.setAttribute('data-ready', '');
         if (noWebgl) noWebgl.hidden = true;
         // Under 50 fps for a while, draw less; with room to spare again, draw more.
-        const below =
-          quality.scale < top.scale || quality.steps < top.steps || quality.bonus < top.bonus;
-        const verdict = governor.frame(raw, below);
-        if (verdict === 'lower') lower(quality, f.warp > 0.999);
-        else if (verdict === 'raise') raise(quality, top);
+        control.frame(raw, f.warp > 0.999);
       } else {
         // Nothing to draw this part with (the black hole's program would not link): the
         // stills stand in, as without WebGL.
@@ -868,7 +862,7 @@ const horizonScene: SceneController = ({ el, mode }) => {
     renderer = createRenderer(slot.canvas, quality);
     redraw = null;
     // Building stalls a frame or two; that is not the device being slow.
-    governor.pause();
+    control.pause();
     if (renderer) {
       built = true;
       if (noWebgl) noWebgl.hidden = true;
@@ -915,7 +909,7 @@ const horizonScene: SceneController = ({ el, mode }) => {
     },
     onShow() {
       visible = true;
-      governor.pause();
+      control.pause();
       drawn = p;
       speed = 0;
       operator.ready = false;
