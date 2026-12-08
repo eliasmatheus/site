@@ -25,6 +25,7 @@ import {
 import { beatAt, horizonFrame, instruments, smooth, type HorizonFrame } from './frame';
 import { createFlare } from './flare';
 import { DEPARTURE_FRAGMENT, HOLE_FRAGMENT, UNIFORMS, VERTEX } from './shader';
+import { createGovernor, lower, raise, type Quality } from './quality';
 import { createStarfield } from './starfield';
 
 type Uniform = (typeof UNIFORMS)[number];
@@ -446,23 +447,8 @@ interface Renderer {
     flow: number,
     lay: Layout,
     flash: number,
-  ): void;
-  slower(): boolean;
+  ): boolean;
 }
-
-/**
- * Quality: resolution first, then ray-marching steps. It lives outside the renderer, so a
- * slow phone that turned it down keeps it down when the renderer is rebuilt.
- */
-interface Quality {
-  scale: number;
-  steps: number;
-  /** Extra resolution for the planet while frames keep up. */
-  bonus: number;
-}
-
-/** A frame slower than this (50 fps, with a little slack for timer jitter) counts as slow. */
-const SLOW_FRAME = 1 / 50 + 0.001;
 
 /** A renderer, or null with the context it opened already lost. */
 function createRenderer(canvas: HTMLCanvasElement, quality: Quality): Renderer | null {
@@ -537,9 +523,12 @@ function buildRenderer(
       // One program a frame: the black hole's once the departure's sky has gone, and always
       // once it comes into focus (it waits for the link then, rather than show nothing).
       const ready = f.warp < 0.001 || f.focus > 0 ? holeReady(f.focus > 0) : null;
+      // The black hole's program would not link: the departure's cannot stand in for it once
+      // in focus. Say so, and the scene shows its stills instead.
+      if (ready === false && f.focus > 0) return false;
       const program = ready || departure;
       const found = programs.get(program);
-      if (!found) return;
+      if (!found) return false;
       const { u, loc } = found;
       gl.useProgram(program);
       gl.bindBuffer(gl.ARRAY_BUFFER, quad);
@@ -606,13 +595,6 @@ function buildRenderer(
           gain,
         );
       }
-    },
-    slower() {
-      // The planet's extra sharpness goes first.
-      if (q.bonus > 0) q.bonus = 0;
-      else if (q.scale > 0.4) q.scale -= 0.1;
-      else if (q.steps > 90) q.steps -= 30;
-      else return false;
       return true;
     },
   };
@@ -718,6 +700,12 @@ const horizonScene: SceneController = ({ el, mode }) => {
   const quality: Quality = coarse
     ? { scale: 0.55, steps: 120, bonus: 0.25 }
     : { scale: 0.75, steps: 200, bonus: 0.25 };
+  /** Where quality starts, and the most it comes back up to. */
+  const top: Quality = { ...quality };
+  /** Turns quality down under 50 fps and back up once frames have room (quality.ts). */
+  const governor = createGovernor();
+  // A tab coming back is not a slow device.
+  document.addEventListener('visibilitychange', () => governor.pause());
   /** Built once already: a rebuild waits for the flight to settle, under the still. */
   let built = false;
   const settle = createSettle();
@@ -753,12 +741,12 @@ const horizonScene: SceneController = ({ el, mode }) => {
   let burst = 0;
   const look = { x: 0, y: 0 };
   const operator: Operator = { fw: [0, 0, -1], fov: 0.2, ready: false, shot: 0 };
-  let slowFrames = 0;
 
   const frame = (now: number): void => {
     raf = requestAnimationFrame(frame);
+    const raw = (now - last) / 1000;
     // Slow frames still keep the film's time (up to a tenth of a second per frame).
-    const dt = Math.min(0.1, (now - last) / 1000);
+    const dt = Math.min(0.1, raw);
     last = now;
     const w = el.clientWidth;
     const h = el.clientHeight;
@@ -800,16 +788,22 @@ const horizonScene: SceneController = ({ el, mode }) => {
     if (renderer) {
       const r = renderer;
       const args = [f, diskTime, clock, flow, lay, burst * f.turbulence] as const;
-      r.draw(...args);
-      if (!redraw) slot.drawn();
-      redraw = () => r.draw(...args);
-      if (!el.hasAttribute('data-ready')) el.setAttribute('data-ready', '');
-      // Under 50 fps for a while: draw less (resolution first, then ray-marching steps).
-      if (dt > SLOW_FRAME) slowFrames++;
-      else slowFrames = Math.max(0, slowFrames - 1);
-      if (slowFrames > 30) {
-        slowFrames = 0;
-        renderer.slower();
+      if (r.draw(...args)) {
+        if (!redraw) slot.drawn();
+        redraw = () => r.draw(...args);
+        if (!el.hasAttribute('data-ready')) el.setAttribute('data-ready', '');
+        if (noWebgl) noWebgl.hidden = true;
+        // Under 50 fps for a while, draw less; with room to spare again, draw more.
+        const below =
+          quality.scale < top.scale || quality.steps < top.steps || quality.bonus < top.bonus;
+        const verdict = governor.frame(raw, below);
+        if (verdict === 'lower') lower(quality, f.warp > 0.999);
+        else if (verdict === 'raise') raise(quality, top);
+      } else {
+        // Nothing to draw this part with (the black hole's program would not link): the
+        // stills stand in, as without WebGL.
+        el.removeAttribute('data-ready');
+        if (noWebgl) noWebgl.hidden = false;
       }
     }
     drawFx(f, w, h, lay);
@@ -864,11 +858,17 @@ const horizonScene: SceneController = ({ el, mode }) => {
   // The shader waits for a visitor, for the scene to be on screen and for the page's one
   // WebGL context: the first paint is text over the still planet, and below the landing
   // nothing compiles until the journey is reached.
-  let interacted = false;
+  // The scene's code loads late (when the camera gets near), so a sign given before that is
+  // not heard by the listeners below. Two things stand in for it: the visitor has already
+  // clicked, tapped or typed on the page, or the camera is already past the scene's first
+  // frame (onProgress), which only a visitor (or a link they followed) can have done.
+  let interacted = navigator.userActivation?.hasBeenActive === true;
   const start = (): void => {
     if (renderer || failed || !interacted || !visible || !live) return;
     renderer = createRenderer(slot.canvas, quality);
     redraw = null;
+    // Building stalls a frame or two; that is not the device being slow.
+    governor.pause();
     if (renderer) {
       built = true;
       if (noWebgl) noWebgl.hidden = true;
@@ -915,6 +915,7 @@ const horizonScene: SceneController = ({ el, mode }) => {
     },
     onShow() {
       visible = true;
+      governor.pause();
       drawn = p;
       speed = 0;
       operator.ready = false;
@@ -927,6 +928,7 @@ const horizonScene: SceneController = ({ el, mode }) => {
     },
     onProgress(progress) {
       p = progress;
+      if (!interacted && p > 1e-4) onFirstSign();
       const b = beatAt(p);
       if (b !== beat) {
         beat = b;
