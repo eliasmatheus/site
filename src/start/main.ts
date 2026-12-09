@@ -11,6 +11,7 @@ import * as THREE from 'three';
 import { createSky, equatorialToLocal, framedSky } from '../lab/earth/sky';
 import { createSkyLife } from '../lab/earth/skylife';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { walkPose } from './walk';
 import { createLedge } from './ledge';
 
 /** The painting's size, in its own pixels. */
@@ -344,23 +345,23 @@ export interface StartScreen {
    * copy it.
    */
   destroy(freeze: (drew: boolean) => void): void;
+  /**
+   * Where he is on his walk to the tower, 0 (on his spot) to 1 (at the lip, facing the launch
+   * base): the scene's progress to its second stop, so the walk plays back on the way up too.
+   */
+  walk(p: number): void;
 }
 
 /**
  * Mount the first frame in `root` (its canvas, its words and its Start link). Without WebGL
  * the screen is still its words and its two ways in: the canvas goes, and this returns null.
- * `onStart` runs once he has walked out and the screen has gone dark; `onFirstFrame` once the
- * first frame is up.
+ * `onFirstFrame` runs once the first frame is up.
  */
-export function mountStart(
-  root: HTMLElement,
-  onStart: () => void,
-  onFirstFrame?: () => void,
-): StartScreen | null {
+export function mountStart(root: HTMLElement, onFirstFrame?: () => void): StartScreen | null {
   const canvas = root.querySelector<HTMLCanvasElement>('[data-painted]');
   if (!canvas) return null;
   try {
-    return start(root, canvas, onStart, onFirstFrame);
+    return start(root, canvas, onFirstFrame);
   } catch {
     canvas.remove();
     return null;
@@ -370,7 +371,6 @@ export function mountStart(
 function start(
   root: HTMLElement,
   canvas: HTMLCanvasElement,
-  onStart: () => void,
   onFirstFrame?: () => void,
 ): StartScreen {
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -657,25 +657,10 @@ function start(
     if (still || slow) return;
     raf = requestAnimationFrame(frame);
   };
-  let leaving = 0;
   if (HERO_3D)
     hero3D.load(uniforms.uBg.value, () => {
       pending--;
       if (!still && location.pathname.startsWith('/lab')) clipBar(hero3D);
-      // The game begins: he turns to the left and walks out, the screen's words fade, the screen
-      // goes dark and the journey takes over. With reduced motion the link just goes there.
-      const start = root.querySelector<HTMLAnchorElement>('a.start');
-      start?.addEventListener(
-        'click',
-        (e) => {
-          if (reduced || slow || leaving || e.metaKey || e.ctrlKey || e.shiftKey) return;
-          e.preventDefault();
-          hero3D.walk();
-          root.classList.add('leaving');
-          leaving = window.setTimeout(onStart, 3600);
-        },
-        { signal },
-      );
     });
   const whenLoaded = (): void => {
     if (disposed) return;
@@ -700,18 +685,12 @@ function start(
       cancelAnimationFrame(raf);
       raf = 0;
       release();
-      // Back to the screen later, he stands where he stood, ready to go again.
-      clearTimeout(leaving);
-      leaving = 0;
-      root.classList.remove('leaving');
-      hero3D.reset();
     },
     destroy(freeze) {
       if (disposed) return;
       disposed = true;
       cancelAnimationFrame(raf);
       raf = 0;
-      clearTimeout(leaving);
       release();
       life.abort();
       if (drawn) paint();
@@ -720,6 +699,9 @@ function start(
       hero3D.target.dispose();
       renderer.dispose();
       renderer.forceContextLoss();
+    },
+    walk(p) {
+      hero3D.setWalk(p);
     },
   };
 }
@@ -736,12 +718,12 @@ function createHero3D(renderer: THREE.WebGLRenderer) {
   const target = new THREE.WebGLRenderTarget(2, 2, { type: THREE.HalfFloatType, samples: 4 });
   const size = new THREE.Vector2(2, 2);
   const pivot = new THREE.Group();
-  /** The walk out: when it began (scene time), where he stood, how he was turned. */
-  let walkFrom = -1;
-  let walkAsked = false;
-  let walkX = 0;
-  let walkZ = 0;
-  let walkRy = 0;
+  /** The walk to the tower, 0 to 1 (the scene's progress), and the spot he walks from. */
+  let walkP = 0;
+  let homeX = 0;
+  let homeZ = 0;
+  /** The walk has taken over his clips (the idle ones wait until he is back on his spot). */
+  let walkOn = false;
   scene.add(pivot);
   let mixer: THREE.AnimationMixer | null = null;
   const actions = new Map<string, THREE.AnimationAction>();
@@ -791,6 +773,41 @@ function createHero3D(renderer: THREE.WebGLRenderer) {
     c.far = 30;
   }
   scene.add(new THREE.HemisphereLight(0x9c8fb8, 0x3c2a1a, num('hemi', 0.25)));
+
+  /**
+   * The walk's clip, set by the distance walked (the clip covers STRIDE m/s), so his feet never
+   * slide and the walk plays back on the way up. `w` is its weight over the idle clip; below 0
+   * he is back on his spot and the idle clips are his again.
+   */
+  const stride = (dist: number, w: number): void => {
+    const walk = actions.get('Stride') ?? actions.get('Walk');
+    if (!walk || !mixer) return;
+    if (w < 0) {
+      if (!walkOn) return;
+      walkOn = false;
+      walk.stop();
+      current?.setEffectiveWeight(1);
+      auto = !params.has('clip') && !params.has('still');
+      until = 0;
+      return;
+    }
+    if (!walkOn) {
+      walkOn = true;
+      auto = false;
+      for (const a of actions.values()) a.stopFading();
+      const idle = actions.get('Breathing');
+      if (idle && idle !== current) {
+        current?.stop();
+        idle.reset().play();
+        current = idle;
+      }
+      walk.reset().play();
+      walk.timeScale = 0;
+    }
+    walk.time = (dist / STRIDE) % walk.getClip().duration;
+    walk.setEffectiveWeight(w);
+    current?.setEffectiveWeight(1 - w);
+  };
 
   /** Cross-fade to another clip. */
   const play = (name: string): void => {
@@ -864,6 +881,8 @@ function createHero3D(renderer: THREE.WebGLRenderer) {
           ? (hips as THREE.Object3D).getWorldPosition(new THREE.Vector3()).x
           : (box.min.x + box.max.x) / 2;
         pivot.position.set(x - cx, feet * dt - box.min.y, -d);
+        homeX = pivot.position.x;
+        homeZ = pivot.position.z;
         // Light from the painting's Sun: behind him, a little right, low; the fill from the
         // camera's side, high on the left; a warm bounce from the rock under him.
         const at = new THREE.Vector3(x, feet * dt + h * 0.6, -d);
@@ -904,35 +923,17 @@ function createHero3D(renderer: THREE.WebGLRenderer) {
         withEnv();
       });
     },
-    /** The names of his clips, and the one playing. */
-    /** Turn him by `angle` radians from his set pose. */
-    /** He turns to his left (the screen's left) and walks out of the frame. */
-    walk(): void {
-      if (walkAsked || !model3) return;
-      walkAsked = true;
-      auto = false;
-      play(actions.has('Stride') ? 'Stride' : 'Walk');
+    /** Where he is on the walk to the tower, 0 to 1 (see StartScreen.walk). */
+    setWalk(p: number): void {
+      walkP = Math.min(1, Math.max(0, p));
     },
     get walking(): boolean {
-      return walkAsked;
+      return walkP > 0;
     },
-    /** Back on his spot, breathing, as before the walk. */
-    reset(): void {
-      if (!walkAsked) return;
-      walkAsked = false;
-      if (walkFrom >= 0) {
-        pivot.position.x = walkX;
-        pivot.position.z = walkZ;
-      }
-      walkFrom = -1;
-      auto = !params.has('clip') && !params.has('still');
-      until = 0;
-      play('Breathing');
-    },
+    /** Turn him by `angle` radians from his set pose (not while he walks). */
     setSpin(angle: number): void {
-      if (walkAsked) return;
+      if (walkP > 0) return;
       spin = angle;
-      if (model3) model3.rotation.y = num('ry', 0.85) + angle;
     },
     clips(): { names: string[]; playing: string } {
       return { names: [...actions.keys()], playing: current?.getClip().name ?? '' };
@@ -943,27 +944,16 @@ function createHero3D(renderer: THREE.WebGLRenderer) {
       play(name);
     },
     render(t: number, pointer: THREE.Vector2): void {
-      if (walkAsked && model3) {
-        if (walkFrom < 0) {
-          walkFrom = t;
-          walkX = pivot.position.x;
-          walkZ = pivot.position.z;
-          walkRy = model3.rotation.y;
-        }
-        const e = t - walkFrom;
-        // Turn to the screen's left and a little into the scene, along the ledge (his forward is
-        // +z: heading (sin, cos) of the turn), the short way round.
-        const goal = Math.atan2(-0.7, -0.71);
-        const turnBy = Math.atan2(Math.sin(goal - walkRy), Math.cos(goal - walkRy));
-        const k = Math.min(1, e / 0.8);
-        model3.rotation.y = walkRy + turnBy * k * k * (3 - 2 * k);
-        // Then walk: speed ramps up to a stroll's 1.35 m/s.
-        const ramp = Math.max(0, e - 0.35);
-        // The pack's brisk walk covers 1.27 m/s (measured in bind.py): move him at just that,
-        // so his feet do not slide.
-        const dist = STRIDE * (ramp < 0.6 ? (ramp * ramp) / 1.2 : ramp - 0.3);
-        pivot.position.x = walkX - 0.7 * dist;
-        pivot.position.z = walkZ - 0.71 * dist;
+      /** How far he has turned to face the tower, 0 to 1. */
+      let turned = 0;
+      if (model3) {
+        // He turns to face the tower, then walks straight ahead (src/start/walk.ts).
+        const pose = walkPose(walkP, num('ry', 0.85) + spin);
+        turned = pose.turned;
+        model3.rotation.y = pose.ry;
+        pivot.position.x = homeX + pose.dx;
+        pivot.position.z = homeZ + pose.dz;
+        stride(pose.dist, walkP > 0 ? pose.stride : -1);
       }
       if (head && headRest) head.quaternion.copy(headRest);
       // A still frame is set by time; a live one runs, so clips can cross-fade.
@@ -979,18 +969,9 @@ function createHero3D(renderer: THREE.WebGLRenderer) {
         // While he is being turned, the head stops following the pointer.
         const k = Math.max(0, 1 - Math.abs(spin) * 3);
         const g = MIXAMO ? 0.45 : 1;
-        if (walkAsked && model3) {
-          // Walking off, he keeps an eye on the visitor: the chest turns towards the camera.
-          const p = pivot.position;
-          const toCam = Math.atan2(-p.x, -p.z);
-          const d = Math.atan2(
-            Math.sin(toCam - model3.rotation.y),
-            Math.cos(toCam - model3.rotation.y),
-          );
-          look.setFromEuler(euler.set(0, Math.max(-0.75, Math.min(0.75, d)) * 0.55, 0));
-        } else {
-          look.setFromEuler(euler.set(pointer.y * 0.12 * k * g, -pointer.x * 0.3 * k * g, 0));
-        }
+        // Turning to the tower, he stops following the visitor: his eyes are on where he goes.
+        const f = k * g * (1 - turned);
+        look.setFromEuler(euler.set(pointer.y * 0.12 * f, -pointer.x * 0.3 * f, 0));
         (head as THREE.Object3D).quaternion.multiply(look);
       }
       renderer.setRenderTarget(target);
