@@ -135,3 +135,28 @@ Prints dele em `reference/journal/capturas/2026-12-09/elias-*.png`, fora do repo
 - **O brilho colado à sombra.** O gás não para na órbita estável mais interna: dentro dela ele cai no buraco, ainda quente. O disco agora começa em ~1,7 raio, com a emissão limitada, e a imagem lenteada (por cima e por baixo) encosta na borda da sombra, sem faixa escura entre os dois. O anel fino só some atrás do gás que o raio cruza antes de passar pelo buraco (o que está na frente); a imagem lenteada de trás não o apaga. Contra o brilho branco ele se funde com a borda.
 - **A descida em três gestos.** De "Meet Elias." até rente ao disco eram um gesto só; agora são três, com duas paradas no meio (`DESCENT_Q`, um terço e dois terços do caminho), a câmera andando a mesma distância em cada um. "Meet Elias." fica na primeira parada; "Every story has a point of no return." aparece na segunda, já sobre o disco.
 - **Comparação com os quadros 11 e 12** (`docs/screens/issue-31/vs-keyframes-11-12.jpg`). O 11 bate no que foi pedido: uma sombra, a imagem lenteada abraçando a borda, o disco cruzando na frente. Diferenças que ficam: no quadro o anel fino aparece como um traço separado, o disco tem mais textura e uma borda fria azulada. No 12 a câmera do quadro está mais baixa e a imagem lenteada do disco sobe como uma parede à direita; a nossa órbita mostra a sombra em cúpula acima do disco.
+
+## O wormhole e o túnel fiéis aos quadros 08 e 09 (09/12/2026)
+
+O Elias disse que a viagem pelo wormhole estava longe das referências (print dele em `reference/journal/capturas/2026-12-09/elias-wormhole-viagem.png`, fora do repositório). Quadros: `08-wormhole-desktop-alt` (decidido em 30/11), `09-wormhole-tunnel-desktop` e `09-wormhole-tunnel-phone`.
+
+O que diferia antes de mexer:
+
+- **A forma e o momento.** Na parada da boca (`MOUTH_AT`) o `inside` já estava em 0,5: a esfera grande do 08 nunca aparecia, e a tela ia de uma bolha pequena e vítrea, em cima do título, direto para um túnel lavado. Era o print.
+- **Dentro da esfera:** uma galáxia dourada com névoa cinza e reflexo de bolha. No 08-alt é quase escuro, com poeira marrom e estrelas, uma lente mais do que uma janela.
+- **A borda:** no quadro, uma linha prateada fina, um anel escuro em volta e as estrelas puxadas em arcos. Aqui elas só eram empurradas para fora.
+- **O túnel:** neblina cinza-bege, um brilho no alto à esquerda e riscos âmbar. No 09, anéis que passam, o tubo curvando, galáxias estiradas em âmbar e azul-prata, a saída branco-azulada um pouco à direita do centro e a borda do cockpit embaixo. No fim da calmaria a tela ficava cinza chapada.
+
+O que mudou:
+
+- **A boca segura a esfera inteira.** Ela cresce até o tamanho do 08 (raio de 0,27 da altura), à direita do título no desktop e acima dele no celular. O mergulho (`enter`) é o primeiro instante do piloto automático (cerca de 0,7 s): a esfera vai ao centro e enche a tela, e só então o túnel entra. O piloto automático continua de `MOUTH_AT` a `CALM_END`, em 5 s.
+- **A esfera do 08-alt.** Por dentro, o céu do outro lado, que é o céu parado onde saímos (`skyDir`, visto pela câmera do buraco negro): reto no centro e dobrado até olhar para trás na borda, com a poeira da nebulosa desse céu. Uma linha prata fina com uma segunda borda mais suave por dentro (a espessura do vidro), um anel escuro em volta e as nossas estrelas puxadas em arcos.
+- **O túnel do 09.** Anéis espaçados por igual em profundidade, cada um só um pedaço de volta, o tubo curvando (os anéis de perto centrados mais à esquerda), as paredes com o universo estirado em âmbar de um lado e azul-prata do outro, uma faixa de galáxia passando pelos lados, faíscas saindo do fundo e a saída branco-azulada. Embaixo, a moldura da janela da nave. Na calmaria as paredes escurecem para o azul-marinho, sem o cinza.
+
+Diferenças que ficam, de propósito:
+
+- **Sem a Via Láctea atrás da esfera.** No 08-alt ela cruza o quadro, mas o céu é o real: a direção do wormhole fica a 52° de latitude galáctica, longe da faixa (calculado com o catálogo, conferido por Sirius, Arcturus, Vega e Canopus). A poeira marrom vem do céu do outro lado, dentro da esfera. Se o Elias quiser a faixa, a saída honesta é mover o wormhole para perto do plano galáctico, o que muda a virada da câmera depois do planeta.
+- **Sem a nave no 08:** depois dos planos de Saturno a câmera é a do visitante, em primeira pessoa (decisão 9 de `docs/viagem.md`).
+- **Acabamento:** os anéis e as galáxias do 09 são pintados, mais lisos e com mais detalhe do que o shader desenha.
+
+Comparação lado a lado: `docs/screens/wormhole-08-09/`.
