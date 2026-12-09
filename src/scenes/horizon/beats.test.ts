@@ -52,8 +52,8 @@ describe('the departure', () => {
     expect(mouth.enter).toBe(0);
     expect(mouth.turbulence).toBe(0);
     // The plunge is the first moment of the autopilot, not a stop of its own.
-    expect(horizonFrame(MOUTH_AT + 0.008, 1.6).enter).toBeGreaterThan(0.3);
-    expect(horizonFrame(MOUTH_AT + 0.016, 1.6).enter).toBe(1);
+    expect(horizonFrame(MOUTH_AT + 0.005, 1.6).enter).toBeGreaterThan(0.3);
+    expect(horizonFrame(MOUTH_AT + 0.01, 1.6).enter).toBe(1);
   });
 
   it('reveals the wormhole a little at a time', () => {

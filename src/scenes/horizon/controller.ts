@@ -281,15 +281,40 @@ const wormDir = (phone: boolean): V3 => {
   return norm(add(ahead, scale(basis(ahead, 0).up, lift)));
 };
 
+/** The first line of copy on screen, in screen units (fractions of the height). */
+interface TitleBox {
+  /** How far its widest line reaches from the middle, either way. */
+  half: number;
+  /** Its top edge, over the middle. */
+  top: number;
+}
+
 /**
  * Where the wormhole settles at its mouth's stop, in screen units (fractions of the height),
- * and how big: keyframe 08, a large dark sphere to the right of the title. Upright, there is
- * no room beside it: the sphere sits above the title instead.
+ * and how big: keyframe 08, a large dark sphere beside the title, never behind it. Where there
+ * is no room beside it (a phone, a squarer window), it sits above the title instead.
  */
-const wormSpot = (aspect: number): { x: number; y: number; r: number } =>
-  aspect < 0.8
-    ? { x: 0, y: 0.2, r: 0.17 }
-    : { x: Math.max(0, Math.min(0.3, aspect / 2 - 0.6)), y: 0.03, r: 0.27 };
+const wormSpot = (aspect: number, box: TitleBox): { x: number; y: number; r: number } => {
+  const gap = 0.05;
+  const room = aspect / 2 - box.half - gap;
+  if (room >= 0.36) {
+    const r = Math.min(0.26, room / 2 - 0.02);
+    return { x: box.half + gap + r, y: 0.02, r };
+  }
+  const r = Math.min(0.17, aspect / 2 - 0.04);
+  return { x: 0, y: box.top + 0.03 + r, r };
+};
+
+/**
+ * Through the mouth: the sphere becomes the tunnel's mouth, filling most of the view, the
+ * universe streaming past round it (keyframe 09). Its center and radius once we are in, and
+ * where the far end sits, in units of that radius from its center (right of it, as in the
+ * frame; upright, low).
+ */
+const mouthFor = (phone: boolean) =>
+  phone
+    ? { x: 0, y: -0.02, r: 0.62, end: [0.04, -0.12] as const }
+    : { x: 0, y: 0.02, r: 0.74, end: [0.34, 0.1] as const };
 
 /**
  * The camera operator on board: the ship's position is the flight's, but the operator pans
@@ -365,14 +390,7 @@ function saturnView(
     want = norm(lerp3(last.fw, ahead, c));
     wantFov = (last.fov + (0.52 - last.fov) * c) * (phone ? 1.5 : 1);
     roll = last.roll * (1 - c) - 0.07 * c;
-    // Aimed a little off the wormhole, so it settles beside the title (wormSpot); the plunge
-    // brings it to the middle.
-    const wd = wormDir(phone);
-    const spot = wormSpot(aspect);
-    const off = (1 - ease(f.enter)) * wantFov;
-    const wb = basis(wd, roll);
-    const aim = norm(sub(wd, add(scale(wb.rt, spot.x * off), scale(wb.up, spot.y * off))));
-    want = norm(lerp3(want, aim, ease(f.beyond)));
+    want = norm(lerp3(want, wormDir(phone), ease(f.beyond)));
     gain = [1, 1, 1 - c];
   }
   want = norm(add(want, [look.x * 0.02, look.y * 0.015, 0]));
@@ -445,7 +463,9 @@ function saturnView(
 /** Where the 2D parts of the departure sit, in screen units (fractions of the height). */
 interface Layout {
   saturn: SaturnView;
+  /** The wormhole, and once through, the tunnel's mouth. */
   worm: { x: number; y: number; r: number };
+  /** The tunnel's far end, in units of the mouth's radius from its center. */
   tunnel: { x: number; y: number };
   cockpit: readonly [number, number, number];
 }
@@ -456,32 +476,36 @@ function departureLayout(
   look: { x: number; y: number },
   op: Operator,
   dt: number,
+  box: TitleBox,
 ): Layout {
   const phone = aspect < 0.8;
-  // Grows to keyframe 08's size by the mouth's stop, then the plunge fills the view with it.
-  const spot = wormSpot(aspect);
-  const size = (0.004 + (spot.r - 0.004) * Math.pow(f.approach, 1.6)) * Math.pow(9, f.enter ** 1.5);
+  const spot = wormSpot(aspect, box);
+  const mouth = mouthFor(phone);
   const saturn = saturnView(f, aspect, look, op, dt);
   // The wormhole in the planet's sky, seen through its camera: from the way out on, a tiny
-  // bright point above the title that grows to fill the view as the camera turns to it.
+  // bright point above the title. The camera turns to it as it grows, and it drifts aside to
+  // settle beside the title (keyframe 08). The plunge then carries it to the middle and opens
+  // it into the tunnel's mouth.
   const w = wormDir(phone);
   const z = dot(w, saturn.fw);
   const shows = f.shot2 >= UNDER_SHARE && z > 0.05;
+  const aside = ease(f.beyond);
+  const e = ease(f.enter);
+  const at = {
+    x: dot(w, saturn.rt) / Math.max(z, 1e-3) / saturn.fov + spot.x * aside,
+    y: dot(w, saturn.up) / Math.max(z, 1e-3) / saturn.fov + spot.y * aside,
+    r: 0.004 + (spot.r - 0.004) * Math.pow(f.approach, 1.6),
+  };
   return {
     saturn,
     worm: shows
       ? {
-          x: dot(w, saturn.rt) / z / saturn.fov,
-          y: dot(w, saturn.up) / z / saturn.fov,
-          r: size,
+          x: at.x + (mouth.x - at.x) * e,
+          y: at.y + (mouth.y - at.y) * e,
+          r: at.r * Math.pow(mouth.r / at.r, e),
         }
       : { x: 100, y: 100, r: 0 },
-    // Inside, near the left wall: the far end shows a little right of center (keyframe 09;
-    // upright, a little low). The calm drifts us towards the middle.
-    tunnel: {
-      x: (phone ? 0.02 : 0.26) * (1 - f.calm * 0.85),
-      y: (phone ? -0.15 : 0.08) * (1 - f.calm * 0.85),
-    },
+    tunnel: { x: mouth.end[0], y: mouth.end[1] },
     // The ship's window frame along the bottom: its top edge's height over the bottom, its
     // half width and center (fractions of the height).
     cockpit: phone ? [0.15, 0.16, 0] : [0.085, 0.5, -0.06],
@@ -731,6 +755,33 @@ const horizonScene: SceneController = ({ el, mode }) => {
   const hullRow = q<HTMLElement>('[data-hull-row]');
   const hullBar = q<HTMLElement>('[data-hull-bar]');
   const beats = [...el.querySelectorAll<HTMLElement>('[data-beat]')];
+  // Where the first line sits, so the wormhole settles beside it, not behind it: read from
+  // its text (not its full-width block) while it is on, now and then (fonts load late).
+  const titleBox: TitleBox = { half: 0.32, top: 0.1 };
+  let titleRead = 0;
+  const readTitle = (h: number): void => {
+    const first = beats[0];
+    if (!first || !first.hasAttribute('data-on')) return;
+    let left = Infinity;
+    let right = -Infinity;
+    let top = Infinity;
+    for (const line of first.children) {
+      const range = document.createRange();
+      range.selectNodeContents(line);
+      const r = range.getBoundingClientRect();
+      if (r.width < 1) continue;
+      left = Math.min(left, r.left);
+      right = Math.max(right, r.right);
+      top = Math.min(top, r.top);
+    }
+    if (!Number.isFinite(left)) return;
+    // Measured from the middle of the picture, as the shader is.
+    const box = (glCanvas ?? el).getBoundingClientRect();
+    const cx = box.left + box.width / 2;
+    const cy = box.top + box.height / 2;
+    titleBox.half = Math.max(cx - left, right - cx) / h;
+    titleBox.top = (cy - top) / h;
+  };
   const alerts = [...el.querySelectorAll<HTMLElement>('[data-alert]')];
   if (!glCanvas || !fxCanvas) return {};
 
@@ -825,7 +876,11 @@ const horizonScene: SceneController = ({ el, mode }) => {
       look.x += ((pointer.x / Math.max(1, w) - 0.5) * 2 - look.x) * 0.05;
       look.y += ((0.5 - pointer.y / Math.max(1, h)) * 2 - look.y) * 0.05;
     }
-    const lay = departureLayout(f, w / Math.max(1, h), look, operator, dt);
+    if (titleRead-- <= 0) {
+      readTitle(h);
+      titleRead = 30;
+    }
+    const lay = departureLayout(f, w / Math.max(1, h), look, operator, dt, titleBox);
     if (shake) {
       shake.style.transform =
         quake > 0.2

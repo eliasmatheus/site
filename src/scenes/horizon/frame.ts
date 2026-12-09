@@ -119,7 +119,7 @@ const STAR_DIST = 12000;
 export const SKY_SWAP = DEPARTURE_END - 0.01;
 const GLOW_DIST = 350;
 /** Through the wormhole's mouth: the sphere fills the view by here. */
-const ENTER_END = MOUTH_AT + 0.016;
+const ENTER_END = MOUTH_AT + 0.01;
 /** Between these distances the point of light gives way to the ray-marched hole. */
 const POINT_UNTIL = 4000;
 const RESOLVED_AT = 250;
@@ -172,7 +172,8 @@ export function horizonFrame(p: number, aspect: number): HorizonFrame {
     sy: at('sy') * (aspect < 0.8 ? 0.6 : 1),
     fov: at('fov'),
     warp: p < SKY_SWAP ? 1 : 0,
-    star: smooth(CALM_END, DEPARTURE_END - 0.01, p),
+    // It shows as the tunnel opens onto the still sky (keyframe 10), full by the next stop.
+    star: smooth(TUNNEL_END + 0.01, DEPARTURE_END - 0.01, p),
     focus,
     near: smooth(ARRIVE_END + 0.02, ORBIT_Q - 0.02, q) * (1 - smooth(0.9, 1, q)),
     rush: smooth(ARRIVE_END, DIVE_START, q),
@@ -188,13 +189,14 @@ export function horizonFrame(p: number, aspect: number): HorizonFrame {
     beyond: clamp((p - PLANET_END) / (MOUTH_AT - PLANET_END), 0, 1),
     reveal: smooth(PLANET_END, MOUTH_AT - 0.015, p),
     // The mouth's stop holds the whole sphere; the autopilot then plunges into it (about
-    // three quarters of a second) and the tunnel takes over once it fills the view.
+    // three quarters of a second). The sphere becomes the tunnel's mouth: the tunnel shows
+    // through it as it grows, so the way in keeps its perspective, with no fade over the view.
     enter: smooth(MOUTH_AT, ENTER_END, p),
-    inside: smooth(MOUTH_AT + (ENTER_END - MOUTH_AT) * 0.55, ENTER_END, p),
+    inside: smooth(MOUTH_AT + 0.002, ENTER_END - 0.003, p),
     turbulence:
       smooth(ENTER_END - 0.006, ENTER_END + 0.012, p) *
       (1 - smooth(TUNNEL_END - 0.02, TUNNEL_END, p)),
-    calm: smooth(TUNNEL_END - 0.01, CALM_END, p),
+    calm: smooth(TUNNEL_END, CALM_END, p),
     still: smooth(CALM_END, DEPARTURE_END - 0.02, p),
     fall: smooth(FALL_START, 1, q),
   };
@@ -233,7 +235,8 @@ const BEAT_RANGES_Q: readonly (readonly [number, number])[] = [
   [0.86, 1.01],
 ];
 export const BEAT_RANGES: readonly (readonly [number, number])[] = [
-  [TITLE_AT, TUNNEL_END - 0.01],
+  // The first line leaves as the plunge starts: over the tunnel it could not be read.
+  [TITLE_AT, MOUTH_AT + 0.004],
   ...BEAT_RANGES_Q.map(([a, b]) => [atQ(a), atQ(b)] as const),
 ];
 
