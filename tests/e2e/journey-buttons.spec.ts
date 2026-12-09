@@ -122,6 +122,37 @@ test.describe('Begin the journey', () => {
   });
 });
 
+test.describe('Begin the journey, pressed twice', () => {
+  test('a double click is one gesture: it lands on the first frame', async ({ page }, info) => {
+    test.skip(info.project.use.hasTouch === true, 'a double click is a mouse thing');
+    test.setTimeout(240_000);
+    await withoutWebGl(page);
+    await page.goto('/');
+    await page.locator('#door').scrollIntoViewIfNeeded();
+    const [first] = await stopsFor(page);
+    await page.getByRole('link', { name: 'Begin the journey' }).dblclick();
+    await expect.poll(() => scrollTop(page), { timeout: 60_000 }).toBe(first);
+    // Nothing more was queued: it stays there.
+    await page.waitForTimeout(1500);
+    expect(await scrollTop(page)).toBe(first);
+  });
+
+  test('Enter held down is one gesture too', async ({ page }) => {
+    test.setTimeout(240_000);
+    await withoutWebGl(page);
+    await page.goto('/');
+    await page.locator('#door').scrollIntoViewIfNeeded();
+    const [first] = await stopsFor(page);
+    await page.getByRole('link', { name: 'Begin the journey' }).focus();
+    // A key held down repeats: the first keydown, then repeats (Playwright marks them).
+    for (let i = 0; i < 4; i++) await page.keyboard.down('Enter');
+    await page.keyboard.up('Enter');
+    await expect.poll(() => scrollTop(page), { timeout: 60_000 }).toBe(first);
+    await page.waitForTimeout(1500);
+    expect(await scrollTop(page)).toBe(first);
+  });
+});
+
 test.describe('Horizon, the first stop', () => {
   test('opens dark and the planet comes up with the first gesture, once', async ({ page }) => {
     test.setTimeout(240_000);
@@ -206,20 +237,38 @@ test.describe('Start the journey', () => {
   });
 });
 
-test.describe('Start the journey takes clicks wherever it shows', () => {
-  test('in the flight out of the first frame', async ({ page }) => {
+test.describe('a flight between two scenes', () => {
+  test('the scene in front takes the pointer while it shows, the middle included', async ({
+    page,
+  }) => {
     test.setTimeout(400_000);
+    await withoutWebGl(page);
     await page.goto('/journey');
     await expect(page.locator('[data-stage]')).toHaveAttribute('data-active', 'start');
-    const [, second] = await stopsFor(page);
+    // From the end of the Start's walk to the Horizon's first stop: the camera flies.
+    const [, walked, horizon] = await stopsFor(page);
+    const from = walked ?? 0;
+    const span = (horizon ?? 0) - from;
     let checked = 0;
-    for (let y = 0; y < (second ?? 0); y += 100) {
+    for (let k = 1; k < 10; k++) {
+      const y = from + Math.round((span * k) / 10);
+      const front = k <= 5 ? 'start' : 'horizon';
       await jumpTo(page, y);
-      await page.waitForTimeout(60);
-      if ((await shows(page, '[data-scene="start"] a.start')) < 0.05) continue;
+      await page.waitForTimeout(80);
+      const hit = await page.evaluate((id) => {
+        const layer = document.querySelector<HTMLElement>(`[data-scene="${id}"]`);
+        if (!layer) return null;
+        const cs = getComputedStyle(layer);
+        // A layer the engine hid keeps the last opacity it was given: visibility tells.
+        if (cs.visibility !== 'visible' || Number(cs.opacity) < 0.05) return null;
+        const el = document.elementFromPoint(innerWidth / 2, innerHeight / 2);
+        return el?.closest('[data-scene]')?.getAttribute('data-scene') ?? 'none';
+      }, front);
+      if (hit === null) continue;
       checked++;
-      expect(await takesClicks(page, '[data-scene="start"] a.start'), `at ${y}`).toBe(true);
+      expect(hit, `at ${k}/10 of the flight`).toBe(front);
     }
-    expect(checked).toBeGreaterThan(1);
+    // Both sides of the flight, the exact middle (5/10, the one leaving) among them.
+    expect(checked).toBeGreaterThan(2);
   });
 });
