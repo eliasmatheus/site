@@ -51,6 +51,14 @@ export const GLOW_Q = 0.28;
 export const ARRIVE_END = 0.36;
 /** Down to the disk: the camera drops until it skims over the gas (ORBIT_Q). */
 export const ORBIT_Q = 0.5;
+/**
+ * The way down from the Off-axis view to the disk, in three gestures, not one: two stops in
+ * between, a third and two thirds of the way.
+ */
+export const DESCENT_Q = [
+  ARRIVE_END + (ORBIT_Q - ARRIVE_END) / 3,
+  ARRIVE_END + ((ORBIT_Q - ARRIVE_END) * 2) / 3,
+] as const;
 /** Faster and faster over the disk; then it lets go and the dive towards the hole starts. */
 export const DIVE_START = 0.6;
 /** Instruments, shaking and alerts. */
@@ -89,6 +97,7 @@ export const HORIZON_STOPS: readonly number[] = [
   DEPARTURE_END,
   atQ(GLOW_Q),
   atQ(ARRIVE_END),
+  ...DESCENT_Q.map(atQ),
   atQ(ORBIT_Q),
   atQ(DIVE_START),
   atQ(0.8),

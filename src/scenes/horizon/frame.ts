@@ -128,7 +128,8 @@ export const smooth = (a: number, b: number, v: number): number => {
 /** Camera and effects at progress p, for a screen of the given width over height. */
 export function horizonFrame(p: number, aspect: number): HorizonFrame {
   const q = qAt(p);
-  const orbit = smooth(ARRIVE_END, ORBIT_Q, q);
+  // Linear: the way down is three gestures, and the engine's glide eases each one.
+  const orbit = clamp((q - ARRIVE_END) / (ORBIT_Q - ARRIVE_END), 0, 1);
   // Skimming speeds up: the camera covers more of the orbit each moment.
   const skim = Math.pow(clamp((q - ORBIT_Q) / (DIVE_START - ORBIT_Q), 0, 1), 1.6);
   const dive = smooth(DIVE_START, 1, q);
@@ -216,8 +217,8 @@ export function instruments(f: HorizonFrame): Instruments {
 // The first line rides the departure; the others keep their place on the black hole's own
 // timeline (q).
 const BEAT_RANGES_Q: readonly (readonly [number, number])[] = [
-  [0.33, 0.45],
-  [0.45, 0.7],
+  [0.33, 0.43],
+  [0.43, 0.7],
   [0.86, 1.01],
 ];
 export const BEAT_RANGES: readonly (readonly [number, number])[] = [

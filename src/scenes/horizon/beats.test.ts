@@ -5,6 +5,7 @@ import {
   CALM_END,
   DAWN_END,
   DEPARTURE_END,
+  DESCENT_Q,
   DIVE_START as DIVE_Q,
   FALL_START as FALL_Q,
   FLASH_FROM,
@@ -204,13 +205,28 @@ describe('beatAt', () => {
 });
 
 describe('stops', () => {
-  it('rest on each black hole beat: the glow, Elias, the orbit, the skim, an alert, the last line', () => {
+  it('rest on each black hole beat: the glow, Elias, two steps down, the orbit, the skim, an alert, the last line', () => {
     expect(HORIZON_STOPS).toContain(DEPARTURE_END);
     const hole = HORIZON_STOPS.filter((p) => p > DEPARTURE_END);
-    expect(hole.map((p) => beatAt(p))).toEqual([-1, 1, 2, 2, -1, 3]);
-    expect(hole.slice(1).map((p) => horizonFrame(p, 1.6).focus)).toEqual([1, 1, 1, 1, 1]);
-    expect(hole.map((p) => Math.round(horizonFrame(p, 1.6).near))).toEqual([0, 0, 1, 1, 1, 1]);
-    expect(hole.map((p) => instruments(horizonFrame(p, 1.6)).alerts)).toEqual([0, 0, 0, 0, 1, 4]);
+    expect(hole.map((p) => beatAt(p))).toEqual([-1, 1, 1, 2, 2, 2, -1, 3]);
+    expect(hole.slice(1).map((p) => horizonFrame(p, 1.6).focus)).toEqual([1, 1, 1, 1, 1, 1, 1]);
+    expect(hole.map((p) => Math.round(horizonFrame(p, 1.6).near))).toEqual([
+      0, 0, 0, 1, 1, 1, 1, 1,
+    ]);
+    expect(hole.map((p) => instruments(horizonFrame(p, 1.6)).alerts)).toEqual([
+      0, 0, 0, 0, 0, 0, 1, 4,
+    ]);
     expect(LAST_LINE).toBeLessThan(FLASH_FROM);
+  });
+
+  it('takes the way down from "Meet Elias." to the disk in three even gestures', () => {
+    const down = [ARRIVE_END, ...DESCENT_Q.map(atQ), ORBIT].map((p) => horizonFrame(p, 1.6));
+    const steps = down.slice(1).map((f, i) => (down[i]?.dist ?? 0) - f.dist);
+    // Every gesture closes in by the same distance, a third of the way each.
+    for (const s of steps) expect(s).toBeCloseTo(steps[0] ?? 0, 5);
+    expect(steps.reduce((a, b) => a + b, 0)).toBeCloseTo(
+      (down[0]?.dist ?? 0) - (down[3]?.dist ?? 0),
+    );
+    expect(HORIZON_STOPS).toEqual(expect.arrayContaining(DESCENT_Q.map(atQ)));
   });
 });
