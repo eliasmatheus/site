@@ -604,7 +604,6 @@ function buildRenderer(
       gl.uniform1f(u.uStill, f.still);
       gl.uniform1f(u.uFlash, flash);
       gl.uniform1f(u.uStar, f.star);
-      gl.uniform1f(u.uBlur, f.blur);
       gl.uniform1f(u.uFocus, f.focus);
       gl.uniform1f(u.uNear, f.near);
       gl.uniform1f(u.uFlow, flow);
@@ -859,9 +858,9 @@ const horizonScene: SceneController = ({ el, mode }) => {
       }
       return;
     }
-    // The star in the still sky catches the lens too; the flare goes as the star swells into
-    // a glow and nobody can call it a star any more.
-    const star = f.star * (1 - Math.min(1, f.blur / 0.025)) * (1 - f.focus);
+    // The star in the still sky catches the lens too; the flare goes as the point resolves
+    // into the disk and the shadow.
+    const star = f.star * (1 - f.focus);
     if (star > 0.01) flare(fx, w / 2 + f.sx * h, h / 2 - f.sy * h, w, h, star, 0.5 * h);
   }
 

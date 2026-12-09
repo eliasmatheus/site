@@ -18,7 +18,7 @@ import {
   TITLE_AT,
   TUNNEL_END,
 } from './beats';
-import { ALERT_AT, beatAt, horizonFrame, instruments } from './frame';
+import { ALERT_AT, beatAt, horizonFrame, instruments, SKY_SWAP } from './frame';
 
 const ARRIVE_END = atQ(ARRIVE_Q);
 const GLOW = atQ(GLOW_Q);
@@ -62,9 +62,10 @@ describe('the departure', () => {
     expect(horizonFrame(DEPARTURE_END, 1.6).still).toBe(1);
   });
 
-  it('keeps the still sky through the star, and gives it up as the star swells', () => {
-    expect(horizonFrame(DEPARTURE_END, 1.6).warp).toBe(1);
-    expect(horizonFrame(GLOW, 1.6).warp).toBe(0);
+  it('hands over to the black hole program inside the still sky, before the star stop', () => {
+    expect(horizonFrame(SKY_SWAP - 0.001, 1.6).warp).toBe(1);
+    expect(horizonFrame(SKY_SWAP - 0.001, 1.6).still).toBe(1);
+    expect(horizonFrame(DEPARTURE_END, 1.6).warp).toBe(0);
   });
 });
 
@@ -72,24 +73,26 @@ describe('act II: a star that turns out to be a black hole', () => {
   it('shows a star in the still sky, a point and nothing in focus', () => {
     const star = horizonFrame(DEPARTURE_END, 1.6);
     expect(star.star).toBe(1);
-    expect(star.blur).toBe(0);
     expect(star.focus).toBe(0);
     // So far that the whole disk is under a pixel on a 900 px tall screen.
     expect(9 / (star.dist * star.fov)).toBeLessThan(1 / 900);
   });
 
-  it('swells it into a glow, still out of focus', () => {
+  it('closer, resolves it: a disk some pixels wide, inside a wider zone the lens bends', () => {
     const glow = horizonFrame(GLOW, 1.6);
-    expect(glow.blur).toBeGreaterThan(0.04);
-    expect(glow.focus).toBe(0);
-    expect(glow.dist).toBeLessThan(100);
+    expect(glow.focus).toBeGreaterThan(0.5);
+    // On a 900 px tall screen: the disk (radius about 12) a few dozen pixels across...
+    const disk = (12 / (glow.dist * glow.fov)) * 900;
+    expect(disk).toBeGreaterThan(10);
+    expect(disk).toBeLessThan(80);
+    // ...and the stars bent within the lens's reach, sqrt(2 / d) radians, wider still.
+    expect(Math.sqrt(2 / glow.dist)).toBeGreaterThan(12 / glow.dist);
   });
 
   it('comes into focus as the black hole, in place: the star sat where the hole is', () => {
     const star = horizonFrame(DEPARTURE_END, 1.6);
     const sharp = horizonFrame(ARRIVE_END, 1.6);
     expect(sharp.focus).toBe(1);
-    expect(sharp.blur).toBe(0);
     expect(sharp.dist).toBeCloseTo(15);
     expect([star.sx, star.sy]).toEqual([sharp.sx, sharp.sy]);
   });
@@ -205,7 +208,7 @@ describe('stops', () => {
     expect(HORIZON_STOPS).toContain(DEPARTURE_END);
     const hole = HORIZON_STOPS.filter((p) => p > DEPARTURE_END);
     expect(hole.map((p) => beatAt(p))).toEqual([-1, 1, 2, 2, -1, 3]);
-    expect(hole.map((p) => horizonFrame(p, 1.6).focus)).toEqual([0, 1, 1, 1, 1, 1]);
+    expect(hole.slice(1).map((p) => horizonFrame(p, 1.6).focus)).toEqual([1, 1, 1, 1, 1]);
     expect(hole.map((p) => Math.round(horizonFrame(p, 1.6).near))).toEqual([0, 0, 1, 1, 1, 1]);
     expect(hole.map((p) => instruments(horizonFrame(p, 1.6)).alerts)).toEqual([0, 0, 0, 0, 1, 4]);
     expect(LAST_LINE).toBeLessThan(FLASH_FROM);

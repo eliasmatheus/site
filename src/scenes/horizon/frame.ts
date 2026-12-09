@@ -40,13 +40,14 @@ export interface Framing {
 }
 
 export interface HorizonFrame extends Framing {
-  /** 1 during the departure, 0 once the still sky has given way to the black hole's. */
+  /**
+   * 1 while the departure's program draws, 0 once the black hole's takes over: in the still
+   * sky, which both draw the same, just before the star's stop.
+   */
   warp: number;
   /** The far-off star that turns out to be the hole: 0 unseen, 1 bright. */
   star: number;
-  /** How defocused the far-off light is, in fractions of the screen height. */
-  blur: number;
-  /** 0 a soft far-off light, 1 the black hole in sharp focus (ray marched). */
+  /** 0 the hole is a point of light, 1 it has resolved into the disk and the shadow. */
   focus: number;
   /** Close over the disk: 0 far, 1 skimming it (its clouds show up close). */
   near: number;
@@ -104,9 +105,17 @@ const SKIM: Framing = {
   fov: 1.45,
 };
 const DIVE: Framing = { dist: 2.4, tilt: 0.02, yaw: 2.7, roll: -0.05, sx: 0, sy: 0, fov: 1.25 };
-/** How far the star is when it first shows, and when it has become a glow, in radii. */
+/**
+ * How far the star is when it first shows (the whole disk under a pixel) and at the next stop
+ * (a few pixels: the lens has started to bend the stars round it), in radii.
+ */
 const STAR_DIST = 12000;
-const GLOW_DIST = 60;
+/** Where the black hole's program takes over: the still sky is all there is by then. */
+export const SKY_SWAP = DEPARTURE_END - 0.01;
+const GLOW_DIST = 350;
+/** Between these distances the point of light gives way to the ray-marched hole. */
+const POINT_UNTIL = 4000;
+const RESOLVED_AT = 250;
 
 const clamp = (v: number, a: number, b: number): number => Math.min(b, Math.max(a, v));
 const mix = (a: number, b: number, t: number): number => a + (b - a) * t;
@@ -128,7 +137,8 @@ export function horizonFrame(p: number, aspect: number): HorizonFrame {
     if (skim > 0) return mix(ORBIT[key], SKIM[key], skim);
     return mix(OFF[key], ORBIT[key], orbit);
   };
-  // The star is so far that it is a point; it closes in to a glow, then to the Off-axis view.
+  // The star is so far that it is a point; as it closes in the lens shows round it, then the
+  // disk and the shadow resolve, at the Off-axis view.
   // It sits where the hole will be, so the reveal happens in place.
   const swell = smooth(Q_START, GLOW_Q, q);
   const sharpen = smooth(GLOW_Q, ARRIVE_END, q);
@@ -138,7 +148,10 @@ export function horizonFrame(p: number, aspect: number): HorizonFrame {
         ? mixLog(GLOW_DIST, OFF.dist, sharpen)
         : mixLog(STAR_DIST, GLOW_DIST, swell)
       : 0;
-  const focus = smooth(GLOW_Q + 0.005, ARRIVE_END - 0.01, q);
+  const focus =
+    q < ARRIVE_END
+      ? smooth(Math.log(POINT_UNTIL), Math.log(RESOLVED_AT), Math.log(far || OFF.dist))
+      : 1;
   // On narrow screens the hole moves less off-center and the camera stays a bit farther.
   const narrow = Math.min(1, aspect / 1.2);
   return {
@@ -150,11 +163,8 @@ export function horizonFrame(p: number, aspect: number): HorizonFrame {
     // Upright, the hole sits lower so the orbit's view of it is not cut off at the top.
     sy: at('sy') * (aspect < 0.8 ? 0.6 : 1),
     fov: at('fov'),
-    // The still sky stays through the star; it gives way to the black hole's sky as the star
-    // swells into a glow.
-    warp: 1 - smooth(DEPARTURE_END + 0.004, atQ(GLOW_Q) - 0.008, p),
+    warp: p < SKY_SWAP ? 1 : 0,
     star: smooth(CALM_END, DEPARTURE_END - 0.01, p),
-    blur: 0.06 * swell * (1 - focus),
     focus,
     near: smooth(ARRIVE_END + 0.02, ORBIT_Q - 0.02, q) * (1 - smooth(0.9, 1, q)),
     rush: smooth(ARRIVE_END, DIVE_START, q),
