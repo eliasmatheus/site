@@ -794,11 +794,13 @@ function createHero3D(renderer: THREE.WebGLRenderer) {
     if (!walkOn) {
       walkOn = true;
       auto = false;
-      for (const a of actions.values()) a.stopFading();
-      const idle = actions.get('Breathing');
-      if (idle && idle !== current) {
-        current?.stop();
-        idle.reset().play();
+      // A cross-fade under way ends now, as it would have ended: the clip fading out stops, the
+      // breathing one is fully in. Only the stride and the breath share his weight on the walk.
+      const idle = actions.get('Breathing') ?? current;
+      for (const a of actions.values()) if (a !== idle) a.stop();
+      if (idle) {
+        if (idle !== current) idle.reset();
+        idle.stopFading().setEffectiveWeight(1).play();
         current = idle;
       }
       walk.reset().play();
