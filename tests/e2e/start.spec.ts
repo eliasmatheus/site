@@ -31,9 +31,14 @@ test.describe('the first frame', () => {
 test.describe('the first frame with reduced motion', () => {
   test.use({ reducedMotion: 'reduce' });
 
-  test('Start goes straight on to Saturn', async ({ page }) => {
+  test('Start cuts to the end of his walk, and the next gesture to Saturn', async ({ page }) => {
     await page.goto('/journey');
+    const words = page.getByRole('heading', { name: 'To the stars' });
     await page.getByRole('link', { name: 'Start the journey' }).click();
+    // One gesture: the walk is a point of no return, a cut with reduced motion.
+    await expect(words).toBeHidden();
+    expect(await active(page)).toBe('start');
+    await page.keyboard.press('ArrowDown');
     await expect.poll(() => active(page)).toBe('horizon');
     await expect(page).toHaveURL(/#horizon$/);
   });

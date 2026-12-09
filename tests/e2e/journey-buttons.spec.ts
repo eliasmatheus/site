@@ -66,10 +66,13 @@ const shows = (page: Page, selector: string) =>
     if (!a) return 0;
     const r = a.getBoundingClientRect();
     if (r.bottom <= 0 || r.top >= innerHeight || r.right <= 0 || r.left >= innerWidth) return 0;
+    // Visibility is inherited and a child can turn it back on (the stage is hidden in CSS while
+    // its layers show): the element's own computed value is the one that counts.
+    if (getComputedStyle(a).visibility !== 'visible') return 0;
     let op = 1;
     for (let e: HTMLElement | null = a; e; e = e.parentElement) {
       const cs = getComputedStyle(e);
-      if (cs.visibility === 'hidden' || cs.display === 'none') return 0;
+      if (cs.display === 'none') return 0;
       op *= Number(cs.opacity);
     }
     return op;
@@ -128,6 +131,59 @@ test.describe('Horizon, the first stop', () => {
         { timeout: 60_000 },
       )
       .toBe(true);
+  });
+});
+
+test.describe('Start the journey', () => {
+  test('plays his walk to the tower, the same as one scroll gesture', async ({ page }, info) => {
+    test.setTimeout(240_000);
+    const touch = info.project.use.hasTouch === true;
+    await page.goto('/journey');
+    await expect(page.locator('[data-stage]')).toHaveAttribute('data-active', 'start');
+    const [first, walked] = await stopsFor(page);
+    await recordScroll(page);
+    await press(page, 'Start the journey', touch);
+    // The walk is a point of no return: one gesture plays it by itself to the second stop.
+    await expect.poll(() => scrollTop(page), { timeout: 60_000 }).toBe(walked);
+    const path = await takeScroll(page);
+    expect(path.filter((y) => y > (first ?? 0) && y < (walked ?? 0)).length).toBeGreaterThan(5);
+    await expect(page.getByRole('heading', { name: 'To the stars' })).toBeHidden();
+    await expect(page).toHaveURL(/\/journey$/);
+    // The next gesture flies on to Saturn, as a scroll would.
+    await page.keyboard.press('ArrowDown');
+    await expect
+      .poll(() => page.locator('[data-stage]').getAttribute('data-active'), { timeout: 60_000 })
+      .toBe('horizon');
+  });
+
+  test('a wheel gesture on the first frame lands where the button does', async ({ page }, info) => {
+    test.skip(info.project.use.hasTouch === true, 'wheel: desktop');
+    test.setTimeout(240_000);
+    await page.goto('/journey');
+    await expect(page.locator('[data-stage]')).toHaveAttribute('data-active', 'start');
+    const [, walked] = await stopsFor(page);
+    await page.mouse.move(200, 200);
+    await page.mouse.wheel(0, 120);
+    await expect.poll(() => scrollTop(page), { timeout: 60_000 }).toBe(walked);
+  });
+
+  test('takes clicks over the door, while the journey fades in', async ({ page }, info) => {
+    test.setTimeout(240_000);
+    const touch = info.project.use.hasTouch === true;
+    await page.goto('/');
+    await page.locator('#door').scrollIntoViewIfNeeded();
+    const [first, walked] = await stopsFor(page);
+    // Half a screen above the journey: the stage is half in, over the door.
+    const h = await page.evaluate(() => innerHeight);
+    await jumpTo(page, (first ?? 0) - Math.round(h * 0.2));
+    await expect(page.locator('[data-stage]')).toHaveAttribute('data-entering', '');
+    await expect.poll(() => shows(page, 'a.start'), { timeout: 30_000 }).toBeGreaterThan(0.3);
+    expect(await takesClicks(page, 'a.start')).toBe(true);
+    // From above the journey a gesture goes to its first stop; the next plays the walk.
+    await press(page, 'Start the journey', touch);
+    await expect.poll(() => scrollTop(page), { timeout: 60_000 }).toBe(first);
+    await press(page, 'Start the journey', touch);
+    await expect.poll(() => scrollTop(page), { timeout: 60_000 }).toBe(walked);
   });
 });
 
