@@ -160,3 +160,17 @@ Diferenças que ficam, de propósito:
 - **Acabamento:** os anéis e as galáxias do 09 são pintados, mais lisos e com mais detalhe do que o shader desenha.
 
 Comparação lado a lado: `docs/screens/wormhole-08-09/`.
+
+### Segunda rodada, depois da revisão independente da PR #106 (09/12/2026)
+
+A revisão reprovou o visual da primeira rodada (comparações dela em `reference/journal/capturas/2026-12-09/review106-*.jpg`, fora do repositório): o túnel era uma teia de raios e anéis brancos grossos; o quadro de repouso em `CALM_END` era um clarão azul com leque de raios, a mesma composição do print do Elias; a esfera ficava atrás do título em 1440x900 e 1920x1080; o fade do túnel claro sobre a esfera escura dava um salto de brilho; o título ficava por cima dos quadros mais carregados; e o túnel custava bem mais.
+
+- **A esfera ao lado do título, de verdade.** O lugar dela sai da caixa do texto do primeiro beat, medida no DOM (o texto, não o bloco de largura total), relativa ao meio do canvas. Ela fica no espaço livre à direita; onde não cabe (celular, telas mais quadradas), acima do título. A borda é vidro: uma linha fina que pega a luz em dois pontos e some entre eles, uma segunda borda suave por dentro e um reflexo leve. Os arcos de estrelas lenteadas ficam entre 1,01 e 1,35 raio.
+- **O mergulho com perspectiva contínua.** A esfera vira a boca do túnel: ela vai ao meio e cresce até a boca (raio 0,74 da altura no desktop, 0,62 no celular), e o túnel aparece dentro dela enquanto cresce, com o universo correndo do lado de fora. Não há mais fade sobre a tela inteira. O título sai quando o mergulho começa.
+- **O túnel de vidro.** Faixas acetinadas em volta do tubo, cada uma menor que a anterior, iluminadas pelo fundo branco-azulado; realce de vidro onde a faixa vira para a luz; galáxias esticadas em volta das paredes com faixas de poeira largas; âmbar de um lado e azul-prata do outro. A ondulação das faixas é uma soma de senos: com ruído, apareciam costuras onde o hash da grade dava valores diferentes em células vizinhas. O tranco acende o fundo do túnel em vez de velar a tela.
+- **O quadro de repouso.** Na segunda metade da calmaria o fundo se abre para o céu parado: em `CALM_END` vemos o céu com a estrela e o flare, e os últimos anéis do tubo em volta, perto das bordas. É a ponte entre o 09 e o 10. A estrela agora começa a aparecer na calmaria (`TUNNEL_END + 0.01`) e está inteira na parada seguinte, o céu parado sem o tubo.
+- **O tempo no piloto automático.** O deslize vai em duas paradas com suavização, então o mergulho ficou mais curto (até `MOUTH_AT + 0.01`) e a calmaria começa em `TUNNEL_END`: o túnel cheio fica na tela de cerca de 1 s a 3 s dos 5 s.
+- **Custo.** Cada pixel desenha só o que mostra: o planeta só fora da esfera, o céu do outro lado só dentro dela, o túnel só dentro da boca. O túnel usa 2 fbm e 1 `stars2`, e a faixa de fora, 1 fbm e 1 `stars2`. Medido no mesmo navegador (Chromium com Metal, mediana de 20 quadros, ms por quadro), main, primeira rodada, segunda rodada: no celular (1170x2532), boca 2,06, 1,84, 1,65; mergulho 3,35, 5,47, 2,77; túnel 4,29, 3,90, 1,99; repouso 4,29, 3,96, 2,81. No desktop (1920x1080), túnel 3,11, 2,90, 1,48.
+- **Desacoplado do buraco negro.** O lado de dentro da esfera olha numa direção fixa (`FAR_FW`, a do céu parado), não mais na câmera do buraco negro (`holeCam()`).
+
+Comparação: `docs/screens/wormhole-08-09/*-v2.jpg`.
