@@ -53,7 +53,7 @@ Protótipos em `reference/prototype/` (`landing-orbit.html`, `black-hole.html`).
 A nova narrativa é a direção. O que não fizer mais sentido do que já foi feito pode ser descartado. Uma PR por passo, em stack.
 
 - [x] Horizon v3, a partida: Saturno contra a luz com o flare no pan, o wormhole revelado aos poucos, o túnel visto da borda, a calmaria, o universo parado (Ato I). A porta da landing também troca o buraco negro pelo planeta. Falta medir o LCP com a máquina tranquila.
-- [ ] Horizon v3, o buraco negro: a estrela que vira buraco negro, a órbita sobre o disco, a queda, a tempestade de partículas e fagulhas, o apagão, a ejeção, a paz (Ato II).
+- [ ] Horizon v3, o buraco negro: a estrela que vira buraco negro, a órbita sobre o disco, a queda, a tempestade de partículas e fagulhas, o apagão, a ejeção, a paz (Ato II). A estrela e a órbita entraram na #31 (07/12/2026); da queda até a paz é a #32.
 - [x] Piloto automático no ponto de não retorno (engine), com rewind na ida e corte em reduced motion (#30). Primeiro uso: o túnel do wormhole na Horizon, 5 s. Falta ver a inércia num iPhone real.
 - [ ] The fall v4, a chegada: a colmeia cúbica, o poço, zero G, a fresta, o quarto do Elias e a interação (Ato III, momentos 11 a 14).
 - [ ] The fall v4, a escolha: quartos em todas as direções, a seleção de personagem no notebook (dev, civil, aeronáutico) como quest que falha, o rádio em língua inventada, a missão (Ato III, momentos 15 a 18).

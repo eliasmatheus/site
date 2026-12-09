@@ -1,14 +1,15 @@
 ---
 /**
  * Horizon: the journey opens at a ringed planet. Scroll plays it: a wormhole, its tunnel, a
- * calm, a still sky, then a black hole, the arrival at the Off-axis view and a first-person
- * fall with instruments and alerts.
+ * calm, a still sky with a star in it; the star swells into a glow and comes into focus as a
+ * black hole at the Off-axis view; the camera skims over its disk, then a first-person fall
+ * with instruments and alerts.
  * src/scenes/horizon/controller.ts draws it (WebGL shader + a 2D lens flare); the beats and
- * the camera come from src/scenes/horizon/beats.ts.
+ * the camera come from src/scenes/horizon/beats.ts and frame.ts.
  *
  * Before the shader is ready, and without WebGL or JS, stills stand in: the shader's own
- * first frame of the ringed planet, then a CSS black hole once past the departure. Every line of copy stays
- * readable.
+ * first frame of the ringed planet, then in CSS the star, the black hole and its disk seen
+ * from just above. Every line of copy stays readable.
  */
 import { horizon } from '../../content/horizon';
 
@@ -18,7 +19,9 @@ const centered = new Set([0, 3]);
 <section class="horizon" data-scene="horizon" aria-labelledby="horizon-title">
   <div class="sky" data-shake>
     <div class="still planet" aria-hidden="true"></div>
+    <div class="still star" aria-hidden="true"></div>
     <div class="still hole" aria-hidden="true"></div>
+    <div class="still disk" aria-hidden="true"></div>
     <canvas class="gl" data-gl role="img" aria-label={horizon.label}></canvas>
     <canvas class="fx" data-fx aria-hidden="true"></canvas>
   </div>
@@ -123,7 +126,34 @@ const centered = new Set([0, 3]);
     }
   }
 
-  /* The still black hole, past the wormhole: a shadow, a hot ring and a flat disk. */
+  /* Past the wormhole, a still sky with one bright star in it: a point, a glow, four rays. */
+  .star {
+    /* Where the star sits: where the still black hole will be, so it turns into it in place. */
+    --x: 70%;
+    --y: 38%;
+
+    opacity: 0;
+    background:
+      radial-gradient(circle at var(--x) var(--y), #fff7e8 0 2px, transparent 3px),
+      radial-gradient(circle at var(--x) var(--y), rgb(255 220 170 / 0.45), transparent 4vmin),
+      linear-gradient(
+          to right,
+          transparent calc(var(--x) - 9vmin),
+          rgb(255 230 190 / 0.35) var(--x),
+          transparent calc(var(--x) + 9vmin)
+        )
+        0 calc(var(--y) - 0.5px) / 100% 1px no-repeat,
+      linear-gradient(
+          to bottom,
+          transparent calc(var(--y) - 6vmin),
+          rgb(255 230 190 / 0.3) var(--y),
+          transparent calc(var(--y) + 6vmin)
+        )
+        calc(var(--x) - 0.5px) 0 / 1px 100% no-repeat,
+      #040508;
+  }
+
+  /* The still black hole, once the star is in focus: a shadow, a hot ring and a flat disk. */
   .hole {
     opacity: 0;
     background:
@@ -143,6 +173,30 @@ const centered = new Set([0, 3]);
       radial-gradient(ellipse at 70% 38%, rgb(255 160 80 / 0.12), transparent 45%), #040508;
   }
 
+  /*
+   * The still disk from just above: the shadow on the horizon with the disk's light around it,
+   * and below it the gas, gold far off and cream close by, filling the lower half.
+   */
+  .disk {
+    opacity: 0;
+    background:
+      radial-gradient(circle at 42% 30%, #000 0 12vmin, transparent 12.3vmin),
+      radial-gradient(
+        circle at 42% 30%,
+        rgb(255 236 200 / 0.9) 12.3vmin,
+        rgb(255 196 130 / 0.35) 14.5vmin,
+        transparent 24vmin
+      ),
+      linear-gradient(
+        to bottom,
+        transparent 0 38%,
+        rgb(120 80 45 / 0.6) 44%,
+        rgb(205 160 105 / 0.8) 60%,
+        rgb(232 205 165 / 0.85) 100%
+      ),
+      #040508;
+  }
+
   /* Coming from the landing, the stage fades in black over the door like a cinema going
      dark; the first line waits for the dark to settle, then fades up. */
   .copy {
@@ -154,11 +208,13 @@ const centered = new Set([0, 3]);
     transition: opacity 0.2s ease;
   }
 
-  .horizon[data-past] .planet {
+  .horizon[data-still]:not([data-still='planet']) .planet {
     opacity: 0;
   }
 
-  .horizon[data-past] .hole {
+  .horizon[data-still='star'] .star,
+  .horizon[data-still='hole'] .hole,
+  .horizon[data-still='disk'] .disk {
     opacity: 1;
   }
 
@@ -487,7 +543,12 @@ const centered = new Set([0, 3]);
       width: calc(100% - 32px);
     }
 
-    /* On a phone the still black hole sits above the copy, centered. */
+    /* On a phone the still black hole sits above the copy, centered, and the star with it. */
+    .star {
+      --x: 50%;
+      --y: 34%;
+    }
+
     .hole {
       background:
         radial-gradient(circle at 50% 34%, #000 0 12vmin, transparent 12.3vmin),

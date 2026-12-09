@@ -11,7 +11,9 @@
  *
  * Stars are drawn as GPU points about a pixel wide whatever the zoom (a long lens does not
  * make stars bigger), brighter and a touch larger for low magnitudes, coloured by B-V, hidden
- * behind the planet and dimmed behind the rings.
+ * behind the planet and dimmed behind the rings. Near the wormhole they are bent the way the
+ * shader bends the rest of the sky (lensUv in shader.ts): pushed out along the radius, the
+ * exact inverse of that law, so the catalogue and the procedural stars stay one sky.
  */
 const VERTEX = `
 attribute vec3 aDir;
@@ -19,11 +21,20 @@ attribute float aMag;
 attribute float aBv;
 uniform vec3 uCam, uFw, uRt, uUp;
 uniform float uFov, uAspect, uPx, uGain;
+uniform vec2 uWormC; uniform float uWormR;
 varying vec3 vCol;
 varying float vA;
 void main(){
   float depth = dot(aDir, uFw);
   vec2 s = vec2(dot(aDir, uRt), dot(aDir, uUp)) / max(depth, 1e-4) / uFov;
+  // The wormhole's lens: a star at distance sigma from its center shows at rho, where
+  // rho - k R^2 / rho = sigma (k = 0.85), always outside the sphere.
+  if (uWormR > 0.0) {
+    vec2 d = s - uWormC;
+    float sigma = length(d);
+    float rho = 0.5 * (sigma + sqrt(sigma * sigma + 3.4 * uWormR * uWormR));
+    s = uWormC + (sigma > 1e-6 ? d / sigma : vec2(0.0, 1.0)) * rho;
+  }
   gl_Position = depth > 0.0 ? vec4(s.x * 2.0 / uAspect, s.y * 2.0, 0.0, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
   // Behind the planet (radius 1 at the origin) a star is hidden; behind the rings, dimmed.
   float b = dot(uCam, aDir);
@@ -66,7 +77,13 @@ export interface StarView {
 export interface Starfield {
   /** True once the catalogue is loaded and drawable. */
   ready(): boolean;
-  draw(view: StarView, aspect: number, px: number, gain: number): void;
+  draw(
+    view: StarView,
+    aspect: number,
+    px: number,
+    gain: number,
+    worm?: { x: number; y: number; r: number },
+  ): void;
 }
 
 /** The catalogue, fetched once per page: the renderer is rebuilt each time the scene returns. */
@@ -116,6 +133,8 @@ export function createStarfield(gl: WebGLRenderingContext, url: string): Starfie
     aspect: un('uAspect'),
     px: un('uPx'),
     gain: un('uGain'),
+    wormC: un('uWormC'),
+    wormR: un('uWormR'),
   };
   let count = 0;
   void catalogue(url)
@@ -131,7 +150,7 @@ export function createStarfield(gl: WebGLRenderingContext, url: string): Starfie
 
   return {
     ready: () => count > 0,
-    draw(view, aspect, px, gain) {
+    draw(view, aspect, px, gain, worm) {
       if (!count || gain <= 0.001) return;
       gl.useProgram(program);
       gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
@@ -149,6 +168,8 @@ export function createStarfield(gl: WebGLRenderingContext, url: string): Starfie
       gl.uniform1f(u.aspect, aspect);
       gl.uniform1f(u.px, px);
       gl.uniform1f(u.gain, gain);
+      gl.uniform2f(u.wormC, worm?.x ?? 0, worm?.y ?? 0);
+      gl.uniform1f(u.wormR, worm?.r ?? 0);
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.ONE, gl.ONE);
       gl.drawArrays(gl.POINTS, 0, count);
