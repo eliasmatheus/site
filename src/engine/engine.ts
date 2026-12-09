@@ -246,9 +246,7 @@ export function createEngine(opts: EngineOptions): Engine {
       el.style.filter = s.filter;
       el.style.setProperty('--r', `${s.radius}px`);
       el.style.pointerEvents = s.interactive ? 'auto' : 'none';
-      // A scene the camera has passed but that still shows (fading out in a flight) keeps its
-      // way on (a[data-journey-next], Stage.astro) working: the rest of it takes no clicks.
-      el.inert = !s.interactive && !(s.visible && j < loc.f);
+      el.inert = !s.interactive;
       const p = sceneProgress(tl, y, j);
       el.style.setProperty('--p', p.toFixed(4));
       const id = placements[j]?.id;
