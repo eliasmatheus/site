@@ -67,7 +67,7 @@ vec3 skyDir(vec3 d){
   vec3 c = stars(d) * 0.9;
   vec2 q = d.xz / (1.25 + d.y);
   float neb = pow(fbm(q * 3.0 + 11.0), 6.0) * smoothstep(0.35, 0.85, dot(d, normalize(vec3(-0.9, 0.25, 0.2))));
-  c += vec3(0.95, 0.78, 0.62) * neb * 0.7 + vec3(0.45, 0.55, 0.75) * pow(fbm(q * 4.0 - 4.0), 7.0) * 0.12;
+  c += vec3(0.95, 0.78, 0.62) * neb * 0.7;
   vec3 cell = floor(d * 12.0), f = fract(d * 12.0) - 0.5;
   c += vec3(1.0, 0.82, 0.62) * step(0.96, hash(cell + 21.0)) * exp(-dot(f, f) * 400.0) * 0.5;
   return c;
@@ -88,7 +88,7 @@ float fbmAA(vec2 p, float fw){
   float s = 0.0, a = 0.5, f = 1.0;
   for (int i = 0; i < 4; i++){
     float k = clamp(1.5 - fw * f * 1.5, 0.0, 1.0);
-    s += a * mix(0.5, noise(p), k);
+    s += a * (k > 0.0 ? mix(0.5, noise(p), k) : 0.5);
     p *= 2.03; f *= 2.03; a *= 0.5;
   }
   return s;
@@ -103,6 +103,10 @@ const float ISCO = 3.0;
 // pixel's footprint on the disk across the radius, fa along the orbit (in radii). Up close
 // (uNear), the camera skimming over it, the streaks turn into banks of cloud rushing past.
 vec3 disk(vec3 hit, float rr, vec3 rayDir, vec3 cam, float fp, float fa, out float alpha){
+  float edge = smoothstep(ISCO - 0.45, ISCO + 0.25, rr);
+  float fade = 1.0 - smoothstep(6.5, 14.0, rr);
+  alpha = 0.0;
+  if (edge * fade < 0.002) return vec3(0.0);
   float spin = uTime * 2.4 / pow(rr, 1.5);
   float phi = atan(hit.z, hit.x) - spin;
   vec2 ring = vec2(cos(phi), sin(phi));
@@ -114,9 +118,7 @@ vec3 disk(vec3 hit, float rr, vec3 rayDir, vec3 cam, float fp, float fa, out flo
   float clumps = fbmAA(ring * 7.0 + rr * 1.6 - uTime * 0.08, max(fp * 1.6, fr * 7.0));
   float n = streak * 0.5 + fine * 0.35 + clumps * 0.35;
   // Emission: brightest just outside the innermost stable orbit, falling as r^-2.
-  float edge = smoothstep(ISCO - 0.45, ISCO + 0.25, rr);
   float emit = pow(ISCO / rr, 2.0) * edge;
-  float fade = 1.0 - smoothstep(6.5, 14.0, rr);
   vec3 orbit = normalize(vec3(-hit.z, 0.0, hit.x));
   float beta = sqrt(0.5 / rr);
   float dop = 1.0 / (1.0 - beta * dot(orbit, -normalize(rayDir)));
@@ -162,6 +164,13 @@ vec3 hole(vec2 uv0){
   vec3 col = vec3(0.0);
   vec3 p = cam;
   vec3 hv = cross(p, v); float h2 = dot(hv, hv);
+  // A ray that passes further than 20 radii never meets the disk (it ends at 15) and is only
+  // bent a little: turn it towards the hole by the weak-field angle, 2 / b, and skip the march.
+  // From far away that is nearly every pixel; only the hole's own neighbourhood is marched.
+  if (h2 > 400.0) {
+    vec3 toward = -cam - dot(-cam, v) * v;
+    return skyDir(normalize(v + normalize(toward) * 2.0 / sqrt(h2)));
+  }
   float a = 0.0; bool captured = false;
   float haze = 0.0;
   // A pixel's angle, and the path travelled: a pixel's width at the disk is about their product.
@@ -171,7 +180,9 @@ vec3 hole(vec2 uv0){
     if (float(i) >= uSteps) break;
     float r2 = dot(p, p), r = sqrt(r2);
     if (r < 1.0) { captured = true; break; }
-    if (r > uDist + 10.0 && dot(p, v) > 0.0) break;
+    // Outward bound and past the disk (and its glow), nothing more to meet: what is left of
+    // the bending is small.
+    if (dot(p, v) > 0.0 && r > max(16.0, min(uDist + 10.0, 24.0))) break;
     float dt = r > 24.0 ? 0.12 * r : clamp(0.08 * r, 0.035, 1.6);
     // Diffuse glow: light scattered by gas just above and below the inner disk.
     float rr0 = length(p.xz);
