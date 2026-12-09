@@ -224,6 +224,19 @@ const length = createTimeline(SCENES, MODE_CONFIG.fly).length;
     pointer-events: none !important;
   }
 
+  /* The way on works wherever it shows, on a scene fading out of a flight too (engine.ts). */
+  :global(html.js) .stage > :global([data-scene]) :global(a[data-journey-next]) {
+    pointer-events: auto;
+  }
+
+  /*
+   * Except the way in ("Start the journey"): once it shows over the door it works, like the
+   * door's own link under it. Both move on as one scroll gesture would (data-journey-next).
+   */
+  .stage[data-entering] :global(a[data-journey-next]) {
+    pointer-events: auto !important;
+  }
+
   :global(html.js) .stage {
     position: sticky;
     top: 0;
