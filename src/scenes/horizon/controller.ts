@@ -271,6 +271,17 @@ const between = (a: Key, b: Key, t: number): Key => ({
 });
 
 /**
+ * Where the wormhole is in the planet's sky: a little above the heading out of the last take,
+ * so it shows above the title when it first appears ((phone ? 0.26 : 0.2) of the screen's
+ * height with the way out's lens) and comes to the middle as the camera turns to it.
+ */
+const wormDir = (phone: boolean): V3 => {
+  const { ahead } = UNDER;
+  const lift = (phone ? 0.26 : 0.2) * 0.52 * (phone ? 1.5 : 1);
+  return norm(add(ahead, scale(basis(ahead, 0).up, lift)));
+};
+
+/**
  * The camera operator on board: the ship's position is the flight's, but the operator pans
  * and zooms on their own, smoothly and a little late, like a documentary. A cut resets them.
  */
@@ -336,10 +347,13 @@ function saturnView(
     // From under the rings they glow with the light coming through.
     gain = [1, 2, 1];
   } else {
+    // The way out, then on through the same sky towards the wormhole: it waits a little above
+    // the heading, and the camera turns to face it as it grows (beyond).
     const c = ease((f.shot2 - UNDER_END) / (1 - UNDER_END));
     const { last, ahead } = UNDER;
     pos = add(last.pos, scale(ahead, 7 * c * c));
     want = norm(lerp3(last.fw, ahead, c));
+    want = norm(lerp3(want, wormDir(phone), ease(f.beyond)));
     wantFov = (last.fov + (0.52 - last.fov) * c) * (phone ? 1.5 : 1);
     roll = last.roll * (1 - c) - 0.07 * c;
     gain = [1, 1, 1 - c];
@@ -427,11 +441,21 @@ function departureLayout(
 ): Layout {
   const phone = aspect < 0.8;
   const near = Math.pow(f.approach, 2.4);
+  const saturn = saturnView(f, aspect, look, op, dt);
+  // The wormhole in the planet's sky, seen through its camera: from the way out on, a tiny
+  // bright point above the title that grows to fill the view as the camera turns to it.
+  const w = wormDir(phone);
+  const z = dot(w, saturn.fw);
+  const shows = f.shot2 >= UNDER_SHARE && z > 0.05;
   return {
-    saturn: saturnView(f, aspect, look, op, dt),
-    // Past the planet, a tiny bright point ahead, above the title, settles in the middle as
-    // it grows to fill the view.
-    worm: { x: 0, y: (phone ? 0.26 : 0.2) * (1 - near), r: 0.004 + near * 1.9 },
+    saturn,
+    worm: shows
+      ? {
+          x: dot(w, saturn.rt) / z / saturn.fov,
+          y: dot(w, saturn.up) / z / saturn.fov,
+          r: 0.004 + near * 1.9,
+        }
+      : { x: 100, y: 100, r: 0 },
     // Inside, we are near the right wall looking at the far end, up and to the left; the calm
     // drifts us towards the middle.
     tunnel: { x: -0.3 * (1 - f.calm * 0.8), y: 0.16 * (1 - f.calm * 0.8) },
@@ -587,12 +611,14 @@ function buildRenderer(
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       gl.disableVertexAttribArray(loc);
       if (catalog && program === departure) {
-        const gain = sv.exposure * f.planet * f.dawn * f.warp;
+        // The real sky stays up from the planet to the wormhole's mouth.
+        const gain = sv.exposure * f.dawn * f.warp * (1 - f.inside);
         starfield?.draw(
           { cam: sv.pos, fw: sv.fw, rt: sv.rt, up: sv.up, fov: sv.fov },
           w / h,
           (w / Math.max(1, canvas.clientWidth)) * 1.25,
           gain,
+          lay.worm,
         );
       }
       return true;
@@ -816,8 +842,9 @@ const horizonScene: SceneController = ({ el, mode }) => {
     const ship = lay.saturn.ship;
     if (ship && f.planet > 0.01)
       drawShip(fx, w / 2 + ship.x * h, h / 2 - ship.y * h, ship.r * h, ship.lx, ship.ly);
-    // At the planet, the flare belongs to the Sun; the camera's moves carry it across the lens.
-    if (f.planet > 0.01) {
+    // In the planet's sky (up to the wormhole's mouth) the flare belongs to the Sun; the
+    // camera's moves carry it across the lens.
+    if (f.inside < 0.99 && f.warp > 0.5) {
       const sun = lay.saturn.sun;
       if (sun.seen > 0.01) {
         flare(
@@ -826,7 +853,7 @@ const horizonScene: SceneController = ({ el, mode }) => {
           h / 2 - sun.y * h,
           w,
           h,
-          f.planet * f.dawn * sun.seen,
+          (1 - f.inside) * f.dawn * sun.seen,
           lay.saturn.unit * h,
         );
       }

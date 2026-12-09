@@ -246,10 +246,21 @@ vec3 tunnel(vec2 uv){
   return mix(c, stillSky(uv * 0.9 + vec2(uPan * 0.4, 0.0)), uStill);
 }
 
+// The wormhole bends our sky: a star seen near the sphere is really further in, pushed out
+// along the radius (the same law the catalogue's stars follow, starfield.ts).
+vec2 lensUv(vec2 uv){
+  vec2 d = uv - uWormC;
+  float r = length(d);
+  if (uWormR <= 0.0 || r <= uWormR) return uv;
+  return uv - d / r * uWormR * uWormR / r * 0.85;
+}
+
 // A wormhole is a sphere: through it, another galaxy, squeezed towards its edge; around it,
 // our own stars bent outward, flicking past its rim. From far it is only a lens; its light
 // shows as it comes closer.
-vec3 wormhole(vec2 uv){
+vec3 wormhole(vec2 uv, vec3 sky){
+  // Not out yet (the camera is still at the planet): only the sky.
+  if (uWormR <= 0.0) return sky;
   vec2 d = uv - uWormC;
   float R = uWormR;
   float r = length(d) / R;
@@ -270,11 +281,9 @@ vec3 wormhole(vec2 uv){
     col += vec3(0.9, 0.93, 1.0) * pow(smoothstep(0.96, 1.0, r), 4.0) * 0.5 * (0.3 + 0.7 * uReveal);
     col = mix(col, tunnel(d / R * 0.9), uIn);
   } else {
-    // Lensing outside: stars near the sphere are pushed out along the radius, and close to the
-    // rim they smear into thin, quick flashes.
-    vec2 bent = uv - around * R * R / length(d) * 0.85;
-    col = stars2(bent, 60.0) + stars2(bent + 1.7, 140.0) * 0.6;
-    col += vec3(0.25, 0.3, 0.45) * pow(fbm(bent * 1.4 + 2.0), 3.0) * 0.18;
+    // Outside: our own sky (the planet's, bent by lensUv), and close to the rim its stars
+    // smear into thin, quick flashes.
+    col = sky;
     float near = exp(-(r - 1.0) * 6.0);
     col += stars2(vec2(a * 9.0 + uClock * 0.3, log(r) * 3.0), 14.0) * near * 2.2 * uReveal;
     col += vec3(0.85, 0.88, 1.0) * exp(-(r - 1.0) * 14.0) * 0.06;
@@ -356,7 +365,8 @@ vec3 saturn(vec2 uv){
   vec3 ro = uSCam;
   vec3 rd = normalize(uSFw + uSFov * (uv.x * uSRt + uv.y * uSUp));
   vec3 L = uSunDir;
-  vec3 col = pointStars(rd);
+  vec2 ul = lensUv(uv);
+  vec3 col = pointStars(normalize(uSFw + uSFov * (ul.x * uSRt + ul.y * uSUp)));
   // The planet.
   float ts = hitPlanet(ro, rd);
   // The rings.
@@ -440,10 +450,11 @@ vec3 saturn(vec2 uv){
   return col;
 }
 
+// One sky from the planet to the wormhole's mouth: the planet's camera keeps flying, and the
+// wormhole grows in the same sky, bending its stars, until we are inside.
 vec3 departure(vec2 uv){
-  vec3 col = wormhole(uv);
-  if (uPlanet > 0.001) col = mix(col, saturn(uv), uPlanet);
-  return col;
+  vec3 sky = uIn < 0.999 ? saturn(uv) : vec3(0.0);
+  return wormhole(uv, sky);
 }
 `;
 

@@ -66,6 +66,8 @@ export interface HorizonFrame extends Framing {
   shot2: number;
   /** Approaching the wormhole, 0 far to 1 at its mouth. */
   approach: number;
+  /** Past the planet to the wormhole's mouth, linear, 0 to 1 (the camera turns to face it). */
+  beyond: number;
   /** How much of the wormhole shows, 0 (a faint lens) to 1 (all its light). */
   reveal: number;
   /** 0 outside the sphere, 1 in the tunnel. */
@@ -165,6 +167,7 @@ export function horizonFrame(p: number, aspect: number): HorizonFrame {
     flight: clamp(p / PLANET_END, 0, 1),
     shot2: clamp((p - PAN_END) / (PLANET_END - PAN_END), 0, 1),
     approach: smooth(PLANET_END - 0.01, MOUTH_AT, p),
+    beyond: clamp((p - PLANET_END) / (MOUTH_AT - PLANET_END), 0, 1),
     reveal: smooth(PLANET_END, MOUTH_AT - 0.015, p),
     inside: smooth(MOUTH_AT - 0.012, MOUTH_AT + 0.012, p),
     turbulence:

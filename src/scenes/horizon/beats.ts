@@ -22,6 +22,8 @@ export const PAN_END = 0.1;
 export const PLANET_END = 0.25;
 /** A tiny point ahead grows into the wormhole, revealed a little at a time, until its mouth. */
 export const MOUTH_AT = 0.35;
+/** Between the two: the wormhole a small sphere, bending the planet's stars round it. */
+export const WORM_SMALL = 0.285;
 /** Inside: the tunnel seen from near its wall, shaking. */
 export const TUNNEL_END = 0.42;
 /** The calm: speed falls away, the center opens. */
@@ -77,7 +79,10 @@ export const HORIZON_STOPS: readonly number[] = [
   PAN_END - 0.001,
   take(CLOSE_SHARE) - 0.002,
   take(UNDER_SHARE) - 0.002,
-  0.3,
+  // The wormhole in the planet's sky: a tiny point once the camera has turned out, then a
+  // small sphere bending the stars round it, then its mouth.
+  PLANET_END,
+  WORM_SMALL,
   MOUTH_AT,
   TUNNEL_END,
   CALM_END,
