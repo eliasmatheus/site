@@ -45,6 +45,17 @@ describe('the departure', () => {
     expect(horizonFrame(MOUTH_AT + 0.02, 1.6).inside).toBe(1);
   });
 
+  it("holds the whole sphere at the mouth's stop, then plunges into it", () => {
+    // Keyframe 08: the sphere waits beside the title; no tunnel shows through it yet.
+    const mouth = horizonFrame(MOUTH_AT, 1.6);
+    expect(mouth.inside).toBe(0);
+    expect(mouth.enter).toBe(0);
+    expect(mouth.turbulence).toBe(0);
+    // The plunge is the first moment of the autopilot, not a stop of its own.
+    expect(horizonFrame(MOUTH_AT + 0.008, 1.6).enter).toBeGreaterThan(0.3);
+    expect(horizonFrame(MOUTH_AT + 0.016, 1.6).enter).toBe(1);
+  });
+
   it('reveals the wormhole a little at a time', () => {
     let last = -1;
     for (let p = PLANET_END; p <= MOUTH_AT; p += 0.005) {

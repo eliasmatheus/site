@@ -282,6 +282,16 @@ const wormDir = (phone: boolean): V3 => {
 };
 
 /**
+ * Where the wormhole settles at its mouth's stop, in screen units (fractions of the height),
+ * and how big: keyframe 08, a large dark sphere to the right of the title. Upright, there is
+ * no room beside it: the sphere sits above the title instead.
+ */
+const wormSpot = (aspect: number): { x: number; y: number; r: number } =>
+  aspect < 0.8
+    ? { x: 0, y: 0.2, r: 0.17 }
+    : { x: Math.max(0, Math.min(0.3, aspect / 2 - 0.6)), y: 0.03, r: 0.27 };
+
+/**
  * The camera operator on board: the ship's position is the flight's, but the operator pans
  * and zooms on their own, smoothly and a little late, like a documentary. A cut resets them.
  */
@@ -353,9 +363,16 @@ function saturnView(
     const { last, ahead } = UNDER;
     pos = add(last.pos, scale(ahead, 7 * c * c));
     want = norm(lerp3(last.fw, ahead, c));
-    want = norm(lerp3(want, wormDir(phone), ease(f.beyond)));
     wantFov = (last.fov + (0.52 - last.fov) * c) * (phone ? 1.5 : 1);
     roll = last.roll * (1 - c) - 0.07 * c;
+    // Aimed a little off the wormhole, so it settles beside the title (wormSpot); the plunge
+    // brings it to the middle.
+    const wd = wormDir(phone);
+    const spot = wormSpot(aspect);
+    const off = (1 - ease(f.enter)) * wantFov;
+    const wb = basis(wd, roll);
+    const aim = norm(sub(wd, add(scale(wb.rt, spot.x * off), scale(wb.up, spot.y * off))));
+    want = norm(lerp3(want, aim, ease(f.beyond)));
     gain = [1, 1, 1 - c];
   }
   want = norm(add(want, [look.x * 0.02, look.y * 0.015, 0]));
@@ -430,6 +447,7 @@ interface Layout {
   saturn: SaturnView;
   worm: { x: number; y: number; r: number };
   tunnel: { x: number; y: number };
+  cockpit: readonly [number, number, number];
 }
 
 function departureLayout(
@@ -440,7 +458,9 @@ function departureLayout(
   dt: number,
 ): Layout {
   const phone = aspect < 0.8;
-  const near = Math.pow(f.approach, 2.4);
+  // Grows to keyframe 08's size by the mouth's stop, then the plunge fills the view with it.
+  const spot = wormSpot(aspect);
+  const size = (0.004 + (spot.r - 0.004) * Math.pow(f.approach, 1.6)) * Math.pow(9, f.enter ** 1.5);
   const saturn = saturnView(f, aspect, look, op, dt);
   // The wormhole in the planet's sky, seen through its camera: from the way out on, a tiny
   // bright point above the title that grows to fill the view as the camera turns to it.
@@ -453,12 +473,18 @@ function departureLayout(
       ? {
           x: dot(w, saturn.rt) / z / saturn.fov,
           y: dot(w, saturn.up) / z / saturn.fov,
-          r: 0.004 + near * 1.9,
+          r: size,
         }
       : { x: 100, y: 100, r: 0 },
-    // Inside, we are near the right wall looking at the far end, up and to the left; the calm
-    // drifts us towards the middle.
-    tunnel: { x: -0.3 * (1 - f.calm * 0.8), y: 0.16 * (1 - f.calm * 0.8) },
+    // Inside, near the left wall: the far end shows a little right of center (keyframe 09;
+    // upright, a little low). The calm drifts us towards the middle.
+    tunnel: {
+      x: (phone ? 0.02 : 0.26) * (1 - f.calm * 0.85),
+      y: (phone ? -0.15 : 0.08) * (1 - f.calm * 0.85),
+    },
+    // The ship's window frame along the bottom: its top edge's height over the bottom, its
+    // half width and center (fractions of the height).
+    cockpit: phone ? [0.15, 0.16, 0] : [0.085, 0.5, -0.06],
   };
 }
 
@@ -600,6 +626,7 @@ function buildRenderer(
       gl.uniform1f(u.uDetail, sv.detail);
       gl.uniform3f(u.uSExp, sv.gain[0], sv.gain[1], sv.gain[2]);
       gl.uniform2f(u.uTunC, lay.tunnel.x, lay.tunnel.y);
+      gl.uniform3f(u.uCock, ...lay.cockpit);
       gl.uniform1f(u.uCalm, f.calm);
       gl.uniform1f(u.uStill, f.still);
       gl.uniform1f(u.uFlash, flash);
