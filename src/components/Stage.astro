@@ -91,11 +91,19 @@ const length = createTimeline(SCENES, MODE_CONFIG.fly).length;
       // A link marked data-journey-next ("Begin the journey" on the landing's door, "Start the
       // journey" on the first frame) moves on exactly as one scroll gesture would: the same
       // glide, the same beats. Its href is the way in without JS, or in a new tab.
+      // One press, one gesture: the second click of a double click, or Enter held down, is
+      // swallowed, not queued as another step (it would skip the first frame).
+      const wayOn = (e: Event): Element | null | undefined =>
+        (e.target as Element | null)?.closest?.('a[data-journey-next]');
       document.addEventListener('click', (e) => {
-        const link = (e.target as Element | null)?.closest?.('a[data-journey-next]');
+        const link = wayOn(e);
         if (!link || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
         e.preventDefault();
+        if (e.detail > 1) return;
         engine.next();
+      });
+      document.addEventListener('keydown', (e) => {
+        if (e.repeat && e.key === 'Enter' && wayOn(e)) e.preventDefault();
       });
       // Below the landing, the journey waits for the first sign that the visitor may go on
       // (issue #98). Elements marked data-journey-door lead into it: hovering one counts.
