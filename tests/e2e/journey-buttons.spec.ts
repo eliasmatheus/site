@@ -78,6 +78,22 @@ const shows = (page: Page, selector: string) =>
     return op;
   }, selector);
 
+/**
+ * No WebGL: the first frame stays on its painted plate. The walk tests measure the pacing (one
+ * gesture, one stop), not the painting, whose pose is unit tested (src/start/walk.ts). On the CI
+ * runner WebKit draws WebGL on the CPU without saying so, and a frame of the painting can take
+ * seconds, which slows every glide down by design (a slow frame counts at most 100 ms).
+ */
+const withoutWebGl = (page: Page) =>
+  page.addInitScript(() => {
+    const get = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, id: string) {
+      if (id.startsWith('webgl') || id === 'experimental-webgl') return null;
+      // eslint-disable-next-line prefer-rest-params
+      return get.apply(this, arguments as unknown as Parameters<typeof get>);
+    } as typeof get;
+  });
+
 const jumpTo = (page: Page, y: number) =>
   page.evaluate((top) => {
     window.scrollTo({ top, behavior: 'instant' });
@@ -118,7 +134,7 @@ test.describe('Horizon, the first stop', () => {
       opacities.push(Number(await planet.evaluate((e) => getComputedStyle(e).opacity)));
       await page.waitForTimeout(250);
     }
-    expect(Math.max(...opacities)).toBeLessThan(0.05);
+    expect(Math.max(...opacities), opacities.join(' ')).toBeLessThan(0.05);
     // One gesture down: the dawn, and the planet comes up (still or shader).
     const [, second] = await stopsFor(page);
     await page.keyboard.press('ArrowDown');
@@ -137,6 +153,7 @@ test.describe('Horizon, the first stop', () => {
 test.describe('Start the journey', () => {
   test('plays his walk to the tower, the same as one scroll gesture', async ({ page }, info) => {
     test.setTimeout(240_000);
+    await withoutWebGl(page);
     const touch = info.project.use.hasTouch === true;
     await page.goto('/journey');
     await expect(page.locator('[data-stage]')).toHaveAttribute('data-active', 'start');
@@ -159,6 +176,7 @@ test.describe('Start the journey', () => {
   test('a wheel gesture on the first frame lands where the button does', async ({ page }, info) => {
     test.skip(info.project.use.hasTouch === true, 'wheel: desktop');
     test.setTimeout(240_000);
+    await withoutWebGl(page);
     await page.goto('/journey');
     await expect(page.locator('[data-stage]')).toHaveAttribute('data-active', 'start');
     const [, walked] = await stopsFor(page);
@@ -169,6 +187,7 @@ test.describe('Start the journey', () => {
 
   test('takes clicks over the door, while the journey fades in', async ({ page }, info) => {
     test.setTimeout(240_000);
+    await withoutWebGl(page);
     const touch = info.project.use.hasTouch === true;
     await page.goto('/');
     await page.locator('#door').scrollIntoViewIfNeeded();
