@@ -8,12 +8,14 @@ import { SCENES } from '../../src/scenes/registry';
 // back (issue #30). Scrolling up on the way rewinds to the point, and nothing stops the visitor
 // from leaving: the Work link, the keyboard and the scroll bar work the whole time.
 
-/** The first autopilot (the wormhole's tunnel), in document px, as the engine places it. */
+/** The wormhole's tunnel (the Horizon's autopilot), in document px, as the engine places it. */
 const autopilot = async (page: Page) => {
   const mode = ((await page.locator('[data-stage]').getAttribute('data-mode')) ??
     'fly') as StageMode;
   const tl = createTimeline(SCENES, MODE_CONFIG[mode]);
-  const span = autopilotSpans(tl)[0];
+  // The Start's walk is an autopilot too: pick the Horizon's, past the Horizon's first stop.
+  const horizon = (tl.first[SCENES.findIndex((sc) => sc.id === 'horizon')] ?? 0) * tl.config.step;
+  const span = autopilotSpans(tl).find((a) => a.from >= horizon);
   if (!span) throw new Error('No autopilot in the journey.');
   return { from: Math.round(span.from), to: Math.round(span.to), ms: span.ms };
 };
