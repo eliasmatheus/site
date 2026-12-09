@@ -9,7 +9,8 @@ name: Production performance
 #   measured within budget (Vercel Instant Rollback). Only when the repository variable
 #   PERF_ROLLBACK is `on`; until then it is a dry run that reports what it would do.
 # - Every miss, inconclusive run, failure, cancellation or timeout opens (or comments on) the
-#   issue "Production performance alert", mentioning Elias.
+#   issue "Production performance alert", mentioning Elias. A run within budget never does,
+#   even when only the hourly check measured it (perf/alert-rules.ts).
 # - Every measurement is recorded as a commit status ("Production performance") on the
 #   deployed commit. That history picks the rollback target and avoids measuring twice.
 #
@@ -127,7 +128,7 @@ jobs:
           # The hourly check found a deployment live for 30 min that nothing measured or tried to.
           # (Not on the very first run, when nothing has been recorded yet.)
           if [ "$EVENT" = schedule ] && [ "$VERDICT" = none ] && [ "$age" -gt 1800 ] && [ "$HISTORY" -gt 0 ]; then
-            missed=true; echo "::warning::No deploy event measured this deployment; the hourly check does."
+            missed=true; echo "::notice::No deploy event measured this deployment; the hourly check does."
           fi
           echo "measure=$measure" >> "$GITHUB_OUTPUT"
           echo "missed_trigger=$missed" >> "$GITHUB_OUTPUT"
@@ -191,7 +192,7 @@ jobs:
     if: >-
       always() && (needs.measure.result == 'success' || needs.measure.result == 'failure' ||
       needs.measure.result == 'cancelled' || needs.live.result == 'failure' ||
-      needs.live.result == 'cancelled' || needs.live.outputs.missed_trigger == 'true')
+      needs.live.result == 'cancelled')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -252,49 +253,36 @@ jobs:
         if: always()
         run: cat "$RUNNER_TEMP/report.md" rollback.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
 
-      # Every run that misses, cannot measure, misses its trigger, breaks or is cut short tells someone.
-      - name: Alert
-        if: >-
-          always() && env.FORCE != 'true' && (needs.live.result == 'failure' || needs.live.result == 'cancelled' ||
-          needs.measure.result == 'failure' ||
-          needs.measure.result == 'cancelled' || env.VERDICT == 'miss' || env.VERDICT == 'inconclusive' ||
-          needs.live.outputs.missed_trigger == 'true' || steps.record.outcome == 'failure' ||
-          steps.rollback.outcome == 'failure')
+      # Every run that misses, cannot measure, breaks or is cut short tells someone. A run within
+      # budget never does, even when the hourly check measured it because no deploy event came:
+      # that is the normal path. Rules and tests: perf/alert-rules.ts.
+      - name: Decide on the alert
+        id: alert
+        if: always()
         env:
-          GH_TOKEN: ${{ github.token }}
           ACTION: ${{ steps.rollback.outputs.action }}
           ROLLBACK: ${{ steps.rollback.outcome }}
           RECORD: ${{ steps.record.outcome }}
           LIVE_RESULT: ${{ needs.live.result }}
           MEASURE_RESULT: ${{ needs.measure.result }}
           MISSED: ${{ needs.live.outputs.missed_trigger }}
+        run: node perf/alert.ts --out "$RUNNER_TEMP/alert-lines.md"
+      - name: Alert
+        if: >-
+          always() && env.FORCE != 'true' && (steps.alert.outputs.alert == 'true' ||
+          steps.alert.outcome != 'success')
+        env:
+          GH_TOKEN: ${{ github.token }}
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           EVENT: ${{ github.event_name }}
         run: |
-          lines=()
-          case "$LIVE_RESULT" in
-            success) ;;
-            cancelled) lines+=("**The run was cancelled or timed out** before it knew what is live.") ;;
-            *) lines+=("**The check failed before measuring** (VERCEL_TOKEN missing or expired? Vercel API down?).") ;;
-          esac
-          case "$MEASURE_RESULT" in
-            cancelled) lines+=("**The measurement was cancelled or timed out.** Nothing was rolled back.") ;;
-            failure) lines+=("**The measurement job failed.** Nothing was rolled back.") ;;
-          esac
-          case "$VERDICT:$ROLLBACK:$ACTION" in
-            miss:success:rolled-back) lines+=("Over budget twice in a row. **Production was rolled back.**") ;;
-            miss:success:rollback-unconfirmed) lines+=("Over budget twice in a row. A rollback was requested but not confirmed.") ;;
-            miss:success:would-roll-back) lines+=("Over budget twice in a row. **Not rolled back** (dry run: PERF_ROLLBACK is not on).") ;;
-            miss:success:skipped) lines+=("Over budget twice in a row. **Not rolled back** (see why below).") ;;
-            miss:*) lines+=("Over budget twice in a row. **The rollback step failed**, production was not rolled back.") ;;
-            inconclusive:*) lines+=("**Could not measure** the landing after 4 tries. Nothing was rolled back; the next try is in 6 h.") ;;
-          esac
-          if [ "$RECORD" = failure ]; then lines+=("Recording the measurement on the commit failed (GitHub statuses API), so the history misses this run."); fi
-          if [ "$MISSED" = true ]; then lines+=("No deploy event measured \`$LIVE\`; the hourly check had to."); fi
-          if [ ${#lines[@]} -eq 0 ]; then lines+=("Something in the run went wrong; see the run log."); fi
           {
             echo "@eliasmatheus"
-            printf -- '- %s\n' "${lines[@]}"
+            if [ -s "$RUNNER_TEMP/alert-lines.md" ]; then
+              cat "$RUNNER_TEMP/alert-lines.md"
+            else
+              echo "- Something in the run went wrong; see the run log."
+            fi
             echo
             echo "Live deployment: \`${LIVE:-unknown}\` on https://$PERF_DOMAIN. Event: \`$EVENT\`. Run: $RUN"
             [ -f rollback.md ] && { echo; cat rollback.md; }
