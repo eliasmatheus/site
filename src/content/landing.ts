@@ -25,7 +25,8 @@ export const landing = {
     text: 'The long one starts on a launch pad in Brazil.',
     cta: 'Begin the journey →',
     // The journey opens on the first frame, on Earth (src/scenes/start), then flies to Saturn.
-    // Scrolling on past the door gets there too, no click needed.
+    // The link moves on as one scroll gesture would (the same glide into the first frame);
+    // the href is the way in without JS. Scrolling on past the door gets there too.
     href: '/journey',
   },
 } as const;

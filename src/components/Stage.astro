@@ -88,6 +88,15 @@ const length = createTimeline(SCENES, MODE_CONFIG.fly).length;
           },
         });
       });
+      // A link marked data-journey-next ("Begin the journey" on the landing's door, "Start the
+      // journey" on the first frame) moves on exactly as one scroll gesture would: the same
+      // glide, the same beats. Its href is the way in without JS, or in a new tab.
+      document.addEventListener('click', (e) => {
+        const link = (e.target as Element | null)?.closest?.('a[data-journey-next]');
+        if (!link || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        e.preventDefault();
+        engine.next();
+      });
       // Below the landing, the journey waits for the first sign that the visitor may go on
       // (issue #98). Elements marked data-journey-door lead into it: hovering one counts.
       if (stage.hasAttribute('data-dormant')) {
