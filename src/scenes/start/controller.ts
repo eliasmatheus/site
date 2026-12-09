@@ -5,9 +5,10 @@
  * draws WebGL on the CPU without saying so (WebKit on Linux) would freeze the scroll and the
  * next scene while it does. The render loop runs only while the layer is visible, and the
  * whole screen is torn down when the context goes to another scene (onFree), its last frame
- * left as a still. Start the journey and he walks out, the screen goes dark and the journey
- * jumps to Saturn (the Horizon scene). Without WebGL, or with one drawn by the CPU, the painted
- * plate stands still behind the words.
+ * left as a still. The scene's progress to its second stop is his walk to the launch tower
+ * (src/start/main.ts); the words stepping aside and the screen going dark follow the same
+ * progress in CSS (Start.astro). Without WebGL, or with one drawn by the CPU, the painted plate
+ * stands still behind the words.
  */
 import type { SceneController } from '../registry';
 import type { StartScreen } from '../../start/main';
@@ -31,9 +32,8 @@ const startScene: SceneController = ({ el }) => {
   /** Built once already: coming back, the still covers the rebuild until the flight settles. */
   let built = false;
   const settle = createSettle();
-  const toHorizon = (): void => {
-    window.location.hash = 'horizon';
-  };
+  /** The scene's progress: his walk, for a screen built later too. */
+  let progress = 0;
   const mount = (): void => {
     if (screen || stillForGood || !live || !module || !slot) return;
     if (softwareGl()) {
@@ -43,13 +43,14 @@ const startScene: SceneController = ({ el }) => {
     }
     void module.then(({ mountStart }) => {
       if (screen || !live) return;
-      screen = mountStart(el, toHorizon, () => slot.drawn());
+      screen = mountStart(el, () => slot.drawn());
       if (!screen) {
         stillForGood = true;
         el.setAttribute('data-still', '');
         return;
       }
       built = true;
+      screen.walk(progress);
       if (!visible) screen.hide();
     });
   };
@@ -75,6 +76,12 @@ const startScene: SceneController = ({ el }) => {
       settle.cancel();
       screen?.destroy((drew) => slot?.free(drew));
       screen = null;
+    },
+    onProgress(p) {
+      progress = p;
+      screen?.walk(p);
+      // Once the words have stepped aside, their links go too (they fade out in CSS).
+      el.toggleAttribute('data-walked', p > 0.25);
     },
     onShow() {
       visible = true;
