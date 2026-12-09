@@ -103,7 +103,9 @@ const float ISCO = 3.0;
 // pixel's footprint on the disk across the radius, fa along the orbit (in radii). Up close
 // (uNear), the camera skimming over it, the streaks turn into banks of cloud rushing past.
 vec3 disk(vec3 hit, float rr, vec3 rayDir, vec3 cam, float fp, float fa, out float alpha){
-  float edge = smoothstep(ISCO - 0.45, ISCO + 0.25, rr);
+  // The gas does not stop at the last stable orbit: inside it, it falls in, still hot, so the
+  // disk's light (and its lensed images) runs right up to the shadow, with no dark band.
+  float edge = smoothstep(1.7, 2.4, rr);
   float fade = 1.0 - smoothstep(6.5, 14.0, rr);
   alpha = 0.0;
   if (edge * fade < 0.002) return vec3(0.0);
@@ -118,7 +120,7 @@ vec3 disk(vec3 hit, float rr, vec3 rayDir, vec3 cam, float fp, float fa, out flo
   float clumps = fbmAA(ring * 7.0 + rr * 1.6 - uTime * 0.08, max(fp * 1.6, fr * 7.0));
   float n = streak * 0.5 + fine * 0.35 + clumps * 0.35;
   // Emission: brightest just outside the innermost stable orbit, falling as r^-2.
-  float emit = pow(ISCO / rr, 2.0) * edge;
+  float emit = min(pow(ISCO / rr, 2.0), 1.8) * edge;
   vec3 orbit = normalize(vec3(-hit.z, 0.0, hit.x));
   float beta = sqrt(0.5 / rr);
   float dop = 1.0 / (1.0 - beta * dot(orbit, -normalize(rayDir)));
@@ -172,6 +174,11 @@ vec3 hole(vec2 uv0){
     return skyDir(normalize(v + normalize(toward) * 2.0 / sqrt(h2)));
   }
   float a = 0.0; bool captured = false;
+  // One shadow: a ray heading in with an impact parameter under the critical one (3*sqrt(3)/2)
+  // falls in, whether or not the march gets it to the horizon in its steps. Without this, rays
+  // that ran out of steps painted the sky inside the shadow, and a second, smaller dark circle
+  // (the ones that did reach the horizon) showed inside the first.
+  bool falls = h2 < 6.75 && dot(cam, v) < 0.0;
   float haze = 0.0;
   // A pixel's angle, and the path travelled: a pixel's width at the disk is about their product.
   float pix = uFov / uRes.y;
@@ -179,14 +186,14 @@ vec3 hole(vec2 uv0){
   for (int i = 0; i < 260; i++){
     if (float(i) >= uSteps) break;
     float r2 = dot(p, p), r = sqrt(r2);
-    if (r < 1.0) { captured = true; break; }
+    if (r < 1.0 || (falls && r < 1.6)) { captured = true; break; }
     // Outward bound and past the disk (and its glow), nothing more to meet: what is left of
     // the bending is small.
     if (dot(p, v) > 0.0 && r > max(16.0, min(uDist + 10.0, 24.0))) break;
     float dt = r > 24.0 ? 0.12 * r : clamp(0.08 * r, 0.035, 1.6);
     // Diffuse glow: light scattered by gas just above and below the inner disk.
     float rr0 = length(p.xz);
-    haze += exp(-abs(p.y) * 2.6) * pow(ISCO / max(rr0, ISCO), 2.0) * smoothstep(2.4, 3.2, rr0) * dt;
+    haze += exp(-abs(p.y) * 2.6) * pow(ISCO / max(rr0, ISCO), 2.0) * smoothstep(1.9, 2.6, rr0) * dt;
     vec3 acc = -1.5 * h2 * p / (r2 * r2 * r);
     vec3 pn = p + v * dt;
     v += acc * dt;
@@ -194,7 +201,7 @@ vec3 hole(vec2 uv0){
       float k = p.y / (p.y - pn.y);
       vec3 hit = mix(p, pn, k);
       float rr = length(hit.xz);
-      if (rr > 2.2 && rr < 15.0) {
+      if (rr > 1.6 && rr < 15.0) {
         vec3 vn = normalize(v);
         float fa = (travelled + dt * k) * pix;
         // Seen edge on, a pixel spans much more of the radius.
@@ -207,16 +214,19 @@ vec3 hole(vec2 uv0){
     p = pn;
     if (a > 0.98) break;
   }
+  captured = captured || falls;
   vec3 bg = captured ? vec3(0.0) : skyDir(normalize(v));
   col += bg * (1.0 - a);
-  // Haze: warm-white glow with a cold blue edge, hugging the inner disk.
-  col += (vec3(1.0, 0.86, 0.68) * 0.05 + vec3(0.25, 0.35, 0.5) * 0.02) * haze * (1.0 - 0.6 * a);
+  // Haze: warm-white glow with a cold blue edge, hugging the inner disk; none inside the
+  // shadow, which stays black.
+  col += (vec3(1.0, 0.86, 0.68) * 0.05 + vec3(0.25, 0.35, 0.5) * 0.02) * haze * (1.0 - 0.6 * a) * (captured ? 0.0 : 1.0);
   // Photon ring: rays whose impact parameter sits just outside the critical one (3*sqrt(3)/2)
   // circle the hole before escaping and draw a thin, hot line on the shadow's edge.
   float b = sqrt(h2);
-  float ring = exp(-pow((b - 2.6) / 0.012, 2.0)) + 0.35 * exp(-pow((b - 2.62) / 0.05, 2.0));
-  // Gas in front of it hides it, like everything behind the disk.
-  col += vec3(1.0, 0.85, 0.45) * ring * (captured ? 0.0 : 1.0) * 1.8 * (1.0 - a);
+  float ring = exp(-pow((b - 2.603) / 0.01, 2.0)) + 0.35 * exp(-pow((b - 2.63) / 0.05, 2.0));
+  // A thin, hot line drawn on the shadow's edge, over the lensed glow that hugs it; the gas in
+  // front of the shadow only dims it.
+  col += vec3(1.0, 0.88, 0.55) * ring * (captured ? 0.0 : 1.0) * 1.4 * (1.0 - 0.6 * a);
   return col;
 }
 `;
