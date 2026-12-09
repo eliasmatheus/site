@@ -17,7 +17,7 @@ precision highp float;
 uniform vec2 uRes; uniform float uTime; uniform float uClock;
 uniform float uDist, uTilt, uYaw, uRoll, uFov, uWarp, uSteps;
 uniform vec2 uShift;
-uniform float uStar, uBlur, uFocus;
+uniform float uStar, uFocus;
 
 float hash(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float noise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
@@ -49,81 +49,112 @@ vec3 holeRay(vec3 cam, vec2 uv){
   return normalize(fw + uFov * (uv.x * rt + uv.y * up));
 }
 
-// The hole from very far: all its light in one point, a star like the others, only brighter.
-// Closer and out of focus it swells into a soft warm glow, stretched along the disk and
-// brighter on the side coming towards us. No shadow shows yet: that is the surprise.
+// The hole from very far: all its light in one point, a star like the others, only brighter,
+// with a warm halo (the lens's own glow). It stays a point; as the camera closes in, the
+// ray-marched hole takes its place (uFocus), the lens bending the sky round it first.
 vec3 farLight(vec2 uv){
   float px = 1.0 / uRes.y;
-  float size = 9.0 / (uDist * uFov);
-  float sx = sqrt(size * size * 0.64 + uBlur * uBlur * 1.6 + px * px);
-  float sy = sqrt(size * size * 0.05 + uBlur * uBlur + px * px);
-  float e = uv.x * uv.x / (2.0 * sx * sx) + uv.y * uv.y / (2.0 * sy * sy);
-  // The same light spread wider is dimmer, down to the glow's own brightness.
-  float peak = min(6.0, 2.2 * px * px / (sx * sy) + 0.9);
-  float side = clamp(1.0 + 0.35 * uv.x / sx, 0.4, 1.6);
+  float r = length(uv);
   float twinkle = 1.0 + 0.08 * sin(uTime * 2.3);
-  vec3 c = vec3(1.0, 0.9, 0.74) * exp(-e) * peak * side * twinkle;
-  c += vec3(1.0, 0.82, 0.6) * exp(-sqrt(e) * 1.6) * 0.12 * min(1.0, uBlur * 30.0);
-  // As a point it outshines every other star: a warm halo round it, the lens's own glow.
-  float point = 1.0 - min(1.0, uBlur * 40.0);
-  c += vec3(1.0, 0.86, 0.66) * (exp(-length(uv) / 0.012) * 0.35 + exp(-length(uv) / 0.05) * 0.06) * point;
-  return c * uStar;
+  vec3 c = vec3(1.0, 0.92, 0.8) * exp(-r * r / (2.0 * px * px * 1.4)) * 5.0;
+  c += vec3(1.0, 0.86, 0.66) * (exp(-r / 0.012) * 0.35 + exp(-r / 0.05) * 0.06);
+  return c * twinkle * uStar * (1.0 - uFocus);
 }
 
-// The sky round the hole before it is in focus: our stars, unbent, and the far-off light.
-vec3 farView(vec2 uv0){
-  vec2 uv = holeUv(uv0);
-  return stars(holeRay(holeCam(), uv)) + farLight(uv);
+// The sky past the wormhole, by direction, so the black hole's lens can bend it: fine stars, a
+// few small galaxies, a nebula to one side. Both programs draw it the same way.
+vec3 skyDir(vec3 d){
+  vec3 c = stars(d) * 0.9;
+  vec2 q = d.xz / (1.25 + d.y);
+  float neb = pow(fbm(q * 3.0 + 11.0), 6.0) * smoothstep(0.35, 0.85, dot(d, normalize(vec3(-0.9, 0.25, 0.2))));
+  c += vec3(0.95, 0.78, 0.62) * neb * 0.7 + vec3(0.45, 0.55, 0.75) * pow(fbm(q * 4.0 - 4.0), 7.0) * 0.12;
+  vec3 cell = floor(d * 12.0), f = fract(d * 12.0) - 0.5;
+  c += vec3(1.0, 0.82, 0.62) * step(0.96, hash(cell + 21.0)) * exp(-dot(f, f) * 400.0) * 0.5;
+  return c;
+}
+
+// The sky past the wormhole as the camera sees it, unbent.
+vec3 holeSky(vec2 uv0){
+  return skyDir(holeRay(holeCam(), holeUv(uv0)));
 }
 `;
 
 const DISK = `
 uniform float uNear, uFlow;
 
-// Gas in the disk: streaks along the orbit, fast near the hole, drifting clumps. Up close
+// fbm that drops the octaves finer than a pixel: fw is a pixel's width in p's units. Without it
+// the disk's streaks alias into a moire where the disk is seen edge on.
+float fbmAA(vec2 p, float fw){
+  float s = 0.0, a = 0.5, f = 1.0;
+  for (int i = 0; i < 4; i++){
+    float k = clamp(1.5 - fw * f * 1.5, 0.0, 1.0);
+    s += a * mix(0.5, noise(p), k);
+    p *= 2.03; f *= 2.03; a *= 0.5;
+  }
+  return s;
+}
+
+/** The innermost stable orbit (3 Schwarzschild radii): the disk's inner edge. */
+const float ISCO = 3.0;
+
+// Gas in the disk. It shines most at its inner edge, by the shadow, and fades outwards (the
+// emission falls with the radius from the innermost stable orbit, as in a thin disk), hotter
+// and whiter inside, cooler and redder out; streaks along the orbit, drifting clumps. fp is a
+// pixel's footprint on the disk across the radius, fa along the orbit (in radii). Up close
 // (uNear), the camera skimming over it, the streaks turn into banks of cloud rushing past.
-vec3 disk(vec3 hit, float rr, vec3 rayDir, vec3 cam, out float alpha){
+vec3 disk(vec3 hit, float rr, vec3 rayDir, vec3 cam, float fp, float fa, out float alpha){
   float spin = uTime * 2.4 / pow(rr, 1.5);
   float phi = atan(hit.z, hit.x) - spin;
   vec2 ring = vec2(cos(phi), sin(phi));
-  float streak = fbm(vec2(rr * 3.2, 0.0) + ring * 2.0);
-  float fine = fbm(vec2(rr * 8.0, 3.0) + ring * 5.5 + vec2(0.0, uTime * 0.15));
-  float clumps = fbm(ring * 7.0 + rr * 1.6 - uTime * 0.08);
+  // Footprint in each noise's own units: the radial term, then the ring term (ring * k moves
+  // k units per radian, and fa / rr radians per pixel).
+  float fr = fa / rr;
+  float streak = fbmAA(vec2(rr * 3.2, 0.0) + ring * 2.0, max(fp * 3.2, fr * 2.0));
+  float fine = fbmAA(vec2(rr * 8.0, 3.0) + ring * 5.5 + vec2(0.0, uTime * 0.15), max(fp * 8.0, fr * 5.5));
+  float clumps = fbmAA(ring * 7.0 + rr * 1.6 - uTime * 0.08, max(fp * 1.6, fr * 7.0));
   float n = streak * 0.5 + fine * 0.35 + clumps * 0.35;
-  float inner = smoothstep(2.4, 3.2, rr), outer = 1.0 - smoothstep(7.0, 15.0, rr);
-  float t = pow(3.0 / rr, 0.8);
+  // Emission: brightest just outside the innermost stable orbit, falling as r^-2.
+  float edge = smoothstep(ISCO - 0.45, ISCO + 0.25, rr);
+  float emit = pow(ISCO / rr, 2.0) * edge;
+  float fade = 1.0 - smoothstep(6.5, 14.0, rr);
   vec3 orbit = normalize(vec3(-hit.z, 0.0, hit.x));
   float beta = sqrt(0.5 / rr);
   float dop = 1.0 / (1.0 - beta * dot(orbit, -normalize(rayDir)));
   float boost = pow(clamp(dop, 0.35, 2.3), 3.0) * sqrt(max(0.0, 1.0 - 1.0 / rr));
-  vec3 hot = vec3(1.0, 0.97, 0.92), warm = vec3(1.0, 0.8, 0.6), cool = vec3(0.5, 0.32, 0.2);
-  vec3 base = mix(cool, mix(warm, hot, smoothstep(0.45, 1.0, t * (0.7 + 0.6 * n))), smoothstep(0.08, 0.5, t));
-  alpha = inner * outer * clamp(0.3 + 0.8 * n, 0.0, 1.0);
-  vec3 col = base * (0.35 + 1.6 * n) * boost * t * 2.6;
+  // Temperature falls as r^-3/4: white hot inside, then gold, then a dim red-brown.
+  float temp = pow(ISCO / rr, 0.75);
+  vec3 hot = vec3(1.0, 0.96, 0.9), warm = vec3(1.0, 0.74, 0.46), cool = vec3(0.55, 0.3, 0.16);
+  vec3 base = mix(cool, mix(warm, hot, smoothstep(0.62, 0.95, temp)), smoothstep(0.3, 0.7, temp));
+  // Thick and bright inside, thin and dim out: the outer disk lets the stars through.
+  alpha = clamp(emit * 1.5 + 0.06, 0.0, 0.97) * edge * fade * (0.55 + 0.6 * n);
+  vec3 col = base * emit * (0.45 + 1.3 * n) * boost * 4.2 * fade;
   if (uNear > 0.001) {
     // Measured from the camera's own place round the hole: the arc along the orbit (the
     // angle's seam falls opposite, behind the hole) and the radius. uFlow moves the clouds.
     float da = mod(atan(hit.z, hit.x) - atan(cam.z, cam.x) + 3.14159, 6.28318) - 3.14159;
     float along = da * rr + uFlow;
     vec2 c = vec2(along * 0.9, rr * 5.0);
-    float bank = fbm(c * vec2(0.5, 1.0) + 2.0);
-    float puff = fbm(c * 2.6 + bank * 1.8);
-    float wisp = fbm(vec2(along * 0.4, rr * 24.0) + puff * 1.2);
+    float fw = max(fa * 0.9, fp * 5.0);
+    float bank = fbmAA(c * vec2(0.5, 1.0) + 2.0, fw);
+    float puff = fbmAA(c * 2.6 + bank * 1.8, fw * 2.6);
+    float wisp = fbmAA(vec2(along * 0.4, rr * 24.0) + puff * 1.2, max(fa * 0.4, fp * 24.0));
     float cloud = bank * 0.5 + puff * 0.4 + wisp * 0.3;
     // Lit from the hot inner disk: the tops bright cream, the gaps between them gold and brown.
     vec3 cream = vec3(1.0, 0.94, 0.82), gold = vec3(0.92, 0.7, 0.44), deep = vec3(0.36, 0.25, 0.16);
     vec3 cc = mix(deep, mix(gold, cream, smoothstep(0.5, 0.8, cloud)), smoothstep(0.28, 0.62, cloud));
-    cc *= (0.55 + 1.1 * t) * mix(1.0, boost, 0.35) * 1.15;
+    cc *= (0.35 + 1.6 * emit) * mix(1.0, boost, 0.35) * 1.15;
     // Only near the camera: far off the clouds are finer than a pixel and the streaks hold.
     float w = uNear * smoothstep(8.0, 2.0, length(hit.xz - cam.xz));
     col = mix(col, cc, w);
-    alpha = mix(alpha, inner * outer * smoothstep(0.22, 0.5, cloud), w);
+    alpha = mix(alpha, edge * fade * smoothstep(0.22, 0.5, cloud), w);
   }
   return col * alpha;
 }
 
-// The hole in focus: each ray integrated past the hole, picking up the disk where it crosses
-// it, the glow of the gas around it, and the photon ring.
+// The hole: each ray integrated past it, bent, picking up the disk where it crosses it (the
+// direct image and the lensed ones above and below, with the same light), the glow of the gas
+// round it, the photon ring and the sky it bends. From very far the steps grow with the
+// distance, so the same march draws the star at thousands of radii.
 vec3 hole(vec2 uv0){
   vec2 uv = holeUv(uv0);
   vec3 cam = holeCam();
@@ -133,15 +164,18 @@ vec3 hole(vec2 uv0){
   vec3 hv = cross(p, v); float h2 = dot(hv, hv);
   float a = 0.0; bool captured = false;
   float haze = 0.0;
+  // A pixel's angle, and the path travelled: a pixel's width at the disk is about their product.
+  float pix = uFov / uRes.y;
+  float travelled = 0.0;
   for (int i = 0; i < 260; i++){
     if (float(i) >= uSteps) break;
     float r2 = dot(p, p), r = sqrt(r2);
     if (r < 1.0) { captured = true; break; }
     if (r > uDist + 10.0 && dot(p, v) > 0.0) break;
-    float dt = clamp(0.08 * r, 0.035, 1.2);
-    // Diffuse glow: light scattered by gas just above and below the disk.
+    float dt = r > 24.0 ? 0.12 * r : clamp(0.08 * r, 0.035, 1.6);
+    // Diffuse glow: light scattered by gas just above and below the inner disk.
     float rr0 = length(p.xz);
-    haze += exp(-abs(p.y) * 2.2) * smoothstep(15.0, 3.0, rr0) * smoothstep(2.0, 3.2, rr0) * dt;
+    haze += exp(-abs(p.y) * 2.6) * pow(ISCO / max(rr0, ISCO), 2.0) * smoothstep(2.4, 3.2, rr0) * dt;
     vec3 acc = -1.5 * h2 * p / (r2 * r2 * r);
     vec3 pn = p + v * dt;
     v += acc * dt;
@@ -150,17 +184,22 @@ vec3 hole(vec2 uv0){
       vec3 hit = mix(p, pn, k);
       float rr = length(hit.xz);
       if (rr > 2.2 && rr < 15.0) {
-        float al; vec3 dc = disk(hit, rr, v, cam, al);
+        vec3 vn = normalize(v);
+        float fa = (travelled + dt * k) * pix;
+        // Seen edge on, a pixel spans much more of the radius.
+        float fp = fa / max(abs(vn.y), 0.04);
+        float al; vec3 dc = disk(hit, rr, v, cam, fp, fa, al);
         col += dc * (1.0 - a); a += al * (1.0 - a);
       }
     }
+    travelled += dt;
     p = pn;
     if (a > 0.98) break;
   }
-  vec3 bg = captured ? vec3(0.0) : stars(normalize(v));
+  vec3 bg = captured ? vec3(0.0) : skyDir(normalize(v));
   col += bg * (1.0 - a);
-  // Haze: warm-white glow with a cold blue edge.
-  col += (vec3(1.0, 0.86, 0.68) * 0.06 + vec3(0.25, 0.35, 0.5) * 0.035) * haze * (1.0 - 0.6 * a);
+  // Haze: warm-white glow with a cold blue edge, hugging the inner disk.
+  col += (vec3(1.0, 0.86, 0.68) * 0.05 + vec3(0.25, 0.35, 0.5) * 0.02) * haze * (1.0 - 0.6 * a);
   // Photon ring: rays whose impact parameter sits just outside the critical one (3*sqrt(3)/2)
   // circle the hole before escaping and draw a thin, hot line on the shadow's edge.
   float b = sqrt(h2);
@@ -202,19 +241,6 @@ vec3 galaxy(vec2 q){
   return c;
 }
 
-// A still sky after the tunnel: fine stars, a few small galaxies, a nebula at one side.
-vec3 stillSky(vec2 q){
-  vec3 c = stars2(q, 70.0) * 0.9 + stars2(q + 2.3, 170.0) * 0.55;
-  vec2 g = q * 3.0;
-  float n = pow(fbm(g * 0.7 + 11.0), 4.0) * smoothstep(0.2, -0.6, q.x);
-  c += vec3(0.95, 0.78, 0.62) * n * 0.9 + vec3(0.45, 0.55, 0.75) * pow(fbm(g * 1.3 - 4.0), 5.0) * 0.25;
-  // Small galaxies: soft warm smudges on a coarse grid.
-  vec2 cell = floor(q * 4.0), f = fract(q * 4.0) - 0.5;
-  float h = hash(vec3(cell, 21.0));
-  c += vec3(1.0, 0.82, 0.62) * step(0.86, h) * exp(-dot(f, f) * 260.0) * 1.2;
-  return c;
-}
-
 // The tunnel, seen from near its wall: the far end sits up and to one side, the universe is
 // smeared on the walls and rushes past; sparks streak out of the far end.
 vec3 tunnel(vec2 uv){
@@ -243,7 +269,7 @@ vec3 tunnel(vec2 uv){
   // The far end: a point at first, opening wide in the calm.
   c += vec3(0.95, 0.9, 1.0) * exp(-r * mix(14.0, 2.6, uCalm)) * mix(0.9, 0.45, uCalm);
   c += vec3(1.0, 0.96, 0.9) * uFlash * 0.6;
-  return mix(c, stillSky(uv * 0.9 + vec2(uPan * 0.4, 0.0)), uStill);
+  return c;
 }
 
 // The wormhole bends our sky: a star seen near the sphere is really further in, pushed out
@@ -454,7 +480,9 @@ vec3 saturn(vec2 uv){
 // wormhole grows in the same sky, bending its stars, until we are inside.
 vec3 departure(vec2 uv){
   vec3 sky = uIn < 0.999 ? saturn(uv) : vec3(0.0);
-  return wormhole(uv, sky);
+  vec3 col = uStill < 0.999 ? wormhole(uv, sky) : vec3(0.0);
+  // Past the calm, the still sky on the other side: the one the black hole sits in.
+  return uStill > 0.001 ? mix(col, holeSky(uv), uStill) : col;
 }
 `;
 
@@ -465,24 +493,19 @@ vec3 tone(vec3 col){
 }
 `;
 
-/**
- * The departure, and the star in its still sky. As the star starts to swell its sky gives way
- * to the black hole's (uWarp to 0); from there the HOLE program takes over.
- */
+/** The departure, and the star in its still sky (unbent: this program has no ray marcher). */
 export const DEPARTURE_FRAGMENT = `${COMMON}${DEPARTURE}${TONE}
 void main(){
   vec2 uv0 = (gl_FragCoord.xy - 0.5 * uRes) / uRes.y;
-  vec3 col = uWarp < 0.999 ? farView(uv0) : vec3(0.0);
-  if (uWarp > 0.001) col = mix(col, departure(uv0) * uDawn + farLight(holeUv(uv0)), uWarp);
+  vec3 col = departure(uv0) * uDawn + farLight(holeUv(uv0));
   gl_FragColor = vec4(tone(col), 1.0);
 }`;
 
-/** The black hole: the far-off light coming into focus, then ray marched, then skimmed. */
+/** The black hole, ray marched from the star onwards: the lens, the disk, the skim. */
 export const HOLE_FRAGMENT = `${COMMON}${DISK}${TONE}
 void main(){
   vec2 uv0 = (gl_FragCoord.xy - 0.5 * uRes) / uRes.y;
-  vec3 col = uFocus < 0.999 ? farView(uv0) : vec3(0.0);
-  if (uFocus > 0.001) col = mix(col, hole(uv0), uFocus);
+  vec3 col = hole(uv0) + farLight(holeUv(uv0));
   gl_FragColor = vec4(tone(col), 1.0);
 }`;
 
@@ -519,7 +542,6 @@ export const UNIFORMS = [
   'uDetail',
   'uSExp',
   'uStar',
-  'uBlur',
   'uFocus',
   'uNear',
   'uFlow',
