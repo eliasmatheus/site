@@ -1,0 +1,150 @@
+import { expect, test, type Page } from '@playwright/test';
+import { MODE_CONFIG } from '../../src/engine/engine';
+import type { StageMode } from '../../src/engine/layers';
+import { createTimeline, stopPositions } from '../../src/engine/timeline';
+import { SCENES } from '../../src/scenes/registry';
+
+// The journey's buttons move on exactly as one scroll gesture would, and work wherever they can
+// be seen. The Horizon opens dark and its planet comes up with the first gesture, never lit
+// first and then put out.
+
+/** The journey's stops in document px, rounded like the engine rounds them. */
+const stopsFor = async (page: Page): Promise<number[]> => {
+  const mode = ((await page.locator('[data-stage]').getAttribute('data-mode')) ??
+    'fly') as StageMode;
+  const origin = await page.evaluate(() => {
+    const root = document.querySelector<HTMLElement>('[data-journey]');
+    if (!root) return 0;
+    const entry = root.hasAttribute('data-entry') ? window.innerHeight : 0;
+    return root.getBoundingClientRect().top + window.scrollY + entry;
+  });
+  return stopPositions(createTimeline(SCENES, MODE_CONFIG[mode])).map((y) =>
+    Math.round(origin + y),
+  );
+};
+
+const scrollTop = (page: Page) => page.evaluate(() => Math.round(scrollY));
+
+/** Records every scroll position the page shows, frame by frame, until `takeScroll`. */
+const recordScroll = (page: Page) =>
+  page.evaluate(() => {
+    const w = window as unknown as { seen: number[] };
+    w.seen = [];
+    const look = (): void => {
+      const y = Math.round(scrollY);
+      if (w.seen[w.seen.length - 1] !== y) w.seen.push(y);
+      if (w.seen.length < 5000) requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+  });
+const takeScroll = (page: Page) =>
+  page.evaluate(() => (window as unknown as { seen: number[] }).seen);
+
+/** Click or, on a touch screen, tap. */
+const press = async (page: Page, name: string | RegExp, touch: boolean) => {
+  const link = page.getByRole('link', { name });
+  if (touch) await link.tap();
+  else await link.click();
+};
+
+/** Does a click on the middle of what shows of the element reach it? */
+const takesClicks = (page: Page, selector: string) =>
+  page.evaluate((sel) => {
+    const a = document.querySelector<HTMLElement>(sel);
+    if (!a) return false;
+    const r = a.getBoundingClientRect();
+    const x = (Math.max(0, r.left) + Math.min(innerWidth, r.right)) / 2;
+    const y = (Math.max(0, r.top) + Math.min(innerHeight, r.bottom)) / 2;
+    const hit = document.elementFromPoint(x, y);
+    return hit !== null && (hit === a || a.contains(hit));
+  }, selector);
+
+/** How much of the element shows: its own opacity times every ancestor's, 0 when hidden. */
+const shows = (page: Page, selector: string) =>
+  page.evaluate((sel) => {
+    const a = document.querySelector<HTMLElement>(sel);
+    if (!a) return 0;
+    const r = a.getBoundingClientRect();
+    if (r.bottom <= 0 || r.top >= innerHeight || r.right <= 0 || r.left >= innerWidth) return 0;
+    let op = 1;
+    for (let e: HTMLElement | null = a; e; e = e.parentElement) {
+      const cs = getComputedStyle(e);
+      if (cs.visibility === 'hidden' || cs.display === 'none') return 0;
+      op *= Number(cs.opacity);
+    }
+    return op;
+  }, selector);
+
+const jumpTo = (page: Page, y: number) =>
+  page.evaluate((top) => {
+    window.scrollTo({ top, behavior: 'instant' });
+    window.dispatchEvent(new Event('scroll'));
+  }, y);
+
+test.describe('Begin the journey', () => {
+  test('glides into the first frame like one scroll gesture, on the same page', async ({
+    page,
+  }, info) => {
+    test.setTimeout(240_000);
+    const touch = info.project.use.hasTouch === true;
+    await page.goto('/');
+    await page.locator('#door').scrollIntoViewIfNeeded();
+    await expect.poll(() => page.locator('#door a').isVisible()).toBe(true);
+    const from = await scrollTop(page);
+    const [first] = await stopsFor(page);
+    await recordScroll(page);
+    await press(page, 'Begin the journey', touch);
+    // The same page, no reload: the glide lands on the first stop, frame by frame.
+    await expect.poll(() => scrollTop(page), { timeout: 60_000 }).toBe(first);
+    await expect(page).toHaveURL(/\/$/);
+    const path = await takeScroll(page);
+    expect(path.filter((y) => y > from && y < (first ?? 0)).length).toBeGreaterThan(3);
+    await expect(page.locator('[data-stage]')).toHaveAttribute('data-active', 'start');
+  });
+});
+
+test.describe('Horizon, the first stop', () => {
+  test('opens dark and the planet comes up with the first gesture, once', async ({ page }) => {
+    test.setTimeout(240_000);
+    await page.goto('/journey#horizon');
+    await expect(page.locator('[data-stage]')).toHaveAttribute('data-active', 'horizon');
+    const planet = page.locator('.horizon .still.planet');
+    // Dark from the first paint and while the scene loads: never lit, then put out.
+    const opacities: number[] = [];
+    for (let i = 0; i < 8; i++) {
+      opacities.push(Number(await planet.evaluate((e) => getComputedStyle(e).opacity)));
+      await page.waitForTimeout(250);
+    }
+    expect(Math.max(...opacities)).toBeLessThan(0.05);
+    // One gesture down: the dawn, and the planet comes up (still or shader).
+    const [, second] = await stopsFor(page);
+    await page.keyboard.press('ArrowDown');
+    await expect.poll(() => scrollTop(page), { timeout: 60_000 }).toBeGreaterThan(second ?? 0);
+    await expect
+      .poll(
+        async () =>
+          (await page.locator('.horizon').getAttribute('data-ready')) !== null ||
+          Number(await planet.evaluate((e) => getComputedStyle(e).opacity)) > 0.9,
+        { timeout: 60_000 },
+      )
+      .toBe(true);
+  });
+});
+
+test.describe('Start the journey takes clicks wherever it shows', () => {
+  test('in the flight out of the first frame', async ({ page }) => {
+    test.setTimeout(400_000);
+    await page.goto('/journey');
+    await expect(page.locator('[data-stage]')).toHaveAttribute('data-active', 'start');
+    const [, second] = await stopsFor(page);
+    let checked = 0;
+    for (let y = 0; y < (second ?? 0); y += 100) {
+      await jumpTo(page, y);
+      await page.waitForTimeout(60);
+      if ((await shows(page, '[data-scene="start"] a.start')) < 0.05) continue;
+      checked++;
+      expect(await takesClicks(page, '[data-scene="start"] a.start'), `at ${y}`).toBe(true);
+    }
+    expect(checked).toBeGreaterThan(1);
+  });
+});
