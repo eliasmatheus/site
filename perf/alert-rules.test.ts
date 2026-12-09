@@ -45,8 +45,34 @@ describe('alertLines', () => {
     const lines = alertLines(
       run({ verdict: 'miss', rollback: 'success', action: 'skipped', missedTrigger: true }),
     );
-    expect(lines).toHaveLength(2);
-    expect(lines[1]).toBe('No deploy event measured this deployment; the hourly check did.');
+    expect(lines).toEqual([
+      'Over budget twice in a row. **Not rolled back** (see why below).',
+      'No deploy event measured this deployment; the hourly check did.',
+    ]);
+  });
+
+  it('alerts on a miss whose rollback was requested but not confirmed', () => {
+    expect(
+      alertLines(run({ verdict: 'miss', rollback: 'success', action: 'rollback-unconfirmed' })),
+    ).toEqual(['Over budget twice in a row. A rollback was requested but not confirmed.']);
+  });
+
+  it('fails closed: a finished measurement without an ok verdict alerts', () => {
+    for (const verdict of ['', 'garbage']) {
+      const lines = alertLines(run({ verdict }));
+      expect(lines).toHaveLength(1);
+      expect(lines[0]).toContain('**The measurement gave no usable verdict**');
+    }
+  });
+
+  it('does not say nothing was rolled back when the measurement broke after a miss', () => {
+    const lines = alertLines(
+      run({ measure: 'failure', verdict: 'miss', rollback: 'success', action: 'rolled-back' }),
+    );
+    expect(lines).toEqual([
+      '**The measurement job failed** after its verdict.',
+      'Over budget twice in a row. **Production was rolled back.**',
+    ]);
   });
 
   it('alerts when the landing could not be measured', () => {
@@ -62,7 +88,7 @@ describe('alertLines', () => {
       '**The run was cancelled',
     );
     expect(alertLines(run({ measure: 'failure', verdict: '', record: '' }))[0]).toContain(
-      '**The measurement job failed.**',
+      '**The measurement job failed**. Nothing was rolled back.',
     );
     expect(alertLines(run({ measure: 'cancelled', verdict: '', record: '' }))[0]).toContain(
       '**The measurement was cancelled',

@@ -29,11 +29,15 @@ export interface AlertInput {
 export function alertLines(input: AlertInput): string[] {
   const { live, measure, verdict, record, rollback, action } = input;
   if (input.force) return [];
+  // Fails closed: a measurement that finished without saying `ok` (no verdict, or one this
+  // file does not know) alerts too.
+  const measuredOk = measure === 'success' && verdict === 'ok';
   const broken =
     live === 'failure' ||
     live === 'cancelled' ||
     measure === 'failure' ||
     measure === 'cancelled' ||
+    (measure === 'success' && !measuredOk) ||
     verdict === 'miss' ||
     verdict === 'inconclusive' ||
     record === 'failure' ||
@@ -48,10 +52,13 @@ export function alertLines(input: AlertInput): string[] {
       '**The check failed before measuring** (VERCEL_TOKEN missing or expired? Vercel API down?).',
     );
   }
+  // The measurement can break after it gave its verdict (a miss still goes to the rollback
+  // step), so "nothing was rolled back" is only said when there was no miss.
+  const after = verdict === 'miss' ? ' after its verdict.' : '. Nothing was rolled back.';
   if (measure === 'cancelled') {
-    lines.push('**The measurement was cancelled or timed out.** Nothing was rolled back.');
+    lines.push(`**The measurement was cancelled or timed out**${after}`);
   } else if (measure === 'failure') {
-    lines.push('**The measurement job failed.** Nothing was rolled back.');
+    lines.push(`**The measurement job failed**${after}`);
   }
   if (verdict === 'miss') {
     const twice = 'Over budget twice in a row.';
@@ -70,13 +77,18 @@ export function alertLines(input: AlertInput): string[] {
     lines.push(
       '**Could not measure** the landing after 4 tries. Nothing was rolled back; the next try is in 6 h.',
     );
+  } else if (measure === 'success' && !measuredOk) {
+    lines.push(
+      `**The measurement gave no usable verdict** (\`${verdict || 'empty'}\`). Nothing was rolled back.`,
+    );
+  } else if (rollback === 'failure') {
+    lines.push('**The rollback step failed** without a miss; see the run log.');
   }
   if (record === 'failure') {
     lines.push(
       'Recording the measurement on the commit failed (GitHub statuses API), so the history misses this run.',
     );
   }
-  if (lines.length === 0) lines.push('Something in the run went wrong; see the run log.');
   if (input.missedTrigger) {
     lines.push('No deploy event measured this deployment; the hourly check did.');
   }
