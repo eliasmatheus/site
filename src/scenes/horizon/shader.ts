@@ -253,80 +253,83 @@ vec3 stars2(vec2 q, float sc){
   return s * mix(vec3(1.0, 0.86, 0.7), vec3(0.72, 0.84, 1.0), hash(vec3(c, 2.0)));
 }
 
-// The tunnel (keyframe 09), seen through a wide lens from near its wall: rings of light wheel
-// past, the universe is smeared along the walls in silver-blue and amber, sparks streak out of
-// the far end, a blue-white glare a little right of center. At the bottom, the ship's window.
-vec3 tunnel(vec2 uv){
-  // The tube bends: the nearer a ring (the further out on screen), the further left its
-  // center, so the far end sits off to the right of the big rings round us.
-  float r0 = length(uv - uTunC);
-  vec2 t = uv - (uTunC + vec2(-0.32, -0.05) * smoothstep(0.0, 0.9, r0));
+// The tunnel (keyframe 09), inside the wormhole's mouth (center m, radius R): a tube of glass
+// seen through a wide lens. Satin bands wrap round it one after another, lit from the
+// blue-white far end; galaxies are smeared along the walls in amber and silver-blue, dark dust
+// lanes across them. The tube bends: the far end sits off to one side (uTunC, in units of R).
+// In the calm the far end opens wide onto the still sky (open: 0 shut, 1 all of the view).
+vec3 tunnel(vec2 uv, vec2 m, float R, float open){
+  vec2 e = m + uTunC * R;
+  float r0 = length(uv - e) / R;
+  // Near the far end the rings center on it; out by the mouth, on the mouth.
+  vec2 t = (uv - mix(e, m, smoothstep(0.0, 1.0, r0))) / R;
   float r = length(t), a = atan(t.y, t.x);
-  // Depth along the tube, and the same rushing towards us.
-  float z = 0.42 / (r + 0.015);
-  float zz = z + uClock * 4.0;
+  vec2 ar = vec2(cos(a), sin(a));
+  // Depth down the tube; each band a little smaller than the last.
+  float l = -log(max(r, 1e-3)) + uClock * 0.45;
   float go = 1.0 - uCalm;
-  // A slow twist, so the walls wheel as they pass.
-  float tw = a + z * 0.06 + uClock * 0.12 * go;
-  vec2 around = vec2(cos(tw), sin(tw));
-  // The universe smeared on the walls: long streaks of galaxies, dark dust lanes across them.
-  // Near the far end the walls are finer than a pixel: they give way to its glare.
-  float wallW = smoothstep(0.04, 0.18, r);
-  float smear = fbm(around * 2.2 + vec2(zz * 0.05, -zz * 0.035));
-  float dust = fbm(around * 5.0 + vec2(3.0 + zz * 0.11, zz * 0.08));
-  vec3 c = vec3(0.008, 0.018, 0.045) + vec3(0.05, 0.08, 0.15) * smear * wallW;
-  // Amber galaxies on one side of the tube, silver-blue on the other, as in the frame.
-  float warm = smoothstep(-0.4, 0.8, around.x * 0.8 - around.y * 0.5 + (fbm(around * 1.4 + 6.0) - 0.5) * 1.6);
-  vec3 gal = mix(vec3(0.55, 0.72, 1.0), vec3(1.0, 0.62, 0.3), warm);
-  c += gal * smoothstep(0.42, 0.75, smear) * 1.5 * smoothstep(0.3, 0.6, dust) * wallW;
-  c += vec3(0.9, 0.85, 0.8) * stars2(vec2(tw * 9.0, zz * 0.4), 8.0) * 0.8 * wallW;
-  // Rings of light, one after another down the tube: evenly spaced in depth, so each is a
-  // little smaller than the last, and each only part of a turn.
-  float ph = -log(r) * 20.0 + uClock * 9.0 + (smear - 0.5) * 2.6 + sin(a * 2.0 + z * 0.3) * 0.9;
-  // Wide, glossy bands, the walls' own light wrapped round them, with a bright crest.
-  float ring = pow(0.5 + 0.5 * cos(ph), 4.0) * (0.35 + 0.9 * smear) + pow(0.5 + 0.5 * cos(ph), 30.0) * 0.5;
-  float arc = smoothstep(0.3, 0.7, fbm(around * 1.3 + floor(ph / 6.2832 + 0.5) * 1.7));
-  vec3 ringCol = mix(vec3(0.62, 0.78, 1.0), vec3(1.0, 0.7, 0.42), warm * 0.85);
-  c += ringCol * ring * arc * 1.4 * go * wallW;
-  // Sparks out of the far end.
-  for (int k = 0; k < 2; k++){
-    float bins = k == 0 ? 60.0 : 140.0;
-    float u = (a / 6.2832 + 0.5) * bins;
-    float lane = floor(u), across = abs(fract(u) - 0.5) * 2.0;
-    float zk = z * (k == 0 ? 0.5 : 0.85) + uClock * (k == 0 ? 2.6 : 4.2) + hash(vec3(lane, 1.0, float(k))) * 9.0;
-    float cell = floor(zk), along = fract(zk);
-    float h = hash(vec3(lane, cell, 3.0 + float(k)));
-    float on = step(k == 0 ? 0.9 : 0.95, h);
-    float streak = on * pow(1.0 - across, 8.0) * smoothstep(0.0, 0.1, along) * smoothstep(0.8, 0.2, along);
-    vec3 tint = mix(vec3(0.72, 0.86, 1.0), vec3(1.0, 0.7, 0.4), step(0.6, hash(vec3(lane, cell, 8.0))));
-    c += tint * streak * (k == 0 ? 0.9 : 0.5) * go;
+  // Too fine to draw at the far end: the walls give way to its glare.
+  float wallW = smoothstep(0.02, 0.12, r);
+  // One slow field wobbles the bands and tints them; the bands themselves stay rings. Sines,
+  // not noise: smooth everywhere and cheap (noise here showed seams where its lattice hash
+  // came out differently on neighbouring cells).
+  float warp = 0.5 + 0.22 * sin(a * 2.0 + l * 0.9) + 0.18 * sin(a * 3.0 - l * 0.6 + 1.3) + 0.1 * sin(a * 5.0 + l * 1.7 + 4.0);
+  float s = 0.5 + 0.5 * sin(l * 13.0 + warp * 2.2);
+  float body = smoothstep(0.2, 1.0, s);
+  // Glass: a broad sheen on each band and a sharp highlight where it turns to the light.
+  float spec = pow(s, 14.0) * (0.35 + 0.65 * smoothstep(0.35, 0.7, warp));
+  float glint = pow(s, 70.0) * smoothstep(0.55, 0.75, warp);
+  // Amber on one side of the tube, silver-blue on the other, as in the frame.
+  float warm = smoothstep(-0.5, 0.7, sin(a + 2.3 + warp * 1.4));
+  // Galaxies smeared round the walls: long around the tube, thin along it, with dark lanes.
+  float g = fbm(vec2(ar.x * 1.4 + l * 5.0, ar.y * 1.4 - l * 3.0) * vec2(1.0, 1.0) + ar * 0.8 + 7.0);
+  float gal = smoothstep(0.5, 0.78, g) * (0.4 + 0.6 * body);
+  // Broad, soft dust lanes between them.
+  float lane = smoothstep(0.36, 0.46, g) * (1.0 - smoothstep(0.46, 0.58, g));
+  vec3 glass = mix(vec3(0.26, 0.4, 0.66), vec3(0.9, 0.56, 0.28), warm);
+  vec3 c = vec3(0.008, 0.018, 0.04);
+  c += glass * body * (0.03 + 0.13 * warp);
+  c += mix(vec3(0.7, 0.85, 1.0), vec3(1.0, 0.78, 0.5), warm) * (spec * 1.1 + glint * 2.0);
+  c += mix(vec3(0.72, 0.82, 1.0), vec3(1.0, 0.85, 0.64), warm) * gal * 0.5;
+  c *= 1.0 - 0.45 * lane;
+  c += stars2(vec2(a * 10.0, l * 7.0), 9.0) * 1.2;
+  c *= wallW * (0.5 + 1.2 * exp(-r * 2.2)) * mix(1.0, 0.45, uCalm);
+  // The far end: a blue-white glare.
+  c += vec3(0.62, 0.84, 1.0) * (exp(-r / 0.07) * 2.6 + exp(-r / 0.22) * 0.45) * go;
+  // A jolt flares the far end, not a veil over the view.
+  c += vec3(0.7, 0.86, 1.0) * exp(-r / 0.3) * uFlash * 0.7;
+  // The calm: the far end opens wide onto the still sky past it, the tube's last rings still
+  // round the edges (keyframe 10 comes next).
+  if (open > 0.001) {
+    float edge = open * 0.85;
+    float gap = smoothstep(edge, edge - 0.4, r0);
+    c = mix(c, holeSky(uv), gap);
+    c += vec3(0.55, 0.72, 1.0) * exp(-abs(r0 - edge + 0.2) / 0.1) * 0.08 * open;
   }
-  // Through the mouth's wall, the universe outside passes on both sides: a galaxy band
-  // stretched flat by the speed, cream and amber with dark dust lanes, blue-white stars.
-  vec2 bq = vec2((uv.x - uTunC.x) * 1.3 - uClock * 0.6 * sign(uv.x - uTunC.x), (uv.y - uTunC.y * 0.6) * 9.0);
-  float band = exp(-pow((uv.y - uTunC.y * 0.6) / 0.13, 2.0)) * smoothstep(0.28, 0.7, abs(uv.x - uTunC.x));
-  float bandTex = fbm(bq + 4.0) * (0.45 + 0.75 * smoothstep(0.35, 0.65, fbm(bq * vec2(1.0, 2.4) + 9.0)));
-  vec3 bandCol = mix(vec3(0.95, 0.72, 0.46), vec3(1.0, 0.95, 0.88), smoothstep(0.5, 0.8, bandTex));
-  c += bandCol * band * smoothstep(0.3, 0.75, bandTex) * 0.9 * mix(1.0, 0.4, uCalm);
-  c += vec3(0.75, 0.86, 1.0) * stars2(vec2(bq.x * 0.6, bq.y * 2.2) + 2.0, 40.0) * band * 2.0;
-  // Lit from the far end, darker towards the screen's edge.
-  c *= 0.5 + 0.7 * exp(-r * 1.6);
-  // The far end: a blue-white glare with a few rays; in the calm it opens and softens.
-  float open = mix(0.07, 0.1, uCalm);
-  float rays = pow(fbm(vec2(a * 6.0, 1.7) + uClock * 0.05), 4.0);
-  c += vec3(0.7, 0.86, 1.0) * (exp(-r / open) * mix(2.4, 0.7, uCalm) + exp(-r / (open * 3.0)) * mix(0.25, 0.12, uCalm));
-  c += vec3(0.7, 0.85, 1.0) * rays * exp(-r * 4.0) * 0.3 * go;
-  // The calm: the walls go dark and still.
-  c *= 1.0 - 0.8 * uCalm * smoothstep(0.05, 0.3, r);
-  c += vec3(0.8, 0.9, 1.0) * uFlash * 0.2;
   // The ship's window along the bottom (uCock: its top edge over the bottom, its half width,
   // its center): a dark frame catching a little of the tunnel, a thin lit edge.
   float edge = -0.5 + uCock.x - max(0.0, abs(uv.x - uCock.z) - uCock.y) * 0.9;
   float px = 1.0 / uRes.y;
   float below = smoothstep(edge + px, edge - px, uv.y);
-  vec3 frameCol = vec3(0.01, 0.013, 0.022) + c * 0.06;
-  float lip = exp(-pow((uv.y - edge) / (1.5 * px), 2.0)) * 0.5 + exp(-pow((uv.y - edge + 0.012) / (1.2 * px), 2.0)) * 0.18;
-  c = mix(c, frameCol, below * (1.0 - uStill)) + vec3(0.55, 0.62, 0.72) * lip * (1.0 - uStill);
+  float lip = exp(-pow((uv.y - edge) / (1.5 * px), 2.0)) * 0.4 + exp(-pow((uv.y - edge + 0.012) / (1.2 * px), 2.0)) * 0.15;
+  float glassOn = 1.0 - uStill;
+  c = mix(c, vec3(0.01, 0.013, 0.022) + c * 0.06, below * glassOn) + vec3(0.55, 0.62, 0.72) * lip * glassOn;
+  return c;
+}
+
+// Outside the mouth once we are in: the universe streams past, a galaxy band drawn flat by the
+// speed, its dust lanes and stars streaked out sideways (keyframe 09's sides).
+vec3 rushing(vec2 uv, vec2 m){
+  vec2 p = uv - m;
+  vec2 q = vec2(p.x * 0.7 - sign(p.x) * uClock * 0.35, p.y * 6.0);
+  float n = fbm(q + 3.0);
+  float core = exp(-pow((p.y - 0.03) / 0.17, 2.0));
+  vec3 c = mix(vec3(0.85, 0.62, 0.4), vec3(1.0, 0.94, 0.86), smoothstep(0.55, 0.8, n));
+  c *= smoothstep(0.36, 0.76, n) * core * 1.4;
+  // Dark dust lanes through it.
+  c *= 1.0 - 0.8 * smoothstep(0.46, 0.5, n) * (1.0 - smoothstep(0.5, 0.55, n));
+  c += vec3(0.12, 0.18, 0.3) * 0.25 * exp(-abs(p.y) / 0.3);
+  c += vec3(0.8, 0.88, 1.0) * stars2(vec2(q.x * 1.8, q.y * 0.9), 24.0) * (0.9 + 1.5 * core);
   return c;
 }
 
@@ -339,63 +342,21 @@ vec2 lensUv(vec2 uv){
   return uv - d / r * uWormR * uWormR / r * 0.85;
 }
 
-// A wormhole is a sphere (keyframe 08, its "-alt" version): dark and subtle, a lens more than a
-// window. Through it, the sky on the other side (the still sky we come out into), all of it
-// squeezed in, the far side's stars and its dusty nebula packed towards the rim; a thin silver
-// rim; round it, a dark ring and our own stars bent outward, drawn into fine arcs.
-vec3 wormhole(vec2 uv, vec3 sky){
-  // Not out yet (the camera is still at the planet): only the sky.
-  if (uWormR <= 0.0) return sky;
-  vec2 d = uv - uWormC;
-  float R = uWormR;
-  float r = length(d) / R;
-  float a = atan(d.y, d.x);
-  vec2 around = vec2(cos(a), sin(a));
-  // A pixel in units of the sphere's radius.
-  float px = 1.0 / (uRes.y * R);
-  vec3 col;
-  if (r < 1.0) {
-    // Straight through at the center; towards the rim the rays turn further and further,
-    // until they look back the way we came.
-    float th = r * r * 2.5 + r * 0.45;
-    vec3 cam = holeCam();
-    vec3 fw = normalize(-cam), rt = normalize(cross(vec3(0, 1, 0), fw)), up = cross(fw, rt);
-    vec3 dir = cos(th) * fw + sin(th) * (around.x * rt + around.y * up);
-    vec3 far = skyDir(dir);
-    // Packed towards the rim the far sky would fizz: it fades into a dark band first.
-    // The far side's dust, squeezed and smeared by the lens: a dim warm haze.
-    vec2 dq = dir.xz / (1.3 + dir.y);
-    float haze = pow(fbm(dq * 2.4 + 11.0), 3.0) * smoothstep(-0.2, 0.6, dot(dir, normalize(vec3(-0.9, 0.25, 0.2))));
-    col = (far * 1.7 + vec3(0.9, 0.72, 0.56) * haze * 0.35) * (1.0 - smoothstep(0.72, 0.95, r)) + vec3(0.008, 0.01, 0.016);
-    // A faint sheen across the glassy face, brighter to one side.
-    col += vec3(0.5, 0.55, 0.62) * 0.03 * smoothstep(0.5, 0.95, r) * (0.6 + 0.4 * dot(around, vec2(0.7, 0.7)));
-    // The rim's echo just inside it.
-    col += vec3(0.75, 0.8, 0.88) * exp(-pow((r - 0.965) / max(px * 1.2, 0.004), 2.0)) * 0.18;
-  } else {
-    // Our own sky (the planet's, bent by lensUv), dimmed in a dark ring hugging the sphere:
-    // what would be there is bent away.
-    col = sky * mix(0.15, 1.0, smoothstep(1.0, 1.3, r));
-    // Close to the rim, our stars are drawn out round it into fine arcs.
-    float halo = smoothstep(1.02, 1.08, r) * exp(-(r - 1.0) * 2.6);
-    for (int k = 0; k < 3; k++){
-      float fk = float(k);
-      vec2 arcs = vec2(a * (1.2 + fk * 0.9) + uClock * 0.03, log(r) * (30.0 + fk * 14.0)) + fk * 4.3;
-      col += stars2(arcs, 9.0) * halo * (2.6 - fk * 0.6);
-    }
-  }
-  // The rim: a hairline of silver, a touch brighter where it catches the light, and a soft
-  // glow outside it.
-  float lit = 0.75 + 0.25 * sin(a * 2.0 + 0.6);
-  col += vec3(0.86, 0.9, 0.96) * exp(-pow((r - 1.0) / max(px * 1.1, 0.003), 2.0)) * 0.95 * lit;
-  // The glass has thickness: a second, softer edge just inside, and a smoky band between.
-  col += vec3(0.6, 0.66, 0.74) * exp(-pow((r - 0.985) / max(px * 2.5, 0.008), 2.0)) * 0.22 * (1.2 - lit);
-  col += vec3(0.55, 0.62, 0.72) * exp(-abs(r - 1.0) / 0.035) * 0.1;
-  col *= uReveal;
-  col += sky * (1.0 - uReveal) * step(1.0, r);
-  // From far it is a tiny bright point dead ahead, before it is big enough to show anything.
-  float far = 1.0 - smoothstep(0.015, 0.08, R);
-  col += vec3(0.95, 0.93, 1.0) * (exp(-length(d) * 420.0) * 2.2 + exp(-length(d) * 60.0) * 0.12) * far;
-  return col;
+/** The still sky's way, past the wormhole: where its center looks (the black hole's sky). */
+const vec3 FAR_FW = vec3(-0.479, -0.055, 0.876);
+
+// Through the sphere (keyframe 08, "-alt"): the sky on the other side, the still sky we come
+// out into, all of it squeezed in: straight through at the center, turning further towards the
+// rim until it looks back the way we came. Dark, the far side's dusty nebula and its stars.
+vec3 farSide(vec2 n, float r){
+  float th = r * r * 2.5 + r * 0.45;
+  vec3 rt = normalize(cross(vec3(0.0, 1.0, 0.0), FAR_FW)), up = cross(FAR_FW, rt);
+  vec3 dir = cos(th) * FAR_FW + sin(th) * (n.x * rt + n.y * up);
+  vec2 dq = dir.xz / (1.3 + dir.y);
+  float haze = pow(fbm(dq * 2.4 + 11.0), 3.0) * smoothstep(-0.2, 0.6, dot(dir, normalize(vec3(-0.9, 0.25, 0.2))));
+  vec3 c = skyDir(dir) * 1.7 + vec3(0.9, 0.72, 0.56) * haze * 0.35;
+  // Packed towards the rim it would fizz: it fades into a dark band first.
+  return c * (1.0 - smoothstep(0.72, 0.95, r)) + vec3(0.008, 0.01, 0.016);
 }
 
 // The ringed planet in 3D: a sphere of radius 1 at the origin, rings on the plane y = 0 from
@@ -554,14 +515,74 @@ vec3 saturn(vec2 uv){
   return col;
 }
 
-// One sky from the planet to the wormhole's mouth: the planet's camera keeps flying, and the
-// wormhole grows in the same sky, bending its stars, until we are inside.
+// One sky from the planet to the still sky. The wormhole grows in the planet's sky, bending its
+// stars; the plunge opens it into the tunnel's mouth; the tunnel's far end opens onto the
+// still sky past it. Each pixel draws only what it shows.
 vec3 departure(vec2 uv){
-  vec3 sky = uIn < 0.999 ? saturn(uv) : vec3(0.0);
-  vec3 col = uIn < 0.999 && uStill < 0.999 ? wormhole(uv, sky) : vec3(0.0);
-  // The plunge: once the sphere fills the view, the tunnel takes over.
-  if (uIn > 0.001 && uStill < 0.999) col = mix(col, tunnel(uv), uIn);
-  // Past the calm, the still sky on the other side: the one the black hole sits in.
+  if (uStill > 0.999) return holeSky(uv);
+  vec2 d = uv - uWormC;
+  float R = uWormR;
+  float r = R > 0.0 ? length(d) / R : 1e3;
+  float a = atan(d.y, d.x);
+  vec2 n = vec2(cos(a), sin(a));
+  float px = R > 0.0 ? 1.0 / (uRes.y * R) : 1.0;
+  // The far end opens in the second half of the calm, the tunnel still there through the first.
+  float open = smoothstep(0.25, 1.0, uCalm);
+  vec3 col;
+  if (r < 1.0) {
+    col = vec3(0.0);
+    if (uIn < 0.999) {
+      col = farSide(n, r) * (1.0 - uIn);
+      // The glass catches the light: a faint reflection across its upper left.
+      col += vec3(0.55, 0.6, 0.68) * 0.06 * smoothstep(0.55, 0.92, r) * pow(max(0.0, dot(n, vec2(-0.6, 0.8))), 3.0);
+    }
+    if (uIn > 0.001) col += tunnel(uv, uWormC, R, open) * uIn;
+  } else {
+    // Outside: the planet's sky, dimmed in a dark ring hugging the sphere (what would be
+    // there is bent away), with its stars drawn into short arcs close to the rim. Once in,
+    // the universe rushing past.
+    col = vec3(0.0);
+    if (uIn < 0.999) {
+      vec3 sky = saturn(uv);
+      if (R > 0.0) {
+        sky *= mix(0.15, 1.0, smoothstep(1.0, 1.25, r));
+        float halo = smoothstep(1.01, 1.05, r) * (1.0 - smoothstep(1.12, 1.35, r));
+        if (halo > 0.0) for (int k = 0; k < 2; k++){
+          float fk = float(k);
+          vec2 arcs = vec2(a * (1.4 + fk * 0.9) + uClock * 0.03, log(r) * (34.0 + fk * 16.0)) + fk * 4.3;
+          sky += stars2(arcs, 9.0) * halo * (1.8 - fk * 0.6) * uReveal;
+        }
+      }
+      col = sky * (1.0 - uIn);
+    }
+    if (uIn > 0.001) {
+      vec3 beyond = rushing(uv, uWormC) * (1.0 - open);
+      if (open > 0.001) beyond += holeSky(uv) * open;
+      col += beyond * uIn;
+    }
+  }
+  if (R > 0.0) {
+    // The rim, glass: a fine line that catches the light in two places and fades between,
+    // a softer edge just inside it (the glass's thickness). Once through it is the mouth's
+    // edge, brighter, and in the calm it fades.
+    float catchLight = pow(0.5 + 0.5 * cos(a - 2.2), 3.0) + 0.7 * pow(0.5 + 0.5 * cos(a + 0.9), 6.0);
+    float w = max(px * 1.1, 0.002);
+    float line = exp(-pow((r - 1.0) / w, 2.0));
+    float inner = exp(-pow((r - 0.982) / max(px * 2.5, 0.006), 2.0));
+    float amp = mix(1.0, 1.6, uIn) * (1.0 - open);
+    col += vec3(0.82, 0.87, 0.95) * (line * (0.12 + 0.7 * catchLight) + inner * 0.12 * (0.3 + catchLight)) * amp * uReveal;
+    col += vec3(0.5, 0.58, 0.7) * exp(-abs(r - 1.0) / 0.03) * 0.06 * (0.4 + catchLight) * amp;
+    // From far it is a tiny bright point dead ahead, before it is big enough to show anything.
+    float far = 1.0 - smoothstep(0.015, 0.08, R);
+    col += vec3(0.95, 0.93, 1.0) * (exp(-length(d) * 420.0) * 2.2 + exp(-length(d) * 60.0) * 0.12) * far;
+  }
+  // The last of the speed, streaking away at the edges of the still sky (keyframe 10).
+  if (open > 0.001) {
+    vec2 c0 = uv;
+    float rr = length(c0), aa = atan(c0.y, c0.x);
+    float edge = smoothstep(0.35, 0.95, rr);
+    col += vec3(0.6, 0.7, 0.85) * stars2(vec2(aa * 40.0, log(rr) * 2.5 - uClock * 0.2), 5.0) * edge * 0.5 * open * (1.0 - uStill);
+  }
   return uStill > 0.001 ? mix(col, holeSky(uv), uStill) : col;
 }
 `;
