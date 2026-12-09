@@ -1,26 +1,30 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ALERT_AT,
   ARRIVE_END as ARRIVE_Q,
   atQ,
-  beatAt,
   CALM_END,
   DAWN_END,
   DEPARTURE_END,
+  DESCENT_Q,
+  DIVE_START as DIVE_Q,
   FALL_START as FALL_Q,
   FLASH_FROM,
+  GLOW_Q,
   HORIZON_STOPS,
   LAST_LINE,
-  horizonFrame,
-  instruments,
   MOUTH_AT,
+  ORBIT_Q,
   PAN_END,
   PLANET_END,
   TITLE_AT,
   TUNNEL_END,
 } from './beats';
+import { ALERT_AT, beatAt, horizonFrame, instruments, SKY_SWAP } from './frame';
 
 const ARRIVE_END = atQ(ARRIVE_Q);
+const GLOW = atQ(GLOW_Q);
+const ORBIT = atQ(ORBIT_Q);
+const DIVE_START = atQ(DIVE_Q);
 const FALL_START = atQ(FALL_Q);
 
 describe('the departure', () => {
@@ -59,9 +63,82 @@ describe('the departure', () => {
     expect(horizonFrame(DEPARTURE_END, 1.6).still).toBe(1);
   });
 
-  it('shows the black hole only after the departure', () => {
-    expect(horizonFrame(DEPARTURE_END - 0.03, 1.6).warp).toBe(1);
+  it('hands over to the black hole program inside the still sky, before the star stop', () => {
+    expect(horizonFrame(SKY_SWAP - 0.001, 1.6).warp).toBe(1);
+    expect(horizonFrame(SKY_SWAP - 0.001, 1.6).still).toBe(1);
     expect(horizonFrame(DEPARTURE_END, 1.6).warp).toBe(0);
+  });
+});
+
+describe('act II: a star that turns out to be a black hole', () => {
+  it('shows a star in the still sky, a point and nothing in focus', () => {
+    const star = horizonFrame(DEPARTURE_END, 1.6);
+    expect(star.star).toBe(1);
+    expect(star.focus).toBe(0);
+    // So far that the whole disk is under a pixel on a 900 px tall screen.
+    expect(9 / (star.dist * star.fov)).toBeLessThan(1 / 900);
+  });
+
+  it('closer, resolves it: a disk some pixels wide, inside a wider zone the lens bends', () => {
+    const glow = horizonFrame(GLOW, 1.6);
+    expect(glow.focus).toBeGreaterThan(0.5);
+    // On a 900 px tall screen: the disk (radius about 12) a few dozen pixels across...
+    const disk = (12 / (glow.dist * glow.fov)) * 900;
+    expect(disk).toBeGreaterThan(10);
+    expect(disk).toBeLessThan(80);
+    // ...and the stars bent within the lens's reach, sqrt(2 / d) radians, wider still.
+    expect(Math.sqrt(2 / glow.dist)).toBeGreaterThan(12 / glow.dist);
+  });
+
+  it('comes into focus as the black hole, in place: the star sat where the hole is', () => {
+    const star = horizonFrame(DEPARTURE_END, 1.6);
+    const sharp = horizonFrame(ARRIVE_END, 1.6);
+    expect(sharp.focus).toBe(1);
+    expect(sharp.dist).toBeCloseTo(15);
+    expect([star.sx, star.sy]).toEqual([sharp.sx, sharp.sy]);
+  });
+
+  it.each([
+    ['desktop', 1.6],
+    ['phone', 390 / 844],
+  ])('on a %s, keeps the star where the hole comes into focus', (_, aspect) => {
+    const star = horizonFrame(DEPARTURE_END, aspect);
+    const sharp = horizonFrame(ARRIVE_END, aspect);
+    expect(star.sx).toBeCloseTo(sharp.sx);
+    expect(star.sy).toBeCloseTo(sharp.sy);
+  });
+
+  it('frames the orbit lower and farther on a phone, so the hole is not cut off at the top', () => {
+    const desk = horizonFrame(ORBIT, 1.6);
+    const phone = horizonFrame(ORBIT, 390 / 844);
+    expect(phone.sy).toBeLessThan(desk.sy);
+    expect(phone.dist).toBeGreaterThan(desk.dist);
+    // The hole's center stays in the upper part of the screen, inside it.
+    expect(phone.sy).toBeGreaterThan(0);
+    expect(phone.sy).toBeLessThan(0.25);
+  });
+
+  it('only closes in, from the star to the Off-axis view', () => {
+    let last = Infinity;
+    for (let p = DEPARTURE_END; p <= ARRIVE_END; p += 0.002) {
+      const d = horizonFrame(p, 1.6).dist;
+      expect(d).toBeLessThanOrEqual(last + 1e-9);
+      last = d;
+    }
+  });
+
+  it('skims the disk from just above, faster and faster, before the dive', () => {
+    const orbit = horizonFrame(ORBIT, 1.6);
+    expect(orbit.near).toBe(1);
+    // Just above the disk: the camera's height is a small share of its distance.
+    expect(orbit.dist * Math.sin(orbit.tilt)).toBeLessThan(1.5);
+    expect(orbit.dist).toBeLessThan(8);
+    expect(horizonFrame(ARRIVE_END, 1.6).near).toBe(0);
+    expect(horizonFrame(DIVE_START, 1.6).rush).toBe(1);
+    // Along the orbit the camera moves more in the second half of the skim than in the first.
+    const mid = (ORBIT + DIVE_START) / 2;
+    const yaw = (p: number) => horizonFrame(p, 1.6).yaw;
+    expect(yaw(DIVE_START) - yaw(mid)).toBeGreaterThan(yaw(mid) - yaw(ORBIT));
   });
 });
 
@@ -119,7 +196,8 @@ describe('beatAt', () => {
   it('shows one line at a time, and none in the gaps', () => {
     expect(beatAt(TITLE_AT)).toBe(0);
     expect(beatAt(CALM_END)).toBe(-1);
-    expect(beatAt(atQ(0.3))).toBe(1);
+    expect(beatAt(atQ(0.3))).toBe(-1);
+    expect(beatAt(atQ(0.36))).toBe(1);
     expect(beatAt(atQ(0.6))).toBe(2);
     expect(beatAt(atQ(0.8))).toBe(-1);
     expect(beatAt(atQ(0.95))).toBe(3);
@@ -127,10 +205,28 @@ describe('beatAt', () => {
 });
 
 describe('stops', () => {
-  it('rest on each black hole beat: Elias, the point of no return, an alert, the last line', () => {
+  it('rest on each black hole beat: the glow, Elias, two steps down, the orbit, the skim, an alert, the last line', () => {
+    expect(HORIZON_STOPS).toContain(DEPARTURE_END);
     const hole = HORIZON_STOPS.filter((p) => p > DEPARTURE_END);
-    expect(hole.map((p) => beatAt(p))).toEqual([1, 2, -1, 3]);
-    expect(hole.map((p) => instruments(horizonFrame(p, 1.6)).alerts)).toEqual([0, 0, 1, 4]);
+    expect(hole.map((p) => beatAt(p))).toEqual([-1, 1, 1, 2, 2, 2, -1, 3]);
+    expect(hole.slice(1).map((p) => horizonFrame(p, 1.6).focus)).toEqual([1, 1, 1, 1, 1, 1, 1]);
+    expect(hole.map((p) => Math.round(horizonFrame(p, 1.6).near))).toEqual([
+      0, 0, 0, 1, 1, 1, 1, 1,
+    ]);
+    expect(hole.map((p) => instruments(horizonFrame(p, 1.6)).alerts)).toEqual([
+      0, 0, 0, 0, 0, 0, 1, 4,
+    ]);
     expect(LAST_LINE).toBeLessThan(FLASH_FROM);
+  });
+
+  it('takes the way down from "Meet Elias." to the disk in three even gestures', () => {
+    const down = [ARRIVE_END, ...DESCENT_Q.map(atQ), ORBIT].map((p) => horizonFrame(p, 1.6));
+    const steps = down.slice(1).map((f, i) => (down[i]?.dist ?? 0) - f.dist);
+    // Every gesture closes in by the same distance, a third of the way each.
+    for (const s of steps) expect(s).toBeCloseTo(steps[0] ?? 0, 5);
+    expect(steps.reduce((a, b) => a + b, 0)).toBeCloseTo(
+      (down[0]?.dist ?? 0) - (down[3]?.dist ?? 0),
+    );
+    expect(HORIZON_STOPS).toEqual(expect.arrayContaining(DESCENT_Q.map(atQ)));
   });
 });
