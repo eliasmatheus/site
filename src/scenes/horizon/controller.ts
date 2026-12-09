@@ -881,8 +881,11 @@ const horizonScene: SceneController = ({ el, mode }) => {
       const cut = horizonFrame(p, el.clientWidth / Math.max(1, el.clientHeight));
       el.toggleAttribute('data-cutscene', !reduce && cut.shot2 < UNDER_END && cut.planet > 0.5);
       const f = horizonFrame(p, el.clientWidth / Math.max(1, el.clientHeight));
-      // The still planet follows the film: dark first, then the planet comes up.
-      if (stillPlanet) stillPlanet.style.opacity = p > DEPARTURE_END ? '' : f.planet.toFixed(3);
+      // The still planet follows the film: dark first, then the planet comes up with the dawn,
+      // as the shader draws it (planet times dawn). A still lit at the first stop would go dark
+      // when the shader took over and come back on the next gesture.
+      if (stillPlanet)
+        stillPlanet.style.opacity = p > DEPARTURE_END ? '' : (f.planet * f.dawn).toFixed(3);
       hud?.toggleAttribute('data-on', f.fall > 0.02 && f.fall < 0.97);
       const ins = instruments(f);
       // Before the fall no alert is up: a cut back from the fall (reduced motion, an anchor)
