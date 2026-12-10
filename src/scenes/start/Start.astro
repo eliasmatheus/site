@@ -2,8 +2,9 @@
 /**
  * Start: the first frame of the journey, on Earth. A 2.5D painting of a launch base in Brazil,
  * framed like a game's character screen. Every line on the card is a fact from the work
- * record (src/content/work.ts); the style is epic, the content is true. Start the journey and
- * the traveller walks out, the screen goes dark and the journey flies on to Saturn (Horizon).
+ * record (src/content/work.ts); the style is epic, the content is true. Start the journey, or a
+ * scroll, and the traveller walks to the launch tower while the screen goes dark; the next
+ * gesture flies on to Saturn (Horizon).
  * src/start/main.ts draws it; src/scenes/start/controller.ts runs it with the stage.
  */
 import '@fontsource-variable/cinzel';
@@ -52,7 +53,7 @@ import '@fontsource-variable/fraunces';
     </p>
     <p class="rule" aria-hidden="true"></p>
     <div class="actions">
-      <a class="start" href="#horizon">
+      <a class="start" href="#horizon" data-journey-next>
         <span class="play" aria-hidden="true"></span>
         Start the journey
       </a>
@@ -295,34 +296,30 @@ import '@fontsource-variable/fraunces';
     color: inherit;
   }
 
-  /* The game begins: the words step aside for him. */
+  /*
+   * The game begins: the words step aside for him as he turns to the tower, then the screen
+   * goes dark while he walks. Both follow the scene's progress to its second stop (--p), so
+   * they play back on the way up. Without JS there is no --p: all words, no dark.
+   */
   .who,
   .chapter,
   .credit {
-    transition: opacity 0.9s ease;
+    opacity: clamp(0, calc(1 - var(--p, 0) * 4), 1);
   }
 
-  .screen.leaving .who,
-  .screen.leaving .chapter,
-  .screen.leaving .credit {
-    opacity: 0;
-    pointer-events: none;
+  .screen[data-walked] .who,
+  .screen[data-walked] .chapter,
+  .screen[data-walked] .credit {
+    visibility: hidden;
   }
 
-  /* Then the screen goes dark, and the journey begins. */
   .screen::after {
     content: '';
     position: absolute;
     inset: 0;
     background: #05070d;
-    opacity: 0;
+    opacity: calc(clamp(0, calc((var(--p, 0) - 0.55) / 0.45), 1) * 0.7);
     pointer-events: none;
-    transition: opacity 0.9s ease;
-  }
-
-  .screen.leaving::after {
-    opacity: 1;
-    transition-delay: 2.6s;
   }
 
   /* Phone: the name and chapter in the sky above him, the way in at the bottom. */

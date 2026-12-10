@@ -69,8 +69,12 @@ test.describe('landing', () => {
     const door = page.getByRole('link', { name: 'Begin the journey →' });
     await door.scrollIntoViewIfNeeded();
     await door.click();
-    await expect(page).toHaveURL(/\/journey$/);
+    // It moves on as one scroll gesture would: into the journey below, on the same page.
+    await expect(page.locator('[data-stage]')).toHaveAttribute('data-active', 'start');
     await expect(page.getByRole('heading', { level: 2, name: 'To the stars' })).toBeVisible();
+    await expect(page).toHaveURL(/\/$/);
+    // Its address is still the way in from a new tab, or without JavaScript.
+    await expect(door).toHaveAttribute('href', '/journey');
   });
 
   test('the old work page lands here', async ({ page }) => {

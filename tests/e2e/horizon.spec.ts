@@ -66,12 +66,15 @@ test.describe('horizon', () => {
     page,
   }) => {
     await page.goto('/journey#horizon');
-    // The black hole is a surprise for later: the opening is the ringed planet.
-    await expect(scene(page).locator('.still.planet')).toHaveCSS('opacity', '1');
-    await expect(scene(page).locator('.still.hole')).toHaveCSS('opacity', '0');
+    // The film starts in the dark: the first stop is the line alone, the planet still dark too.
     await expect(
       scene(page).getByRole('heading', { name: 'The long version starts far from here.' }),
     ).toBeVisible();
+    await expect(scene(page).locator('.still.planet')).toHaveCSS('opacity', '0');
+    // The black hole is a surprise for later: the planet comes up with the dawn.
+    await at(page, 0.04);
+    await expect(scene(page).locator('.still.planet')).toHaveCSS('opacity', '1');
+    await expect(scene(page).locator('.still.hole')).toHaveCSS('opacity', '0');
   });
 
   test('without WebGL a still sits behind the text: the star, the black hole, the disk', async ({

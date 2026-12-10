@@ -1,0 +1,57 @@
+/**
+ * The traveller's walk to the launch tower (the Start scene's second stop), as a pose for each
+ * point of the scene's progress. Pure, no three.js: src/start/main.ts applies it.
+ *
+ * His forward is +z: a turn of `ry` radians faces him along (sin ry, cos ry). He first turns on
+ * his spot to face the tower, the short way round, and only then walks straight ahead, so he
+ * never moves backwards or sideways. The same progress on the way up plays it back.
+ */
+
+/** The painting's frame (px) and the hero camera's lens. */
+const IW = 1672;
+const IH = 941;
+const FOV = Math.PI / 6;
+/** The launch tower's x in the painting (px). It is far off: he heads along the camera's ray. */
+const TOWER_X = 1168;
+
+/** His heading to the tower (radians, as a turn about y). */
+export const TOWER = Math.atan2((2 * TOWER_X) / IW - 1, -1 / (Math.tan(FOV / 2) * (IW / IH)));
+/** Share of the walk spent turning on his spot. */
+export const WALK_TURN = 0.3;
+/** How far he walks (m): to just short of the ledge's lip, about 2.9 m off (ledge.ts). */
+export const WALK_M = 1.9;
+
+const smooth01 = (x: number): number => {
+  const k = Math.min(1, Math.max(0, x));
+  return k * k * (3 - 2 * k);
+};
+
+export interface WalkPose {
+  /** His turn about y (radians). */
+  ry: number;
+  /** How far he has moved from his spot (m), along x and z. */
+  dx: number;
+  dz: number;
+  /** Distance walked (m), for the clip's time. */
+  dist: number;
+  /** How far he has turned to the tower, 0 to 1. */
+  turned: number;
+  /** Weight of the walking clip over the idle one, 0 to 1. */
+  stride: number;
+}
+
+/** His pose at `p` (0 on his spot, 1 at the lip), standing turned `rest` radians at first. */
+export function walkPose(p: number, rest: number): WalkPose {
+  const turnBy = Math.atan2(Math.sin(TOWER - rest), Math.cos(TOWER - rest));
+  const turned = smooth01(p / WALK_TURN);
+  const along = smooth01((p - WALK_TURN) / (1 - WALK_TURN));
+  const dist = WALK_M * along;
+  return {
+    ry: rest + turnBy * turned,
+    dx: Math.sin(TOWER) * dist,
+    dz: Math.cos(TOWER) * dist,
+    dist,
+    turned,
+    stride: p > 0 ? Math.min(1, along * 6, (1 - along) * 6) : 0,
+  };
+}

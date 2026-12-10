@@ -174,3 +174,7 @@ A revisão reprovou o visual da primeira rodada (comparações dela em `referenc
 - **Desacoplado do buraco negro.** O lado de dentro da esfera olha numa direção fixa (`FAR_FW`, a do céu parado), não mais na câmera do buraco negro (`holeCam()`).
 
 Comparação: `docs/screens/wormhole-08-09/*-v2.jpg`.
+
+## Abertura no escuro (09/12/2026)
+
+- A primeira parada da Horizon é escura: o filme começa no escuro (`DAWN_END`) e Saturno e a estrela acendem com o primeiro gesto. Antes, a imagem parada do planeta (`.still.planet`) ficava acesa na primeira parada enquanto o shader desenhava preto (`dawn` 0): a cena abria com Saturno e o Sol brilhando, eles sumiam quando o shader assumia e voltavam no primeiro scroll. Agora a imagem parada segue o mesmo amanhecer do shader (`planet * dawn` no controlador e, antes de o controlador carregar, `--p` no CSS), então a parada mostra só o título sobre o escuro, com ou sem shader, e na troca de renderer o still copiado do último quadro também é escuro. Sem JS a imagem fica acesa. Coberto por `tests/e2e/journey-buttons.spec.ts`.
