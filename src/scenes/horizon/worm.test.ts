@@ -18,9 +18,9 @@ import { clearOf, mouthFor, overText, wormSpot, type Circle, type TitleBox } fro
  * site's fonts), in fractions of the height from the middle.
  */
 const SCREENS: { name: string; w: number; h: number; box: TitleBox }[] = [
-  { name: '1440x900', w: 1440, h: 900, box: { half: 0.231, top: 0.019, bottom: -0.124 } },
-  { name: '1920x1080', w: 1920, h: 1080, box: { half: 0.214, top: 0.017, bottom: -0.115 } },
-  { name: '390x844', w: 390, h: 844, box: { half: 0.215, top: 0.032, bottom: -0.097 } },
+  { name: '1440x900', w: 1440, h: 900, box: { half: 0.3, top: 0.088, bottom: -0.099 } },
+  { name: '1920x1080', w: 1920, h: 1080, box: { half: 0.25, top: 0.073, bottom: -0.083 } },
+  { name: '390x844', w: 390, h: 844, box: { half: 0.153, top: 0.053, bottom: -0.058 } },
   // Squarer and narrower windows, and a long title, for the cases in between.
   { name: '1024x1024', w: 1024, h: 1024, box: { half: 0.2, top: 0.02, bottom: -0.12 } },
   { name: '768x1024', w: 768, h: 1024, box: { half: 0.25, top: 0.03, bottom: -0.12 } },
