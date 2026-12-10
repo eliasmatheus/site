@@ -462,6 +462,7 @@ function saturnView(
 
 /** Where the 2D parts of the departure sit, in screen units (fractions of the height). */
 interface Layout {
+  phone: boolean;
   saturn: SaturnView;
   /** The wormhole, and once through, the tunnel's mouth. */
   worm: { x: number; y: number; r: number };
@@ -497,6 +498,7 @@ function departureLayout(
     r: 0.004 + (spot.r - 0.004) * Math.pow(f.approach, 1.6),
   };
   return {
+    phone,
     saturn,
     worm: shows
       ? {
@@ -633,7 +635,7 @@ function buildRenderer(
       gl.uniform2f(u.uWormC, lay.worm.x, lay.worm.y);
       gl.uniform1f(u.uWormR, lay.worm.r);
       gl.uniform1f(u.uIn, f.inside);
-      gl.uniform1f(u.uTube, f.tube);
+      gl.uniform1f(u.uPhone, Number(lay.phone));
       // Even far away the wormhole shows as a small bright point.
       gl.uniform1f(u.uReveal, 0.4 + 0.6 * f.reveal);
       gl.uniform1f(u.uDawn, f.dawn);

@@ -76,8 +76,6 @@ export interface HorizonFrame extends Framing {
    * fills the view and we are through.
    */
   enter: number;
-  /** Unveils the full tunnel after the mouth has finished growing. */
-  tube: number;
   /** 0 outside the sphere, 1 in the tunnel. */
   inside: number;
   /** Shaking and flashes in the tunnel, 0 to 1. */
@@ -194,7 +192,6 @@ export function horizonFrame(p: number, aspect: number): HorizonFrame {
     // three quarters of a second). The sphere becomes the tunnel's mouth: the tunnel shows
     // through it as it grows, so the way in keeps its perspective, with no fade over the view.
     enter: smooth(MOUTH_AT, ENTER_END, p),
-    tube: smooth(ENTER_END, ENTER_END + 0.004, p),
     inside: smooth(MOUTH_AT + 0.002, ENTER_END - 0.003, p),
     turbulence:
       smooth(ENTER_END - 0.006, ENTER_END + 0.012, p) *
