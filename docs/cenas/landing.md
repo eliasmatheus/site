@@ -10,7 +10,7 @@ Quem está com pressa resolve tudo aqui em 10 segundos: quem é, o que faz, onde
 
 - Desktop: coluna da identidade fixa à esquerda (nome, posicionamento, frase curta, navegação da página, links), registro rolando à direita (About, Experience, Projects). Referência: brittanychiang.com.
 - Mobile: uma coluna, sem a navegação lateral.
-- Fim da página: a porta para a jornada, com um buraco negro pequeno e "Begin the journey ↓". Rolar além dela entra no Horizon.
+- Fim da página: a porta para a jornada, com um planeta com anéis e "Begin the journey →". Rolar além dela, ou clicar no link, entra na jornada pela primeira tela (Start).
 
 ## Tempero
 
@@ -31,7 +31,7 @@ Quem está com pressa resolve tudo aqui em 10 segundos: quem é, o que faz, onde
 - [x] Lighthouse mobile ≥ 95 em performance, SEO 100, acessibilidade 100. (100 / 100 / 100, LCP 0,9 s, TBT 0 ms, CLS 0,007. Best practices 96 só pelo script do Vercel Analytics, que dá 404 fora da Vercel.)
 - [x] Sem JS, a página inteira continua lá.
 - [x] Reduced motion: estrelas e satélite parados.
-- [x] A porta leva ao Horizon sem clique (pedido do Elias): a jornada continua na mesma página, logo depois da porta. Ao rolar, o wormhole surge num fade por cima da porta (a partir da metade dela) e a jornada começa; o header da jornada só aparece com ela inteira. O link "Begin the journey" só pula para o início (`#horizon`). `/journey` continua como entrada direta.
+- [x] A porta leva ao Horizon sem clique (pedido do Elias): a jornada continua na mesma página, logo depois da porta. Ao rolar, o wormhole surge num fade por cima da porta (a partir da metade dela) e a jornada começa; o header da jornada só aparece com ela inteira. O link "Begin the journey" anda como um gesto de rolagem: o mesmo deslize, com o fade do palco sobre a porta, até a primeira tela da jornada (a Start), na mesma página (09/12/2026; antes ele abria `/journey`). Sem JS, ou abrindo em outra aba, ele leva a `/journey`, que continua como entrada direta.
 
 ## Implementação
 

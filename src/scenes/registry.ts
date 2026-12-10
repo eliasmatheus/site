@@ -34,9 +34,11 @@ export const SCENES: readonly SceneEntry[] = [
   {
     id: 'start',
     label: 'To the stars',
-    // The first frame, on Earth: who he is and the way in. Start plays his walk out and jumps
-    // to Saturn; one gesture just flies there.
-    stops: [0],
+    // The first frame, on Earth: who he is and the way in. Then his walk to the launch tower,
+    // the screen going dark: one gesture (or Start the journey) plays it by itself, as a point
+    // of no return, and the next one flies on to Saturn.
+    stops: [0, 1],
+    autopilot: [{ from: 0, to: 1, ms: 3200 }],
     x: 0,
     y: 0,
     gl: true,

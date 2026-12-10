@@ -35,6 +35,12 @@ const HIDDEN: LayerStyle = {
   interactive: false,
 };
 
+/**
+ * The scene nearer the camera, the one leaving at the exact middle of a flight: it is on top
+ * there (earlier scenes paint over later ones), so exactly one layer takes clicks.
+ */
+const nearest = (distance: number): boolean => distance >= -0.5 && distance < 0.5;
+
 const round = (v: number, digits = 1): number => Number(v.toFixed(digits));
 
 export function layerStyle(tl: Timeline, f: number, j: number, mode: StageMode): LayerStyle {
@@ -58,7 +64,10 @@ export function layerStyle(tl: Timeline, f: number, j: number, mode: StageMode):
       transform,
       filter: 'none',
       radius: round(Math.min(28, Math.abs(dz) / 25)),
-      interactive: Math.abs(dz) < 40,
+      // The scene nearer the camera takes clicks while it can be seen, in flight too: a button
+      // flying off ("Start the journey") still works until it fades out. The layer moves by
+      // its own transform; it is the parent's preserve-3d that breaks clicks, and there is none.
+      interactive: nearest(distance) && opacity > 0,
     };
   }
 
@@ -67,7 +76,7 @@ export function layerStyle(tl: Timeline, f: number, j: number, mode: StageMode):
   // t = 0 when resting on this scene, 1 when fully gone (ahead or behind).
   const t = Math.abs(distance);
   const opacity = round(1 - t, 3);
-  const interactive = t < 0.5;
+  const interactive = nearest(distance) && opacity > 0;
 
   if (mode === 'fade') {
     return {

@@ -95,6 +95,8 @@ export interface Engine {
   register(id: string, hooks: SceneHooks): void;
   /** The visitor may go on into the journey: it can start loading (see `waitForIntent`). */
   intent(): void;
+  /** One gesture down, as if the visitor scrolled (src/engine/pacing.ts, `next`). */
+  next(): void;
   mode(): StageMode;
   destroy(): void;
 }
@@ -382,6 +384,13 @@ export function createEngine(opts: EngineOptions): Engine {
       if (wanted) return;
       wanted = true;
       schedule();
+    },
+    next() {
+      if (!wanted) {
+        wanted = true;
+        schedule();
+      }
+      pacer.next();
     },
     mode: () => mode,
     destroy() {

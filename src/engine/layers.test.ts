@@ -31,6 +31,24 @@ describe('fly mode', () => {
     expect(s.radius).toBe(28);
   });
 
+  it('during a flight the nearer scene keeps taking clicks while it can be seen', () => {
+    // Leaving scene 0: its buttons fly off but stay clickable until it fades out.
+    expect(layerStyle(tl, 0.1, 0, 'fly').interactive).toBe(true);
+    expect(layerStyle(tl, 0.1, 1, 'fly').interactive).toBe(false);
+    // Past the middle the next scene is the one in front.
+    expect(layerStyle(tl, 0.6, 0, 'fly').interactive).toBe(false);
+    expect(layerStyle(tl, 0.6, 1, 'fly').interactive).toBe(true);
+    // At the exact middle, the one leaving (on top) still takes them.
+    expect(layerStyle(tl, 0.5, 0, 'stack').interactive).toBe(true);
+    expect(layerStyle(tl, 0.5, 1, 'stack').interactive).toBe(false);
+    // Never a clickable layer that cannot be seen, and at most one at a time.
+    for (let f = 0; f <= 2; f += 0.01) {
+      const on = [0, 1, 2].filter((j) => layerStyle(tl, f, j, 'fly').interactive);
+      expect(on.length).toBeLessThanOrEqual(1);
+      for (const j of on) expect(layerStyle(tl, f, j, 'fly').opacity).toBeGreaterThan(0);
+    }
+  });
+
   it('far scenes are hidden', () => {
     expect(layerStyle(tl, 0, 2, 'fly').visible).toBe(false);
   });

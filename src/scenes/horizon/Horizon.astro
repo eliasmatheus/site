@@ -109,6 +109,16 @@ const centered = new Set([0, 3]);
     background: #000 url('/images/horizon/first-frame-wide.webp') center / contain no-repeat;
   }
 
+  /*
+   * The film starts in the dark (DAWN_END in beats.ts): at the first stop the shader draws
+   * black and the planet and its star come up with the first gesture. The still does the same,
+   * or the page would open on a bright planet that goes dark when the shader takes over and
+   * comes back on the next scroll. Without JS there is no --p and it stays lit.
+   */
+  :global(html.js) .planet {
+    opacity: clamp(0, calc(var(--p, 0) / 0.03), 1);
+  }
+
   @media (max-aspect-ratio: 4 / 5) {
     .planet {
       background-image: url('/images/horizon/first-frame-tall.webp');

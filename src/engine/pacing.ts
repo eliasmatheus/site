@@ -202,6 +202,11 @@ export function createWheelGestures(gapMs = 180): (delta: number, time: number) 
 }
 
 export interface Pacer {
+  /**
+   * One gesture down, as a button would give it ("Begin the journey"): the same glide, the same
+   * stop and the same queue as a turn of the wheel. Above the journey it goes to the first stop.
+   */
+  next(): void;
   destroy(): void;
 }
 
@@ -538,6 +543,13 @@ export function createPacer(
   window.addEventListener('scroll', onScroll, { passive: true });
 
   return {
+    next() {
+      const st = stops();
+      const y = here();
+      const first = st[0];
+      const to = first !== undefined && y < first - EPS ? first : stopFor(st, y, 1);
+      if (to !== undefined) step(to);
+    },
     destroy() {
       stop();
       cancelAnimationFrame(momentumWatch);
