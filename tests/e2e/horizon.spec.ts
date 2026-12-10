@@ -136,6 +136,24 @@ test.describe('horizon', () => {
     await expect(ready).toHaveAttribute('data-ready', '');
   });
 
+  test("the tunnel's painted layers load only on the journey, once the shader is up", async ({
+    page,
+  }) => {
+    const layers: string[] = [];
+    page.on('request', (r) => {
+      if (r.url().includes('/textures/wormhole/')) layers.push(new URL(r.url()).pathname);
+    });
+    // Until the painted layers are in, only on request (layers.ts, LAYERS_LIVE).
+    await page.goto('/journey#horizon');
+    await at(page, MOUTH_AT);
+    await expect(scene(page)).toHaveAttribute('data-ready', '', { timeout: 30_000 });
+    expect(layers).toEqual([]);
+    await page.goto('/journey?layers#horizon');
+    await at(page, MOUTH_AT);
+    await expect(scene(page)).toHaveAttribute('data-ready', '', { timeout: 30_000 });
+    await expect.poll(() => layers.length).toBe(4);
+  });
+
   test('reduced motion never shakes the view', async ({ browser }) => {
     const ctx = await browser.newContext({ reducedMotion: 'reduce' });
     const page = await ctx.newPage();

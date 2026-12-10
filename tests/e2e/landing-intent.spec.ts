@@ -5,9 +5,12 @@
  */
 import { expect, test, type Page, type Request } from '@playwright/test';
 
-/** Anything that belongs to the journey: scene code, three.js, its images and fonts. */
+/**
+ * Anything that belongs to the journey: scene code, three.js, its images (the tunnel's painted
+ * layers too) and fonts.
+ */
 const JOURNEY =
-  /three\.module|\/controller\.[^/]*\.js|\/main\.[^/]*\.js|\/models\/|\/images\/horizon|cinzel/;
+  /three\.module|\/controller\.[^/]*\.js|\/main\.[^/]*\.js|\/models\/|\/images\/horizon|\/textures\/|cinzel/;
 
 const watch = (page: Page): string[] => {
   const seen: string[] = [];
