@@ -83,6 +83,20 @@ describe('the departure', () => {
     expect(horizonFrame(DEPARTURE_END, 1.6).still).toBe(1);
   });
 
+  it('rests after the tunnel on the same sky as the next stop: same camera, star, no flare', () => {
+    for (const aspect of [1.6, 390 / 844]) {
+      const rest = horizonFrame(CALM_END, aspect);
+      const still = horizonFrame(DEPARTURE_END, aspect);
+      for (const k of ['dist', 'tilt', 'yaw', 'roll', 'sx', 'sy', 'fov', 'star'] as const)
+        expect(rest[k]).toBe(still[k]);
+      expect(rest.star).toBe(1);
+      // The lens flare grows in only on the way to the glow.
+      expect(rest.lens).toBe(0);
+      expect(still.lens).toBe(0);
+      expect(horizonFrame(GLOW, aspect).lens).toBe(1);
+    }
+  });
+
   it('hands over to the black hole program inside the still sky, before the star stop', () => {
     expect(horizonFrame(SKY_SWAP - 0.001, 1.6).warp).toBe(1);
     expect(horizonFrame(SKY_SWAP - 0.001, 1.6).still).toBe(1);
