@@ -159,7 +159,7 @@ Diferenças que ficam, de propósito:
 - **Sem a nave no 08:** depois dos planos de Saturno a câmera é a do visitante, em primeira pessoa (decisão 9 de `docs/viagem.md`).
 - **Acabamento:** os anéis e as galáxias do 09 são pintados, mais lisos e com mais detalhe do que o shader desenha.
 
-Comparação lado a lado: `docs/screens/wormhole-08-09/`.
+Comparação lado a lado: `docs/screens/wormhole-08-09/` (a da revisão 106b em `v3-*.jpg`).
 
 ### Segunda rodada, depois da revisão independente da PR #106 (09/12/2026)
 
