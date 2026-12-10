@@ -19,7 +19,15 @@ import {
   TITLE_AT,
   TUNNEL_END,
 } from './beats';
-import { ALERT_AT, beatAt, horizonFrame, instruments, SKY_SWAP } from './frame';
+import {
+  ALERT_AT,
+  beatAt,
+  ENTER_END,
+  ENTER_FROM,
+  horizonFrame,
+  instruments,
+  SKY_SWAP,
+} from './frame';
 
 const ARRIVE_END = atQ(ARRIVE_Q);
 const GLOW = atQ(GLOW_Q);
@@ -52,8 +60,9 @@ describe('the departure', () => {
     expect(mouth.enter).toBe(0);
     expect(mouth.turbulence).toBe(0);
     // The plunge is the first moment of the autopilot, not a stop of its own.
-    expect(horizonFrame(MOUTH_AT + 0.005, 1.6).enter).toBeGreaterThan(0.3);
-    expect(horizonFrame(MOUTH_AT + 0.01, 1.6).enter).toBe(1);
+    expect(horizonFrame(ENTER_FROM, 1.6).enter).toBe(0);
+    expect(horizonFrame((ENTER_FROM + ENTER_END) / 2, 1.6).enter).toBe(0.5);
+    expect(horizonFrame(ENTER_END, 1.6).enter).toBe(1);
   });
 
   it('reveals the wormhole a little at a time', () => {

@@ -27,6 +27,7 @@ import { createFlare } from './flare';
 import { DEPARTURE_FRAGMENT, HOLE_FRAGMENT, UNIFORMS, VERTEX } from './shader';
 import { createQualityControl, type Quality } from './quality';
 import { createStarfield } from './starfield';
+import { DEFAULT_TITLE, mouthFor, wormAt, wormSpot, type TitleBox } from './worm';
 
 type Uniform = (typeof UNIFORMS)[number];
 
@@ -147,7 +148,7 @@ const SUN_LOW: V3 = (() => {
 })();
 
 /** The camera flying past the planet, and where the star lands on screen. */
-interface SaturnView {
+export interface SaturnView {
   /** The camera's exposure for the stars, 0 (a bright planet fills the frame) to 1. */
   exposure: number;
   /** How close we are, 0 to 1: closer shows finer detail. */
@@ -281,46 +282,11 @@ const wormDir = (phone: boolean): V3 => {
   return norm(add(ahead, scale(basis(ahead, 0).up, lift)));
 };
 
-/** The first line of copy on screen, in screen units (fractions of the height). */
-interface TitleBox {
-  /** How far its widest line reaches from the middle, either way. */
-  half: number;
-  /** Its top edge, over the middle. */
-  top: number;
-}
-
-/**
- * Where the wormhole settles at its mouth's stop, in screen units (fractions of the height),
- * and how big: keyframe 08, a large dark sphere beside the title, never behind it. Where there
- * is no room beside it (a phone, a squarer window), it sits above the title instead.
- */
-const wormSpot = (aspect: number, box: TitleBox): { x: number; y: number; r: number } => {
-  const gap = 0.05;
-  const room = aspect / 2 - box.half - gap;
-  if (room >= 0.36) {
-    const r = Math.min(0.26, room / 2 - 0.02);
-    return { x: box.half + gap + r, y: 0.02, r };
-  }
-  const r = Math.min(0.17, aspect / 2 - 0.04);
-  return { x: 0, y: box.top + 0.03 + r, r };
-};
-
-/**
- * Through the mouth: the sphere becomes the tunnel's mouth, filling most of the view, the
- * universe streaming past round it (keyframe 09). Its center and radius once we are in, and
- * where the far end sits, in units of that radius from its center (right of it, as in the
- * frame; upright, low).
- */
-const mouthFor = (phone: boolean) =>
-  phone
-    ? { x: 0, y: -0.02, r: 0.62, end: [0.04, -0.12] as const }
-    : { x: 0, y: 0.02, r: 0.74, end: [0.34, 0.1] as const };
-
 /**
  * The camera operator on board: the ship's position is the flight's, but the operator pans
  * and zooms on their own, smoothly and a little late, like a documentary. A cut resets them.
  */
-interface Operator {
+export interface Operator {
   fw: V3;
   fov: number;
   ready: boolean;
@@ -461,7 +427,7 @@ function saturnView(
 }
 
 /** Where the 2D parts of the departure sit, in screen units (fractions of the height). */
-interface Layout {
+export interface Layout {
   phone: boolean;
   saturn: SaturnView;
   /** The wormhole, and once through, the tunnel's mouth. */
@@ -471,7 +437,7 @@ interface Layout {
   cockpit: readonly [number, number, number];
 }
 
-function departureLayout(
+export function departureLayout(
   f: HorizonFrame,
   aspect: number,
   look: { x: number; y: number },
@@ -485,27 +451,20 @@ function departureLayout(
   const saturn = saturnView(f, aspect, look, op, dt);
   // The wormhole in the planet's sky, seen through its camera: from the way out on, a tiny
   // bright point above the title. The camera turns to it as it grows, and it drifts aside to
-  // settle beside the title (keyframe 08). The plunge then carries it to the middle and opens
-  // it into the tunnel's mouth.
+  // settle beside the title (keyframe 08), never over the text. The plunge then carries it to
+  // the middle and opens it into the tunnel's mouth.
   const w = wormDir(phone);
   const z = dot(w, saturn.fw);
   const shows = f.shot2 >= UNDER_SHARE && z > 0.05;
-  const aside = ease(f.beyond);
-  const e = ease(f.enter);
-  const at = {
-    x: dot(w, saturn.rt) / Math.max(z, 1e-3) / saturn.fov + spot.x * aside,
-    y: dot(w, saturn.up) / Math.max(z, 1e-3) / saturn.fov + spot.y * aside,
-    r: 0.004 + (spot.r - 0.004) * Math.pow(f.approach, 1.6),
+  const seen = {
+    x: dot(w, saturn.rt) / Math.max(z, 1e-3) / saturn.fov,
+    y: dot(w, saturn.up) / Math.max(z, 1e-3) / saturn.fov,
   };
   return {
     phone,
     saturn,
     worm: shows
-      ? {
-          x: at.x + (mouth.x - at.x) * e,
-          y: at.y + (mouth.y - at.y) * e,
-          r: at.r * Math.pow(mouth.r / at.r, e),
-        }
+      ? wormAt(seen, spot, mouth, box, f.approach, ease(f.beyond), ease(f.enter))
       : { x: 100, y: 100, r: 0 },
     tunnel: { x: mouth.end[0], y: mouth.end[1] },
     // The ship's window frame along the bottom: its top edge's height over the bottom, its
@@ -527,10 +486,17 @@ interface Renderer {
 }
 
 /** A renderer, or null with the context it opened already lost. */
-function createRenderer(canvas: HTMLCanvasElement, quality: Quality): Renderer | null {
+/** The canvas's size in CSS px, kept off the frame loop (no layout reads while drawing). */
+type CssSize = Readonly<{ w: number; h: number }>;
+
+function createRenderer(
+  canvas: HTMLCanvasElement,
+  quality: Quality,
+  css: CssSize,
+): Renderer | null {
   const gl = canvas.getContext('webgl', { antialias: false, powerPreference: 'high-performance' });
   if (!gl) return null;
-  const renderer = buildRenderer(gl, canvas, quality);
+  const renderer = buildRenderer(gl, canvas, quality, css);
   if (!renderer) gl.getExtension('WEBGL_lose_context')?.loseContext();
   return renderer;
 }
@@ -539,6 +505,7 @@ function buildRenderer(
   gl: WebGLRenderingContext,
   canvas: HTMLCanvasElement,
   quality: Quality,
+  css: CssSize,
 ): Renderer | null {
   const compile = (type: number, src: string): WebGLShader | null => {
     const s = gl.createShader(type);
@@ -614,8 +581,8 @@ function buildRenderer(
       // The planet is cheap to draw: at the departure it gets full resolution, so close up
       // the clouds and the ringlets stay sharp.
       const res = f.warp > 0.999 ? Math.min(1, q.scale + q.bonus) : q.scale;
-      const w = Math.max(1, Math.round(canvas.clientWidth * dpr * res));
-      const h = Math.max(1, Math.round(canvas.clientHeight * dpr * res));
+      const w = Math.max(1, Math.round(css.w * dpr * res));
+      const h = Math.max(1, Math.round(css.h * dpr * res));
       if (canvas.width !== w || canvas.height !== h) {
         canvas.width = w;
         canvas.height = h;
@@ -669,7 +636,7 @@ function buildRenderer(
         starfield?.draw(
           { cam: sv.pos, fw: sv.fw, rt: sv.rt, up: sv.up, fov: sv.fov },
           w / h,
-          (w / Math.max(1, canvas.clientWidth)) * 1.25,
+          (w / Math.max(1, css.w)) * 1.25,
           gain,
           lay.worm,
         );
@@ -758,16 +725,20 @@ const horizonScene: SceneController = ({ el, mode }) => {
   const hullRow = q<HTMLElement>('[data-hull-row]');
   const hullBar = q<HTMLElement>('[data-hull-bar]');
   const beats = [...el.querySelectorAll<HTMLElement>('[data-beat]')];
-  // Where the first line sits, so the wormhole settles beside it, not behind it: read from
-  // its text (not its full-width block) while it is on, now and then (fonts load late).
-  const titleBox: TitleBox = { half: 0.32, top: 0.1 };
-  let titleRead = 0;
-  const readTitle = (h: number): void => {
+  // Where the first line sits, so the wormhole settles beside it, never over it: read from
+  // its text (not its full-width block), relative to the middle of the picture as the shader
+  // sees it. Layout is read here, off the frame loop: on a resize, once the fonts are in and
+  // when the scene shows (src/scenes/horizon/worm.ts keeps the sphere clear of it).
+  const titleBox: TitleBox = { ...DEFAULT_TITLE };
+  /** The scene's size in CSS px, kept by the resize observer so frames never read layout. */
+  const size = { w: el.clientWidth, h: el.clientHeight };
+  const measureTitle = (): void => {
     const first = beats[0];
-    if (!first || !first.hasAttribute('data-on')) return;
+    if (!first) return;
     let left = Infinity;
     let right = -Infinity;
     let top = Infinity;
+    let bottom = -Infinity;
     for (const line of first.children) {
       const range = document.createRange();
       range.selectNodeContents(line);
@@ -776,15 +747,31 @@ const horizonScene: SceneController = ({ el, mode }) => {
       left = Math.min(left, r.left);
       right = Math.max(right, r.right);
       top = Math.min(top, r.top);
+      bottom = Math.max(bottom, r.bottom);
     }
     if (!Number.isFinite(left)) return;
-    // Measured from the middle of the picture, as the shader is.
-    const box = (glCanvas ?? el).getBoundingClientRect();
+    // Off, the line waits a few px lower (its fade in slides it up): measure where it rests.
+    const lift = first.hasAttribute('data-on')
+      ? 0
+      : new DOMMatrixReadOnly(getComputedStyle(first).transform).m42;
+    const box = el.getBoundingClientRect();
+    if (box.height < 1) return;
     const cx = box.left + box.width / 2;
     const cy = box.top + box.height / 2;
-    titleBox.half = Math.max(cx - left, right - cx) / h;
-    titleBox.top = (cy - top) / h;
+    titleBox.half = Math.max(cx - left, right - cx) / box.height;
+    titleBox.top = (cy - top + lift) / box.height;
+    titleBox.bottom = (cy - bottom + lift) / box.height;
   };
+  new ResizeObserver((entries) => {
+    const box = entries[0]?.contentRect;
+    if (box) {
+      size.w = box.width;
+      size.h = box.height;
+    }
+    measureTitle();
+  }).observe(el);
+  void document.fonts?.ready.then(measureTitle);
+  document.fonts?.addEventListener('loadingdone', measureTitle);
   const alerts = [...el.querySelectorAll<HTMLElement>('[data-alert]')];
   if (!glCanvas || !fxCanvas) return {};
 
@@ -852,8 +839,7 @@ const horizonScene: SceneController = ({ el, mode }) => {
     // Slow frames still keep the film's time (up to a tenth of a second per frame).
     const dt = Math.min(0.1, raw);
     last = now;
-    const w = el.clientWidth;
-    const h = el.clientHeight;
+    const { w, h } = size;
     // The picture is the scroll, like the copy: the engine's glide (src/engine/pacing.ts)
     // gives each beat its time. A far jump (an anchor, the scroll bar) is a cut.
     const shown = p;
@@ -878,10 +864,6 @@ const horizonScene: SceneController = ({ el, mode }) => {
     if (pointer.active) {
       look.x += ((pointer.x / Math.max(1, w) - 0.5) * 2 - look.x) * 0.05;
       look.y += ((0.5 - pointer.y / Math.max(1, h)) * 2 - look.y) * 0.05;
-    }
-    if (titleRead-- <= 0) {
-      readTitle(h);
-      titleRead = 30;
     }
     const lay = departureLayout(f, w / Math.max(1, h), look, operator, dt, titleBox);
     if (shake) {
@@ -970,7 +952,7 @@ const horizonScene: SceneController = ({ el, mode }) => {
   let interacted = navigator.userActivation?.hasBeenActive === true;
   const start = (): void => {
     if (renderer || failed || !interacted || !visible || !live) return;
-    renderer = createRenderer(slot.canvas, quality);
+    renderer = createRenderer(slot.canvas, quality, size);
     redraw = null;
     // Building stalls a frame or two; that is not the device being slow.
     control.pause();
@@ -1020,6 +1002,7 @@ const horizonScene: SceneController = ({ el, mode }) => {
     },
     onShow() {
       visible = true;
+      measureTitle();
       control.pause();
       drawn = p;
       speed = 0;
@@ -1051,9 +1034,8 @@ const horizonScene: SceneController = ({ el, mode }) => {
               ? 'hole'
               : 'disk';
       // The planet's shots are cutscenes; the way out to the wormhole is the visitor's own.
-      const cut = horizonFrame(p, el.clientWidth / Math.max(1, el.clientHeight));
-      el.toggleAttribute('data-cutscene', !reduce && cut.shot2 < UNDER_END && cut.planet > 0.5);
-      const f = horizonFrame(p, el.clientWidth / Math.max(1, el.clientHeight));
+      const f = horizonFrame(p, size.w / Math.max(1, size.h));
+      el.toggleAttribute('data-cutscene', !reduce && f.shot2 < UNDER_END && f.planet > 0.5);
       // The still planet follows the film: dark first, then the planet comes up with the dawn,
       // as the shader draws it (planet times dawn). A still lit at the first stop would go dark
       // when the shader took over and come back on the next gesture.

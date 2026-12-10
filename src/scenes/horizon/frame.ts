@@ -118,8 +118,15 @@ const STAR_DIST = 12000;
 /** Where the black hole's program takes over: the still sky is all there is by then. */
 export const SKY_SWAP = DEPARTURE_END - 0.01;
 const GLOW_DIST = 350;
-/** Through the wormhole's mouth: the sphere fills the view by here. */
-const ENTER_END = MOUTH_AT + 0.01;
+/**
+ * The plunge, in the autopilot's first second (src/engine/pacing.ts eases it out of the stop):
+ * the first line leaves at once (TITLE_LEAVES, about 0.1 s in), and the sphere waits for it to
+ * fade (0.3 s, Horizon.astro) before it moves towards the text (ENTER_FROM, about 0.45 s in).
+ * It fills the view by ENTER_END, about 1 s in. worm.test.ts checks the timing.
+ */
+export const TITLE_LEAVES = MOUTH_AT + 0.0002;
+export const ENTER_FROM = MOUTH_AT + 0.003;
+export const ENTER_END = MOUTH_AT + 0.016;
 /** Between these distances the point of light gives way to the ray-marched hole. */
 const POINT_UNTIL = 4000;
 const RESOLVED_AT = 250;
@@ -191,8 +198,8 @@ export function horizonFrame(p: number, aspect: number): HorizonFrame {
     // The mouth's stop holds the whole sphere; the autopilot then plunges into it (about
     // three quarters of a second). The sphere becomes the tunnel's mouth: the tunnel shows
     // through it as it grows, so the way in keeps its perspective, with no fade over the view.
-    enter: smooth(MOUTH_AT, ENTER_END, p),
-    inside: smooth(MOUTH_AT + 0.002, ENTER_END - 0.003, p),
+    enter: smooth(ENTER_FROM, ENTER_END, p),
+    inside: smooth(ENTER_FROM + 0.002, ENTER_END - 0.004, p),
     turbulence:
       smooth(ENTER_END - 0.006, ENTER_END + 0.012, p) *
       (1 - smooth(TUNNEL_END - 0.02, TUNNEL_END, p)),
@@ -235,8 +242,8 @@ const BEAT_RANGES_Q: readonly (readonly [number, number])[] = [
   [0.86, 1.01],
 ];
 export const BEAT_RANGES: readonly (readonly [number, number])[] = [
-  // The first line leaves as the plunge starts: over the tunnel it could not be read.
-  [TITLE_AT, MOUTH_AT + 0.004],
+  // The first line leaves as the plunge starts, before the sphere moves over it.
+  [TITLE_AT, TITLE_LEAVES],
   ...BEAT_RANGES_Q.map(([a, b]) => [atQ(a), atQ(b)] as const),
 ];
 

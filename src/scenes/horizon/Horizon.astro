@@ -340,6 +340,15 @@ const centered = new Set([0, 3]);
       visibility 0s linear 0.7s;
   }
 
+  /* The first line leaves fast: past the mouth's stop the sphere plunges towards it, and it
+     must be gone first (frame.ts, ENTER_FROM). */
+  .beat[data-beat='0']:not([data-on]) {
+    transition:
+      opacity 0.3s ease,
+      transform 0.3s ease,
+      visibility 0s linear 0.3s;
+  }
+
   .beat[data-on] {
     opacity: 1;
     visibility: inherit;
