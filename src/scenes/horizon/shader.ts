@@ -239,7 +239,7 @@ vec3 hole(vec2 uv0){
 `;
 
 const DEPARTURE = `
-uniform vec2 uWormC; uniform float uWormR, uIn, uReveal;
+uniform vec2 uWormC; uniform float uWormR, uIn, uReveal, uTube;
 uniform vec3 uSExp;
 uniform float uDawn, uPlanet, uPan, uCalm, uStill, uFlash, uSFov, uStarExp, uDetail;
 uniform vec2 uTunC; uniform vec3 uCock;
@@ -253,12 +253,20 @@ vec3 stars2(vec2 q, float sc){
   return s * mix(vec3(1.0, 0.86, 0.7), vec3(0.72, 0.84, 1.0), hash(vec3(c, 2.0)));
 }
 
-// The tunnel (keyframe 09), inside the wormhole's mouth (center m, radius R): a tube of glass
-// seen through a wide lens. Satin bands wrap round it one after another, lit from the
-// blue-white far end; galaxies are smeared along the walls in amber and silver-blue, dark dust
-// lanes across them. The tube bends: the far end sits off to one side (uTunC, in units of R).
-// In the calm the far end opens wide onto the still sky (open: 0 shut, 1 all of the view).
-vec3 tunnel(vec2 uv, vec2 m, float R, float open){
+vec3 cockpit(vec2 uv, vec3 c){
+  // The ship's window along the bottom (uCock: its top edge over the bottom, its half width,
+  // its center): a dark frame catching a little of the tunnel, a thin lit edge.
+  float edge = -0.5 + uCock.x - max(0.0, abs(uv.x - uCock.z) - uCock.y) * 0.9;
+  float px = 1.0 / uRes.y;
+  float below = smoothstep(edge + px, edge - px, uv.y);
+  float lip = exp(-pow((uv.y - edge) / (1.5 * px), 2.0)) * 0.4 + exp(-pow((uv.y - edge + 0.012) / (1.2 * px), 2.0)) * 0.15;
+  float glassOn = 1.0 - uStill;
+  c = mix(c, vec3(0.01, 0.013, 0.022) + c * 0.06, below * glassOn) + vec3(0.55, 0.62, 0.72) * lip * glassOn;
+  return c;
+}
+
+// The existing view through the mouth while the camera is crossing it.
+vec3 plunge(vec2 uv, vec2 m, float R){
   vec2 e = m + uTunC * R;
   float r0 = length(uv - e) / R;
   // Near the far end the rings center on it; out by the mouth, on the mouth.
@@ -298,23 +306,97 @@ vec3 tunnel(vec2 uv, vec2 m, float R, float open){
   c += vec3(0.62, 0.84, 1.0) * (exp(-r / 0.07) * 2.6 + exp(-r / 0.22) * 0.45) * go;
   // A jolt flares the far end, not a veil over the view.
   c += vec3(0.7, 0.86, 1.0) * exp(-r / 0.3) * uFlash * 0.7;
-  // The calm: the far end opens wide onto the still sky past it, the tube's last rings still
-  // round the edges (keyframe 10 comes next).
-  if (open > 0.001) {
-    float edge = open * 0.85;
-    float gap = smoothstep(edge, edge - 0.4, r0);
-    c = mix(c, holeSky(uv), gap);
-    c += vec3(0.55, 0.72, 1.0) * exp(-abs(r0 - edge + 0.2) / 0.1) * 0.08 * open;
-  }
-  // The ship's window along the bottom (uCock: its top edge over the bottom, its half width,
-  // its center): a dark frame catching a little of the tunnel, a thin lit edge.
-  float edge = -0.5 + uCock.x - max(0.0, abs(uv.x - uCock.z) - uCock.y) * 0.9;
-  float px = 1.0 / uRes.y;
-  float below = smoothstep(edge + px, edge - px, uv.y);
-  float lip = exp(-pow((uv.y - edge) / (1.5 * px), 2.0)) * 0.4 + exp(-pow((uv.y - edge + 0.012) / (1.2 * px), 2.0)) * 0.15;
-  float glassOn = 1.0 - uStill;
-  c = mix(c, vec3(0.01, 0.013, 0.022) + c * 0.06, below * glassOn) + vec3(0.55, 0.62, 0.72) * lip * glassOn;
-  return c;
+  return cockpit(uv, c);
+}
+
+// A cell on the tube wall, elongated in depth and carried towards the viewer.
+float speedLines(float column, float depth){
+  vec2 cell = floor(vec2(column, depth));
+  float seed = hash(vec3(cell, 8.0));
+  float across = (fract(column) - mix(0.2, 0.8, seed)) * 5.0;
+  float tail = max(0.0, 1.0 - 2.0 * abs(fract(depth) - 0.5));
+  float beam = max(0.0, 1.0 - abs(across));
+  return step(0.74, seed) * beam * beam * tail * tail * seed;
+}
+
+float fineStars(vec2 cell, float seed){
+  vec2 point = fract(cell) - 0.5;
+  return step(0.96, seed) * max(0.0, 1.0 - dot(point, point) * 24.0);
+}
+
+// The exterior galaxy lies in screen space. The glass bends and partly obscures it.
+vec3 tunnel(vec2 uv){
+  float portrait = 1.0 - smoothstep(0.72, 0.95, uRes.x / uRes.y);
+  vec2 end = mix(vec2(0.245, 0.008), vec2(0.07, -0.16), portrait);
+  vec2 d = uv - end;
+  float bend = smoothstep(0.0, 0.64, length(d));
+  vec2 p = (d + vec2(0.30, 0.07) * bend * (1.0 - 0.68 * portrait)) * vec2(1.14, 0.94);
+  float r = max(length(p), 0.001);
+  float a = atan(p.y, p.x);
+  float wobble = sin(3.0 * a + 8.0 * r) * 0.43 + sin(5.0 * a - 6.0 * r) * 0.19;
+  float depth = -log(r);
+  float phase = depth * 12.8 + uClock * 4.0 + wobble;
+  float ridge = 0.5 + 0.5 * cos(phase);
+  float sheen = ridge * ridge;
+  float spec = sheen * sheen;
+  spec *= spec * spec;
+  float body = smoothstep(0.016, 0.11, r) * (1.0 - smoothstep(0.45, 0.83, r));
+  float warm = smoothstep(0.14, 0.95, sin(a * 2.0 + 0.7 + r * 5.0));
+  vec3 silver = vec3(0.26, 0.60, 1.0);
+  vec3 amber = vec3(1.0, 0.56, 0.26);
+  vec3 glass = mix(silver, amber, warm);
+
+  float y = uv.y - 0.075 * uv.x - 0.035 - portrait * 0.075 - wobble * body * 0.085;
+  vec2 galaxy = vec2(uv.x * 4.8, y * 25.0) + vec2(6.7, 4.1);
+  float dust = noise(galaxy);
+  float lane = abs(y + 0.095 * (dust - 0.48));
+  vec2 cell = uv * 196.0;
+  float seed = hash(vec3(floor(cell), 4.0));
+  float cloud = smoothstep(0.16, 0.83, dust) * (0.87 + 0.22 * seed);
+  float core = max(0.0, 1.0 - lane * 10.0);
+  vec3 col = vec3(0.004, 0.009, 0.017);
+  col += (silver * 0.53 / (1.0 + lane * 90.0 * lane) + amber * (2.4 * core * core))
+    * cloud * (1.0 - 0.70 * body);
+  col += vec3(0.79, 0.87, 1.0) * fineStars(cell, seed) * (0.26 + 0.41 * core);
+
+  float seam = 0.5 + 0.5 * sin(a * 3.0 + depth * 2.2 + wobble);
+  float light = smoothstep(0.35, 1.0, seam);
+  col *= 1.0 - body * 0.35;
+  float polish = mix(0.64, 1.16, seed);
+  col += glass * body * polish * (0.055 + sheen * (0.11 + 0.32 * light));
+  col += mix(glass, vec3(0.88, 0.95, 1.0), 0.53) * body * spec * (0.16 + 0.96 * light);
+  float streaks = speedLines(a * 96.0 + wobble * 0.53, depth * 2.8 + uClock);
+  col += mix(glass, vec3(0.84, 0.94, 1.0), 0.38) * streaks
+    * smoothstep(0.025, 0.25, r) * (0.30 + 0.84 * body);
+
+  vec3 blue = vec3(0.40, 0.72, 1.0);
+  float halo = exp(-r * 13.0);
+  col += blue * (halo * halo * halo * 8.0 + halo * 1.2);
+  vec2 glare = d * vec2(7.0, 190.0);
+  col += blue * (0.93 / (1.0 + dot(glare, glare)));
+  col += blue * halo * uFlash * 1.8;
+  return cockpit(uv, col);
+}
+
+vec3 calmSky(vec2 uv){
+  vec2 p = uv - vec2(0.17, 0.32);
+  float dust = fbm(vec2(p.x * 6.0 + p.y * 3.0, p.y * 8.0) + 12.6);
+  float haze = exp(-dot(p * vec2(2.7, 3.0), p * vec2(2.7, 3.0)));
+  float amber = smoothstep(0.43, 0.7, dust) * exp(-abs(p.y + 0.09 + p.x * 0.3) * 9.0);
+  vec3 col = vec3(0.004, 0.009, 0.017) + holeSky(uv) * 0.32;
+  vec2 cell = uv * 230.0;
+  col += vec3(0.66, 0.76, 0.88) * fineStars(cell, hash(vec3(floor(cell), 4.0))) * 0.22;
+  col += haze * (vec3(0.102, 0.185, 0.26) * dust + vec3(0.24, 0.143, 0.067) * amber);
+
+  float r = length(uv);
+  float edge = smoothstep(0.32, 0.48, max(abs(uv.y), abs(uv.x) * uRes.y / uRes.x));
+  col += vec3(0.27, 0.38, 0.51) * speedLines(atan(uv.y, uv.x) * 96.0, r * 8.0 - uClock * 0.22)
+    * edge * 0.46;
+  vec2 star = uv - uShift;
+  float flare = exp(-abs(star.y) * 880.0 - abs(star.x) * 8.0);
+  float glow = exp(-length(star) * 96.0);
+  col += (vec3(0.53, 0.73, 0.93) * flare * 0.64 + vec3(1.0, 0.90, 0.67) * glow * 0.35) * uStar;
+  return col;
 }
 
 // Outside the mouth once we are in: the universe streams past, a galaxy band drawn flat by the
@@ -520,14 +602,23 @@ vec3 saturn(vec2 uv){
 // still sky past it. Each pixel draws only what it shows.
 vec3 departure(vec2 uv){
   if (uStill > 0.999) return holeSky(uv);
+  if (uTube > 0.999) {
+    float open = smoothstep(0.05, 1.0, uCalm);
+    vec3 sky;
+    if (open > 0.0) {
+      sky = calmSky(uv);
+      if (uStill > 0.0) sky = mix(sky, holeSky(uv), uStill);
+      if (open >= 0.999) return sky;
+      return mix(tunnel(uv), sky, open);
+    }
+    return tunnel(uv);
+  }
   vec2 d = uv - uWormC;
   float R = uWormR;
   float r = R > 0.0 ? length(d) / R : 1e3;
   float a = atan(d.y, d.x);
   vec2 n = vec2(cos(a), sin(a));
   float px = R > 0.0 ? 1.0 / (uRes.y * R) : 1.0;
-  // The far end opens in the second half of the calm, the tunnel still there through the first.
-  float open = smoothstep(0.25, 1.0, uCalm);
   vec3 col;
   if (r < 1.0) {
     col = vec3(0.0);
@@ -536,7 +627,7 @@ vec3 departure(vec2 uv){
       // The glass catches the light: a faint reflection across its upper left.
       col += vec3(0.55, 0.6, 0.68) * 0.06 * smoothstep(0.55, 0.92, r) * pow(max(0.0, dot(n, vec2(-0.6, 0.8))), 3.0);
     }
-    if (uIn > 0.001) col += tunnel(uv, uWormC, R, open) * uIn;
+    if (uIn > 0.001) col += plunge(uv, uWormC, R) * uIn;
   } else {
     // Outside: the planet's sky, dimmed in a dark ring hugging the sphere (what would be
     // there is bent away), with its stars drawn into short arcs close to the rim. Once in,
@@ -556,9 +647,7 @@ vec3 departure(vec2 uv){
       col = sky * (1.0 - uIn);
     }
     if (uIn > 0.001) {
-      vec3 beyond = rushing(uv, uWormC) * (1.0 - open);
-      if (open > 0.001) beyond += holeSky(uv) * open;
-      col += beyond * uIn;
+      col += rushing(uv, uWormC) * uIn;
     }
   }
   if (R > 0.0) {
@@ -569,21 +658,14 @@ vec3 departure(vec2 uv){
     float w = max(px * 1.1, 0.002);
     float line = exp(-pow((r - 1.0) / w, 2.0));
     float inner = exp(-pow((r - 0.982) / max(px * 2.5, 0.006), 2.0));
-    float amp = mix(1.0, 1.6, uIn) * (1.0 - open);
+    float amp = mix(1.0, 1.6, uIn);
     col += vec3(0.82, 0.87, 0.95) * (line * (0.12 + 0.7 * catchLight) + inner * 0.12 * (0.3 + catchLight)) * amp * uReveal;
     col += vec3(0.5, 0.58, 0.7) * exp(-abs(r - 1.0) / 0.03) * 0.06 * (0.4 + catchLight) * amp;
     // From far it is a tiny bright point dead ahead, before it is big enough to show anything.
     float far = 1.0 - smoothstep(0.015, 0.08, R);
     col += vec3(0.95, 0.93, 1.0) * (exp(-length(d) * 420.0) * 2.2 + exp(-length(d) * 60.0) * 0.12) * far;
   }
-  // The last of the speed, streaking away at the edges of the still sky (keyframe 10).
-  if (open > 0.001) {
-    vec2 c0 = uv;
-    float rr = length(c0), aa = atan(c0.y, c0.x);
-    float edge = smoothstep(0.35, 0.95, rr);
-    col += vec3(0.6, 0.7, 0.85) * stars2(vec2(aa * 40.0, log(rr) * 2.5 - uClock * 0.2), 5.0) * edge * 0.5 * open * (1.0 - uStill);
-  }
-  return uStill > 0.001 ? mix(col, holeSky(uv), uStill) : col;
+  return uTube > 0.0 ? mix(col, tunnel(uv), uTube) : col;
 }
 `;
 
@@ -598,7 +680,8 @@ vec3 tone(vec3 col){
 export const DEPARTURE_FRAGMENT = `${COMMON}${DEPARTURE}${TONE}
 void main(){
   vec2 uv0 = (gl_FragCoord.xy - 0.5 * uRes) / uRes.y;
-  vec3 col = departure(uv0) * uDawn + farLight(holeUv(uv0));
+  vec3 col = departure(uv0) * uDawn;
+  if (uStar > 0.0) col += farLight(holeUv(uv0));
   gl_FragColor = vec4(tone(col), 1.0);
 }`;
 
@@ -625,6 +708,7 @@ export const UNIFORMS = [
   'uWormC',
   'uWormR',
   'uIn',
+  'uTube',
   'uReveal',
   'uPlanet',
   'uPan',

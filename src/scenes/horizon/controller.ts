@@ -633,6 +633,7 @@ function buildRenderer(
       gl.uniform2f(u.uWormC, lay.worm.x, lay.worm.y);
       gl.uniform1f(u.uWormR, lay.worm.r);
       gl.uniform1f(u.uIn, f.inside);
+      gl.uniform1f(u.uTube, f.tube);
       // Even far away the wormhole shows as a small bright point.
       gl.uniform1f(u.uReveal, 0.4 + 0.6 * f.reveal);
       gl.uniform1f(u.uDawn, f.dawn);
@@ -940,9 +941,9 @@ const horizonScene: SceneController = ({ el, mode }) => {
       }
       return;
     }
-    // The star in the still sky catches the lens too; the flare goes as the point resolves
-    // into the disk and the shadow.
-    const star = f.star * (1 - f.focus);
+    // The handoff has a thin flare drawn by the shader. The regular lens flare returns
+    // on the way to the next stop and fades as the point resolves into the disk and shadow.
+    const star = f.star * (1 - f.focus) * f.still;
     if (star > 0.01) flare(fx, w / 2 + f.sx * h, h / 2 - f.sy * h, w, h, star, 0.5 * h);
   }
 
