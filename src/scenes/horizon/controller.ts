@@ -15,6 +15,7 @@ import type { SceneController } from '../registry';
 import {
   atQ,
   ARRIVE_END,
+  MOUTH_AT,
   CLOSE_SHARE,
   GLOW_Q,
   ORBIT_Q,
@@ -24,7 +25,8 @@ import {
 } from './beats';
 import { beatAt, horizonFrame, instruments, smooth, type HorizonFrame } from './frame';
 import { createFlare } from './flare';
-import { DEPARTURE_FRAGMENT, HOLE_FRAGMENT, UNIFORMS, VERTEX } from './shader';
+import { departureFragment, HOLE_FRAGMENT, LAYER_SAMPLERS, UNIFORMS, VERTEX } from './shader';
+import { layersWanted, loadTunnelLayers } from './layers';
 import { createQualityControl, type Quality } from './quality';
 import { createStarfield } from './starfield';
 import { DEFAULT_TITLE, mouthFor, wormAt, wormSpot, type TitleBox } from './worm';
@@ -482,7 +484,13 @@ interface Renderer {
     flow: number,
     lay: Layout,
     flash: number,
+    /** How far the tunnel's wall has run, in texture heights (time and progress). */
+    tubeV: number,
+    /** The page is at rest at a stop: work that would stall a frame can happen now. */
+    idle: boolean,
   ): boolean;
+  /** Let go of what the context holds beyond the programs (the painted layers). */
+  dispose(): void;
 }
 
 /** A renderer, or null with the context it opened already lost. */
@@ -529,7 +537,9 @@ function buildRenderer(
     gl.linkProgram(program);
     return program;
   };
-  const departure = link(DEPARTURE_FRAGMENT);
+  // u round the painted tunnel's wall without a seam needs screen-space derivatives.
+  const derivatives = gl.getExtension('OES_standard_derivatives') !== null;
+  const departure = link(departureFragment(derivatives));
   const holeProgram = link(HOLE_FRAGMENT);
   if (!departure || !gl.getProgramParameter(departure, gl.LINK_STATUS)) return null;
   const locate = (program: WebGLProgram) => ({
@@ -542,6 +552,13 @@ function buildRenderer(
   const programs = new Map<WebGLProgram, ReturnType<typeof locate>>([
     [departure, locate(departure)],
   ]);
+  // The painted layers sit on texture units 0 to 3 (layers.ts, in LAYER_SAMPLERS' order).
+  gl.useProgram(departure);
+  LAYER_SAMPLERS.forEach((name, i) => gl.uniform1i(gl.getUniformLocation(departure, name), i));
+  // Only once the visitor is on the journey (the renderer is built then), never on the landing.
+  const layers = layersWanted(location.search) ? loadTunnelLayers(gl) : null;
+  /** Drawing with the painted layers: switched on only while the tunnel is off screen. */
+  let painted = false;
   /** The black hole's program, once linked; false if it failed. */
   let hole: WebGLProgram | false | null = null;
   const holeReady = (wait: boolean): WebGLProgram | false | null => {
@@ -562,7 +579,18 @@ function buildRenderer(
 
   return {
     gl,
-    draw(f, time, clock, flow, lay, flash) {
+    dispose() {
+      layers?.dispose();
+      painted = false;
+    },
+    draw(f, time, clock, flow, lay, flash, tubeV, idle) {
+      // The tunnel on screen: from the plunge until the calm has opened onto the still sky.
+      const tunnelSeen = f.warp > 0.999 && f.inside > 0 && f.calm < 1;
+      if (layers && !tunnelSeen) {
+        // One layer a frame, at rest, out of sight: no upload inside a gesture, nothing pops.
+        if (idle) layers.upload();
+        painted = layers.ready;
+      }
       // One program a frame: the black hole's once the departure's sky has gone, and always
       // once it comes into focus (it waits for the link then, rather than show nothing).
       const ready = f.warp < 0.001 || f.focus > 0 ? holeReady(f.focus > 0) : null;
@@ -628,6 +656,9 @@ function buildRenderer(
       gl.uniform1f(u.uFocus, f.focus);
       gl.uniform1f(u.uNear, f.near);
       gl.uniform1f(u.uFlow, flow);
+      gl.uniform1f(u.uLayers, painted && program === departure ? 1 : 0);
+      gl.uniform1f(u.uTubeV, tubeV);
+      if (painted && program === departure) layers?.bind(0);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       gl.disableVertexAttribArray(loc);
       if (catalog && program === departure) {
@@ -709,6 +740,9 @@ function drawShip(
   ctx.restore();
 }
 
+/** The picture held still this long (s): the page is at rest, not between two frames of a glide. */
+const IDLE_S = 0.3;
+
 const horizonScene: SceneController = ({ el, mode }) => {
   const q = <T extends Element>(s: string): T | null => el.querySelector<T>(s);
   const glCanvas = q<HTMLCanvasElement>('[data-gl]');
@@ -782,6 +816,8 @@ const horizonScene: SceneController = ({ el, mode }) => {
   const flare = createFlare();
 
   let p = 0;
+  /** How long the picture has held still (s): at rest at a stop once it passes IDLE_S. */
+  let held = 0;
   /** The progress the last frame drew, and how fast it moves (progress per second). */
   let drawn = 0;
   let speed = 0;
@@ -846,6 +882,8 @@ const horizonScene: SceneController = ({ el, mode }) => {
     const cut = Math.abs(shown - drawn) > 0.05;
     if (reduce || cut) operator.ready = false;
     const moved = cut ? 0 : (shown - drawn) / Math.max(dt, 1e-3);
+    held = shown === drawn ? held + dt : 0;
+    const idle = held > IDLE_S;
     speed += (moved - speed) * Math.min(1, dt * 8);
     drawn = shown;
     const f = horizonFrame(shown, w / Math.max(1, h));
@@ -877,7 +915,11 @@ const horizonScene: SceneController = ({ el, mode }) => {
 
     if (renderer) {
       const r = renderer;
-      const args = [f, diskTime, clock, flow, lay, burst * f.turbulence] as const;
+      // The wall runs as the procedural one does (0.44 of depth per unit of clock, pi of depth
+      // to a texture height), and the scroll through the tunnel moves it too, so scrubbing
+      // back and forth reads as moving through it.
+      const tubeV = (clock * 0.44) / Math.PI + (shown - MOUTH_AT) * 20;
+      const args = [f, diskTime, clock, flow, lay, burst * f.turbulence, tubeV, idle] as const;
       if (r.draw(...args)) {
         if (!redraw) slot.drawn();
         redraw = () => r.draw(...args);
@@ -974,6 +1016,7 @@ const horizonScene: SceneController = ({ el, mode }) => {
     stop();
     if (!renderer) return;
     redraw?.();
+    renderer.dispose();
     slot.free(redraw !== null, renderer.gl);
     renderer = null;
     redraw = null;

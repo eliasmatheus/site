@@ -311,7 +311,9 @@ vec3 cockpit(vec2 uv, vec3 c){
   return c;
 }
 
-// A cell on the tube wall, elongated in depth and carried towards the viewer.
+// A cell on the tube wall, elongated in depth and carried towards the viewer: one cell in four
+// (seed over 0.74) holds a beam, at a random place across the cell, a fifth of a cell wide,
+// brightest in the middle of its length.
 float speedLines(float column, float depth){
   vec2 cell = floor(vec2(column, depth));
   float seed = hash(vec3(cell, 8.0));
@@ -321,49 +323,109 @@ float speedLines(float column, float depth){
   return step(0.74, seed) * beam * beam * tail * tail * seed;
 }
 
+// A point of light in one cell in 25 (seed over 0.96), about a fifth of the cell across.
 float fineStars(vec2 cell, float seed){
   vec2 point = fract(cell) - 0.5;
   return step(0.96, seed) * max(0.0, 1.0 - dot(point, point) * 24.0);
 }
 
-// A curved cylindrical wall in perspective. Keep the camera's original mouth and far point.
+// The painted layers (layers.ts), once they are on the GPU: uLayers 1. Units 0 to 3.
+uniform sampler2D uWall, uStreaks, uBand, uGlow;
+uniform float uLayers;
+// How far the wall has run past the camera, in texture heights: time and the scroll's
+// progress through the tunnel (controller.ts).
+uniform float uTubeV;
+
+/** The texture once round the tube: 2048 texels for 2 pi. */
+const float TWO_PI = 6.28318;
+/**
+ * Depth per texture height, so the wall's texels are square: a 2048 x 1024 layer spans 2 pi
+ * round a unit-radius tube, so its 1024 rows span pi of depth.
+ */
+const float DEPTH_PER_V = 3.14159;
+
+// u round the wall without a seam. atan jumps from pi to -pi on the left of the tube, and a
+// lookup across the jump takes the smallest mipmap: a line of blur. Two u's, one jumping on the
+// left and one on the right (the same texel under REPEAT); each 2x2 block of pixels takes the
+// one that does not jump inside it (Tarini's trick, OES_standard_derivatives).
+float wallU(float angle){
+  float u1 = angle / TWO_PI + 0.5;
+#ifdef DERIVATIVES
+  float u2 = fract(u1 + 0.5) - 0.5;
+  return fwidth(u1) < fwidth(u2) - 0.001 ? u1 : u2;
+#else
+  return u1;
+#endif
+}
+
+// The tunnel from the painted layers: the wall's colour mapped round the tube (u) and down it
+// (v), the streaks on top running faster, the far end's glow, the cockpit.
+vec3 paintedTunnel(vec2 uv, vec2 ray, float angle, float z, float resolve){
+  float u = wallU(angle);
+  float v = z / DEPTH_PER_V;
+  vec3 col = vec3(0.006, 0.014, 0.029);
+  col += texture2D(uWall, vec2(u, v + uTubeV)).rgb * resolve;
+  // The streaks run down the wall at 1.8 times its speed: light moving over the glass.
+  col += texture2D(uStreaks, vec2(u, v + uTubeV * 1.8)).rgb * resolve;
+  // The glow spans a third of the mouth's radius either side of the far end; flashes in the
+  // jolts, as the procedural one does.
+  col += texture2D(uGlow, 0.5 + ray * 1.5).rgb * (1.0 + uFlash * 1.4);
+  return cockpit(uv, col);
+}
+
+// A curved cylindrical wall in perspective, seen from inside: the mouth (center m, radius R)
+// is the near rim, and the far end sits off its center by uTunC (in units of R), where the
+// tube curves away (keyframe 09).
 vec3 tunnel(vec2 uv, vec2 m, float R){
   vec2 end = m + uTunC * R;
   vec2 ray = (uv - end) / R;
+  // Bend the view towards the far end as the ray nears the rim, so the rim stays on the mouth.
   vec2 t = ray + uTunC * smoothstep(0.0, 1.0, length(ray));
   float r = max(length(t), 0.002);
   vec2 around = t / r;
   float angle = atan(t.y, t.x);
 
-  // Ray distance to a unit-radius wall. The far cap softens the projection singularity.
+  // Ray distance to a unit-radius wall (1 / r), less 0.9 so the rim (r about 1) is at depth 0.
+  // Adding 0.11 to r caps the far end at about 8 instead of an infinity at the center.
   float z = 1.0 / (r + 0.11) - 0.9;
+  // The far end resolves into its glow: the wall fades out under about a seventh of the radius.
+  float resolve = smoothstep(0.048, 0.145, r);
+  if (uLayers > 0.5) return paintedTunnel(uv, ray, angle, z, resolve);
+
+  // The procedural tunnel, until the painted layers are in. The wall runs past at 0.44 units
+  // of depth per unit of clock.
   float travel = uClock * 0.44;
   float along = z + travel;
+  // A slow wobble round and down the tube, two sines (noise showed seams between its cells).
   float bend = sin(angle * 3.0 + z * 1.6) * 0.17 + sin(angle * 5.0 - z) * 0.07;
-  // Space ribs farther apart down the tube so the far ones survive projection.
+  // Ribs on a log scale of depth so the far ones stay apart in projection: about 7 ribs per
+  // doubling of depth, scrolling 3.2 times faster than the wall, wobbled with it.
   float phase = log2(1.0 + max(z, 0.0) * 3.5) * 7.3 + travel * 3.2 + bend * 3.8;
   float rib = 0.5 + 0.5 * cos(phase);
-  // A broad rib and a thin highlight on its forward edge.
+  // A broad rib and a thin highlight on its forward edge, a little ahead of the rib's crest
+  // (0.75 rad); the 32nd power keeps it a line.
   float lip = 0.5 + 0.5 * cos(phase + 0.75);
   float fine = lip * lip;
   fine *= fine;
   fine *= fine * fine;
-  float resolve = smoothstep(0.048, 0.145, r);
 
-  // Two scales of dust mapped around the wall and stretched along its length.
+  // Two scales of dust mapped around the wall (3.1 cells round) and stretched along it, drifting
+  // a little round the tube as it runs.
   vec2 sky = around * 3.1 + vec2(along * 0.92, -along * 0.36);
   float cloud = noise(sky + 7.0);
   float dust = noise(sky * 4.2 + 3.0);
+  // A galaxy band winding round the wall, its width ragged by the clouds, with dark dust lanes.
   float band = around.y - 0.54 * sin(z * 1.32 + around.x * 2.4) + (cloud - 0.5) * 0.54;
   float gal = exp(-abs(band) * 6.6) * (0.32 + dust * 0.68);
   float lane = smoothstep(0.24, 0.56, abs(band + (dust - 0.5) * 0.52) * 4.0);
   gal *= 0.4 + 0.6 * lane;
-  // A warm strip of sky caught higher on the near wall.
+  // A warm strip of sky caught higher on the near wall, about 0.8 deep, slanting with x.
   float reflected = abs(z - 0.78 - 0.38 * around.x - cloud * 0.27 - bend);
   float sweep = smoothstep(0.10, 0.68, around.y) * max(0.0, 1.0 - reflected * 4.0);
   float dustLight = sweep * sweep * (0.14 + 0.76 * dust);
 
-  // Grazing reflection off the curved wall and sharper catches along the ribs.
+  // Amber on the lower right of the tube, silver-blue on the upper left, ragged by the clouds;
+  // a grazing sheen twice round the wall, and sharper catches along the ribs.
   float warm = smoothstep(-0.38, 0.67, around.x * 0.61 - around.y * 0.47 + (cloud - 0.5) * 0.97);
   vec3 silver = vec3(0.65, 0.84, 1.0);
   vec3 amber = vec3(1.0, 0.72, 0.42);
@@ -377,16 +439,20 @@ vec3 tunnel(vec2 uv, vec2 m, float R){
   col += glass * (0.032 + sheen * 0.11 + gal * 0.47 + ribLight * resolve);
   col += highlight * (edgeLight * resolve + gal * gal * (0.45 + rib * 0.31));
   col += mix(amber, silver, dust) * (0.62 + 0.36 * rib) * dustLight;
+  // The gaps between ribs a quarter darker.
   col *= 0.77 + 0.23 * rib;
 
-  // Shallow cells make the light trail run down the tube instead of round a rib.
+  // Light trails, about 90 cells round the tube (76 upright, where the tube is narrower on
+  // screen) and one per unit of depth: shallow cells make them run down the tube.
   float grain = mix(90.0, 76.0, uPhone);
   float trails = speedLines(angle * grain + bend, along * 0.94);
+  // Fine stars on the wall: 47 cells round, 14 per unit of depth.
   vec2 stars = vec2(angle * 47.0, along * 14.0);
   float seed = hash(vec3(floor(stars), 2.0));
   col += highlight * (fineStars(stars, seed) * 0.54 + trails * (0.27 + sheen * 0.78 + gal * 0.52)) * resolve;
 
-  // Blue-white light at the end, with a small horizontal flare through the glass.
+  // Blue-white light at the end, falling off over about a twelfth of the radius, brighter in a
+  // jolt, with a small horizontal flare through the glass (30 times wider than tall).
   vec3 blue = vec3(0.46, 0.74, 1.0);
   float glow = exp(-r * 12.0);
   vec2 flare = ray * vec2(9.0, 270.0);
@@ -400,7 +466,8 @@ vec3 tunnel(vec2 uv, vec2 m, float R){
 // (keyframe 10). The star and its streak are drawn on top by main().
 vec3 calmSky(vec2 uv){
   vec3 col = holeSky(uv);
-  // Streaks only near the edges: past about a third of the height from the middle.
+  // Streaks only near the edges: past about a third of the height from the middle, 96 cells
+  // round, 8 per unit out from the center, crawling out as the clock winds down.
   float edge = smoothstep(0.32, 0.48, max(abs(uv.y), abs(uv.x) * uRes.y / uRes.x));
   float r = length(uv);
   col += vec3(0.27, 0.38, 0.51) * speedLines(atan(uv.y, uv.x) * 96.0, r * 8.0 - uClock * 0.22)
@@ -408,13 +475,23 @@ vec3 calmSky(vec2 uv){
   return col;
 }
 
-// The exterior galaxy is sampled only by rays that miss the tube's mouth.
+// Outside the mouth, once we are in: the universe rushing past, a galaxy band across the
+// middle streaming outwards on both sides. Only rays that miss the tube's mouth come here.
 vec3 rushing(vec2 uv, vec2 m){
   vec2 p = uv - m;
-  // Stretch the dust along the flight path and let it drift sideways.
+  if (uLayers > 0.5) {
+    // The painted band: 1 texture width per 2 units across the screen, streaming out from the
+    // middle on both sides; its height spans a quarter of the screen's either side of the
+    // band (the texture is clamped up and down).
+    vec2 b = vec2(abs(p.x) * 0.5 - uTubeV * 0.5, 0.5 - p.y * 2.0);
+    return texture2D(uBand, b).rgb;
+  }
+  // Stretch the dust along the flight path (2.1 across, 14 up) and stream it outwards.
   vec2 q = vec2(p.x * 2.1 - sign(p.x) * uClock * 0.35, p.y * 14.0);
   float cloud = noise(q + 3.0);
   float dust = noise(q * 3.0 + 8.0);
+  // The band's spine, a little above the mouth's center, ragged by the clouds; a bright core
+  // (about 1/18 tall) in a broader blue haze (1/7).
   float lane = p.y - 0.025 + 0.075 * (cloud - 0.5);
   float core = exp(-abs(lane) * 18.0);
   vec3 c = vec3(0.20, 0.39, 0.62) * exp(-abs(lane) * 7.0) * (0.07 + cloud * 0.38);
@@ -424,7 +501,8 @@ vec3 rushing(vec2 uv, vec2 m){
 }
 
 // The wormhole bends our sky: a star seen near the sphere is really further in, pushed out
-// along the radius (the same law the catalogue's stars follow, starfield.ts).
+// along the radius by R^2 / r (the same law the catalogue's stars follow, starfield.ts),
+// softened to 0.85 so the arcs by the rim stay short.
 vec2 lensUv(vec2 uv){
   vec2 d = uv - uWormC;
   float r = length(d);
@@ -436,9 +514,13 @@ vec2 lensUv(vec2 uv){
 // out into, all of it squeezed in: straight through at the center, turning further towards the
 // rim until it looks back the way we came. Dark, the far side's dusty nebula and its stars.
 vec3 farSide(vec2 n, float r){
+  // The angle from straight through: 0 at the center, about 3 rad (looking back) at the rim,
+  // turning faster towards it.
   float th = r * r * 2.5 + r * 0.45;
   vec3 rt = normalize(cross(vec3(0.0, 1.0, 0.0), FAR_FW)), up = cross(FAR_FW, rt);
   vec3 dir = cos(th) * FAR_FW + sin(th) * (n.x * rt + n.y * up);
+  // Dust over the far side's nebula: a stereographic-like map of the direction, so the fbm
+  // has no seam, brightest towards the cloud.
   vec2 dq = dir.xz / (1.3 + dir.y);
   float haze = pow(fbm(dq * 2.4 + 11.0), 3.0) * smoothstep(-0.2, 0.6, dot(dir, normalize(vec3(-0.9, 0.25, 0.2))));
   vec3 c = skyDir(dir) * 1.7 + vec3(0.9, 0.72, 0.56) * haze * 0.35;
@@ -632,11 +714,15 @@ vec3 departure(vec2 uv){
     if (uIn < 0.999) {
       vec3 sky = saturn(uv);
       if (R > 0.0) {
+        // A quarter of a radius of dark round the rim, and the arcs of lensed stars from just
+        // off it out to about a third of a radius.
         sky *= mix(0.15, 1.0, smoothstep(1.0, 1.25, r));
         float halo = smoothstep(1.01, 1.05, r) * (1.0 - smoothstep(1.12, 1.35, r));
         if (halo > 0.0) for (int k = 0; k < 2; k++){
           float fk = float(k);
           float a = atan(d.y, d.x);
+          // Two layers of arcs: long round the rim (few cells per turn), short out from it
+          // (many per unit of log r), creeping round slowly.
           vec2 arcs = vec2(a * (1.4 + fk * 0.9) + uClock * 0.03, log(r) * (34.0 + fk * 16.0)) + fk * 4.3;
           sky += stars2(arcs, 9.0) * halo * (1.8 - fk * 0.6) * uReveal;
         }
@@ -647,13 +733,15 @@ vec3 departure(vec2 uv){
       col += rushing(uv, uWormC) * uIn;
     }
   }
-  // Once inside, skip the rim work in pixels far from its narrow highlight.
+  // Once inside, skip the rim work in pixels far from its narrow highlight (0.17 of a radius).
   if (R > 0.0 && (uIn < 0.999 || abs(r - 1.0) < 0.17)) {
     float a = atan(d.y, d.x);
     // The rim, glass: a fine line that catches the light in two places and fades between,
     // a softer edge just inside it (the glass's thickness). Once through it is the mouth's
     // edge, brighter, and in the calm it fades.
+    // The light catches it upper left (2.2 rad) and, fainter and tighter, lower right (-0.9).
     float catchLight = pow(0.5 + 0.5 * cos(a - 2.2), 3.0) + 0.7 * pow(0.5 + 0.5 * cos(a + 0.9), 6.0);
+    // The line about a pixel wide; the glass's inner edge 1.8% of a radius in, softer.
     float w = max(px * 1.1, 0.002);
     float line = exp(-pow((r - 1.0) / w, 2.0));
     float inner = exp(-pow((r - 0.982) / max(px * 2.5, 0.006), 2.0));
@@ -662,7 +750,8 @@ vec3 departure(vec2 uv){
     float amp = mix(1.0, 0.85, uIn) * mix(1.0, visibleRim, step(0.999, uIn));
     col += vec3(0.82, 0.87, 0.95) * (line * (0.12 + 0.7 * catchLight) + inner * 0.12 * (0.3 + catchLight)) * amp * uReveal;
     col += vec3(0.5, 0.58, 0.7) * exp(-abs(r - 1.0) / 0.03) * 0.06 * (0.4 + catchLight) * amp;
-    // From far it is a tiny bright point dead ahead, before it is big enough to show anything.
+    // From far it is a tiny bright point dead ahead, before it is big enough to show anything
+    // (gone once its radius passes 8% of the height).
     float far = 1.0 - smoothstep(0.015, 0.08, R);
     col += vec3(0.95, 0.93, 1.0) * (exp(-length(d) * 420.0) * 2.2 + exp(-length(d) * 60.0) * 0.12) * far;
   }
@@ -677,8 +766,13 @@ vec3 tone(vec3 col){
 }
 `;
 
-/** The departure, and the star in its still sky (unbent: this program has no ray marcher). */
-export const DEPARTURE_FRAGMENT = `${COMMON}${DEPARTURE}${TONE}
+/**
+ * The departure, and the star in its still sky (unbent: this program has no ray marcher).
+ * With OES_standard_derivatives the painted tunnel's u has no seam (shader.ts, wallU).
+ */
+export const departureFragment = (derivatives: boolean): string => `${
+  derivatives ? '#extension GL_OES_standard_derivatives : enable\n#define DERIVATIVES 1\n' : ''
+}${COMMON}${DEPARTURE}${TONE}
 void main(){
   vec2 uv0 = (gl_FragCoord.xy - 0.5 * uRes) / uRes.y;
   vec3 col = departure(uv0) * uDawn;
@@ -732,4 +826,9 @@ export const UNIFORMS = [
   'uFocus',
   'uNear',
   'uFlow',
+  'uLayers',
+  'uTubeV',
 ] as const;
+
+/** The painted layers' samplers, on texture units 0 to 3 in this order (layers.ts). */
+export const LAYER_SAMPLERS = ['uWall', 'uStreaks', 'uBand', 'uGlow'] as const;
