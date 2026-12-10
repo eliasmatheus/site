@@ -49,6 +49,12 @@ export interface HorizonFrame extends Framing {
   star: number;
   /** 0 the hole is a point of light, 1 it has resolved into the disk and the shadow. */
   focus: number;
+  /**
+   * The lens flare round the star (flare.ts), 0 to 1: none in the still sky, which keeps
+   * keyframe 10's thin streak only, so the rest after the tunnel and the still sky are the same
+   * image; it grows as the camera closes in on the star.
+   */
+  lens: number;
   /** Close over the disk: 0 far, 1 skimming it (its clouds show up close). */
   near: number;
   /** How fast the clouds rush under the camera, 0 to 1. */
@@ -179,9 +185,11 @@ export function horizonFrame(p: number, aspect: number): HorizonFrame {
     sy: at('sy') * (aspect < 0.8 ? 0.6 : 1),
     fov: at('fov'),
     warp: p < SKY_SWAP ? 1 : 0,
-    // It shows as the tunnel opens onto the still sky (keyframe 10), full by the next stop.
-    star: smooth(TUNNEL_END + 0.01, DEPARTURE_END - 0.01, p),
+    // It shows as the tunnel opens onto the still sky (keyframe 10), full by the calm's end,
+    // where the visitor gets the scroll back.
+    star: smooth(TUNNEL_END + 0.01, CALM_END, p),
     focus,
+    lens: smooth(DEPARTURE_END, atQ(GLOW_Q), p),
     near: smooth(ARRIVE_END + 0.02, ORBIT_Q - 0.02, q) * (1 - smooth(0.9, 1, q)),
     rush: smooth(ARRIVE_END, DIVE_START, q),
     dawn: smooth(0, DAWN_END, p),

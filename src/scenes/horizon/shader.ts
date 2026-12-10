@@ -61,16 +61,62 @@ vec3 farLight(vec2 uv){
   return c * twinkle * uStar * (1.0 - uFocus);
 }
 
+// The still sky's camera, where we come out of the wormhole and first see the star (frame.ts,
+// the black hole's camera at Q_START): looking along FAR_FW (yaw 0.5, tilt 0.055), with a 0.95
+// lens rolled -0.48, the star 0.3 right of the middle and 0.12 up on a desktop.
+const vec3 FAR_FW = vec3(-0.479, -0.055, 0.876);
+const float FAR_FOV = 0.95, FAR_ROLL = -0.48;
+const vec2 FAR_SHIFT = vec2(0.3, 0.12);
+
+// Keyframe 10's nebula, fixed in the sky: blue-grey dust above the star with a warm amber lane
+// through it. Drawn in the still sky's screen units (fractions of the height from the middle)
+// and pinned to a direction, so every view of that sky (the rest after the tunnel, the still
+// sky, the black hole's lens) sees the same cloud in the same place.
+vec3 nebula(vec3 d){
+  float k = dot(d, FAR_FW);
+  if (k < 0.3) return vec3(0.0);
+  vec3 rt = normalize(cross(vec3(0.0, 1.0, 0.0), FAR_FW)), up = cross(FAR_FW, rt);
+  vec2 v = vec2(dot(d, rt), dot(d, up)) / (k * FAR_FOV);
+  // Back to the still sky's screen: undo the lens's roll, then its shift.
+  float cr = cos(FAR_ROLL), sr = sin(FAR_ROLL);
+  vec2 uv = vec2(cr * v.x + sr * v.y, -sr * v.x + cr * v.y) + FAR_SHIFT;
+  // Its center, up and a little right of the middle; the haze falls off in an ellipse.
+  vec2 p = uv - vec2(0.17, 0.32);
+  vec2 e = p * vec2(2.7, 3.0);
+  float haze = exp(-dot(e, e));
+  if (haze < 0.004) return vec3(0.0);
+  // Dust sheared diagonally; the amber lane runs just under the cloud's middle, tilted.
+  float dust = fbm(vec2(p.x * 6.0 + p.y * 3.0, p.y * 8.0) + 12.6);
+  float amber = smoothstep(0.43, 0.7, dust) * exp(-abs(p.y + 0.09 + p.x * 0.3) * 9.0);
+  return haze * (vec3(0.15, 0.27, 0.38) * dust + vec3(0.34, 0.2, 0.095) * amber);
+}
+
+// The faint, fine stars of keyframe 10: a dense grid (330 cells per unit, about two pixels on a
+// desktop), one cell in ten lit, under a pixel each.
+vec3 fineSky(vec3 d){
+  vec3 c = floor(d * 330.0), f = fract(d * 330.0) - 0.5;
+  float h = hash(c + 13.0);
+  return vec3(0.66, 0.76, 0.88) * step(0.9, h) * max(0.0, 1.0 - dot(f, f) * 8.0) * (0.12 + 0.2 * fract(h * 37.0));
+}
+
 // The sky past the wormhole, by direction, so the black hole's lens can bend it: fine stars, a
-// few small galaxies, a nebula to one side. Both programs draw it the same way.
+// few small galaxies, keyframe 10's nebula. Both programs draw it the same way.
 vec3 skyDir(vec3 d){
-  vec3 c = stars(d) * 0.9;
-  vec2 q = d.xz / (1.25 + d.y);
-  float neb = pow(fbm(q * 3.0 + 11.0), 6.0) * smoothstep(0.35, 0.85, dot(d, normalize(vec3(-0.9, 0.25, 0.2))));
-  c += vec3(0.95, 0.78, 0.62) * neb * 0.7;
+  vec3 c = stars(d) * 0.9 + fineSky(d);
+  c += nebula(d);
+  // Small galaxies: one cell in 25 of a 12-per-unit grid holds a soft warm blob.
   vec3 cell = floor(d * 12.0), f = fract(d * 12.0) - 0.5;
   c += vec3(1.0, 0.82, 0.62) * step(0.96, hash(cell + 21.0)) * exp(-dot(f, f) * 400.0) * 0.5;
   return c;
+}
+
+// The star's anamorphic streak (keyframe 10): a thin horizontal line through it on screen and
+// a warm glow, on top of farLight's point. uv0 is the screen; the star sits at uShift.
+vec3 starStreak(vec2 uv0){
+  vec2 s = uv0 - uShift;
+  float line = exp(-abs(s.y) * 880.0 - abs(s.x) * 8.0);
+  float glow = exp(-length(s) * 96.0);
+  return (vec3(0.53, 0.73, 0.93) * line * 0.64 + vec3(1.0, 0.9, 0.67) * glow * 0.35) * uStar * (1.0 - uFocus);
 }
 
 // The sky past the wormhole as the camera sees it, unbent.
@@ -349,24 +395,16 @@ vec3 tunnel(vec2 uv, vec2 m, float R){
   return cockpit(uv, col);
 }
 
+// The calm's end, where the visitor gets the scroll back (CALM_END): the still sky itself, the
+// same image as the next stop, with the last streaks of the tunnel fading at the edges
+// (keyframe 10). The star and its streak are drawn on top by main().
 vec3 calmSky(vec2 uv){
-  vec2 p = uv - vec2(0.17, 0.32);
-  float dust = fbm(vec2(p.x * 6.0 + p.y * 3.0, p.y * 8.0) + 12.6);
-  float haze = exp(-dot(p * vec2(2.7, 3.0), p * vec2(2.7, 3.0)));
-  float amber = smoothstep(0.43, 0.7, dust) * exp(-abs(p.y + 0.09 + p.x * 0.3) * 9.0);
-  vec3 col = vec3(0.004, 0.009, 0.017) + holeSky(uv) * 0.32;
-  vec2 cell = uv * 230.0;
-  col += vec3(0.66, 0.76, 0.88) * fineStars(cell, hash(vec3(floor(cell), 4.0))) * 0.22;
-  col += haze * (vec3(0.102, 0.185, 0.26) * dust + vec3(0.24, 0.143, 0.067) * amber);
-
-  float r = length(uv);
+  vec3 col = holeSky(uv);
+  // Streaks only near the edges: past about a third of the height from the middle.
   float edge = smoothstep(0.32, 0.48, max(abs(uv.y), abs(uv.x) * uRes.y / uRes.x));
+  float r = length(uv);
   col += vec3(0.27, 0.38, 0.51) * speedLines(atan(uv.y, uv.x) * 96.0, r * 8.0 - uClock * 0.22)
-    * edge * 0.46;
-  vec2 star = uv - uShift;
-  float flare = exp(-abs(star.y) * 880.0 - abs(star.x) * 8.0);
-  float glow = exp(-length(star) * 96.0);
-  col += (vec3(0.53, 0.73, 0.93) * flare * 0.64 + vec3(1.0, 0.90, 0.67) * glow * 0.35) * uStar;
+    * edge * 0.46 * (1.0 - uStill);
   return col;
 }
 
@@ -393,9 +431,6 @@ vec2 lensUv(vec2 uv){
   if (uWormR <= 0.0 || r <= uWormR) return uv;
   return uv - d / r * uWormR * uWormR / r * 0.85;
 }
-
-/** The still sky's way, past the wormhole: where its center looks (the black hole's sky). */
-const vec3 FAR_FW = vec3(-0.479, -0.055, 0.876);
 
 // Through the sphere (keyframe 08, "-alt"): the sky on the other side, the still sky we come
 // out into, all of it squeezed in: straight through at the center, turning further towards the
@@ -573,10 +608,7 @@ vec3 saturn(vec2 uv){
 vec3 departure(vec2 uv){
   if (uStill > 0.999) return holeSky(uv);
   float open = smoothstep(0.05, 1.0, uCalm);
-  if (open >= 0.999) {
-    vec3 sky = calmSky(uv);
-    return uStill > 0.0 ? mix(sky, holeSky(uv), uStill) : sky;
-  }
+  if (open >= 0.999) return calmSky(uv);
   vec2 d = uv - uWormC;
   float R = uWormR;
   float r = R > 0.0 ? length(d) / R : 1e3;
@@ -650,7 +682,7 @@ export const DEPARTURE_FRAGMENT = `${COMMON}${DEPARTURE}${TONE}
 void main(){
   vec2 uv0 = (gl_FragCoord.xy - 0.5 * uRes) / uRes.y;
   vec3 col = departure(uv0) * uDawn;
-  if (uStar > 0.0) col += farLight(holeUv(uv0));
+  if (uStar > 0.0) col += farLight(holeUv(uv0)) + starStreak(uv0);
   gl_FragColor = vec4(tone(col), 1.0);
 }`;
 
@@ -658,7 +690,7 @@ void main(){
 export const HOLE_FRAGMENT = `${COMMON}${DISK}${TONE}
 void main(){
   vec2 uv0 = (gl_FragCoord.xy - 0.5 * uRes) / uRes.y;
-  vec3 col = hole(uv0) + farLight(holeUv(uv0));
+  vec3 col = hole(uv0) + farLight(holeUv(uv0)) + starStreak(uv0);
   gl_FragColor = vec4(tone(col), 1.0);
 }`;
 

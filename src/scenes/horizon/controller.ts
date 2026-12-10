@@ -925,9 +925,10 @@ const horizonScene: SceneController = ({ el, mode }) => {
       }
       return;
     }
-    // The handoff has a thin flare drawn by the shader. The regular lens flare returns
-    // on the way to the next stop and fades as the point resolves into the disk and shadow.
-    const star = f.star * (1 - f.focus) * f.still;
+    // In the still sky the shader draws the star's thin streak alone (keyframe 10), the same
+    // at the calm's end and at the next stop. The lens flare grows in as the camera closes in
+    // on the star and fades as the point resolves into the disk and the shadow.
+    const star = f.star * (1 - f.focus) * f.lens;
     if (star > 0.01) flare(fx, w / 2 + f.sx * h, h / 2 - f.sy * h, w, h, star, 0.5 * h);
   }
 
