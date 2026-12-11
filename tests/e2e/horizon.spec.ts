@@ -143,12 +143,9 @@ test.describe('horizon', () => {
     page.on('request', (r) => {
       if (r.url().includes('/textures/wormhole/')) layers.push(new URL(r.url()).pathname);
     });
-    // Until the painted layers are in, only on request (layers.ts, LAYERS_LIVE).
     await page.goto('/journey#horizon');
-    await at(page, MOUTH_AT);
-    await expect(scene(page)).toHaveAttribute('data-ready', '', { timeout: 30_000 });
+    // Nothing before the shader is built.
     expect(layers).toEqual([]);
-    await page.goto('/journey?layers#horizon');
     await at(page, MOUTH_AT);
     await expect(scene(page)).toHaveAttribute('data-ready', '', { timeout: 30_000 });
     await expect.poll(() => layers.length).toBe(4);
