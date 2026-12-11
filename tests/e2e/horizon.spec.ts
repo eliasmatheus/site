@@ -3,6 +3,7 @@ import { MODE_CONFIG } from '../../src/engine/engine';
 import type { StageMode } from '../../src/engine/layers';
 import { createTimeline, scrollFor } from '../../src/engine/timeline';
 import { SCENES } from '../../src/scenes/registry';
+import { LAYER_NAMES } from '../../src/scenes/horizon/layers';
 import {
   ARRIVE_END,
   atQ,
@@ -10,6 +11,7 @@ import {
   GLOW_Q,
   MOUTH_AT,
   ORBIT_Q,
+  TUNNEL_END,
 } from '../../src/scenes/horizon/beats';
 
 const index = SCENES.findIndex((s) => s.id === 'horizon');
@@ -148,7 +150,51 @@ test.describe('horizon', () => {
     expect(layers).toEqual([]);
     await at(page, MOUTH_AT);
     await expect(scene(page)).toHaveAttribute('data-ready', '', { timeout: 30_000 });
-    await expect.poll(() => layers.length).toBe(4);
+    await expect.poll(() => layers.length).toBe(LAYER_NAMES.length);
+  });
+
+  /** Records the last uLayers the shader was given (1 draws the painted layers). */
+  const watchLayersUniform = (page: Page) =>
+    page.addInitScript(() => {
+      const proto = WebGLRenderingContext.prototype;
+      const names = new WeakMap<WebGLUniformLocation, string>();
+      const locate = proto.getUniformLocation;
+      proto.getUniformLocation = function (this: WebGLRenderingContext, program, name) {
+        const loc = locate.call(this, program, name);
+        if (loc) names.set(loc, name);
+        return loc;
+      };
+      const set = proto.uniform1f;
+      proto.uniform1f = function (this: WebGLRenderingContext, loc, value) {
+        if (loc && names.get(loc) === 'uLayers')
+          (window as unknown as { uLayers: number }).uLayers = value;
+        return set.call(this, loc, value);
+      };
+    });
+  const layersUniform = (page: Page) =>
+    page.evaluate(() => (window as unknown as { uLayers?: number }).uLayers);
+  /** Rest at the mouth (layers go up only at rest, out of the tunnel), then into the tunnel. */
+  const intoTheTunnel = async (page: Page) => {
+    await page.goto('/journey#horizon');
+    await at(page, MOUTH_AT);
+    await expect(scene(page)).toHaveAttribute('data-ready', '', { timeout: 30_000 });
+    await page.waitForTimeout(3000);
+    await at(page, (MOUTH_AT + TUNNEL_END) / 2);
+  };
+
+  test('the tunnel draws with the painted layers once they are up', async ({ page }) => {
+    await watchLayersUniform(page);
+    await intoTheTunnel(page);
+    await expect.poll(() => layersUniform(page), { timeout: 30_000 }).toBe(1);
+  });
+
+  test('if a layer fails to load, the procedural tunnel stays', async ({ page }) => {
+    await watchLayersUniform(page);
+    await page.route('**/textures/wormhole/wall-color.webp', (r) => r.abort());
+    await intoTheTunnel(page);
+    await expect.poll(() => layersUniform(page), { timeout: 30_000 }).toBe(0);
+    await page.waitForTimeout(1500);
+    expect(await layersUniform(page)).toBe(0);
   });
 
   test('reduced motion never shakes the view', async ({ browser }) => {
