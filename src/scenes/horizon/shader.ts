@@ -412,7 +412,10 @@ vec3 tunnel(vec2 uv, vec2 m, float R, float zoom){
   float z = 1.0 / (r + 0.11) - 0.9;
   // The far end resolves into its glow: the wall fades out under about a seventh of the radius.
   float resolve = smoothstep(0.048, 0.145, r);
-  if (uLayers > 0.5) return paintedTunnel(ray, angle, z, resolve);
+  // Past the near rim (depth under -0.4, only on screens wider than 16:10) the wall would be
+  // stretched into a smear as depth tends to -0.9: it falls into the dark there instead.
+  float near = mix(0.35, 1.0, smoothstep(-0.6, -0.4, z));
+  if (uLayers > 0.5) return paintedTunnel(ray, angle, z, resolve) * near;
 
   // The procedural tunnel, until the painted layers are in. The wall runs past at 0.44 units
   // of depth per unit of clock.
@@ -480,7 +483,7 @@ vec3 tunnel(vec2 uv, vec2 m, float R, float zoom){
   vec2 flare = ray * vec2(9.0, 270.0);
   col += blue * (glow * (0.96 + uFlash * 1.4) + glow * glow * glow * 9.0) * (1.0 - uCalm);
   col += blue * (0.72 / (1.0 + dot(flare, flare))) * (1.0 - uCalm);
-  return col;
+  return col * near;
 }
 
 // The calm's end, where the visitor gets the scroll back (CALM_END): the still sky itself, the
@@ -507,7 +510,16 @@ vec3 tubeView(vec2 uv){
   // The hole, in the tunnel's own units round the far end: from a twentieth of the radius to a
   // quarter, past the corners of the view once the tube has zoomed in.
   vec2 end = uTube.xy + uTunC * uTube.z;
-  float r = length(uv - end) / (uTube.z * mix(1.0, 14.0, k * k));
+  // On a screen wider than a 16:10 desktop the far end, right of center, leaves the left
+  // corners further than the hole's reach: past 1.8 tube radii from it (the farthest corner at
+  // 1440x900) the hole drifts towards the middle as it opens and grows to match, so it reaches
+  // every corner together. At 16:10 and upright the two factors are 1 and nothing moves.
+  vec2 view = vec2(0.5 * uRes.x / uRes.y, 0.5);
+  float reach = uTube.z * 1.8;
+  float wide = length(abs(end) + view) / reach;
+  vec2 c = end * (1.0 - clamp((wide - 1.0) * 3.0, 0.0, 1.0) * smoothstep(0.2, 0.8, k));
+  float grow = max(1.0, length(abs(c) + view) / reach);
+  float r = length(uv - c) / (uTube.z * mix(1.0, 14.0, k * k) * grow);
   float e = mix(0.05, 0.26, k);
   float hole = (1.0 - smoothstep(e * 0.7, e, r)) * smoothstep(0.0, 0.12, k);
   // The far end's light spills through the opening and lines its edge, fading as we come out,
