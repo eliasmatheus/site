@@ -199,10 +199,21 @@ O Elias decidiu que o túnel passa a usar camadas pintadas pelo Gemini a partir 
 - **Formato e orçamento:** WebP, convertido dos PNGs por `scripts/wormhole-layers.mjs`, que recusa camada com tamanho errado ou acima do orçamento. Orçamento (`layers.ts`, verificado por `layers.test.ts`): parede 360 KB, riscos 160 KB, faixa 120 KB, brilho 32 KB, 672 KB no total. Na GPU, com mipmaps, são uns 29 MB.
 - **Fallback:** o túnel procedural de hoje, enquanto as quatro camadas não estão na GPU, sem WebGL de derivadas, ou se um arquivo falhar.
 - **Liberação:** o `onFree` apaga as texturas antes de devolver o contexto.
-- **Texturas de teste:** até as camadas reais chegarem, padrões de teste (grade, faixas, riscos) estão em `public/textures/wormhole/`, com 60 KB no total, e só carregam com `?layers` no endereço (`LAYERS_LIVE = false`). Quando as reais chegarem: `node scripts/wormhole-layers.mjs <pasta dos PNGs>`, `LAYERS_LIVE = true` e ajuste fino pelo `LAYERS.md`.
+- **Texturas de teste:** antes das camadas reais, padrões de teste (grade, faixas, riscos), carregados só com `?layers`. `node scripts/wormhole-layers.mjs --test` ainda os gera, para conferir o caminho com outro conjunto.
 
 ### Medidas
 
 Shader no mesmo Chromium com Metal, numa máquina carregada (load average entre 20 e 40), mediana de 3 rodadas de 60 quadros cada, ms por quadro, antes (85b6349) e depois. Celular 390x844 a 3x, com a resolução que o controle de qualidade escolheu (842400 px): boca 2,8 e 1,9; mergulho 3,7 e 1,6; túnel 2,3 e 1,8; repouso 3,1 e 1,9. Desktop 1920x1080: túnel 3,5 e 3,9; repouso 4,9 e 4,3. Com as texturas de teste: túnel 2,2 no celular e 3,9 no desktop. As diferenças no desktop ficam dentro do ruído da máquina.
 
 Lighthouse mobile (`perf/measure.sh`, mediana de 5, local), antes e depois: `/` 100 e 100, LCP 903 ms nos dois, TBT 0, 138 KB nos dois, rolagem com 0,9% de quadros longos e p95 de 16,7 ms nos dois. `/journey` 60 e 60, LCP 4,81 s nos dois, TBT 1042 e 1053 ms, 3317 e 3322 KB (+5 KB de JS: o carregador das camadas e a geometria da esfera). O Lighthouse não chega ao túnel; as camadas não entram nesse peso porque só carregam depois da interação.
+
+### As camadas pintadas no ar (11/12/2026)
+
+Chegaram as quatro camadas do Gemini (`reference/handoff/2026-12-10-wormhole-layers/`, fora do repositório, com `LAYERS.md` e um `preview.jpg`). Convertidas pelo script: parede 129,5 KB, riscos 18,8 KB, faixa 44,9 KB, brilho 4,6 KB, 197,7 KB no total, contra 672 KB de orçamento. `LAYERS_LIVE` está ligado: toda jornada as carrega, sempre depois de o renderer ser construído, nunca na landing.
+
+- **Orientação:** em `wall-color` as bandas âmbar e azuis correm na horizontal da imagem e os riscos de `wall-streaks` na vertical. Com u = ângulo e v = profundidade, isso já põe as bandas em anéis em volta do tubo e os riscos correndo para o fundo: não foi preciso girar.
+- **Ajustes pelo `LAYERS.md` e pelo quadro 09:** a parede com mais contraste (gama 1,5, ganho 1,7: a pintura é macia e o vidro do 09 é escuro entre as bandas claras), 1,6 vez mais anéis do que os texels quadrados dariam, e uma torção suave de 0,05 de volta que desce o tubo. Os riscos esticados 1,75 vez e correndo a 1,6 vez a velocidade da parede, com força 0,8, somem na calmaria. O brilho do fundo com força 1,25, até 0,32 do raio da boca. A faixa de fora atravessa a tela atrás da boca (uma largura de textura a cada 3 unidades, 0,6 da altura), à deriva lenta, com estrelas finas em volta.
+- **Enquadramento:** para a faixa aparecer como no 09, a boca no desktop ficou menor e à direita (centro 0,1, raio 0,62 da altura, fundo um pouco à direita do centro dela), e no celular o fundo desceu (0,26 do raio abaixo do centro), como no 09 do celular. O mergulho continua sem salto (`worm.test.ts`).
+- **Custo no celular** (mesmo método de antes, máquina com load average perto de 23, mediana de 3 rodadas, ms por quadro, antes e com as camadas): túnel 3,1 e 3,4, repouso 3,6 e 3,4, mergulho 3,8 e 3,1. Dentro do ruído.
+
+Diferenças que ficam: no 09 a parede de perto dobra para fora da boca e a faixa passa por trás dela com distorção; aqui a boca é um círculo limpo com a borda de vidro. As imagens: `reference/journal/capturas/2026-12-11/layers106-*.jpg` e, no repositório, `docs/screens/wormhole-08-09/v4-*.jpg`.
