@@ -254,16 +254,23 @@ test.describe('a flight between two scenes', () => {
       const y = from + Math.round((span * k) / 10);
       const front = k <= 5 ? 'start' : 'horizon';
       await jumpTo(page, y);
-      await page.waitForTimeout(80);
-      const hit = await page.evaluate((id) => {
-        const layer = document.querySelector<HTMLElement>(`[data-scene="${id}"]`);
-        if (!layer) return null;
-        const cs = getComputedStyle(layer);
-        // A layer the engine hid keeps the last opacity it was given: visibility tells.
-        if (cs.visibility !== 'visible' || Number(cs.opacity) < 0.05) return null;
-        const el = document.elementFromPoint(innerWidth / 2, innerHeight / 2);
-        return el?.closest('[data-scene]')?.getAttribute('data-scene') ?? 'none';
-      }, front);
+      // The engine applies the jump on its next frame, which a slow runner (WebKit drawing on
+      // the CPU) can take a while to reach: wait for it rather than for a fixed time.
+      const read = () =>
+        page.evaluate((id) => {
+          const layer = document.querySelector<HTMLElement>(`[data-scene="${id}"]`);
+          if (!layer) return null;
+          const cs = getComputedStyle(layer);
+          // A layer the engine hid keeps the last opacity it was given: visibility tells.
+          if (cs.visibility !== 'visible' || Number(cs.opacity) < 0.05) return null;
+          const el = document.elementFromPoint(innerWidth / 2, innerHeight / 2);
+          return el?.closest('[data-scene]')?.getAttribute('data-scene') ?? 'none';
+        }, front);
+      let hit = await read();
+      for (let tries = 0; hit !== null && hit !== front && tries < 40; tries++) {
+        await page.waitForTimeout(50);
+        hit = await read();
+      }
       if (hit === null) continue;
       checked++;
       expect(hit, `at ${k}/10 of the flight`).toBe(front);

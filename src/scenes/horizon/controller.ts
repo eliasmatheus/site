@@ -15,6 +15,7 @@ import type { SceneController } from '../registry';
 import {
   atQ,
   ARRIVE_END,
+  MOUTH_AT,
   CLOSE_SHARE,
   GLOW_Q,
   ORBIT_Q,
@@ -24,9 +25,11 @@ import {
 } from './beats';
 import { beatAt, horizonFrame, instruments, smooth, type HorizonFrame } from './frame';
 import { createFlare } from './flare';
-import { DEPARTURE_FRAGMENT, HOLE_FRAGMENT, UNIFORMS, VERTEX } from './shader';
+import { departureFragment, HOLE_FRAGMENT, LAYER_SAMPLERS, UNIFORMS, VERTEX } from './shader';
+import { loadTunnelLayers } from './layers';
 import { createQualityControl, type Quality } from './quality';
 import { createStarfield } from './starfield';
+import { DEFAULT_TITLE, mouthFor, wormAt, wormSpot, type TitleBox } from './worm';
 
 type Uniform = (typeof UNIFORMS)[number];
 
@@ -147,7 +150,7 @@ const SUN_LOW: V3 = (() => {
 })();
 
 /** The camera flying past the planet, and where the star lands on screen. */
-interface SaturnView {
+export interface SaturnView {
   /** The camera's exposure for the stars, 0 (a bright planet fills the frame) to 1. */
   exposure: number;
   /** How close we are, 0 to 1: closer shows finer detail. */
@@ -285,7 +288,7 @@ const wormDir = (phone: boolean): V3 => {
  * The camera operator on board: the ship's position is the flight's, but the operator pans
  * and zooms on their own, smoothly and a little late, like a documentary. A cut resets them.
  */
-interface Operator {
+export interface Operator {
   fw: V3;
   fov: number;
   ready: boolean;
@@ -353,9 +356,9 @@ function saturnView(
     const { last, ahead } = UNDER;
     pos = add(last.pos, scale(ahead, 7 * c * c));
     want = norm(lerp3(last.fw, ahead, c));
-    want = norm(lerp3(want, wormDir(phone), ease(f.beyond)));
     wantFov = (last.fov + (0.52 - last.fov) * c) * (phone ? 1.5 : 1);
     roll = last.roll * (1 - c) - 0.07 * c;
+    want = norm(lerp3(want, wormDir(phone), ease(f.beyond)));
     gain = [1, 1, 1 - c];
   }
   want = norm(add(want, [look.x * 0.02, look.y * 0.015, 0]));
@@ -426,39 +429,52 @@ function saturnView(
 }
 
 /** Where the 2D parts of the departure sit, in screen units (fractions of the height). */
-interface Layout {
+export interface Layout {
+  phone: boolean;
   saturn: SaturnView;
+  /** The wormhole, and once through, the tunnel's mouth. */
   worm: { x: number; y: number; r: number };
+  /** The tunnel's frame on screen: its near rim's center and radius. */
+  tube: { x: number; y: number; r: number };
+  /** The tunnel's far end, in units of the tube's radius from its center. */
   tunnel: { x: number; y: number };
+  cockpit: readonly [number, number, number];
 }
 
-function departureLayout(
+export function departureLayout(
   f: HorizonFrame,
   aspect: number,
   look: { x: number; y: number },
   op: Operator,
   dt: number,
+  box: TitleBox,
 ): Layout {
   const phone = aspect < 0.8;
-  const near = Math.pow(f.approach, 2.4);
+  const spot = wormSpot(aspect, box);
+  const mouth = mouthFor(aspect);
   const saturn = saturnView(f, aspect, look, op, dt);
   // The wormhole in the planet's sky, seen through its camera: from the way out on, a tiny
-  // bright point above the title that grows to fill the view as the camera turns to it.
+  // bright point above the title. The camera turns to it as it grows, and it drifts aside to
+  // settle beside the title (keyframe 08), never over the text. The plunge then carries it to
+  // the middle and opens it into the tunnel's mouth.
   const w = wormDir(phone);
   const z = dot(w, saturn.fw);
   const shows = f.shot2 >= UNDER_SHARE && z > 0.05;
+  const seen = {
+    x: dot(w, saturn.rt) / Math.max(z, 1e-3) / saturn.fov,
+    y: dot(w, saturn.up) / Math.max(z, 1e-3) / saturn.fov,
+  };
   return {
+    phone,
     saturn,
     worm: shows
-      ? {
-          x: dot(w, saturn.rt) / z / saturn.fov,
-          y: dot(w, saturn.up) / z / saturn.fov,
-          r: 0.004 + near * 1.9,
-        }
+      ? wormAt(seen, spot, mouth, box, f.approach, ease(f.beyond), ease(f.enter))
       : { x: 100, y: 100, r: 0 },
-    // Inside, we are near the right wall looking at the far end, up and to the left; the calm
-    // drifts us towards the middle.
-    tunnel: { x: -0.3 * (1 - f.calm * 0.8), y: 0.16 * (1 - f.calm * 0.8) },
+    tunnel: { x: mouth.end[0], y: mouth.end[1] },
+    tube: { x: mouth.x, y: mouth.y, r: mouth.t },
+    // The ship's window frame along the bottom: its top edge's height over the bottom, its
+    // half width and center (fractions of the height).
+    cockpit: phone ? [0.15, 0.16, 0] : [0.085, 0.5, -0.06],
   };
 }
 
@@ -471,14 +487,27 @@ interface Renderer {
     flow: number,
     lay: Layout,
     flash: number,
+    /** How far the tunnel's wall has run, in texture heights (time and progress). */
+    tubeV: number,
+    /** The page is at rest at a stop: work that would stall a frame can happen now. */
+    idle: boolean,
   ): boolean;
+  /** Let go of what the context holds beyond the programs (the painted layers). */
+  dispose(): void;
 }
 
 /** A renderer, or null with the context it opened already lost. */
-function createRenderer(canvas: HTMLCanvasElement, quality: Quality): Renderer | null {
+/** The canvas's size in CSS px, kept off the frame loop (no layout reads while drawing). */
+type CssSize = Readonly<{ w: number; h: number }>;
+
+function createRenderer(
+  canvas: HTMLCanvasElement,
+  quality: Quality,
+  css: CssSize,
+): Renderer | null {
   const gl = canvas.getContext('webgl', { antialias: false, powerPreference: 'high-performance' });
   if (!gl) return null;
-  const renderer = buildRenderer(gl, canvas, quality);
+  const renderer = buildRenderer(gl, canvas, quality, css);
   if (!renderer) gl.getExtension('WEBGL_lose_context')?.loseContext();
   return renderer;
 }
@@ -487,6 +516,7 @@ function buildRenderer(
   gl: WebGLRenderingContext,
   canvas: HTMLCanvasElement,
   quality: Quality,
+  css: CssSize,
 ): Renderer | null {
   const compile = (type: number, src: string): WebGLShader | null => {
     const s = gl.createShader(type);
@@ -510,7 +540,9 @@ function buildRenderer(
     gl.linkProgram(program);
     return program;
   };
-  const departure = link(DEPARTURE_FRAGMENT);
+  // u round the painted tunnel's wall without a seam needs screen-space derivatives.
+  const derivatives = gl.getExtension('OES_standard_derivatives') !== null;
+  const departure = link(departureFragment(derivatives));
   const holeProgram = link(HOLE_FRAGMENT);
   if (!departure || !gl.getProgramParameter(departure, gl.LINK_STATUS)) return null;
   const locate = (program: WebGLProgram) => ({
@@ -523,6 +555,13 @@ function buildRenderer(
   const programs = new Map<WebGLProgram, ReturnType<typeof locate>>([
     [departure, locate(departure)],
   ]);
+  // The painted layers sit on texture units 0 to 3 (layers.ts, in LAYER_SAMPLERS' order).
+  gl.useProgram(departure);
+  LAYER_SAMPLERS.forEach((name, i) => gl.uniform1i(gl.getUniformLocation(departure, name), i));
+  // Only once the visitor is on the journey (the renderer is built then), never on the landing.
+  const layers = loadTunnelLayers(gl);
+  /** Drawing with the painted layers: switched on only while the tunnel is off screen. */
+  let painted = false;
   /** The black hole's program, once linked; false if it failed. */
   let hole: WebGLProgram | false | null = null;
   const holeReady = (wait: boolean): WebGLProgram | false | null => {
@@ -543,7 +582,18 @@ function buildRenderer(
 
   return {
     gl,
-    draw(f, time, clock, flow, lay, flash) {
+    dispose() {
+      layers.dispose();
+      painted = false;
+    },
+    draw(f, time, clock, flow, lay, flash, tubeV, idle) {
+      // The tunnel on screen: from the plunge until the calm has opened onto the still sky.
+      const tunnelSeen = f.warp > 0.999 && f.inside > 0 && f.calm < 1;
+      if (!tunnelSeen) {
+        // One layer a frame, at rest, out of sight: no upload inside a gesture, nothing pops.
+        if (idle) layers.upload();
+        painted = layers.ready;
+      }
       // One program a frame: the black hole's once the departure's sky has gone, and always
       // once it comes into focus (it waits for the link then, rather than show nothing).
       const ready = f.warp < 0.001 || f.focus > 0 ? holeReady(f.focus > 0) : null;
@@ -562,8 +612,8 @@ function buildRenderer(
       // The planet is cheap to draw: at the departure it gets full resolution, so close up
       // the clouds and the ringlets stay sharp.
       const res = f.warp > 0.999 ? Math.min(1, q.scale + q.bonus) : q.scale;
-      const w = Math.max(1, Math.round(canvas.clientWidth * dpr * res));
-      const h = Math.max(1, Math.round(canvas.clientHeight * dpr * res));
+      const w = Math.max(1, Math.round(css.w * dpr * res));
+      const h = Math.max(1, Math.round(css.h * dpr * res));
       if (canvas.width !== w || canvas.height !== h) {
         canvas.width = w;
         canvas.height = h;
@@ -583,6 +633,7 @@ function buildRenderer(
       gl.uniform2f(u.uWormC, lay.worm.x, lay.worm.y);
       gl.uniform1f(u.uWormR, lay.worm.r);
       gl.uniform1f(u.uIn, f.inside);
+      gl.uniform1f(u.uPhone, Number(lay.phone));
       // Even far away the wormhole shows as a small bright point.
       gl.uniform1f(u.uReveal, 0.4 + 0.6 * f.reveal);
       gl.uniform1f(u.uDawn, f.dawn);
@@ -600,6 +651,8 @@ function buildRenderer(
       gl.uniform1f(u.uDetail, sv.detail);
       gl.uniform3f(u.uSExp, sv.gain[0], sv.gain[1], sv.gain[2]);
       gl.uniform2f(u.uTunC, lay.tunnel.x, lay.tunnel.y);
+      gl.uniform3f(u.uTube, lay.tube.x, lay.tube.y, lay.tube.r);
+      gl.uniform3f(u.uCock, ...lay.cockpit);
       gl.uniform1f(u.uCalm, f.calm);
       gl.uniform1f(u.uStill, f.still);
       gl.uniform1f(u.uFlash, flash);
@@ -607,6 +660,9 @@ function buildRenderer(
       gl.uniform1f(u.uFocus, f.focus);
       gl.uniform1f(u.uNear, f.near);
       gl.uniform1f(u.uFlow, flow);
+      gl.uniform1f(u.uLayers, painted && program === departure ? 1 : 0);
+      gl.uniform1f(u.uTubeV, tubeV);
+      if (painted && program === departure) layers.bind(0);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       gl.disableVertexAttribArray(loc);
       if (catalog && program === departure) {
@@ -615,7 +671,7 @@ function buildRenderer(
         starfield?.draw(
           { cam: sv.pos, fw: sv.fw, rt: sv.rt, up: sv.up, fov: sv.fov },
           w / h,
-          (w / Math.max(1, canvas.clientWidth)) * 1.25,
+          (w / Math.max(1, css.w)) * 1.25,
           gain,
           lay.worm,
         );
@@ -688,6 +744,9 @@ function drawShip(
   ctx.restore();
 }
 
+/** The picture held still this long (s): the page is at rest, not between two frames of a glide. */
+const IDLE_S = 0.3;
+
 const horizonScene: SceneController = ({ el, mode }) => {
   const q = <T extends Element>(s: string): T | null => el.querySelector<T>(s);
   const glCanvas = q<HTMLCanvasElement>('[data-gl]');
@@ -704,7 +763,57 @@ const horizonScene: SceneController = ({ el, mode }) => {
   const hullRow = q<HTMLElement>('[data-hull-row]');
   const hullBar = q<HTMLElement>('[data-hull-bar]');
   const beats = [...el.querySelectorAll<HTMLElement>('[data-beat]')];
+  // Where the first line sits, so the wormhole settles beside it, never over it: read from
+  // its text (not its full-width block), relative to the middle of the picture as the shader
+  // sees it. Layout is read here, off the frame loop: on a resize, once the fonts are in and
+  // when the scene shows (src/scenes/horizon/worm.ts keeps the sphere clear of it).
+  const titleBox: TitleBox = { ...DEFAULT_TITLE };
+  /** The scene's size in CSS px, kept by the resize observer so frames never read layout. */
+  const size = { w: el.clientWidth, h: el.clientHeight };
+  const measureTitle = (): void => {
+    const first = beats[0];
+    if (!first) return;
+    let left = Infinity;
+    let right = -Infinity;
+    let top = Infinity;
+    let bottom = -Infinity;
+    for (const line of first.children) {
+      const range = document.createRange();
+      range.selectNodeContents(line);
+      const r = range.getBoundingClientRect();
+      if (r.width < 1) continue;
+      left = Math.min(left, r.left);
+      right = Math.max(right, r.right);
+      top = Math.min(top, r.top);
+      bottom = Math.max(bottom, r.bottom);
+    }
+    if (!Number.isFinite(left)) return;
+    // Off, the line waits a few px lower (its fade in slides it up): measure where it rests.
+    const lift = first.hasAttribute('data-on')
+      ? 0
+      : new DOMMatrixReadOnly(getComputedStyle(first).transform).m42;
+    const box = el.getBoundingClientRect();
+    if (box.height < 1) return;
+    const cx = box.left + box.width / 2;
+    const cy = box.top + box.height / 2;
+    titleBox.half = Math.max(cx - left, right - cx) / box.height;
+    titleBox.top = (cy - top + lift) / box.height;
+    titleBox.bottom = (cy - bottom + lift) / box.height;
+  };
+  new ResizeObserver((entries) => {
+    const box = entries[0]?.contentRect;
+    if (box) {
+      size.w = box.width;
+      size.h = box.height;
+    }
+    measureTitle();
+  }).observe(el);
+  void document.fonts?.ready.then(measureTitle);
+  document.fonts?.addEventListener('loadingdone', measureTitle);
   const alerts = [...el.querySelectorAll<HTMLElement>('[data-alert]')];
+  const bright = (on: boolean): void => {
+    document.documentElement.toggleAttribute('data-bright-view', on);
+  };
   if (!glCanvas || !fxCanvas) return {};
 
   const reduce = mode === 'fade';
@@ -714,6 +823,8 @@ const horizonScene: SceneController = ({ el, mode }) => {
   const flare = createFlare();
 
   let p = 0;
+  /** How long the picture has held still (s): at rest at a stop once it passes IDLE_S. */
+  let held = 0;
   /** The progress the last frame drew, and how fast it moves (progress per second). */
   let drawn = 0;
   let speed = 0;
@@ -771,14 +882,15 @@ const horizonScene: SceneController = ({ el, mode }) => {
     // Slow frames still keep the film's time (up to a tenth of a second per frame).
     const dt = Math.min(0.1, raw);
     last = now;
-    const w = el.clientWidth;
-    const h = el.clientHeight;
+    const { w, h } = size;
     // The picture is the scroll, like the copy: the engine's glide (src/engine/pacing.ts)
     // gives each beat its time. A far jump (an anchor, the scroll bar) is a cut.
     const shown = p;
     const cut = Math.abs(shown - drawn) > 0.05;
     if (reduce || cut) operator.ready = false;
     const moved = cut ? 0 : (shown - drawn) / Math.max(dt, 1e-3);
+    held = shown === drawn ? held + dt : 0;
+    const idle = held > IDLE_S;
     speed += (moved - speed) * Math.min(1, dt * 8);
     drawn = shown;
     const f = horizonFrame(shown, w / Math.max(1, h));
@@ -798,11 +910,13 @@ const horizonScene: SceneController = ({ el, mode }) => {
       look.x += ((pointer.x / Math.max(1, w) - 0.5) * 2 - look.x) * 0.05;
       look.y += ((0.5 - pointer.y / Math.max(1, h)) * 2 - look.y) * 0.05;
     }
-    const lay = departureLayout(f, w / Math.max(1, h), look, operator, dt);
+    const lay = departureLayout(f, w / Math.max(1, h), look, operator, dt, titleBox);
     if (shake) {
       shake.style.transform =
         quake > 0.2
-          ? `translate(${((Math.random() - 0.5) * quake).toFixed(1)}px, ${((Math.random() - 0.5) * quake).toFixed(1)}px)`
+          ? // Scaled up a little so the shaken picture never shows its edge (a dark strip
+            // under the header): quake is at most a few px either way.
+            `translate(${((Math.random() - 0.5) * quake).toFixed(1)}px, ${((Math.random() - 0.5) * quake).toFixed(1)}px) scale(1.03)`
           : '';
     }
     if (flash) flash.style.opacity = String(smooth(FLASH_FROM, 1, shown));
@@ -810,7 +924,11 @@ const horizonScene: SceneController = ({ el, mode }) => {
 
     if (renderer) {
       const r = renderer;
-      const args = [f, diskTime, clock, flow, lay, burst * f.turbulence] as const;
+      // The wall runs as the procedural one does (0.44 of depth per unit of clock, pi of depth
+      // to a texture height), and the scroll through the tunnel moves it too, so scrubbing
+      // back and forth reads as moving through it.
+      const tubeV = (clock * 0.44) / Math.PI + (shown - MOUTH_AT) * 20;
+      const args = [f, diskTime, clock, flow, lay, burst * f.turbulence, tubeV, idle] as const;
       if (r.draw(...args)) {
         if (!redraw) slot.drawn();
         redraw = () => r.draw(...args);
@@ -858,9 +976,10 @@ const horizonScene: SceneController = ({ el, mode }) => {
       }
       return;
     }
-    // The star in the still sky catches the lens too; the flare goes as the point resolves
-    // into the disk and the shadow.
-    const star = f.star * (1 - f.focus);
+    // In the still sky the shader draws the star's thin streak alone (keyframe 10), the same
+    // at the calm's end and at the next stop. The lens flare grows in as the camera closes in
+    // on the star and fades as the point resolves into the disk and the shadow.
+    const star = f.star * (1 - f.focus) * f.lens;
     if (star > 0.01) flare(fx, w / 2 + f.sx * h, h / 2 - f.sy * h, w, h, star, 0.5 * h);
   }
 
@@ -885,7 +1004,7 @@ const horizonScene: SceneController = ({ el, mode }) => {
   let interacted = navigator.userActivation?.hasBeenActive === true;
   const start = (): void => {
     if (renderer || failed || !interacted || !visible || !live) return;
-    renderer = createRenderer(slot.canvas, quality);
+    renderer = createRenderer(slot.canvas, quality, size);
     redraw = null;
     // Building stalls a frame or two; that is not the device being slow.
     control.pause();
@@ -906,6 +1025,7 @@ const horizonScene: SceneController = ({ el, mode }) => {
     stop();
     if (!renderer) return;
     redraw?.();
+    renderer.dispose();
     slot.free(redraw !== null, renderer.gl);
     renderer = null;
     redraw = null;
@@ -935,6 +1055,7 @@ const horizonScene: SceneController = ({ el, mode }) => {
     },
     onShow() {
       visible = true;
+      measureTitle();
       control.pause();
       drawn = p;
       speed = 0;
@@ -945,6 +1066,7 @@ const horizonScene: SceneController = ({ el, mode }) => {
     onHide() {
       visible = false;
       stop();
+      bright(false);
     },
     onProgress(progress) {
       p = progress;
@@ -966,15 +1088,17 @@ const horizonScene: SceneController = ({ el, mode }) => {
               ? 'hole'
               : 'disk';
       // The planet's shots are cutscenes; the way out to the wormhole is the visitor's own.
-      const cut = horizonFrame(p, el.clientWidth / Math.max(1, el.clientHeight));
-      el.toggleAttribute('data-cutscene', !reduce && cut.shot2 < UNDER_END && cut.planet > 0.5);
-      const f = horizonFrame(p, el.clientWidth / Math.max(1, el.clientHeight));
+      const f = horizonFrame(p, size.w / Math.max(1, size.h));
+      el.toggleAttribute('data-cutscene', !reduce && f.shot2 < UNDER_END && f.planet > 0.5);
       // The still planet follows the film: dark first, then the planet comes up with the dawn,
       // as the shader draws it (planet times dawn). A still lit at the first stop would go dark
       // when the shader took over and come back on the next gesture.
       if (stillPlanet)
         stillPlanet.style.opacity = p < CALM_END ? (f.planet * f.dawn).toFixed(3) : '';
       hud?.toggleAttribute('data-on', f.fall > 0.02 && f.fall < 0.97);
+      // The tunnel is bright behind the header: it drops its difference blend for plain text
+      // with a shadow while we are in it (Horizon.astro). The landing never sets this.
+      bright(f.inside > 0.2 && f.calm < 0.9);
       const ins = instruments(f);
       // Before the fall no alert is up: a cut back from the fall (reduced motion, an anchor)
       // clears them too.

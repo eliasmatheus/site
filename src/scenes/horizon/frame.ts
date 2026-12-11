@@ -49,6 +49,12 @@ export interface HorizonFrame extends Framing {
   star: number;
   /** 0 the hole is a point of light, 1 it has resolved into the disk and the shadow. */
   focus: number;
+  /**
+   * The lens flare round the star (flare.ts), 0 to 1: none in the still sky, which keeps
+   * keyframe 10's thin streak only, so the rest after the tunnel and the still sky are the same
+   * image; it grows as the camera closes in on the star.
+   */
+  lens: number;
   /** Close over the disk: 0 far, 1 skimming it (its clouds show up close). */
   near: number;
   /** How fast the clouds rush under the camera, 0 to 1. */
@@ -71,6 +77,11 @@ export interface HorizonFrame extends Framing {
   beyond: number;
   /** How much of the wormhole shows, 0 (a faint lens) to 1 (all its light). */
   reveal: number;
+  /**
+   * The plunge, past the mouth's stop: 0 the sphere waits beside the title (keyframe 08), 1 it
+   * fills the view and we are through.
+   */
+  enter: number;
   /** 0 outside the sphere, 1 in the tunnel. */
   inside: number;
   /** Shaking and flashes in the tunnel, 0 to 1. */
@@ -113,6 +124,15 @@ const STAR_DIST = 12000;
 /** Where the black hole's program takes over: the still sky is all there is by then. */
 export const SKY_SWAP = DEPARTURE_END - 0.01;
 const GLOW_DIST = 350;
+/**
+ * The plunge, in the autopilot's first second (src/engine/pacing.ts eases it out of the stop):
+ * the first line leaves at once (TITLE_LEAVES, about 0.1 s in), and the sphere waits for it to
+ * fade (0.3 s, Horizon.astro) before it moves towards the text (ENTER_FROM, about 0.45 s in).
+ * It fills the view by ENTER_END, about 1 s in. worm.test.ts checks the timing.
+ */
+export const TITLE_LEAVES = MOUTH_AT + 0.0002;
+export const ENTER_FROM = MOUTH_AT + 0.003;
+export const ENTER_END = MOUTH_AT + 0.016;
 /** Between these distances the point of light gives way to the ray-marched hole. */
 const POINT_UNTIL = 4000;
 const RESOLVED_AT = 250;
@@ -165,8 +185,11 @@ export function horizonFrame(p: number, aspect: number): HorizonFrame {
     sy: at('sy') * (aspect < 0.8 ? 0.6 : 1),
     fov: at('fov'),
     warp: p < SKY_SWAP ? 1 : 0,
-    star: smooth(CALM_END, DEPARTURE_END - 0.01, p),
+    // It shows as the tunnel opens onto the still sky (keyframe 10), full by the calm's end,
+    // where the visitor gets the scroll back.
+    star: smooth(TUNNEL_END + 0.01, CALM_END, p),
     focus,
+    lens: smooth(DEPARTURE_END, atQ(GLOW_Q), p),
     near: smooth(ARRIVE_END + 0.02, ORBIT_Q - 0.02, q) * (1 - smooth(0.9, 1, q)),
     rush: smooth(ARRIVE_END, DIVE_START, q),
     dawn: smooth(0, DAWN_END, p),
@@ -180,10 +203,15 @@ export function horizonFrame(p: number, aspect: number): HorizonFrame {
     approach: smooth(PLANET_END - 0.01, MOUTH_AT, p),
     beyond: clamp((p - PLANET_END) / (MOUTH_AT - PLANET_END), 0, 1),
     reveal: smooth(PLANET_END, MOUTH_AT - 0.015, p),
-    inside: smooth(MOUTH_AT - 0.012, MOUTH_AT + 0.012, p),
+    // The mouth's stop holds the whole sphere; the autopilot then plunges into it (about
+    // three quarters of a second). The sphere becomes the tunnel's mouth: the tunnel shows
+    // through it as it grows, so the way in keeps its perspective, with no fade over the view.
+    enter: smooth(ENTER_FROM, ENTER_END, p),
+    inside: smooth(ENTER_FROM + 0.002, ENTER_END - 0.004, p),
     turbulence:
-      smooth(MOUTH_AT, MOUTH_AT + 0.03, p) * (1 - smooth(TUNNEL_END - 0.02, TUNNEL_END, p)),
-    calm: smooth(TUNNEL_END - 0.01, CALM_END, p),
+      smooth(ENTER_END - 0.006, ENTER_END + 0.012, p) *
+      (1 - smooth(TUNNEL_END - 0.02, TUNNEL_END, p)),
+    calm: smooth(TUNNEL_END, CALM_END, p),
     still: smooth(CALM_END, DEPARTURE_END - 0.02, p),
     fall: smooth(FALL_START, 1, q),
   };
@@ -222,7 +250,8 @@ const BEAT_RANGES_Q: readonly (readonly [number, number])[] = [
   [0.86, 1.01],
 ];
 export const BEAT_RANGES: readonly (readonly [number, number])[] = [
-  [TITLE_AT, TUNNEL_END - 0.01],
+  // The first line leaves as the plunge starts, before the sphere moves over it.
+  [TITLE_AT, TITLE_LEAVES],
   ...BEAT_RANGES_Q.map(([a, b]) => [atQ(a), atQ(b)] as const),
 ];
 

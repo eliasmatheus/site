@@ -92,6 +92,17 @@ const centered = new Set([0, 3]);
     will-change: transform;
   }
 
+  /* Over the bright tunnel the header's difference blend turns its text grey on grey: plain
+     light text with a soft shadow and a dark veil at the top while we are in it
+     (controller.ts sets data-bright-view; the landing never does). */
+  :global(html[data-bright-view] [data-header]) {
+    mix-blend-mode: normal;
+    text-shadow:
+      0 1px 2px rgb(0 0 0 / 0.75),
+      0 0 12px rgb(0 0 0 / 0.55);
+    background: linear-gradient(rgb(2 4 10 / 0.55), rgb(2 4 10 / 0));
+  }
+
   .still {
     position: absolute;
     inset: 0;
@@ -338,6 +349,15 @@ const centered = new Set([0, 3]);
       opacity 0.7s ease,
       transform 0.7s ease,
       visibility 0s linear 0.7s;
+  }
+
+  /* The first line leaves fast: past the mouth's stop the sphere plunges towards it, and it
+     must be gone first (frame.ts, ENTER_FROM). */
+  .beat[data-beat='0']:not([data-on]) {
+    transition:
+      opacity 0.3s ease,
+      transform 0.3s ease,
+      visibility 0s linear 0.3s;
   }
 
   .beat[data-on] {

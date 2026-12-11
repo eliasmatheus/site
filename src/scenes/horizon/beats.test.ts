@@ -19,7 +19,15 @@ import {
   TITLE_AT,
   TUNNEL_END,
 } from './beats';
-import { ALERT_AT, beatAt, horizonFrame, instruments, SKY_SWAP } from './frame';
+import {
+  ALERT_AT,
+  beatAt,
+  ENTER_END,
+  ENTER_FROM,
+  horizonFrame,
+  instruments,
+  SKY_SWAP,
+} from './frame';
 
 const ARRIVE_END = atQ(ARRIVE_Q);
 const GLOW = atQ(GLOW_Q);
@@ -45,6 +53,18 @@ describe('the departure', () => {
     expect(horizonFrame(MOUTH_AT + 0.02, 1.6).inside).toBe(1);
   });
 
+  it("holds the whole sphere at the mouth's stop, then plunges into it", () => {
+    // Keyframe 08: the sphere waits beside the title; no tunnel shows through it yet.
+    const mouth = horizonFrame(MOUTH_AT, 1.6);
+    expect(mouth.inside).toBe(0);
+    expect(mouth.enter).toBe(0);
+    expect(mouth.turbulence).toBe(0);
+    // The plunge is the first moment of the autopilot, not a stop of its own.
+    expect(horizonFrame(ENTER_FROM, 1.6).enter).toBe(0);
+    expect(horizonFrame((ENTER_FROM + ENTER_END) / 2, 1.6).enter).toBe(0.5);
+    expect(horizonFrame(ENTER_END, 1.6).enter).toBe(1);
+  });
+
   it('reveals the wormhole a little at a time', () => {
     let last = -1;
     for (let p = PLANET_END; p <= MOUTH_AT; p += 0.005) {
@@ -61,6 +81,20 @@ describe('the departure', () => {
     expect(horizonFrame(CALM_END, 1.6).turbulence).toBe(0);
     expect(horizonFrame(CALM_END, 1.6).calm).toBe(1);
     expect(horizonFrame(DEPARTURE_END, 1.6).still).toBe(1);
+  });
+
+  it('rests after the tunnel on the same sky as the next stop: same camera, star, no flare', () => {
+    for (const aspect of [1.6, 390 / 844]) {
+      const rest = horizonFrame(CALM_END, aspect);
+      const still = horizonFrame(DEPARTURE_END, aspect);
+      for (const k of ['dist', 'tilt', 'yaw', 'roll', 'sx', 'sy', 'fov', 'star'] as const)
+        expect(rest[k]).toBe(still[k]);
+      expect(rest.star).toBe(1);
+      // The lens flare grows in only on the way to the glow.
+      expect(rest.lens).toBe(0);
+      expect(still.lens).toBe(0);
+      expect(horizonFrame(GLOW, aspect).lens).toBe(1);
+    }
   });
 
   it('hands over to the black hole program inside the still sky, before the star stop', () => {
