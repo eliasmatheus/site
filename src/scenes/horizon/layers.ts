@@ -88,11 +88,10 @@ export const LAYER_NAMES = Object.keys(LAYERS) as LayerName[];
 export const LAYERS_MAX_BYTES = 672 * 1024;
 
 /**
- * Whether the painted layers are the real ones. The files shipped now are test patterns that
- * exercise the whole path; they load only with `?layers` in the address (previews, tests).
- * Turn on once the painted layers are in.
+ * The painted layers are in (handoff of 10/12/2026, LAYERS.md): every journey loads them. Off,
+ * they would load only with `?layers` in the address, to try a new set before it goes live.
  */
-export const LAYERS_LIVE = false;
+export const LAYERS_LIVE = true;
 
 /** The layers this page asks for: the real ones, or the test ones on request. */
 export const layersWanted = (search: string): boolean =>

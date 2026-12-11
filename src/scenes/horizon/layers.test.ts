@@ -30,8 +30,8 @@ describe("the tunnel's painted layers", () => {
     for (const n of LAYER_NAMES) expect(pot(LAYERS[n].width) && pot(LAYERS[n].height)).toBe(true);
   });
 
-  it('loads the test layers only on request until the painted ones are in', () => {
-    expect(layersWanted('')).toBe(false);
+  it('loads the painted layers on every journey', () => {
+    expect(layersWanted('')).toBe(true);
     expect(layersWanted('?layers')).toBe(true);
     expect(layersWanted('?from=landing&layers=1')).toBe(true);
   });
