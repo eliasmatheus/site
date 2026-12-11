@@ -153,9 +153,14 @@ test.describe('horizon', () => {
     await expect.poll(() => layers.length).toBe(LAYER_NAMES.length);
   });
 
-  /** Records the last uLayers the shader was given (1 draws the painted layers). */
-  const watchLayersUniform = (page: Page) =>
+  /**
+   * Watches the painted layers in the page: the last uLayers the shader was given (1 draws
+   * them) and how many textures went up to the GPU (texImage2D from an image).
+   */
+  const watchLayers = (page: Page) =>
     page.addInitScript(() => {
+      const w = window as unknown as { uLayers?: number; uploads: number };
+      w.uploads = 0;
       const proto = WebGLRenderingContext.prototype;
       const names = new WeakMap<WebGLUniformLocation, string>();
       const locate = proto.getUniformLocation;
@@ -166,35 +171,55 @@ test.describe('horizon', () => {
       };
       const set = proto.uniform1f;
       proto.uniform1f = function (this: WebGLRenderingContext, loc, value) {
-        if (loc && names.get(loc) === 'uLayers')
-          (window as unknown as { uLayers: number }).uLayers = value;
+        if (loc && names.get(loc) === 'uLayers') w.uLayers = value;
         return set.call(this, loc, value);
       };
+      const image = proto.texImage2D as (...args: unknown[]) => void;
+      proto.texImage2D = function (this: WebGLRenderingContext, ...args: unknown[]) {
+        // (target, level, internalformat, format, type, source): an image the size of a
+        // painted layer (2048x1024 or 512x512), not another scene's texture.
+        const src = args[5] as { width?: number; height?: number } | undefined;
+        const size = `${src?.width}x${src?.height}`;
+        if (args.length === 6 && (size === '2048x1024' || size === '512x512')) w.uploads++;
+        return image.apply(this, args);
+      } as typeof proto.texImage2D;
     });
   const layersUniform = (page: Page) =>
     page.evaluate(() => (window as unknown as { uLayers?: number }).uLayers);
-  /** Rest at the mouth (layers go up only at rest, out of the tunnel), then into the tunnel. */
-  const intoTheTunnel = async (page: Page) => {
+  const uploads = (page: Page) =>
+    page.evaluate(() => (window as unknown as { uploads: number }).uploads);
+  /**
+   * Rest at the mouth until `count` layers are on the GPU (they go up only at rest, out of the
+   * tunnel, one a frame), then into the tunnel. Waiting on the uploads, not on a clock, holds
+   * on a slow machine too.
+   */
+  const intoTheTunnel = async (page: Page, count: number) => {
     await page.goto('/journey#horizon');
     await at(page, MOUTH_AT);
     await expect(scene(page)).toHaveAttribute('data-ready', '', { timeout: 30_000 });
-    await page.waitForTimeout(3000);
+    await expect.poll(() => uploads(page), { timeout: 60_000 }).toBe(count);
     await at(page, (MOUTH_AT + TUNNEL_END) / 2);
   };
 
   test('the tunnel draws with the painted layers once they are up', async ({ page }) => {
-    await watchLayersUniform(page);
-    await intoTheTunnel(page);
+    await watchLayers(page);
+    await intoTheTunnel(page, LAYER_NAMES.length);
     await expect.poll(() => layersUniform(page), { timeout: 30_000 }).toBe(1);
   });
 
   test('if a layer fails to load, the procedural tunnel stays', async ({ page }) => {
-    await watchLayersUniform(page);
+    await watchLayers(page);
+    const failed: string[] = [];
+    page.on('requestfailed', (r) => failed.push(new URL(r.url()).pathname));
     await page.route('**/textures/wormhole/wall-color.webp', (r) => r.abort());
-    await intoTheTunnel(page);
+    // The other layers do go up: only the failed one is missing.
+    await intoTheTunnel(page, LAYER_NAMES.length - 1);
+    expect(failed).toContain('/textures/wormhole/wall-color.webp');
     await expect.poll(() => layersUniform(page), { timeout: 30_000 }).toBe(0);
+    // In the tunnel, and still none: the shader keeps drawing the procedural one.
     await page.waitForTimeout(1500);
     expect(await layersUniform(page)).toBe(0);
+    expect(await uploads(page)).toBe(LAYER_NAMES.length - 1);
   });
 
   test('reduced motion never shakes the view', async ({ browser }) => {
