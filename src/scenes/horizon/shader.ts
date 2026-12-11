@@ -343,6 +343,16 @@ const float TWO_PI = 6.28318;
  * round a unit-radius tube, so its 1024 rows span pi of depth.
  */
 const float DEPTH_PER_V = 3.14159;
+/** Rings down the tube: the bands repeat this many times more often than square texels give. */
+const float RINGS = 1.6;
+/** The wall's contrast and exposure, so the painted glass reads like keyframe 09's. */
+const float WALL_GAMMA = 1.5;
+const float WALL_GAIN = 1.7;
+/** The additive layers' strength (LAYERS.md: streaks 0.7 to 1, glow 1 to 1.25). */
+const float STREAKS = 0.8;
+const float GLOW = 1.25;
+/** How far the glow reaches from the far end, in units of the mouth's radius. */
+const float GLOW_SPAN = 0.32;
 
 // u round the wall without a seam. atan jumps from pi to -pi on the left of the tube, and a
 // lookup across the jump takes the smallest mipmap: a line of blur. Two u's, one jumping on the
@@ -358,18 +368,24 @@ float wallU(float angle){
 #endif
 }
 
-// The tunnel from the painted layers: the wall's colour mapped round the tube (u) and down it
-// (v), the streaks on top running faster, the far end's glow, the cockpit.
+// The tunnel from the painted layers (LAYERS.md): the wall's glass mapped round the tube (u)
+// and down it (v), its amber and silver bands wrapping the tube as rings; the streaks added on
+// top, stretched and running faster; the far end's glow added last; then the cockpit.
 vec3 paintedTunnel(vec2 uv, vec2 ray, float angle, float z, float resolve){
-  float u = wallU(angle);
-  float v = z / DEPTH_PER_V;
-  vec3 col = vec3(0.006, 0.014, 0.029);
-  col += texture2D(uWall, vec2(u, v + uTubeV)).rgb * resolve;
-  // The streaks run down the wall at 1.8 times its speed: light moving over the glass.
-  col += texture2D(uStreaks, vec2(u, v + uTubeV * 1.8)).rgb * resolve;
-  // The glow spans a third of the mouth's radius either side of the far end; flashes in the
+  float v = z / DEPTH_PER_V * RINGS;
+  // A gentle twist round the tube that travels down it (LAYERS.md: 0.05 of a turn).
+  float u = wallU(angle) + 0.05 * sin(v * 3.0 + uClock * 0.6);
+  vec3 wall = texture2D(uWall, vec2(u, v + uTubeV)).rgb;
+  // The painting is soft; the frame's glass is darker between its bright bands.
+  wall = pow(wall, vec3(WALL_GAMMA)) * WALL_GAIN;
+  vec3 col = vec3(0.006, 0.014, 0.029) + wall * resolve;
+  // The streaks run down the wall at 1.6 times its speed, stretched 1.75 times along it,
+  // and die away in the calm.
+  vec3 streak = texture2D(uStreaks, vec2(u, v / 1.75 + uTubeV * 1.6)).rgb;
+  col += streak * STREAKS * resolve * (1.0 - uCalm);
+  // The glow spans GLOW_SPAN of the mouth's radius either side of the far end; flashes in the
   // jolts, as the procedural one does.
-  col += texture2D(uGlow, 0.5 + ray * 1.5).rgb * (1.0 + uFlash * 1.4);
+  col += texture2D(uGlow, 0.5 + ray / (2.0 * GLOW_SPAN)).rgb * GLOW * (1.0 + uFlash * 1.4);
   return cockpit(uv, col);
 }
 
@@ -480,11 +496,13 @@ vec3 calmSky(vec2 uv){
 vec3 rushing(vec2 uv, vec2 m){
   vec2 p = uv - m;
   if (uLayers > 0.5) {
-    // The painted band: 1 texture width per 2 units across the screen, streaming out from the
-    // middle on both sides; its height spans a quarter of the screen's either side of the
-    // band (the texture is clamped up and down).
-    vec2 b = vec2(abs(p.x) * 0.5 - uTubeV * 0.5, 0.5 - p.y * 2.0);
-    return texture2D(uBand, b).rgb;
+    // The painted galaxy band across the view behind the mouth (keyframe 09): a texture width
+    // per 3 units across, drifting slowly as we go; 0.6 of the height tall, centred a little
+    // above the mouth's middle (the texture is clamped up and down, black at both edges).
+    vec2 b = vec2(p.x / 3.0 + uTubeV * 0.02, 0.5 - (p.y - 0.02) / 0.6);
+    // Fine stars round it, streaming outwards.
+    vec2 q = vec2(p.x * 2.1 - sign(p.x) * uClock * 0.35, p.y * 6.0);
+    return texture2D(uBand, b).rgb * 1.2 + stars2(q, 30.0) * 0.8;
   }
   // Stretch the dust along the flight path (2.1 across, 14 up) and stream it outwards.
   vec2 q = vec2(p.x * 2.1 - sign(p.x) * uClock * 0.35, p.y * 14.0);

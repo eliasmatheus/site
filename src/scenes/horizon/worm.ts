@@ -82,8 +82,8 @@ export function overText(c: Circle, box: TitleBox): boolean {
  */
 export const mouthFor = (phone: boolean) =>
   phone
-    ? { x: 0, y: -0.02, r: 0.62, end: [0.04, -0.12] as const }
-    : { x: 0, y: 0.02, r: 0.74, end: [0.34, 0.1] as const };
+    ? { x: 0, y: -0.02, r: 0.62, end: [0.02, -0.26] as const }
+    : { x: 0.1, y: 0.02, r: 0.62, end: [0.12, 0.04] as const };
 
 /** The sphere's radius as a tiny point, before it shows anything. */
 const POINT_R = 0.004;
