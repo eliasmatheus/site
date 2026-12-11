@@ -77,8 +77,11 @@ export const LAYERS = {
 export type LayerName = keyof typeof LAYERS;
 export const LAYER_NAMES = Object.keys(LAYERS) as LayerName[];
 
-/** All together: under 0.7 MB, against /journey's 4 MB (only after the visitor asks). */
-export const LAYERS_MAX_BYTES = 672 * 1024;
+/**
+ * The three together: the sum of their budgets (wall 360, streaks 160, glow 32), 552 KB,
+ * against /journey's 4 MB (and only after the visitor asks). They ship at 153 KB.
+ */
+export const LAYERS_MAX_BYTES = 552 * 1024;
 
 export interface TunnelLayers {
   /** Every layer is on the GPU: the shader can draw with them. */
@@ -155,6 +158,8 @@ export function loadTunnelLayers(gl: WebGLRenderingContext): TunnelLayers {
     fetchLayer(name)
       .then(decode)
       .then((img) => {
+        // A layer that lands after the context was let go is closed, never kept: dispose()
+        // has already cleared what it held, so nothing can upload into a lost context.
         if (alive) decoded.set(name, img);
         else if ('close' in img) img.close();
       })
@@ -169,7 +174,7 @@ export function loadTunnelLayers(gl: WebGLRenderingContext): TunnelLayers {
     },
     upload() {
       const next = LAYER_NAMES.find((n) => decoded.has(n) && !textures.has(n));
-      if (!next || !alive) return;
+      if (!next) return;
       const img = decoded.get(next);
       const tex = gl.createTexture();
       if (!img || !tex) return;

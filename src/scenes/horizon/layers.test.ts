@@ -1,7 +1,6 @@
 import { stat } from 'node:fs/promises';
 import sharp from 'sharp';
-import { describe, expect, it } from 'vitest';
-import { afterEach, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LAYER_DIR, LAYER_NAMES, LAYERS, LAYERS_MAX_BYTES } from './layers';
 
 const shipped = (file: string): string =>
@@ -67,11 +66,16 @@ function fakeGl() {
 async function loadWith(fetchFile: (url: string) => Promise<Response>) {
   vi.resetModules();
   vi.stubGlobal('fetch', vi.fn(fetchFile));
+  const bitmaps: { close: () => void }[] = [];
   vi.stubGlobal(
     'createImageBitmap',
-    vi.fn(async () => ({ close: vi.fn() })),
+    vi.fn(async () => {
+      const bitmap = { close: vi.fn() };
+      bitmaps.push(bitmap);
+      return bitmap;
+    }),
   );
-  return import('./layers');
+  return { ...(await import('./layers')), bitmaps };
 }
 
 const ok = async () => new Response(new Blob([new Uint8Array(4)]));
@@ -116,7 +120,7 @@ describe('loading the layers into a context', () => {
   it('drops a layer that arrives after the context was let go', async () => {
     let release: () => void = () => {};
     const gate = new Promise<void>((r) => (release = r));
-    const { loadTunnelLayers } = await loadWith(async () => {
+    const { loadTunnelLayers, bitmaps } = await loadWith(async () => {
       await gate;
       return ok();
     });
@@ -124,9 +128,12 @@ describe('loading the layers into a context', () => {
     const layers = loadTunnelLayers(gl);
     layers.dispose();
     release();
+    // Every layer decodes after the context went.
+    await vi.waitFor(() => expect(bitmaps).toHaveLength(LAYER_NAMES.length));
     await settle();
-    await settle();
-    layers.upload();
+    for (let i = 0; i < LAYER_NAMES.length; i++) layers.upload();
+    // None reaches the lost context, and each decoded image is let go at once.
     expect(live.size).toBe(0);
+    for (const b of bitmaps) expect(b.close).toHaveBeenCalledTimes(1);
   });
 });
