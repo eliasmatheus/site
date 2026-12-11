@@ -33,7 +33,11 @@ export interface LayerSpec {
 
 export const LAYER_DIR = '/textures/wormhole/';
 
-/** In the order of their texture units (shader.ts: uWall, uStreaks, uBand, uGlow). */
+/**
+ * In the order of their texture units (shader.ts: uWall, uStreaks, uGlow). The handoff's fourth
+ * layer, a galaxy band for outside the mouth, is not used: the real sky has no band in the
+ * wormhole's direction, and the mouth now grows over the whole view.
+ */
 export const LAYERS = {
   /** The wall's colour: the galaxies smeared round the tube, amber and silver-blue. */
   wall: {
@@ -57,17 +61,6 @@ export const LAYERS = {
     quality: 80,
     maxBytes: 160 * 1024,
   },
-  /** The band of the universe rushing past outside the mouth, added on top. */
-  band: {
-    file: 'outer-band.webp',
-    source: 'outer-band.png',
-    width: 2048,
-    height: 512,
-    wrapU: true,
-    wrapV: false,
-    quality: 80,
-    maxBytes: 120 * 1024,
-  },
   /** The far end's glow, centred on it. */
   glow: {
     file: 'far-glow.webp',
@@ -84,28 +77,18 @@ export const LAYERS = {
 export type LayerName = keyof typeof LAYERS;
 export const LAYER_NAMES = Object.keys(LAYERS) as LayerName[];
 
-/** All four together: under 0.7 MB, against /journey's 4 MB (only after the visitor asks). */
+/** All together: under 0.7 MB, against /journey's 4 MB (only after the visitor asks). */
 export const LAYERS_MAX_BYTES = 672 * 1024;
 
-/**
- * The painted layers are in (handoff of 10/12/2026, LAYERS.md): every journey loads them. Off,
- * they would load only with `?layers` in the address, to try a new set before it goes live.
- */
-export const LAYERS_LIVE = true;
-
-/** The layers this page asks for: the real ones, or the test ones on request. */
-export const layersWanted = (search: string): boolean =>
-  LAYERS_LIVE || new URLSearchParams(search).has('layers');
-
 export interface TunnelLayers {
-  /** All four are on the GPU: the shader can draw with them. */
+  /** Every layer is on the GPU: the shader can draw with them. */
   readonly ready: boolean;
   /**
    * Upload the next decoded layer, if any. Call only when an upload can't be seen (the tunnel
    * is off screen) or felt (the page is at rest).
    */
   upload(): void;
-  /** Bind the four textures to units `first` to `first + 3`. */
+  /** Bind the textures to units `first` on, in LAYER_NAMES' order. */
   bind(first: number): void;
   /** Delete the textures and drop what is still on its way. */
   dispose(): void;

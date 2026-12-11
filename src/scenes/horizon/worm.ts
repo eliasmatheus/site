@@ -74,16 +74,26 @@ export function overText(c: Circle, box: TitleBox): boolean {
 }
 
 /**
- * Through the mouth: the sphere becomes the tunnel's mouth, filling most of the view, the
- * universe streaming past round it (keyframe 09). Its center and radius once we are in (the
- * radius 0.74 of the height on a desktop, 0.62 upright, so the walls still show past the
- * edges), and where the far end sits, in units of that radius from its center (right of it, as
- * in the frame; upright, low).
+ * Through the mouth: the sphere becomes the tunnel's mouth and grows past every corner of the
+ * view, so once we are in, the wall is all there is (keyframe 09). `x`, `y` and `r` are the
+ * sphere at the end of the plunge (its radius reaches the farthest corner, with a little to
+ * spare). The tunnel is drawn in its own frame, fixed to the screen: its near rim centred on
+ * the mouth with radius `t` (0.62 of the height; the wall within it runs past the edges), and
+ * the far end at `end`, in units of `t` from that center (right of it on a desktop, as in the
+ * frame; upright, low).
  */
-export const mouthFor = (phone: boolean) =>
-  phone
-    ? { x: 0, y: -0.02, r: 0.62, end: [0.02, -0.26] as const }
-    : { x: 0.1, y: 0.02, r: 0.62, end: [0.12, 0.04] as const };
+export const mouthFor = (aspect: number) => {
+  const phone = aspect < 0.8;
+  const x = phone ? 0 : 0.1;
+  const y = phone ? -0.02 : 0.02;
+  return {
+    x,
+    y,
+    r: Math.hypot(aspect / 2 + Math.abs(x), 0.5 + Math.abs(y)) + 0.05,
+    t: 0.62,
+    end: phone ? ([0.02, -0.26] as const) : ([0.12, 0.04] as const),
+  };
+};
 
 /** The sphere's radius as a tiny point, before it shows anything. */
 const POINT_R = 0.004;

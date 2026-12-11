@@ -22,7 +22,7 @@ if (!arg) {
 /**
  * Test patterns, seamless where the layer wraps (whole periods across and down), so the
  * mapping, the seams and the mipmaps can be checked before the painted layers are in: the
- * wall in amber and silver-blue bands with a grid, sparse streaks, a band, a radial glow.
+ * wall in amber and silver-blue bands with a grid, sparse streaks, a radial glow.
  */
 function testPattern(name, { width: w, height: h }) {
   const px = Buffer.alloc(w * h * 3);
@@ -50,12 +50,6 @@ function testPattern(name, { width: w, height: h }) {
         r = k * 170;
         g = k * 200;
         b = k * 255;
-      } else if (name === 'band') {
-        const core = Math.exp(-Math.pow((v - 0.5) / 0.08, 2));
-        const dust = 0.6 + 0.4 * Math.sin(TAU * u * 6) * Math.sin(TAU * u * 11);
-        r = core * dust * 230;
-        g = core * dust * 170;
-        b = core * dust * 120 + Math.exp(-Math.abs(v - 0.5) * 8) * 40;
       } else {
         const d = Math.hypot(u - 0.5, v - 0.5);
         const k = Math.exp(-d * 9) + 0.6 * Math.exp(-Math.pow(d / 0.03, 2));

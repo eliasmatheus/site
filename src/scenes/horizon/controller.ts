@@ -26,7 +26,7 @@ import {
 import { beatAt, horizonFrame, instruments, smooth, type HorizonFrame } from './frame';
 import { createFlare } from './flare';
 import { departureFragment, HOLE_FRAGMENT, LAYER_SAMPLERS, UNIFORMS, VERTEX } from './shader';
-import { layersWanted, loadTunnelLayers } from './layers';
+import { loadTunnelLayers } from './layers';
 import { createQualityControl, type Quality } from './quality';
 import { createStarfield } from './starfield';
 import { DEFAULT_TITLE, mouthFor, wormAt, wormSpot, type TitleBox } from './worm';
@@ -434,7 +434,9 @@ export interface Layout {
   saturn: SaturnView;
   /** The wormhole, and once through, the tunnel's mouth. */
   worm: { x: number; y: number; r: number };
-  /** The tunnel's far end, in units of the mouth's radius from its center. */
+  /** The tunnel's frame on screen: its near rim's center and radius. */
+  tube: { x: number; y: number; r: number };
+  /** The tunnel's far end, in units of the tube's radius from its center. */
   tunnel: { x: number; y: number };
   cockpit: readonly [number, number, number];
 }
@@ -449,7 +451,7 @@ export function departureLayout(
 ): Layout {
   const phone = aspect < 0.8;
   const spot = wormSpot(aspect, box);
-  const mouth = mouthFor(phone);
+  const mouth = mouthFor(aspect);
   const saturn = saturnView(f, aspect, look, op, dt);
   // The wormhole in the planet's sky, seen through its camera: from the way out on, a tiny
   // bright point above the title. The camera turns to it as it grows, and it drifts aside to
@@ -469,6 +471,7 @@ export function departureLayout(
       ? wormAt(seen, spot, mouth, box, f.approach, ease(f.beyond), ease(f.enter))
       : { x: 100, y: 100, r: 0 },
     tunnel: { x: mouth.end[0], y: mouth.end[1] },
+    tube: { x: mouth.x, y: mouth.y, r: mouth.t },
     // The ship's window frame along the bottom: its top edge's height over the bottom, its
     // half width and center (fractions of the height).
     cockpit: phone ? [0.15, 0.16, 0] : [0.085, 0.5, -0.06],
@@ -556,7 +559,7 @@ function buildRenderer(
   gl.useProgram(departure);
   LAYER_SAMPLERS.forEach((name, i) => gl.uniform1i(gl.getUniformLocation(departure, name), i));
   // Only once the visitor is on the journey (the renderer is built then), never on the landing.
-  const layers = layersWanted(location.search) ? loadTunnelLayers(gl) : null;
+  const layers = loadTunnelLayers(gl);
   /** Drawing with the painted layers: switched on only while the tunnel is off screen. */
   let painted = false;
   /** The black hole's program, once linked; false if it failed. */
@@ -580,13 +583,13 @@ function buildRenderer(
   return {
     gl,
     dispose() {
-      layers?.dispose();
+      layers.dispose();
       painted = false;
     },
     draw(f, time, clock, flow, lay, flash, tubeV, idle) {
       // The tunnel on screen: from the plunge until the calm has opened onto the still sky.
       const tunnelSeen = f.warp > 0.999 && f.inside > 0 && f.calm < 1;
-      if (layers && !tunnelSeen) {
+      if (!tunnelSeen) {
         // One layer a frame, at rest, out of sight: no upload inside a gesture, nothing pops.
         if (idle) layers.upload();
         painted = layers.ready;
@@ -648,6 +651,7 @@ function buildRenderer(
       gl.uniform1f(u.uDetail, sv.detail);
       gl.uniform3f(u.uSExp, sv.gain[0], sv.gain[1], sv.gain[2]);
       gl.uniform2f(u.uTunC, lay.tunnel.x, lay.tunnel.y);
+      gl.uniform3f(u.uTube, lay.tube.x, lay.tube.y, lay.tube.r);
       gl.uniform3f(u.uCock, ...lay.cockpit);
       gl.uniform1f(u.uCalm, f.calm);
       gl.uniform1f(u.uStill, f.still);
@@ -658,7 +662,7 @@ function buildRenderer(
       gl.uniform1f(u.uFlow, flow);
       gl.uniform1f(u.uLayers, painted && program === departure ? 1 : 0);
       gl.uniform1f(u.uTubeV, tubeV);
-      if (painted && program === departure) layers?.bind(0);
+      if (painted && program === departure) layers.bind(0);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       gl.disableVertexAttribArray(loc);
       if (catalog && program === departure) {
@@ -807,6 +811,9 @@ const horizonScene: SceneController = ({ el, mode }) => {
   void document.fonts?.ready.then(measureTitle);
   document.fonts?.addEventListener('loadingdone', measureTitle);
   const alerts = [...el.querySelectorAll<HTMLElement>('[data-alert]')];
+  const bright = (on: boolean): void => {
+    document.documentElement.toggleAttribute('data-bright-view', on);
+  };
   if (!glCanvas || !fxCanvas) return {};
 
   const reduce = mode === 'fade';
@@ -907,7 +914,9 @@ const horizonScene: SceneController = ({ el, mode }) => {
     if (shake) {
       shake.style.transform =
         quake > 0.2
-          ? `translate(${((Math.random() - 0.5) * quake).toFixed(1)}px, ${((Math.random() - 0.5) * quake).toFixed(1)}px)`
+          ? // Scaled up a little so the shaken picture never shows its edge (a dark strip
+            // under the header): quake is at most a few px either way.
+            `translate(${((Math.random() - 0.5) * quake).toFixed(1)}px, ${((Math.random() - 0.5) * quake).toFixed(1)}px) scale(1.03)`
           : '';
     }
     if (flash) flash.style.opacity = String(smooth(FLASH_FROM, 1, shown));
@@ -1057,6 +1066,7 @@ const horizonScene: SceneController = ({ el, mode }) => {
     onHide() {
       visible = false;
       stop();
+      bright(false);
     },
     onProgress(progress) {
       p = progress;
@@ -1086,6 +1096,9 @@ const horizonScene: SceneController = ({ el, mode }) => {
       if (stillPlanet)
         stillPlanet.style.opacity = p < CALM_END ? (f.planet * f.dawn).toFixed(3) : '';
       hud?.toggleAttribute('data-on', f.fall > 0.02 && f.fall < 0.97);
+      // The tunnel is bright behind the header: it drops its difference blend for plain text
+      // with a shadow while we are in it (Horizon.astro). The landing never sets this.
+      bright(f.inside > 0.2 && f.calm < 0.9);
       const ins = instruments(f);
       // Before the fall no alert is up: a cut back from the fall (reduced motion, an anchor)
       // clears them too.

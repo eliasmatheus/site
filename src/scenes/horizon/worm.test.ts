@@ -108,7 +108,7 @@ describe('the plunge', () => {
 
   it.each(SCREENS)('on $name, carries the sphere into the tunnel without a jump', (s) => {
     const aspect = s.w / s.h;
-    const mouth = mouthFor(aspect < 0.8);
+    const mouth = mouthFor(aspect);
     let last: Circle | null = null;
     let lastIn = 0;
     for (let p = MOUTH_AT; p <= TUNNEL_END; p += 0.0001) {

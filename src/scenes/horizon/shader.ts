@@ -289,6 +289,9 @@ uniform vec2 uWormC; uniform float uWormR, uIn, uReveal, uPhone;
 uniform vec3 uSExp;
 uniform float uDawn, uPlanet, uPan, uCalm, uStill, uFlash, uSFov, uStarExp, uDetail;
 uniform vec2 uTunC; uniform vec3 uCock;
+// The tunnel's frame on screen once we are in: its near rim's center and radius (fractions of
+// the height). Fixed to the screen, so the wall can run past the edges.
+uniform vec3 uTube;
 uniform vec3 uSCam, uSFw, uSRt, uSUp, uSunDir;
 
 // Screen-space stars, for the wormhole views.
@@ -299,14 +302,14 @@ vec3 stars2(vec2 q, float sc){
   return s * mix(vec3(1.0, 0.86, 0.7), vec3(0.72, 0.84, 1.0), hash(vec3(c, 2.0)));
 }
 
-vec3 cockpit(vec2 uv, vec3 c){
+vec3 cockpit(vec2 uv, vec3 c, float on){
   // The ship's window along the bottom (uCock: its top edge over the bottom, its half width,
   // its center): a dark frame catching a little of the tunnel, a thin lit edge.
   float edge = -0.5 + uCock.x - max(0.0, abs(uv.x - uCock.z) - uCock.y) * 0.9;
   float px = 1.0 / uRes.y;
   float below = smoothstep(edge + px, edge - px, uv.y);
   float lip = exp(-pow((uv.y - edge) / (1.5 * px), 2.0)) * 0.4 + exp(-pow((uv.y - edge + 0.012) / (1.2 * px), 2.0)) * 0.15;
-  float glassOn = 1.0 - uStill;
+  float glassOn = on;
   c = mix(c, vec3(0.01, 0.013, 0.022) + c * 0.06, below * glassOn) + vec3(0.55, 0.62, 0.72) * lip * glassOn;
   return c;
 }
@@ -329,8 +332,8 @@ float fineStars(vec2 cell, float seed){
   return step(0.96, seed) * max(0.0, 1.0 - dot(point, point) * 24.0);
 }
 
-// The painted layers (layers.ts), once they are on the GPU: uLayers 1. Units 0 to 3.
-uniform sampler2D uWall, uStreaks, uBand, uGlow;
+// The painted layers (layers.ts), once they are on the GPU: uLayers 1. Units 0 to 2.
+uniform sampler2D uWall, uStreaks, uGlow;
 uniform float uLayers;
 // How far the wall has run past the camera, in texture heights: time and the scroll's
 // progress through the tunnel (controller.ts).
@@ -371,10 +374,12 @@ float wallU(float angle){
 // The tunnel from the painted layers (LAYERS.md): the wall's glass mapped round the tube (u)
 // and down it (v), its amber and silver bands wrapping the tube as rings; the streaks added on
 // top, stretched and running faster; the far end's glow added last; then the cockpit.
-vec3 paintedTunnel(vec2 uv, vec2 ray, float angle, float z, float resolve){
+vec3 paintedTunnel(vec2 ray, float angle, float z, float resolve){
   float v = z / DEPTH_PER_V * RINGS;
-  // A gentle twist round the tube that travels down it (LAYERS.md: 0.05 of a turn).
-  float u = wallU(angle) + 0.05 * sin(v * 3.0 + uClock * 0.6);
+  // A gentle twist round the tube that travels down it (LAYERS.md: 0.05 of a turn). Upright,
+  // the bands also spiral in towards the far end (keyframe 09's phone frame): 0.1 of a turn
+  // per unit of depth.
+  float u = wallU(angle) + 0.05 * sin(v * 3.0 + uClock * 0.6) + uPhone * 0.1 * z;
   vec3 wall = texture2D(uWall, vec2(u, v + uTubeV)).rgb;
   // The painting is soft; the frame's glass is darker between its bright bands.
   wall = pow(wall, vec3(WALL_GAMMA)) * WALL_GAIN;
@@ -385,16 +390,17 @@ vec3 paintedTunnel(vec2 uv, vec2 ray, float angle, float z, float resolve){
   col += streak * STREAKS * resolve * (1.0 - uCalm);
   // The glow spans GLOW_SPAN of the mouth's radius either side of the far end; flashes in the
   // jolts, as the procedural one does.
-  col += texture2D(uGlow, 0.5 + ray / (2.0 * GLOW_SPAN)).rgb * GLOW * (1.0 + uFlash * 1.4);
-  return cockpit(uv, col);
+  col += texture2D(uGlow, 0.5 + ray / (2.0 * GLOW_SPAN)).rgb * GLOW * (1.0 + uFlash * 1.4)
+    * (1.0 - uCalm);
+  return col;
 }
 
-// A curved cylindrical wall in perspective, seen from inside: the mouth (center m, radius R)
-// is the near rim, and the far end sits off its center by uTunC (in units of R), where the
-// tube curves away (keyframe 09).
-vec3 tunnel(vec2 uv, vec2 m, float R){
+// A curved cylindrical wall in perspective, seen from inside: the near rim (center m, radius
+// R, past the screen's edges) and the far end off its center by uTunC (in units of R), where
+// the tube curves away (keyframe 09). zoom > 1 flies out through the far end (the calm).
+vec3 tunnel(vec2 uv, vec2 m, float R, float zoom){
   vec2 end = m + uTunC * R;
-  vec2 ray = (uv - end) / R;
+  vec2 ray = (uv - end) / (R * zoom);
   // Bend the view towards the far end as the ray nears the rim, so the rim stays on the mouth.
   vec2 t = ray + uTunC * smoothstep(0.0, 1.0, length(ray));
   float r = max(length(t), 0.002);
@@ -406,7 +412,7 @@ vec3 tunnel(vec2 uv, vec2 m, float R){
   float z = 1.0 / (r + 0.11) - 0.9;
   // The far end resolves into its glow: the wall fades out under about a seventh of the radius.
   float resolve = smoothstep(0.048, 0.145, r);
-  if (uLayers > 0.5) return paintedTunnel(uv, ray, angle, z, resolve);
+  if (uLayers > 0.5) return paintedTunnel(ray, angle, z, resolve);
 
   // The procedural tunnel, until the painted layers are in. The wall runs past at 0.44 units
   // of depth per unit of clock.
@@ -472,9 +478,9 @@ vec3 tunnel(vec2 uv, vec2 m, float R){
   vec3 blue = vec3(0.46, 0.74, 1.0);
   float glow = exp(-r * 12.0);
   vec2 flare = ray * vec2(9.0, 270.0);
-  col += blue * (glow * (0.96 + uFlash * 1.4) + glow * glow * glow * 9.0);
-  col += blue * (0.72 / (1.0 + dot(flare, flare)));
-  return cockpit(uv, col);
+  col += blue * (glow * (0.96 + uFlash * 1.4) + glow * glow * glow * 9.0) * (1.0 - uCalm);
+  col += blue * (0.72 / (1.0 + dot(flare, flare))) * (1.0 - uCalm);
+  return col;
 }
 
 // The calm's end, where the visitor gets the scroll back (CALM_END): the still sky itself, the
@@ -491,31 +497,24 @@ vec3 calmSky(vec2 uv){
   return col;
 }
 
-// Outside the mouth, once we are in: the universe rushing past, a galaxy band across the
-// middle streaming outwards on both sides. Only rays that miss the tube's mouth come here.
-vec3 rushing(vec2 uv, vec2 m){
-  vec2 p = uv - m;
-  if (uLayers > 0.5) {
-    // The painted galaxy band across the view behind the mouth (keyframe 09): a texture width
-    // per 3 units across, drifting slowly as we go; 0.6 of the height tall, centred a little
-    // above the mouth's middle (the texture is clamped up and down, black at both edges).
-    vec2 b = vec2(p.x / 3.0 + uTubeV * 0.02, 0.5 - (p.y - 0.02) / 0.6);
-    // Fine stars round it, streaming outwards.
-    vec2 q = vec2(p.x * 2.1 - sign(p.x) * uClock * 0.35, p.y * 6.0);
-    return texture2D(uBand, b).rgb * 1.2 + stars2(q, 30.0) * 0.8;
-  }
-  // Stretch the dust along the flight path (2.1 across, 14 up) and stream it outwards.
-  vec2 q = vec2(p.x * 2.1 - sign(p.x) * uClock * 0.35, p.y * 14.0);
-  float cloud = noise(q + 3.0);
-  float dust = noise(q * 3.0 + 8.0);
-  // The band's spine, a little above the mouth's center, ragged by the clouds; a bright core
-  // (about 1/18 tall) in a broader blue haze (1/7).
-  float lane = p.y - 0.025 + 0.075 * (cloud - 0.5);
-  float core = exp(-abs(lane) * 18.0);
-  vec3 c = vec3(0.20, 0.39, 0.62) * exp(-abs(lane) * 7.0) * (0.07 + cloud * 0.38);
-  c += mix(vec3(0.80, 0.48, 0.26), vec3(1.0, 0.89, 0.72), dust) * core * (0.25 + 1.35 * cloud * dust);
-  c += stars2(vec2(q.x * 1.1, q.y * 0.45), 24.0) * (0.6 + 1.6 * core);
-  return c;
+// Inside the tube, from the plunge to the calm. In the calm the camera flies out through the
+// far end: the tube rushes past (it zooms in up to 14 times, faster and faster) and the far
+// end opens into a hole onto the still sky, growing until it fills the view (keyframe 10).
+vec3 tubeView(vec2 uv){
+  float k = uCalm;
+  vec3 col = tunnel(uv, uTube.xy, uTube.z, mix(1.0, 14.0, k * k));
+  if (k <= 0.0) return col;
+  // The hole, in the tunnel's own units round the far end: from a twentieth of the radius to a
+  // quarter, past the corners of the view once the tube has zoomed in.
+  vec2 end = uTube.xy + uTunC * uTube.z;
+  float r = length(uv - end) / (uTube.z * mix(1.0, 14.0, k * k));
+  float e = mix(0.05, 0.26, k);
+  float hole = (1.0 - smoothstep(e * 0.7, e, r)) * smoothstep(0.0, 0.12, k);
+  // The far end's light spills through the opening and lines its edge, fading as we come out,
+  // so the hole reads as light opening onto the sky, not as a dark disc.
+  float fade = (1.0 - k) * (1.0 - k);
+  vec3 spill = vec3(0.46, 0.74, 1.0) * (exp(-r / e * 2.2) * 0.9 + exp(-pow((r - e * 0.85) / (e * 0.18), 2.0)) * 0.6) * fade;
+  return (hole > 0.0 ? mix(col, calmSky(uv), hole) : col) + spill;
 }
 
 // The wormhole bends our sky: a star seen near the sphere is really further in, pushed out
@@ -707,8 +706,7 @@ vec3 saturn(vec2 uv){
 // still sky past it. Each pixel draws only what it shows.
 vec3 departure(vec2 uv){
   if (uStill > 0.999) return holeSky(uv);
-  float open = smoothstep(0.05, 1.0, uCalm);
-  if (open >= 0.999) return calmSky(uv);
+  if (uCalm >= 0.999) return calmSky(uv);
   vec2 d = uv - uWormC;
   float R = uWormR;
   float r = R > 0.0 ? length(d) / R : 1e3;
@@ -723,13 +721,13 @@ vec3 departure(vec2 uv){
       // The glass catches the light: a faint reflection across its upper left.
       col += vec3(0.55, 0.6, 0.68) * 0.06 * smoothstep(0.55, 0.92, r) * pow(max(0.0, dot(n, vec2(-0.6, 0.8))), 3.0);
     }
-    if (uIn > 0.001) col += tunnel(uv, uWormC, R) * uIn;
+    if (uIn > 0.001) col += tubeView(uv) * uIn;
   } else {
     // Outside: the planet's sky, dimmed in a dark ring hugging the sphere (what would be
-    // there is bent away), with its stars drawn into short arcs close to the rim. Once in,
-    // the universe rushing past.
-    col = vec3(0.0);
-    if (uIn < 0.999) {
+    // there is bent away), with its stars drawn into short arcs close to the rim. It stays as
+    // it is through the plunge: the real sky has no galaxy band this way (the wormhole is 52
+    // degrees off the galactic plane), and the mouth grows over all of it.
+    {
       vec3 sky = saturn(uv);
       if (R > 0.0) {
         // A quarter of a radius of dark round the rim, and the arcs of lensed stars from just
@@ -745,10 +743,7 @@ vec3 departure(vec2 uv){
           sky += stars2(arcs, 9.0) * halo * (1.8 - fk * 0.6) * uReveal;
         }
       }
-      col = sky * (1.0 - uIn);
-    }
-    if (uIn > 0.001) {
-      col += rushing(uv, uWormC) * uIn;
+      col = sky;
     }
   }
   // Once inside, skip the rim work in pixels far from its narrow highlight (0.17 of a radius).
@@ -773,7 +768,8 @@ vec3 departure(vec2 uv){
     float far = 1.0 - smoothstep(0.015, 0.08, R);
     col += vec3(0.95, 0.93, 1.0) * (exp(-length(d) * 420.0) * 2.2 + exp(-length(d) * 60.0) * 0.12) * far;
   }
-  return open > 0.0 ? mix(col, calmSky(uv), open) : col;
+  // The ship's window frame over the whole view, from the plunge until the calm opens.
+  return cockpit(uv, col, uIn * (1.0 - uCalm));
 }
 `;
 
@@ -846,7 +842,8 @@ export const UNIFORMS = [
   'uFlow',
   'uLayers',
   'uTubeV',
+  'uTube',
 ] as const;
 
-/** The painted layers' samplers, on texture units 0 to 3 in this order (layers.ts). */
-export const LAYER_SAMPLERS = ['uWall', 'uStreaks', 'uBand', 'uGlow'] as const;
+/** The painted layers' samplers, on texture units 0 to 2 in this order (layers.ts). */
+export const LAYER_SAMPLERS = ['uWall', 'uStreaks', 'uGlow'] as const;
