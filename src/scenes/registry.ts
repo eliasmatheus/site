@@ -7,6 +7,7 @@
  */
 import type { SceneHooks } from '../engine/engine';
 import type { ScenePlacement } from '../engine/timeline';
+import { EARTH_STOPS } from './earth/beats';
 import { HORIZON_AUTOPILOT, HORIZON_STOPS } from './horizon/beats';
 import { FALL_STOPS } from './the-fall/beats';
 
@@ -45,6 +46,18 @@ export const SCENES: readonly SceneEntry[] = [
     load: () => import('./start/controller'),
     // Its still painted plate (Start.astro), shown until the painting draws.
     preload: ['/models/start/painting/bg.webp'],
+  },
+  {
+    id: 'earth',
+    label: 'Leaving Earth',
+    // Keyframe 05b: the ring ship leaving a close orbit, a calm breath after the launch. Out of
+    // the dark onto the Earth, the ship heading out, then a rest that fades back to the dark
+    // the ringed planet opens in. No quest.
+    stops: EARTH_STOPS,
+    x: 0,
+    y: 0,
+    gl: true,
+    load: () => import('./earth/controller'),
   },
   {
     id: 'horizon',
