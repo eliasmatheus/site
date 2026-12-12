@@ -240,7 +240,11 @@ import { earth } from '../../content/earth';
     }
   }
 
-  /* The map's credit, small in a corner, above the bars. */
+  /*
+   * The map's credit, small in a corner, over the bars but under the dark (.dark comes after
+   * it): it goes to black with the Earth in the dissolves and never shows alone, or over the
+   * next scene's title.
+   */
   .credit {
     position: absolute;
     right: max(16px, env(safe-area-inset-right, 0px));
@@ -251,7 +255,11 @@ import { earth } from '../../content/earth';
     letter-spacing: 1px;
     color: rgb(236 231 220 / 0.45);
     pointer-events: none;
-    z-index: 1;
+  }
+
+  /* Without JS there is no progress (--p) to close the bars with: no bars over the still. */
+  :global(html:not(.js)) .earth .bars {
+    display: none;
   }
 
   /* Without JS the scene is a plain section: the still Earth and its lines in order. */

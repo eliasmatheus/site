@@ -271,8 +271,10 @@ const centered = new Set([0, 3]);
     }
   }
 
-  .horizon[data-cutscene] .bars::before,
-  .horizon[data-cutscene] .bars::after {
+  /* Only with JS: the markup opens with data-cutscene for the controller, and a page without
+     JS is a plain section with the still planet, no bars cutting it. */
+  :global(html.js) .horizon[data-cutscene] .bars::before,
+  :global(html.js) .horizon[data-cutscene] .bars::after {
     transform: none;
   }
 
