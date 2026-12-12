@@ -26,6 +26,7 @@ import { earth } from '../../content/earth';
       </div>
     ))}
   </div>
+  <p class="credit">{earth.credit}</p>
   <div class="dark" aria-hidden="true"></div>
 </section>
 
@@ -52,6 +53,11 @@ import { earth } from '../../content/earth';
     .still {
       background-image: url('/images/earth/first-frame-tall.webp');
     }
+  }
+
+  /* Not fetched until the camera is one scene away (the controller sets data-near). */
+  :global(html.js) .earth:not([data-near]) .still {
+    background-image: none;
   }
 
   .gl,
@@ -232,6 +238,20 @@ import { earth } from '../../content/earth';
         opacity 0.3s ease,
         visibility 0s linear 0.3s;
     }
+  }
+
+  /* The map's credit, small in a corner, above the bars. */
+  .credit {
+    position: absolute;
+    right: max(16px, env(safe-area-inset-right, 0px));
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 12px);
+    margin: 0;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    letter-spacing: 1px;
+    color: rgb(236 231 220 / 0.45);
+    pointer-events: none;
+    z-index: 1;
   }
 
   /* Without JS the scene is a plain section: the still Earth and its lines in order. */

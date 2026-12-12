@@ -127,6 +127,7 @@ function createRenderer(
       gl.uniform3f(u.uUp, ...v.up);
       gl.uniform1f(u.uFov, v.fov);
       gl.uniform3f(u.uSun, ...f.sun);
+      gl.uniform3f(u.uGlow, ...f.glow);
       gl.uniform1f(u.uSpin, spin);
       gl.uniform2f(u.uLon, spec.lon[0] * DEG, spec.lon[1] * DEG);
       gl.uniform2f(u.uLat, spec.lat[0] * DEG, spec.lat[1] * DEG);
@@ -155,6 +156,9 @@ const earthScene: SceneController = ({ el, mode }) => {
   const fxCanvas = el.querySelector<HTMLCanvasElement>('[data-fx]');
   const beats = [...el.querySelectorAll<HTMLElement>('[data-beat]')];
   if (!glCanvas || !fxCanvas) return {};
+  // The scene is one away (the controller loads then): its still image may load now, not
+  // before (Earth.astro holds it back until this attribute, so a waking stage fetches nothing).
+  el.setAttribute('data-near', '');
   const fx = fxCanvas.getContext('2d');
   const reduce = mode === 'fade';
   const coarse = window.matchMedia('(pointer: coarse)').matches;
@@ -198,7 +202,6 @@ const earthScene: SceneController = ({ el, mode }) => {
     }
     fx.setTransform(dpr, 0, 0, dpr, 0, 0);
     fx.clearRect(0, 0, w, h);
-    if (!el.hasAttribute('data-ready')) return;
     const s = f.ship;
     // The drive breathes, a little.
     const breath = reduce ? 1 : 0.85 + 0.15 * Math.sin(clock * 1.7);
@@ -206,7 +209,8 @@ const earthScene: SceneController = ({ el, mode }) => {
       spin: ((clock / RING_TURN_S) % 1) * Math.PI * 2,
       tilt: s.tilt,
       roll: s.roll,
-      drive: { rgb: [240, 210, 150], glow: 0.8 * breath },
+      drive: { rgb: [240, 200, 140], glow: 0.85 * breath },
+      detail: true,
     });
   };
 
@@ -233,8 +237,10 @@ const earthScene: SceneController = ({ el, mode }) => {
       redraw = () => r.draw(f, spin, false, want);
       el.setAttribute('data-ready', '');
       control.frame(raw, false);
+      // Only with a frame of this renderer under it: after a rebuild, until the map is back up,
+      // the still from before stays alone, and its ship with it (the last fx frame).
+      drawFx(f);
     }
-    drawFx(f);
   };
 
   const run = (): void => {
