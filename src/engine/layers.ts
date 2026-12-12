@@ -50,14 +50,18 @@ export function layerStyle(tl: Timeline, f: number, j: number, mode: StageMode):
   const resting = Math.abs(distance) < REST_EPSILON;
 
   // A dissolve (ScenePlacement.dissolve): in the flight from scene a to a + 1, both full
-  // screen and still. a, in front, stays whole through the first half while it plays what is
-  // left of it, then fades out over a + 1, which is there all along.
+  // screen and still, a in front and a + 1 behind it all along. Through the dark: the
+  // dissolving scene is black at both ends of its own flights (the Earth departure's dark).
   const a = Math.floor(f);
   const along = f - a;
   if (along > REST_EPSILON && (j === a || j === a + 1)) {
     const pair = [tl.scenes[a], tl.scenes[a + 1]];
     if (pair.some((sc) => sc?.dissolve) && pair.every(Boolean)) {
-      const opacity = j === a ? round(Math.min(1, Math.max(0, (1 - along) / 0.5)), 3) : 1;
+      // The dissolving scene owns the dark (it plays to black or from black itself): leaving, it
+      // stays whole through the first half while it goes dark, then gives way; arriving, the
+      // scene before it fades to that dark over the first half.
+      const leave = tl.scenes[a]?.dissolve ? (1 - along) / 0.5 : 1 - along / 0.5;
+      const opacity = j === a ? round(Math.min(1, Math.max(0, leave)), 3) : 1;
       return {
         visible: opacity > 0,
         opacity,

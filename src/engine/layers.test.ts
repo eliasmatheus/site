@@ -133,14 +133,18 @@ describe('a dissolve (a scene with dissolve)', () => {
           expect(s.radius).toBe(0);
           expect(s.filter).toBe('none');
         }
-        // The one behind is there all along; the one in front is whole through the first half.
+        // The one behind is there all along.
         expect(layerStyle(dl, f, a + 1, mode).opacity).toBe(1);
-        if (f - a <= 0.5) expect(layerStyle(dl, f, a, mode).opacity).toBe(1);
       }
-      expect(layerStyle(dl, 0.75, 0, mode).opacity).toBe(0.5);
+      // In: the scene before fades to the dissolving scene's dark by the middle.
+      expect(layerStyle(dl, 0.25, 0, mode).opacity).toBe(0.5);
+      expect(layerStyle(dl, 0.5, 0, mode).visible).toBe(false);
+      // Out: the dissolving scene stays whole while it goes dark, then gives way.
+      expect(layerStyle(dl, 1.3, 1, mode).opacity).toBe(1);
+      expect(layerStyle(dl, 1.75, 1, mode).opacity).toBe(0.5);
       // Exactly one takes clicks.
-      expect(layerStyle(dl, 0.3, 0, mode).interactive).toBe(true);
-      expect(layerStyle(dl, 0.3, 1, mode).interactive).toBe(false);
+      expect(layerStyle(dl, 0.2, 0, mode).interactive).toBe(true);
+      expect(layerStyle(dl, 0.2, 1, mode).interactive).toBe(false);
       expect(layerStyle(dl, 0.7, 0, mode).interactive).toBe(false);
       expect(layerStyle(dl, 0.7, 1, mode).interactive).toBe(true);
     });
