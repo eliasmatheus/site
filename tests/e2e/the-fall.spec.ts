@@ -29,7 +29,13 @@ const at = async (page: Page, p: number) => {
 
 test.describe('the fall', () => {
   test('comes right after the black hole', () => {
-    expect(SCENES.map((s) => s.id)).toEqual(['start', 'horizon', 'the-fall', 'to-be-continued']);
+    expect(SCENES.map((s) => s.id)).toEqual([
+      'start',
+      'earth',
+      'horizon',
+      'the-fall',
+      'to-be-continued',
+    ]);
   });
 
   test('opens on its title, over a still shaft before any 3D loads', async ({ page }) => {
