@@ -15,6 +15,11 @@ export interface ShipLook {
   roll?: number;
   /** The drive's light: its colour (r, g, b, 0 to 255), its strength (0 to 1). */
   drive?: { rgb: readonly [number, number, number]; glow: number };
+  /**
+   * Close enough to read its parts (keyframe 05b): a longer spine past the ring, the drive
+   * module at its end and a short calm flame out of it, along the spine.
+   */
+  detail?: boolean;
 }
 
 const COLD_DRIVE = { rgb: [170, 200, 255] as const, glow: 0 };
@@ -41,6 +46,11 @@ export function drawShip(
     const v = Math.round(110 + 135 * k);
     return `rgb(${v},${v - 4},${v - 12})`;
   };
+  if (look.detail) {
+    drawDetail(ctx, r, tilt, spin, drive, shade, lit);
+    ctx.restore();
+    return;
+  }
   // The drive's glow, soft and small: a calm burn, no plume.
   if (drive.glow > 0) {
     const gr = Math.max(3, r * 1.1);
@@ -92,4 +102,100 @@ export function drawShip(
   ctx.arc(0, 0, Math.max(0.8, r * 0.16), 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
+}
+
+/**
+ * The ship close up (keyframe 05b), in its own frame: the spine along +y, the drive at that
+ * end. A thick ring, four spokes, the hub, the spine running out past the ring to the drive
+ * module, a nozzle and a short flame.
+ */
+function drawDetail(
+  ctx: CanvasRenderingContext2D,
+  r: number,
+  tilt: number,
+  spin: number,
+  drive: { rgb: readonly [number, number, number]; glow: number },
+  shade: (a: number) => string,
+  lit: number,
+): void {
+  const [cr, cg, cb] = drive.rgb;
+  // The flame first, under the module: a short warm tongue along the spine, white at the root.
+  if (drive.glow > 0) {
+    const y0 = r * 1.42;
+    const len = r * (0.75 + 0.25 * drive.glow);
+    const flame = ctx.createLinearGradient(0, y0, 0, y0 + len);
+    flame.addColorStop(0, `rgba(255,250,235,${0.95 * drive.glow})`);
+    flame.addColorStop(0.3, `rgba(${cr},${cg},${cb},${0.75 * drive.glow})`);
+    flame.addColorStop(1, `rgba(${cr},${Math.round(cg * 0.7)},${Math.round(cb * 0.5)},0)`);
+    ctx.fillStyle = flame;
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.09, y0);
+    ctx.quadraticCurveTo(0, y0 + len * 1.15, r * 0.09, y0);
+    ctx.closePath();
+    ctx.fill();
+    const halo = ctx.createRadialGradient(0, y0, 0, 0, y0, r * 0.6);
+    halo.addColorStop(0, `rgba(${cr},${cg},${cb},${0.55 * drive.glow})`);
+    halo.addColorStop(1, `rgba(${cr},${cg},${cb},0)`);
+    ctx.fillStyle = halo;
+    ctx.beginPath();
+    ctx.arc(0, y0, r * 0.6, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // The spine, from a short nose through the hub to the module.
+  ctx.strokeStyle = 'rgb(160,158,152)';
+  ctx.lineWidth = Math.max(1, r * 0.12);
+  ctx.beginPath();
+  ctx.moveTo(0, -r * 0.45);
+  ctx.lineTo(0, r * 1.05);
+  ctx.stroke();
+  // The ring's far half, behind the hub and the spine's near end.
+  const band = Math.max(1.2, r * 0.22);
+  const ring = (from: number, to: number): void => {
+    ctx.lineWidth = band;
+    for (let i = 0; i < 24; i++) {
+      const a0 = from + ((to - from) * i) / 24;
+      const a1 = from + ((to - from) * (i + 1.05)) / 24;
+      ctx.strokeStyle = shade((a0 + a1) / 2);
+      ctx.beginPath();
+      ctx.ellipse(0, 0, r, r * tilt, 0, a0, a1);
+      ctx.stroke();
+    }
+    // A darker inner edge gives the band some thickness.
+    ctx.lineWidth = Math.max(0.5, band * 0.25);
+    ctx.strokeStyle = 'rgba(40,42,48,0.55)';
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r - band * 0.45, (r - band * 0.45) * tilt, 0, from, to);
+    ctx.stroke();
+  };
+  ring(Math.PI, Math.PI * 2);
+  ctx.lineWidth = Math.max(0.6, r * 0.06);
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2 + Math.PI / 4 + spin;
+    ctx.strokeStyle = shade(a);
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(Math.cos(a) * r * 0.9, Math.sin(a) * r * 0.9 * tilt);
+    ctx.stroke();
+  }
+  ctx.fillStyle = shade(lit);
+  ctx.beginPath();
+  ctx.arc(0, 0, Math.max(1, r * 0.2), 0, Math.PI * 2);
+  ctx.fill();
+  ring(0, Math.PI);
+  // The drive module and its nozzle, lit from the Sun's side.
+  const mw = r * 0.36;
+  const mh = r * 0.34;
+  const body = ctx.createLinearGradient(-mw / 2, 0, mw / 2, 0);
+  body.addColorStop(0, shade(lit + Math.PI));
+  body.addColorStop(1, shade(lit));
+  ctx.fillStyle = body;
+  ctx.fillRect(-mw / 2, r * 0.98, mw, mh);
+  ctx.fillStyle = 'rgb(70,70,74)';
+  ctx.beginPath();
+  ctx.moveTo(-mw * 0.32, r * 0.98 + mh);
+  ctx.lineTo(mw * 0.32, r * 0.98 + mh);
+  ctx.lineTo(mw * 0.22, r * 1.42);
+  ctx.lineTo(-mw * 0.22, r * 1.42);
+  ctx.closePath();
+  ctx.fill();
 }
