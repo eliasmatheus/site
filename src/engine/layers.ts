@@ -49,6 +49,26 @@ export function layerStyle(tl: Timeline, f: number, j: number, mode: StageMode):
   const distance = j - f; // > 0: still ahead of the camera; < 0: already passed.
   const resting = Math.abs(distance) < REST_EPSILON;
 
+  // A dissolve (ScenePlacement.dissolve): in the flight from scene a to a + 1, both full
+  // screen and still. a, in front, stays whole through the first half while it plays what is
+  // left of it, then fades out over a + 1, which is there all along.
+  const a = Math.floor(f);
+  const along = f - a;
+  if (along > REST_EPSILON && (j === a || j === a + 1)) {
+    const pair = [tl.scenes[a], tl.scenes[a + 1]];
+    if (pair.some((sc) => sc?.dissolve) && pair.every(Boolean)) {
+      const opacity = j === a ? round(Math.min(1, Math.max(0, (1 - along) / 0.5)), 3) : 1;
+      return {
+        visible: opacity > 0,
+        opacity,
+        transform: 'none',
+        filter: 'none',
+        radius: 0,
+        interactive: nearest(distance) && opacity > 0,
+      };
+    }
+  }
+
   if (mode === 'fly') {
     if (Math.abs(distance) >= 1.7) return HIDDEN;
     const cam = cameraAt(tl, f);

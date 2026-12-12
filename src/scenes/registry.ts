@@ -54,6 +54,9 @@ export const SCENES: readonly SceneEntry[] = [
     // the dark onto the Earth, the ship heading out, then a rest that fades back to the dark
     // the ringed planet opens in. No quest.
     stops: EARTH_STOPS,
+    // In from the dark of the walk and out to the dark the ringed planet opens in, full screen:
+    // a dissolve, not a card flying in depth.
+    dissolve: true,
     x: 0,
     y: 0,
     gl: true,
