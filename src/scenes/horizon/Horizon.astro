@@ -230,7 +230,8 @@ const centered = new Set([0, 3]);
   }
 
   /*
-   * Cinema bars while the camera is a film camera (the cutscenes at the planet), cropping to
+   * Cinema bars while the camera is a film camera (the cutscenes at the planet, carried on from
+   * the Earth departure at the same size, src/scenes/earth/Earth.astro), cropping to
    * about 2.39:1; they slide away when the view becomes the visitor's own, first person.
    */
   .bars {
@@ -261,11 +262,11 @@ const centered = new Set([0, 3]);
     transform: translateY(100%);
   }
 
-  /* A phone held upright cannot crop to 2.39:1: thinner bars, just the sign of a cutscene. */
-  @media (max-aspect-ratio: 4 / 5) {
-    .bars::before,
-    .bars::after {
-      height: 9%;
+  /* A phone has no cinema bars (Elias, 10/12/2026): it stays full bleed from the Earth
+     departure to the tunnel, as on the keyframes. */
+  @media (max-width: 767px), (max-aspect-ratio: 4 / 5) {
+    .bars {
+      display: none;
     }
   }
 

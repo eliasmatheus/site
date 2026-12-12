@@ -22,6 +22,7 @@ attribute float aBv;
 uniform vec3 uCam, uFw, uRt, uUp;
 uniform float uFov, uAspect, uPx, uGain;
 uniform vec2 uWormC; uniform float uWormR;
+uniform float uRings;
 varying vec3 vCol;
 varying float vA;
 void main(){
@@ -41,7 +42,7 @@ void main(){
   float h = b * b - (dot(uCam, uCam) - 1.0);
   float vis = (h > 0.0 && -b - sqrt(h) > 0.0) ? 0.0 : 1.0;
   float tr = abs(aDir.y) > 1e-5 ? -uCam.y / aDir.y : -1.0;
-  if (tr > 0.0) {
+  if (uRings > 0.5 && tr > 0.0) {
     vec3 q = uCam + aDir * tr;
     float r = length(q.xz);
     if (r > 1.24 && r < 2.27) vis *= 0.25;
@@ -77,12 +78,16 @@ export interface StarView {
 export interface Starfield {
   /** True once the catalogue is loaded and drawable. */
   ready(): boolean;
+  /** Delete the program and the buffer (before the context is let go). */
+  dispose(): void;
   draw(
     view: StarView,
     aspect: number,
     px: number,
     gain: number,
     worm?: { x: number; y: number; r: number },
+    /** Dim the stars behind Saturn's rings; off for a planet without them (the Earth). */
+    rings?: boolean,
   ): void;
 }
 
@@ -135,6 +140,7 @@ export function createStarfield(gl: WebGLRenderingContext, url: string): Starfie
     gain: un('uGain'),
     wormC: un('uWormC'),
     wormR: un('uWormR'),
+    rings: un('uRings'),
   };
   let count = 0;
   void catalogue(url)
@@ -150,7 +156,14 @@ export function createStarfield(gl: WebGLRenderingContext, url: string): Starfie
 
   return {
     ready: () => count > 0,
-    draw(view, aspect, px, gain, worm) {
+    dispose() {
+      count = 0;
+      gl.deleteBuffer(buffer);
+      gl.deleteProgram(program);
+      gl.deleteShader(vs);
+      gl.deleteShader(fs);
+    },
+    draw(view, aspect, px, gain, worm, rings = true) {
       if (!count || gain <= 0.001) return;
       gl.useProgram(program);
       gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
@@ -170,6 +183,7 @@ export function createStarfield(gl: WebGLRenderingContext, url: string): Starfie
       gl.uniform1f(u.gain, gain);
       gl.uniform2f(u.wormC, worm?.x ?? 0, worm?.y ?? 0);
       gl.uniform1f(u.wormR, worm?.r ?? 0);
+      gl.uniform1f(u.rings, rings ? 1 : 0);
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.ONE, gl.ONE);
       gl.drawArrays(gl.POINTS, 0, count);
