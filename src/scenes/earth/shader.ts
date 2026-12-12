@@ -22,6 +22,7 @@ export const UNIFORMS = [
   'uUp',
   'uFov',
   'uSun',
+  'uGlow',
   'uSpin',
   'uMap',
   'uLon',
@@ -33,6 +34,8 @@ export const FRAGMENT = `
 precision highp float;
 uniform vec2 uRes;
 uniform vec3 uCam, uFw, uRt, uUp, uSun;
+/** Where the warm glow sits on the limb (frame.ts, glow). */
+uniform vec3 uGlow;
 uniform float uFov, uSpin;
 uniform sampler2D uMap;
 /** The map's extent, radians: longitude west to east, latitude top to bottom. */
@@ -43,6 +46,8 @@ const vec3 OCEAN = vec3(0.009, 0.05, 0.12);
 const vec3 CLOUD = vec3(0.82, 0.83, 0.86);
 const vec3 RIM = vec3(0.42, 0.66, 1.0);
 const vec3 WARM = vec3(1.0, 0.82, 0.55);
+/** The keyframe's #F0D296 glow on the limb, deeper where it is thick. */
+const vec3 AMBER = vec3(1.0, 0.68, 0.32);
 
 /**
  * The map at a point of the sphere: rgb the ground (sRGB), a the clear sky (1 less the
@@ -73,7 +78,7 @@ void main(){
   vec3 m = ro + rd * tc;
   float hd = length(m);
   vec3 mn = m / max(hd, 1e-4);
-  float toSun = dot(mn, uSun);
+  float toGlow = dot(mn, uGlow);
 
   if (h > 0.0 && -b - sqrt(h) > 0.0) {
     vec3 n = normalize(ro + rd * (-b - sqrt(h)));
@@ -85,12 +90,13 @@ void main(){
     g = mix(g, OCEAN * (0.8 + 2.5 * t.g), water);
     // The land a little quieter than the map, like the film's grade.
     float l = dot(g, vec3(0.2126, 0.7152, 0.0722));
-    g = mix(vec3(l), g, 0.85);
-    float cloud = (1.0 - t.a) * 0.88;
+    g = mix(vec3(l), g, 0.95);
+    // Thinner than the map's, so the land shows through, never a white sheet.
+    float cloud = smoothstep(0.08, 1.0, 1.0 - t.a) * 0.72;
     float ndl = dot(n, uSun);
     // A soft terminator, warmer where the light grazes.
-    float day = smoothstep(-0.15, 0.42, ndl);
-    vec3 light = mix(vec3(1.0, 0.72, 0.5), vec3(0.98, 0.98, 1.0), smoothstep(-0.05, 0.22, ndl));
+    float day = smoothstep(-0.25, 0.3, ndl);
+    vec3 light = mix(vec3(1.0, 0.8, 0.62), vec3(0.98, 0.98, 1.0), smoothstep(-0.1, 0.12, ndl));
     col = mix(g, CLOUD, cloud) * day * light * 1.25;
     // The Sun on open water: a tight glint and a wide sheen, not through clouds.
     vec3 rf = reflect(rd, n);
@@ -102,6 +108,8 @@ void main(){
     float haze = pow(1.0 - mu, 2.6);
     col = mix(col, RIM * 0.9 * smoothstep(-0.05, 0.6, ndl), haze * 0.7);
     col += vec3(0.004, 0.014, 0.03) * day;
+    // The glow spills a little warmth onto the air near that limb.
+    col += WARM * pow(max(dot(n, uGlow), 0.0), 10.0) * haze * 0.9;
     // Faint glow of the night side, so it is never a hole.
     col += vec3(0.0008, 0.0016, 0.0035) * (1.0 - day);
   }
@@ -110,12 +118,12 @@ void main(){
   // shadow. The ray's closest pass decides how much air it crossed.
   if (hd > 0.999 && -b > 0.0) {
     float above = hd - 1.0;
-    float lit = smoothstep(-0.35, 0.55, toSun);
+    float lit = smoothstep(-0.35, 0.55, dot(mn, uSun));
     float shell = exp(-above / 0.0055) * 1.35 + exp(-above / 0.028) * 0.22;
     col += RIM * shell * lit;
     // Where the Sun is just past the limb: a short warm glow along it, no streak.
-    float grazing = pow(max(toSun, 0.0), 7.0);
-    col += WARM * grazing * (exp(-above / 0.018) * 1.4 + exp(-above / 0.12) * 0.35);
+    float grazing = pow(max(toGlow, 0.0), 22.0);
+    col += AMBER * grazing * (exp(-above / 0.01) * 3.2 + exp(-above / 0.05) * 0.9 + exp(-above / 0.16) * 0.18);
   }
 
   // A filmic roll-off, then back to sRGB.

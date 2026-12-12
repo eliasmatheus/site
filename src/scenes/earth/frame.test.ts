@@ -1,3 +1,4 @@
+import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
 import { ARRIVE, DRIFT, EARTH_STOPS, FADE_IN, FADE_OUT, lineAt, REST } from './beats';
 import { earthFrame, geo, hit, project, surface } from './frame';
@@ -78,30 +79,78 @@ describe('the shot (keyframe 05b)', () => {
     }
   });
 
-  it('the ship is small, and heads up and left, away from the Earth', () => {
+  it('the ship is small, its drive glows behind it, and it heads up, away from the Earth', () => {
     for (const aspect of [PHONE, DESKTOP]) {
       const a = earthFrame(ARRIVE, aspect).ship;
       const b = earthFrame(REST, aspect).ship;
       expect(a.r).toBeLessThan(0.025);
-      expect(b.x).toBeLessThan(a.x);
-      expect(b.y).toBeGreaterThan(a.y);
+      // The drive end of the spine on screen (y up): ship.ts draws it along +y, then rolls.
+      const flame = { x: -Math.sin(a.roll), y: -Math.cos(a.roll) };
+      const move = { x: b.x - a.x, y: b.y - a.y };
+      expect(move.y).toBeGreaterThan(0);
+      expect(move.x * flame.x + move.y * flame.y).toBeLessThan(0);
       // Off the planet, in the dark.
-      const f = earthFrame(ARRIVE, aspect);
-      expect(hit(f.view, a.x, a.y, 1.02)).toBeNull();
+      expect(hit(earthFrame(ARRIVE, aspect).view, a.x, a.y, 1.02)).toBeNull();
+    }
+    // Keyframe 05b: the drive on the right on a wide screen, on the left on a phone.
+    expect(-Math.sin(earthFrame(ARRIVE, DESKTOP).ship.roll)).toBeGreaterThan(0.9);
+    expect(-Math.sin(earthFrame(ARRIVE, PHONE).ship.roll)).toBeLessThan(-0.9);
+  });
+
+  it('phone: Alcântara in shot, land on its left and the sea on its right', async () => {
+    // Alcântara sits at the mouth of the São Marcos bay: the mainland to its west, open sea to
+    // its east, past the bay. On screen west must read left and east right, mostly sideways.
+    const LAND = [-2.4, -44.9] as const;
+    const BAY = [-2.2, -43.7] as const;
+    const spec = MAPS.tall;
+    const { data, info } = await sharp(
+      new URL('../../../public/textures/earth/' + spec.file, import.meta.url).pathname,
+    )
+      .removeAlpha()
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    const px = ([lat, lon]: readonly [number, number]) => {
+      const x = Math.round(((lon - spec.lon[0]) / (spec.lon[1] - spec.lon[0])) * (info.width - 1));
+      const y = Math.round(((spec.lat[0] - lat) / (spec.lat[0] - spec.lat[1])) * (info.height - 1));
+      const i = (y * info.width + x) * 3;
+      return { r: data[i] ?? 0, g: data[i + 1] ?? 0, b: data[i + 2] ?? 0 };
+    };
+    // The map agrees: ground there, water there (the shader's own test for open water).
+    const land = px(LAND);
+    const bay = px(BAY);
+    expect(land.g).toBeGreaterThan(land.b);
+    expect(bay.b - bay.r).toBeGreaterThan(20);
+    for (const p of EARTH_STOPS) {
+      const f = earthFrame(p, PHONE);
+      const l = project(f.view, surface(...LAND));
+      const b = project(f.view, surface(...BAY));
+      if (!l || !b) throw new Error('behind the camera');
+      for (const q of [l, b]) {
+        expect(Math.abs(q.x)).toBeLessThan(PHONE / 2);
+        expect(q.y).toBeLessThan(0);
+        expect(hit(f.view, q.x, q.y)).not.toBeNull();
+      }
+      const dx = b.x - l.x;
+      const dy = b.y - l.y;
+      expect(dx).toBeGreaterThan(0);
+      expect(dx).toBeGreaterThan(2 * Math.abs(dy));
     }
   });
 
-  it('phone: Alcântara in shot, its coast with land on the left and the sea on the right', () => {
-    for (const p of EARTH_STOPS) {
-      const f = earthFrame(p, PHONE);
-      const site = project(f.view, surface(-2.4, -44.4));
-      // Inland is south west of the coast there, the sea north east.
-      const land = project(f.view, surface(-3.4, -45.4));
-      const sea = project(f.view, surface(-1.4, -43.4));
-      if (!site || !land || !sea) throw new Error('behind the camera');
-      expect(Math.abs(site.x)).toBeLessThan(PHONE / 2);
-      expect(site.y).toBeGreaterThan(-0.5);
-      expect(land.x).toBeLessThan(sea.x);
+  it('phone: South America almost whole, the words clear above it', () => {
+    const f = earthFrame(ARRIVE, PHONE);
+    // Caracas, Recife, Lima, Rio: on screen, below the top third.
+    for (const [lat, lon] of [
+      [10.5, -67],
+      [-8, -35],
+      [-12, -77],
+      [-22.9, -43.2],
+    ] as const) {
+      const q = project(f.view, surface(lat, lon));
+      if (!q) throw new Error('behind the camera');
+      expect(Math.abs(q.x), `${lat},${lon}`).toBeLessThan(PHONE / 2);
+      expect(q.y).toBeLessThan(0.05);
+      expect(q.y).toBeGreaterThan(-0.5);
     }
   });
 

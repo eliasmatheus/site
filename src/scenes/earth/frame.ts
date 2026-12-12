@@ -26,6 +26,12 @@ export interface EarthFrame {
   view: View;
   /** Towards the Sun, in the world. */
   sun: Vec3;
+  /**
+   * Where the warm glow sits on the limb (keyframe 05b: the upper right). Direction of the art,
+   * not of the light: the Sun lights the face from near the camera so it is almost all day,
+   * and the glow marks where it is about to rise past the limb.
+   */
+  glow: Vec3;
   /** The ship on screen (units of the height from the middle, y up), its size and pose. */
   ship: { x: number; y: number; r: number; roll: number; tilt: number };
   /** Where the Sun lights the ship from, on screen. */
@@ -83,6 +89,8 @@ interface Shot {
   ship1: readonly [number, number, number];
   /** The ship's spine on screen: the drive points down this way (radians, canvas rotation). */
   shipRoll: number;
+  /** Where on the limb the warm glow sits, as an angle on screen from the disk's centre (°). */
+  glowAt: number;
 }
 
 /**
@@ -100,7 +108,8 @@ export const WIDE: Shot = {
   upward: 10.1,
   ship0: [-0.2, 0.1, 0.022],
   ship1: [-0.33, 0.19, 0.018],
-  shipRoll: -1.3,
+  shipRoll: -1.45,
+  glowAt: 72,
 };
 
 /**
@@ -110,20 +119,22 @@ export const WIDE: Shot = {
  * the launch frames.
  */
 export const TALL: Shot = {
-  fov: 0.38,
-  lat: -32,
-  lon: -46,
-  near: 4.5,
-  far: 5.22,
-  roll: -8,
-  left: 3.2,
-  upward: 11.6,
-  ship0: [-0.13, 0.06, 0.017],
-  ship1: [-0.2, 0.15, 0.014],
-  shipRoll: -1.0,
+  fov: 0.2887,
+  lat: -24,
+  lon: -57,
+  near: 7,
+  far: 8.14,
+  roll: 0,
+  left: -0.33,
+  upward: 7.6,
+  ship0: [-0.1, 0.08, 0.017],
+  ship1: [0.01, 0.16, 0.014],
+  shipRoll: 1.57,
+  glowAt: 58,
 };
 
-type Num = 'fov' | 'lat' | 'lon' | 'near' | 'far' | 'roll' | 'left' | 'upward' | 'shipRoll';
+type Num =
+  'fov' | 'lat' | 'lon' | 'near' | 'far' | 'roll' | 'left' | 'upward' | 'shipRoll' | 'glowAt';
 export type ShotAt = (k: Num) => number;
 
 /** Between a phone held upright and a wide screen, the shot moves from one to the other. */
@@ -196,7 +207,11 @@ export function earthFrame(p: number, aspect: number): EarthFrame {
   // from behind the camera, so the face is in daylight, the limb up there catches it and the
   // night side falls off to the lower left.
   const base = shotView(shot, shot('near'));
-  const sun = norm(add(add(scale(base.rt, 0.8), scale(base.up, 0.42)), scale(base.fw, -0.3)));
+  const sun = norm(add(add(scale(base.rt, 0.55), scale(base.up, 0.5)), scale(base.fw, -0.67)));
+  const ga = shot('glowAt') * DEG;
+  const glow = norm(
+    add(add(scale(base.rt, Math.cos(ga)), scale(base.up, Math.sin(ga))), scale(base.fw, 0.15)),
+  );
   const k = clamp01(u);
   const ship = {
     x: mix(shipFor(aspect, 'ship0', 0), shipFor(aspect, 'ship1', 0), k),
@@ -208,6 +223,7 @@ export function earthFrame(p: number, aspect: number): EarthFrame {
   return {
     view,
     sun,
+    glow,
     ship,
     light: { x: dot(sun, view.rt), y: dot(sun, view.up) },
   };
