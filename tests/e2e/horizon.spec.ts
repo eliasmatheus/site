@@ -25,8 +25,9 @@ const at = async (page: Page, p: number) => {
     'fly') as StageMode;
   const tl = createTimeline(SCENES, MODE_CONFIG[mode]);
   const y = Math.round(scrollFor(tl, index, p));
-  // The #horizon anchor glides to the scene's first stop; a jump made before it lands is
-  // taken back by the glide. Since the Earth departure came in, that glide is longer.
+  // The #horizon anchor sends the page to the scene's first stop on the engine's first frame
+  // (an instant scroll, engine.ts goToHash). A scroll made before that frame is overwritten by
+  // it, so wait for the page to be there first.
   const first = Math.round(scrollFor(tl, index, horizon.stops[0] ?? 0));
   await expect
     .poll(() => page.evaluate(() => Math.round(window.scrollY)), { timeout: 30_000 })
