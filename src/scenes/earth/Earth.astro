@@ -1,0 +1,252 @@
+---
+/**
+ * Earth departure (keyframe 05b): the ring ship leaves a close orbit. On a wide screen the
+ * Earth's curve fills the lower right and the left third is dark sky for the words; on a
+ * phone the curve fills the lower half over South America and the coast of Brazil, the words
+ * on top. A calm beat between the launch and the ringed planet: no quest.
+ *
+ * src/scenes/earth/controller.ts draws it (one WebGL program, the real stars, the ship on a 2D
+ * canvas). Until the renderer has the planet's map, and without WebGL or JS, the still stands
+ * in: the renderer's own first frame, rendered and saved (public/images/earth).
+ */
+import { earth } from '../../content/earth';
+---
+
+<section class="earth" data-scene="earth" aria-labelledby="earth-title">
+  <div class="still" aria-hidden="true"></div>
+  <canvas class="gl" data-gl role="img" aria-label={earth.label}></canvas>
+  <canvas class="fx" data-fx aria-hidden="true"></canvas>
+  <div class="bars" aria-hidden="true"></div>
+
+  <div class="copy">
+    {earth.beats.map((b, i) => (
+      <div class="beat" data-beat={i} data-on={i === 0 ? '' : undefined}>
+        <p class="kicker">{b.kicker}</p>
+        {i === 0 ? <h2 id="earth-title">{b.title}</h2> : <h2>{b.title}</h2>}
+      </div>
+    ))}
+  </div>
+  <div class="dark" aria-hidden="true"></div>
+</section>
+
+<style>
+  .earth {
+    overflow: hidden;
+    background: #05070b;
+    color: #ece7dc;
+  }
+
+  /*
+   * The still: the renderer's first frame (the first stop), saved for each shape of screen.
+   * Sized the way the shader frames it: by height (the shot is set in screen heights), centred,
+   * the rest black space.
+   */
+  .still {
+    position: absolute;
+    inset: 0;
+    background: #05070b url('/images/earth/first-frame-wide.webp') center / auto 100% no-repeat;
+    transition: opacity 0.6s ease;
+  }
+
+  @media (max-aspect-ratio: 4 / 5) {
+    .still {
+      background-image: url('/images/earth/first-frame-tall.webp');
+    }
+  }
+
+  .gl,
+  .fx {
+    position: absolute;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  .gl {
+    opacity: 0;
+    transition: opacity 0.6s ease;
+    touch-action: pan-y;
+  }
+
+  .fx {
+    pointer-events: none;
+  }
+
+  /* Once the renderer draws the planet with its map, it replaces the still. */
+  .earth[data-ready] .gl {
+    opacity: 1;
+  }
+
+  .earth[data-ready] .still {
+    opacity: 0;
+  }
+
+  /*
+   * The dark the launch leaves behind and the ringed planet opens in: gone by FADE_IN, back
+   * from FADE_OUT (beats.ts), straight from the engine's progress (--p), so it plays with the
+   * scroll both ways, over the still and the renderer alike. Without JS there is no --p.
+   */
+  .dark {
+    position: absolute;
+    inset: 0;
+    background: #000;
+    pointer-events: none;
+    opacity: 0;
+  }
+
+  :global(html.js) .dark {
+    opacity: max(
+      calc(1 - clamp(0, var(--p, 0) / 0.12, 1)),
+      clamp(0, calc((var(--p, 0) - 0.88) / 0.09), 1)
+    );
+  }
+
+  /*
+   * Cinema bars (desktop): the cutscenes of Act I start here and run to the wormhole's tunnel,
+   * the same 2.39:1 crop as the ringed planet's, so they never jump at the cut. They close in
+   * over the flight in, done at the first stop (BARS_IN), and stay. A phone has none.
+   */
+  .bars {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    overflow: hidden;
+  }
+
+  .bars::before,
+  .bars::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: max(0px, calc((100% - 100vw / 2.39) / 2));
+    background: #000;
+    --in: clamp(0, calc(var(--p, 0.14) / 0.14), 1);
+  }
+
+  .bars::before {
+    top: 0;
+    transform: translateY(calc(-100% * (1 - var(--in))));
+  }
+
+  .bars::after {
+    bottom: 0;
+    transform: translateY(calc(100% * (1 - var(--in))));
+  }
+
+  @media (max-width: 767px), (max-aspect-ratio: 4 / 5), (prefers-reduced-motion: reduce) {
+    .bars {
+      display: none;
+    }
+  }
+
+  .copy {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+
+  /* The left third: the words, over a soft shade that keeps them readable on any sky. */
+  .copy::before {
+    content: '';
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: min(720px, 60%);
+    background: radial-gradient(ellipse at 0% 50%, rgb(5 7 11 / 0.7), rgb(5 7 11 / 0) 70%);
+  }
+
+  .beat {
+    position: absolute;
+    top: 50%;
+    left: max(16px, 6vw, env(safe-area-inset-left, 0px));
+    width: min(30vw, 440px);
+    opacity: 0;
+    visibility: hidden;
+    transform: translateY(calc(-50% + 12px));
+    /* Visibility flips after the fade out, and at once on the way in, so a hidden layer
+       never shows a line through a visibility transition. */
+    transition:
+      opacity 0.7s ease,
+      transform 0.7s ease,
+      visibility 0s linear 0.7s;
+  }
+
+  .beat[data-on] {
+    opacity: 1;
+    visibility: inherit;
+    transform: translateY(-50%);
+    transition:
+      opacity 0.7s ease,
+      transform 0.7s ease,
+      visibility 0s;
+  }
+
+  .kicker {
+    margin: 0 0 14px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: #9fc3e6;
+  }
+
+  h2 {
+    margin: 0;
+    font-family: var(--font-serif);
+    font-style: italic;
+    font-weight: 300;
+    font-size: clamp(34px, 4.4vw, 64px);
+    line-height: 0.98;
+    letter-spacing: -0.02em;
+    text-shadow: 0 2px 24px rgb(5 7 11 / 0.8);
+    text-wrap: balance;
+  }
+
+  /* A phone: the words in the top third, above the curve. */
+  @media (max-width: 767px), (max-aspect-ratio: 4 / 5) {
+    .copy::before {
+      inset: 0 0 auto;
+      width: auto;
+      height: 45%;
+      background: linear-gradient(rgb(5 7 11 / 0.7), rgb(5 7 11 / 0));
+    }
+
+    .beat {
+      top: calc(env(safe-area-inset-top, 0px) + 96px);
+      right: max(16px, env(safe-area-inset-right, 0px));
+      left: max(16px, env(safe-area-inset-left, 0px));
+      width: auto;
+      transform: translateY(12px);
+    }
+
+    .beat[data-on] {
+      transform: none;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .beat,
+    .beat[data-on] {
+      transition:
+        opacity 0.3s ease,
+        visibility 0s linear 0.3s;
+    }
+  }
+
+  /* Without JS the scene is a plain section: the still Earth and its lines in order. */
+  :global(html:not(.js)) .earth .copy {
+    position: relative;
+    display: grid;
+    gap: 48px;
+    padding: 96px 6vw;
+  }
+
+  :global(html:not(.js)) .earth .beat {
+    position: static;
+    width: auto;
+    opacity: 1;
+    visibility: visible;
+    transform: none;
+  }
+</style>
