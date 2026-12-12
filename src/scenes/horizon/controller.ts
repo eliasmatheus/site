@@ -1025,9 +1025,10 @@ const horizonScene: SceneController = ({ el, mode }) => {
             : p < atQ((ARRIVE_END + ORBIT_Q) / 2)
               ? 'hole'
               : 'disk';
-      // The planet's shots are cutscenes; the way out to the wormhole is the visitor's own.
+      // Act I is a film from the Earth departure on (keyframes 05b to 08): cinema bars from the
+      // first stop, the same as the Earth's, until the plunge into the tunnel (09), first person.
       const f = horizonFrame(p, size.w / Math.max(1, size.h));
-      el.toggleAttribute('data-cutscene', !reduce && f.shot2 < UNDER_END && f.planet > 0.5);
+      el.toggleAttribute('data-cutscene', !reduce && p < MOUTH_AT);
       // The still planet follows the film: dark first, then the planet comes up with the dawn,
       // as the shader draws it (planet times dawn). A still lit at the first stop would go dark
       // when the shader took over and come back on the next gesture.

@@ -16,7 +16,7 @@ import { horizon } from '../../content/horizon';
 const centered = new Set([0, 3]);
 ---
 
-<section class="horizon" data-scene="horizon" aria-labelledby="horizon-title">
+<section class="horizon" data-scene="horizon" data-cutscene aria-labelledby="horizon-title">
   <div class="sky" data-shake>
     <div class="still planet" aria-hidden="true"></div>
     <div class="still star" aria-hidden="true"></div>
@@ -263,8 +263,9 @@ const centered = new Set([0, 3]);
   }
 
   /* A phone has no cinema bars (Elias, 10/12/2026): it stays full bleed from the Earth
-     departure to the tunnel, as on the keyframes. */
-  @media (max-width: 767px), (max-aspect-ratio: 4 / 5) {
+     departure to the tunnel, as on the keyframes. Nor does reduced motion, as before (the
+     controller never sets data-cutscene there; the markup's first value must not show them). */
+  @media (max-width: 767px), (max-aspect-ratio: 4 / 5), (prefers-reduced-motion: reduce) {
     .bars {
       display: none;
     }
