@@ -273,8 +273,18 @@ export function createPacer(
         /** Time of the last move. */
         tm: number;
         to?: number | undefined;
+        /**
+         * This swipe set an autopilot off: how far down the finger has pulled since. Pulled
+         * back up by SWIPE_ON before letting go, it changes its mind and the run rewinds.
+         */
+        peak?: number | undefined;
       }
     | undefined;
+  /**
+   * A second finger landed while an autopilot plays: the fingers' moves stay the pacer's until
+   * the last one is up, or a native scroll under them would drop the run between stops.
+   */
+  let held = false;
   /**
    * After a native swipe, its momentum is watched for as long as the page keeps moving: it
    * ends once the scroll has been still for MOMENTUM_IDLE_MS, however long it coasted.
@@ -426,6 +436,7 @@ export function createPacer(
     const t = e.touches[0];
     if (!t || e.touches.length > 1) {
       touch = undefined;
+      held = glide?.auto !== undefined;
       return;
     }
     momentum = false;
@@ -451,7 +462,10 @@ export function createPacer(
 
   const onTouchMove = (e: TouchEvent): void => {
     const t = e.touches[0];
-    if (!touch || !t) return;
+    if (!touch || !t) {
+      if (held && glide?.auto && e.cancelable) e.preventDefault();
+      return;
+    }
     const dy = touch.y0 - t.clientY;
     const dx = t.clientX - touch.x0;
     const dt = e.timeStamp - touch.tm;
@@ -460,6 +474,14 @@ export function createPacer(
     touch.dy = dy;
     if (touch.mode === 'queue' || touch.mode === 'done') {
       if (e.cancelable) e.preventDefault();
+      if (touch.peak !== undefined) {
+        touch.peak = Math.max(touch.peak, dy);
+        // The finger turned back before letting go: the same as a swipe up, once per swipe.
+        if (touch.peak - dy > SWIPE_ON) {
+          touch.peak = undefined;
+          if (glide?.auto) step(touch.s0);
+        }
+      }
       return;
     }
     if (touch.mode === 'wait') {
@@ -492,6 +514,7 @@ export function createPacer(
       // With reduced motion it waits for the finger to let go, then cuts.
       if (!reduced() && Math.abs(touch.pull) > SWIPE_ON) {
         touch.mode = 'done';
+        touch.peak = dy;
         step(touch.to);
       }
       return;
@@ -502,12 +525,16 @@ export function createPacer(
   };
 
   const onTouchEnd = (e: TouchEvent): void => {
+    // One finger up and another still down while an autopilot plays: keep holding the page.
+    held = e.touches.length > 0 && (held || touch !== undefined) && glide?.auto !== undefined;
+    if (held) touch = undefined;
     if (!touch) return;
     if ((touch.mode === 'page' || touch.mode === 'auto') && touch.to !== undefined) {
       const moved = Math.abs(touch.pull);
       const fast = moved / Math.max(1, e.timeStamp - touch.t0) > 0.3;
       const on = moved > SWIPE_ON || (moved > FLICK_ON && fast);
-      // A short flick onto a point of no return (or any, with reduced motion) sets it off now.
+      // On release: a flick too short to set it off during the move (or any swipe, with
+      // reduced motion) sets it off now.
       if (touch.mode === 'auto') {
         if (on) step(touch.to);
       } else glideTo(on ? touch.to : touch.s0, on ? touch.v : 0);
@@ -517,6 +544,18 @@ export function createPacer(
     } else if (touch.mode === 'native') {
       watchMomentum();
     }
+    lastY = window.scrollY;
+    touch = undefined;
+  };
+
+  /**
+   * The system took the gesture (a system swipe, an alert, the browser): nothing is pressed.
+   * A page the finger dragged glides back where it was; an autopilot already set off plays on.
+   */
+  const onTouchCancel = (): void => {
+    held = false;
+    if (touch?.mode === 'page') glideTo(touch.s0);
+    else if (touch?.mode === 'native') watchMomentum();
     lastY = window.scrollY;
     touch = undefined;
   };
@@ -567,7 +606,7 @@ export function createPacer(
   window.addEventListener('touchstart', onTouchStart, { passive: true });
   window.addEventListener('touchmove', onTouchMove, { passive: false });
   window.addEventListener('touchend', onTouchEnd, { passive: true });
-  window.addEventListener('touchcancel', onTouchEnd, { passive: true });
+  window.addEventListener('touchcancel', onTouchCancel, { passive: true });
   window.addEventListener('scroll', onScroll, { passive: true });
 
   return {
@@ -586,7 +625,7 @@ export function createPacer(
       window.removeEventListener('touchstart', onTouchStart);
       window.removeEventListener('touchmove', onTouchMove);
       window.removeEventListener('touchend', onTouchEnd);
-      window.removeEventListener('touchcancel', onTouchEnd);
+      window.removeEventListener('touchcancel', onTouchCancel);
       window.removeEventListener('scroll', onScroll);
     },
   };
