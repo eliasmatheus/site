@@ -131,4 +131,121 @@ test.describe('the fall', () => {
     expect(new Set(fetched).size).toBe(fetched.length);
     await expect(scene(page)).not.toHaveAttribute('data-ready', '');
   });
+
+  test('with no WebGL at all, the still views stand in and no technical note covers them', async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      const get = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, id: string) {
+        if (id.startsWith('webgl') || id === 'experimental-webgl') return null;
+        // eslint-disable-next-line prefer-rest-params
+        return get.apply(this, arguments as unknown as Parameters<typeof get>);
+      } as typeof get;
+    });
+    await page.goto('/journey');
+    await page.mouse.move(10, 10).catch(() => undefined);
+    await at(page, GAPS[1]?.at ?? 0);
+    await expect(scene(page)).toHaveAttribute('data-still', '', { timeout: 20_000 });
+    await expect(scene(page).locator('[data-views] img[data-on]')).toHaveAttribute(
+      'src',
+      /\/stop-2-(wide|tall)\.webp$/,
+    );
+    await expect(scene(page).locator('[data-no-webgl]')).toBeHidden();
+  });
+
+  test.describe('still views on a slow or broken network', () => {
+    const on = (page: Page) => scene(page).locator('[data-views] img[data-on]');
+    /** The view on screen: which stop and cut, and whether it has its pixels. */
+    const showing = (page: Page) =>
+      on(page).evaluateAll((imgs: HTMLImageElement[]) =>
+        imgs.map((i) => ({
+          src: i.src.replace(/^.*\/stop-/, 'stop-'),
+          ok: i.complete && i.naturalWidth > 0,
+        })),
+      );
+
+    test('the last view stays until the next one is decoded, and a late one never cuts back in', async ({
+      page,
+    }) => {
+      await softwareGpu(page);
+      let release = (): void => undefined;
+      const held = new Promise<void>((r) => (release = r));
+      await page.route(/\/stop-1-(tall|wide)\.webp$/, async (route) => {
+        await held;
+        await route.continue();
+      });
+      await page.goto('/journey');
+      await at(page, 0.07);
+      await expect
+        .poll(() => showing(page))
+        .toEqual([{ src: expect.stringMatching(/^stop-0-/), ok: true }]);
+      // On to 2020 while its view is held back: the title's view stays, whole.
+      await at(page, GAPS[0]?.at ?? 0);
+      await page.waitForTimeout(600);
+      expect(await showing(page)).toEqual([{ src: expect.stringMatching(/^stop-0-/), ok: true }]);
+      // Back up before it arrives: once it does, it is not shown.
+      await at(page, 0.07);
+      release();
+      await page.waitForTimeout(800);
+      expect(await showing(page)).toEqual([{ src: expect.stringMatching(/^stop-0-/), ok: true }]);
+      // Down again: now it is ready and shows.
+      await at(page, GAPS[0]?.at ?? 0);
+      await expect
+        .poll(() => showing(page))
+        .toEqual([{ src: expect.stringMatching(/^stop-1-/), ok: true }]);
+    });
+
+    test('a view that fails to load is asked for again, the last one showing meanwhile', async ({
+      page,
+    }) => {
+      await softwareGpu(page);
+      let tries = 0;
+      await page.route(/\/stop-1-(tall|wide)\.webp$/, async (route) => {
+        tries += 1;
+        if (tries === 1) await route.abort();
+        else await route.continue();
+      });
+      await page.goto('/journey');
+      await at(page, 0.07);
+      await expect
+        .poll(() => showing(page))
+        .toEqual([{ src: expect.stringMatching(/^stop-0-/), ok: true }]);
+      await at(page, GAPS[0]?.at ?? 0);
+      await page.waitForTimeout(500);
+      expect(await showing(page)).toEqual([{ src: expect.stringMatching(/^stop-0-/), ok: true }]);
+      // No scroll needed: it tries again by itself.
+      await expect
+        .poll(() => showing(page), { timeout: 10_000 })
+        .toEqual([{ src: expect.stringMatching(/^stop-1-/), ok: true }]);
+      expect(tries).toBe(2);
+    });
+
+    test('the cut follows the screen across 4:5, and only the cut in use loads', async ({
+      page,
+      isMobile,
+    }) => {
+      test.skip(isMobile, 'a window resized on the desktop stands for a phone turned');
+      await softwareGpu(page);
+      const fetched: string[] = [];
+      page.on('request', (r) => {
+        const m = /\/(stop-\d-(?:tall|wide))\.webp$/.exec(r.url());
+        if (m?.[1]) fetched.push(m[1]);
+      });
+      await page.goto('/journey');
+      await at(page, BOTTOM_AT);
+      await expect.poll(() => showing(page)).toEqual([{ src: 'stop-5-wide.webp', ok: true }]);
+      // Narrowed past 4:5, as a phone upright.
+      await page.setViewportSize({ width: 600, height: 900 });
+      await expect.poll(() => showing(page)).toEqual([{ src: 'stop-5-tall.webp', ok: true }]);
+      // Wide again: the wide one, from the cache.
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await expect.poll(() => showing(page)).toEqual([{ src: 'stop-5-wide.webp', ok: true }]);
+      expect(fetched.filter((f) => f.startsWith('stop-5-')).sort()).toEqual([
+        'stop-5-tall',
+        'stop-5-wide',
+      ]);
+      expect(fetched.filter((f) => f.endsWith('-tall'))).toEqual(['stop-5-tall']);
+    });
+  });
 });
