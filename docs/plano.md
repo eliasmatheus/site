@@ -109,3 +109,4 @@ Exemplos de pedido, um por vez:
 - "Leia o CLAUDE.md e os docs, e faça a Fase 0."
 - "Implemente a cena 02-structures seguindo docs/cenas/02-structures.md. Comece pelo mobile."
 - "Compare a cena Prologue com o protótipo de referência e liste o que falta."
+
