@@ -66,6 +66,28 @@ A nova narrativa é a direção. O que não fizer mais sentido do que já foi fe
 - [x] Botão e rolagem com o mesmo efeito (09/12/2026, decisão do Elias): "Begin the journey" e "Start the journey" andam como um gesto de rolagem (`data-journey-next`, `docs/arquitetura.md`, "Ritmo", item 11). A Start ganhou um segundo beat: o astronauta gira até ficar de frente para a torre de lançamento e caminha até a borda do platô enquanto as palavras saem e a tela escurece, tudo pelo progresso da cena (`src/start/walk.ts`, com testes). É um ponto de não retorno de 3,2 s: um gesto, ou o botão, toca a caminhada inteira, e rolar para cima rebobina. Antes o botão fazia uma caminhada pelo relógio (para a esquerda, e de costas no começo, porque ele andava antes de terminar de girar) e cortava para `#horizon`, enquanto a rolagem voava direto para Saturno. O próximo gesto voa para Saturno, que abre no escuro.
 - [x] Earth departure (05b, 11/12/2026): a nave de anel deixa a órbita próxima da Terra entre a caminhada e Saturno, em três beats calmos, sem quest. A Terra em WebGL com o Blue Marble da NASA (mapa só na jornada, com orçamento e still), a nave da Horizon, o letterbox do Ato I começando aqui (só no desktop). Ver `docs/cenas/earth-departure.md`. Falta medir num iPhone real.
 
+### Nova ordem proposta (revisão de direção de arte de 12/12/2026)
+
+A revisão de 12/12 (montagem e direção de arte sobre a main `9363e2c`) mostrou que o viajante se perde nas passagens: some na costa, perde a silhueta entre os planetas e, na queda, a própria tela encolhe. A proposta é mexer na ordem antes de pedir mais detalhe. Os quatro bugs graves da revisão (a queda Horizon ↔ The Fall como cartão, o CRT deformado na volta, os dois convites na volta e o The Fall sem GPU) vão numa PR própria e não entram aqui. O roadmap (#75) continua sendo a referência das issues; esta seção diz em que ordem atacá-las.
+
+1. **A continuidade do M5 antes de ampliar o M1.** Separar o lançamento de #48 do acabamento de #47: primeiro a entrada do astronauta, a ignição e a passagem 05 → 05b → 06 com a nave de #49; o céu em camadas e o mar (#47) vêm depois e deixam de bloquear o lançamento. A falsa largada (#50) pode esperar. Aceite comum: seguir o viajante sem ler uma palavra, na ida e na volta, no desktop e no celular. Nenhum download a mais na landing e nenhuma antecipação do WebGL.
+2. **O fim do M1 e a entrada do M2 viram uma prova de movimento.** #32, #34 e #35 compartilham câmera, velocidade e exposição antes de encomendar mais detalhe. Depois, aprovar uma única fresta habitável (#36) antes da multiplicação de salas (#38). O divisor de #40 é testado no próprio enquadramento do notebook de #39, com o gesto vertical livre. O fim (M4) continua antes das salas (M6 a M8), como decidido em `docs/viagem.md`.
+3. **#69 e #70 distribuídos por entrega, a partir de agora.** Em #26, o plano marca cada quadro como existente, provisório ou futuro. Cada transição guarda um trecho de ida e volta com scrollY, o tempo até reaparecer uma referência visual, o texto ativo e as barras. Isso se liga a #28 em aparelho real e inclui a renderização sem GPU, o movimento reduzido de #67 e o ensaio final de #68. A redação definitiva fica em #77, mas quando cada frase entra e sai já se corrige em cada entrega.
+
+Ordem resultante:
+
+```
+M0 (#26, #28) contínuo, com o registro de ida e volta por transição
+M5 parcial: #48 (lançamento) + #49 + 05 → 05b → 06      prova: seguir o viajante sem ler
+M1 #32 + M2 #34, #35 juntos                              prova de movimento
+M2 #36 (uma fresta) > M3 #38 > #39 com #40
+M4 > M6 > M7 > M8, M6 > M9
+#47 e #50 quando o lançamento estiver aprovado
+M10 fecha o que sobrar de #67, #68, #69, #70 e #77
+```
+
+Na produção, cada passagem pode ganhar uma montagem curta fora do site antes do código (ritmo contido e acelerado, vista ao contrário, congelada a cada parada). Nada de vídeo embarcado na landing.
+
 ## Fase 5 · A virada
 
 - [ ] The Click (com placeholders de vídeo até os clipes existirem).
