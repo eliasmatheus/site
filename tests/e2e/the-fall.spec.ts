@@ -154,6 +154,47 @@ test.describe('the fall', () => {
     await expect(scene(page).locator('[data-no-webgl]')).toBeHidden();
   });
 
+  test.describe('the cut into the fall', () => {
+    /** Scroll to a point of the flight from the Horizon into The fall (0 to 1). */
+    const flight = async (page: Page, along: number) => {
+      const mode = ((await page.locator('[data-stage]').getAttribute('data-mode')) ??
+        'fly') as StageMode;
+      const tl = createTimeline(SCENES, MODE_CONFIG[mode]);
+      const y = Math.round((tl.starts[index] ?? 0) - (1 - along) * tl.config.step);
+      await page.evaluate((top) => {
+        window.scrollTo(0, top);
+        window.dispatchEvent(new Event('scroll'));
+      }, y);
+    };
+    const opacity = (page: Page, sel: string) =>
+      page.locator(sel).evaluate((e) => Number(getComputedStyle(e).opacity));
+
+    test('stopped halfway, both ways: all white with a thread of gold across it', async ({
+      page,
+    }) => {
+      await page.goto('/journey');
+      for (const along of [0.5, 0.95, 0.5]) {
+        await flight(page, along);
+        if (along !== 0.5) continue;
+        await expect.poll(() => opacity(page, '[data-stage-flash]')).toBe(1);
+        await expect.poll(() => opacity(page, '[data-stage-flash] .thread')).toBe(1);
+      }
+      // A quarter of the way the white is still coming up and the thread is not drawn yet.
+      await flight(page, 0.2);
+      await expect.poll(() => opacity(page, '[data-stage-flash] .thread')).toBe(0);
+    });
+
+    test('with reduced motion: no flash and no thread', async ({ browser }) => {
+      const ctx = await browser.newContext({ reducedMotion: 'reduce' });
+      const page = await ctx.newPage();
+      await page.goto('/journey');
+      await flight(page, 0.5);
+      await page.waitForTimeout(300);
+      await expect(page.locator('[data-stage-flash]')).toBeHidden();
+      await ctx.close();
+    });
+  });
+
   test.describe('still views on a slow or broken network', () => {
     const on = (page: Page) => scene(page).locator('[data-views] img[data-on]');
     /** The view on screen: which stop and cut, and whether it has its pixels. */
