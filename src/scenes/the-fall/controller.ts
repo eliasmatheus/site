@@ -14,6 +14,7 @@ import { createSettle } from '../settle';
 import type { SceneController } from '../registry';
 import { softwareGl } from '../software-gl';
 import { fallState, stillView } from './beats';
+import { createStills } from './stills';
 import type { Frame, World } from './world';
 
 const SIGNS = ['scroll', 'pointerdown', 'pointermove', 'wheel', 'touchstart', 'keydown'] as const;
@@ -55,34 +56,19 @@ const theFallScene: SceneController = ({ el, mode }) => {
   let stills = false;
   /** The visitor is in the scene: its still views may load. */
   let arrived = false;
-  let view = -1;
-  const pictures = new Map<number, HTMLImageElement>();
-
-  /** The view for a stop, fetched the first time it is needed. */
-  const picture = (i: number): HTMLImageElement => {
-    let img = pictures.get(i);
-    if (!img) {
-      img = document.createElement('img');
-      img.alt = '';
-      img.decoding = 'async';
-      const shape = el.clientWidth / Math.max(1, el.clientHeight) < 0.8 ? 'tall' : 'wide';
-      img.src = `/images/the-fall/stop-${i}-${shape}.webp`;
-      pictures.set(i, img);
-      views?.append(img);
-    }
-    return img;
-  };
+  /** The tall cut: the screen is narrower than 4:5 (a phone upright). */
+  const tall = window.matchMedia('(max-aspect-ratio: 4/5)');
+  const pictures = views ? createStills(views, () => showView()) : null;
   const showView = (): void => {
-    if (!stills || !arrived || !views) return;
-    const i = stillView(p);
-    if (i === view) return;
-    pictures.get(view)?.removeAttribute('data-on');
-    view = i;
-    picture(i).setAttribute('data-on', '');
+    if (!stills || !arrived) return;
+    pictures?.show(stillView(p), tall.matches ? 'tall' : 'wide');
   };
   const showStills = (): void => {
     stills = true;
     el.setAttribute('data-still', '');
+    // The pictures stand in: no word about what this machine cannot draw over them.
+    if (noWebgl) noWebgl.hidden = true;
+    tall.addEventListener('change', showView);
     showView();
   };
 
@@ -145,10 +131,7 @@ const theFallScene: SceneController = ({ el, mode }) => {
         last = null;
         run();
       })
-      .catch(() => {
-        if (noWebgl) noWebgl.hidden = false;
-        showStills();
-      });
+      .catch(showStills);
   };
 
   const free = (): void => {
