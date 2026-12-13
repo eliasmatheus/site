@@ -80,7 +80,7 @@ const theFallScene: SceneController = ({ el, mode }) => {
     view = i;
     picture(i).setAttribute('data-on', '');
   };
-  const useStills = (): void => {
+  const showStills = (): void => {
     stills = true;
     el.setAttribute('data-still', '');
     showView();
@@ -131,7 +131,7 @@ const theFallScene: SceneController = ({ el, mode }) => {
   const build = (): void => {
     if (!live || world || !slot) return;
     if (softwareGl()) {
-      useStills();
+      showStills();
       return;
     }
     fetchCode();
@@ -147,7 +147,7 @@ const theFallScene: SceneController = ({ el, mode }) => {
       })
       .catch(() => {
         if (noWebgl) noWebgl.hidden = false;
-        useStills();
+        showStills();
       });
   };
 
