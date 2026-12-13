@@ -132,6 +132,12 @@ export function createEngine(opts: EngineOptions): Engine {
   /** Where the journey starts in the document (0 when it is the whole page). */
   let origin = 0;
   let inView: boolean | undefined;
+  /**
+   * Going back up out of the journey to the door (entry only): from the first frame above the
+   * journey until the door is whole again, or the visitor is back in. The first scene's words
+   * and its way in go before the door comes back, so there is only ever one way on.
+   */
+  let leaving = false;
   /** The scene that owns the page's one WebGL context (src/engine/renderers.ts), or -1. */
   let live = -1;
   const gl = placements.map((s) => s.gl === true);
@@ -200,6 +206,11 @@ export function createEngine(opts: EngineOptions): Engine {
       stage.style.visibility = fade > 0 ? '' : 'hidden';
       // Layers set their own pointer-events, so the whole stage opts out while it fades in.
       stage.toggleAttribute('data-entering', fade < 1);
+      if (fade < 1 && inView === true) leaving = true;
+      else if (fade >= 1 || fade <= 0) leaving = false;
+      stage.toggleAttribute('data-leaving', leaving);
+      // Nothing on the stage takes focus or a tap while the door comes back.
+      stage.inert = leaving;
       shown = fade >= 1;
     }
     if (shown !== inView) {

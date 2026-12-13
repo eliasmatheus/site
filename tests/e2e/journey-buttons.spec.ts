@@ -237,6 +237,43 @@ test.describe('Start the journey', () => {
   });
 });
 
+test.describe('back up to the door', () => {
+  test('one way on: the first frame words and its way in go before the door comes back', async ({
+    page,
+  }, info) => {
+    test.setTimeout(240_000);
+    await withoutWebGl(page);
+    const touch = info.project.use.hasTouch === true;
+    await page.goto('/');
+    await page.locator('#door').scrollIntoViewIfNeeded();
+    const [first] = await stopsFor(page);
+    const stage = page.locator('[data-stage]');
+    // In the journey first, on its first frame.
+    await jumpTo(page, first ?? 0);
+    await expect(stage).not.toHaveAttribute('data-entering', '');
+    await expect.poll(() => shows(page, 'a.start'), { timeout: 30_000 }).toBeGreaterThan(0.9);
+    // Then back up, stopping halfway while the door comes back.
+    const h = await page.evaluate(() => innerHeight);
+    await jumpTo(page, (first ?? 0) - Math.round(h * 0.3));
+    await expect(stage).toHaveAttribute('data-leaving', '');
+    await expect.poll(() => shows(page, '[data-scene="start"] .chapter')).toBe(0);
+    await expect.poll(() => shows(page, '[data-scene="start"] .who')).toBe(0);
+    expect(await shows(page, 'a.start')).toBe(0);
+    // Nothing on the stage takes focus or a tap; the door's way in does.
+    await page.locator('a.start').evaluate((a: HTMLElement) => a.focus());
+    expect(await page.evaluate(() => document.activeElement?.matches('a.start') ?? false)).toBe(
+      false,
+    );
+    expect(await shows(page, '#door a')).toBeGreaterThan(0);
+    expect(await takesClicks(page, '#door a')).toBe(true);
+    await press(page, 'Begin the journey', touch);
+    await expect.poll(() => scrollTop(page), { timeout: 60_000 }).toBe(first);
+    // Back in, the first frame's words are there again.
+    await expect(stage).not.toHaveAttribute('data-leaving', '');
+    await expect.poll(() => shows(page, 'a.start'), { timeout: 30_000 }).toBeGreaterThan(0.9);
+  });
+});
+
 test.describe('a flight between two scenes', () => {
   test('the scene in front takes the pointer while it shows, the middle included', async ({
     page,

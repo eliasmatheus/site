@@ -313,6 +313,18 @@ import '@fontsource-variable/fraunces';
     visibility: hidden;
   }
 
+  /*
+   * Back up to the landing's door (the stage's data-leaving, src/engine/engine.ts): the name
+   * card, the chapter and its way in go before the door comes back, so the door's own way in
+   * is the only one on screen.
+   */
+  :global(.stage[data-leaving]) .who,
+  :global(.stage[data-leaving]) .chapter,
+  :global(.stage[data-leaving]) .credit {
+    opacity: 0;
+    visibility: hidden;
+  }
+
   .screen::after {
     content: '';
     position: absolute;
