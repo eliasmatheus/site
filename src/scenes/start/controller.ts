@@ -6,20 +6,22 @@
  * next scene while it does. The render loop runs only while the layer is visible, and the
  * whole screen is torn down when the context goes to another scene (onFree), its last frame
  * left as a still. The scene's progress to its second stop is his walk to the launch tower
- * (src/start/main.ts); the words stepping aside and the screen going dark follow the same
- * progress in CSS (Start.astro). Until the painting draws, its plate stands in, the traveller
+ * (src/start/main.ts); the words stepping aside and the screen going dark follow his walk as
+ * shown, in CSS (Start.astro). Until the painting draws, its plate stands in, the traveller
  * painted on it in the 3D one's first pose (scripts/start-silhouette.mjs), so he is there from
  * the first frame. A visitor who scrolls on before the 3D one comes (the first time, while it
- * loads) still sees him turn: he starts from that pose and catches up with the scroll at the
- * autopilot's pace. Without WebGL, or with one drawn by the CPU, the painted plate stands still
- * behind the words.
+ * loads) still sees him turn: he waits in that pose, in the light, with the words; once the
+ * painting has faded in over the plate he turns and catches up with the scroll at the
+ * autopilot's pace, and the words and the light go with him. Gone from the scene before that,
+ * the visitor finds him where the scroll is when coming back. Without WebGL, or with one drawn
+ * by the CPU, the painted plate stands still behind the words, which follow the scroll.
  */
 import type { SceneController } from '../registry';
 import type { StartScreen } from '../../start/main';
 import { createGlSlot } from '../gl-slot';
 import { createSettle } from '../settle';
 import { softwareGl } from '../software-gl';
-import { catchUp } from '../../start/walk';
+import { HANDOFF_MS, catchUp } from '../../start/walk';
 
 /** How long the scene waits, owning the context, before it builds the painting (ms). */
 const SETTLE = 1200;
@@ -36,15 +38,39 @@ const startScene: SceneController = ({ el }) => {
   let timer = 0;
   /** Built once already: coming back, the still covers the rebuild until the flight settles. */
   let built = false;
-  /** He has been drawn once: from then on he is where the scroll is. */
-  let seen = false;
   const settle = createSettle();
   /** The scene's progress: his walk, for a screen built later too. */
   let progress = 0;
-  /** Where he is on his walk while he catches up with `progress`, or -1 when he is with it. */
-  let shown = -1;
+  /**
+   * Where he is shown on his walk while he is behind the scroll, or -1 when he is with it.
+   * The first time, until his first frame, he stands in the plate's pose (0); then he catches
+   * up. With reduced motion he is always with the scroll.
+   */
+  let shown = matchMedia('(prefers-reduced-motion: reduce)').matches ? -1 : 0;
   let raf = 0;
+  let handoff = 0;
+  /**
+   * The walk as shown: his pose, and with it the words stepping aside and the dark (--walk
+   * over the scroll's --p in Start.astro), so he never turns in the dark or after the words.
+   */
+  const apply = (): void => {
+    const w = shown < 0 ? progress : shown;
+    screen?.walk(w);
+    // Once the words have stepped aside, their links go too (they fade out in CSS).
+    el.toggleAttribute('data-walked', w > 0.25);
+    if (shown < 0) el.style.removeProperty('--walk');
+    else el.style.setProperty('--walk', shown.toFixed(4));
+  };
+  /** He is with the scroll from now on: no walk played later. */
+  const release = (): void => {
+    cancelAnimationFrame(raf);
+    clearTimeout(handoff);
+    raf = handoff = 0;
+    shown = -1;
+    apply();
+  };
   const followScroll = (): void => {
+    handoff = 0;
     let last = performance.now();
     const step = (now: number): void => {
       raf = 0;
@@ -53,37 +79,38 @@ const startScene: SceneController = ({ el }) => {
       shown = catchUp(shown, progress, now - last);
       last = now;
       if (shown >= progress) shown = -1;
-      screen?.walk(shown < 0 ? progress : shown);
+      apply();
       if (shown >= 0 && screen) raf = requestAnimationFrame(step);
     };
     raf = requestAnimationFrame(step);
   };
+  const still = (): void => {
+    stillForGood = true;
+    el.setAttribute('data-still', '');
+    release();
+  };
   const mount = (): void => {
     if (screen || stillForGood || !live || !module || !slot) return;
     if (softwareGl()) {
-      stillForGood = true;
-      el.setAttribute('data-still', '');
+      still();
       return;
     }
     void module.then(({ mountStart }) => {
       if (screen || !live) return;
-      // The first time, the scroll may move on while he loads: he waits in the plate's pose and,
-      // from his first frame, catches up with it (at once, with reduced motion).
-      const first = !seen && !matchMedia('(prefers-reduced-motion: reduce)').matches;
-      shown = first ? 0 : -1;
       screen = mountStart(el, () => {
-        seen = true;
         slot.drawn();
-        if (shown >= 0) followScroll();
+        if (shown < 0) return;
+        // Gone on before he came: he is simply where the scroll is. Here: he fades in over the
+        // plate in its pose, then turns.
+        if (!visible) release();
+        else if (!raf && !handoff) handoff = window.setTimeout(followScroll, HANDOFF_MS);
       });
       if (!screen) {
-        shown = -1;
-        stillForGood = true;
-        el.setAttribute('data-still', '');
+        still();
         return;
       }
       built = true;
-      screen.walk(shown >= 0 ? 0 : progress);
+      apply();
       if (!visible) screen.hide();
     });
   };
@@ -107,27 +134,26 @@ const startScene: SceneController = ({ el }) => {
       live = false;
       clearTimeout(timer);
       settle.cancel();
-      cancelAnimationFrame(raf);
-      raf = 0;
-      shown = -1;
+      // Halfway through catching up, he goes to where the scroll is.
+      if (raf || handoff) release();
       screen?.destroy((drew) => slot?.free(drew));
       screen = null;
     },
     onProgress(p) {
       progress = p;
-      // Once the words have stepped aside, their links go too (they fade out in CSS).
-      el.toggleAttribute('data-walked', p > 0.25);
-      // Catching up (or waiting for his first frame), he keeps his pace, unless the scroll went
-      // back behind him.
+      // Behind the scroll, he keeps his pace (and the words and the light keep his), unless
+      // the scroll went back behind him.
       if (shown >= 0 && p >= shown) return;
       shown = -1;
-      screen?.walk(p);
+      apply();
     },
     onShow() {
       visible = true;
       screen?.show();
     },
     onHide() {
+      // The visitor left the scene before he caught up: no walk is played for no one later.
+      if (visible && shown >= 0) release();
       visible = false;
       screen?.hide();
     },

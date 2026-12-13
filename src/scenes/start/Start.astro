@@ -314,13 +314,15 @@ import '@fontsource-variable/fraunces';
 
   /*
    * The game begins: the words step aside for him as he turns to the tower, then the screen
-   * goes dark while he walks. Both follow the scene's progress to its second stop (--p), so
-   * they play back on the way up. Without JS there is no --p: all words, no dark.
+   * goes dark while he walks. Both follow his walk: the scene's progress to its second stop
+   * (--p), so they play back on the way up, or while he is behind it (his model still loading,
+   * then catching up), where he is shown (--walk, the controller). Without JS there is
+   * neither: all words, no dark.
    */
   .who,
   .chapter,
   .credit {
-    opacity: clamp(0, calc(1 - var(--p, 0) * 4), 1);
+    opacity: clamp(0, calc(1 - var(--walk, var(--p, 0)) * 4), 1);
   }
 
   .screen[data-walked] .who,
@@ -346,7 +348,7 @@ import '@fontsource-variable/fraunces';
     position: absolute;
     inset: 0;
     background: #05070d;
-    opacity: calc(clamp(0, calc((var(--p, 0) - 0.55) / 0.45), 1) * 0.7);
+    opacity: calc(clamp(0, calc((var(--walk, var(--p, 0)) - 0.55) / 0.45), 1) * 0.7);
     pointer-events: none;
   }
 
