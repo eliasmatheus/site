@@ -87,3 +87,19 @@ export function fallState(p: number): FallState {
     retro: p < SAVE_AT ? 0 : p < MENU_AT ? 1 : 2,
   };
 }
+
+/**
+ * Without a GPU the shaft is a still (src/scenes/the-fall/controller.ts): one view per stop,
+ * from the title to the first computer, each with that stop's memory in sight
+ * (public/images/the-fall/, scripts/fall-stills.mjs).
+ */
+export const STILL_VIEWS: readonly number[] = FALL_STOPS.slice(0, GAPS.length + 2);
+
+/** The still view for a point of the scene: the one of the nearest stop. */
+export function stillView(p: number): number {
+  let best = 0;
+  STILL_VIEWS.forEach((s, i) => {
+    if (Math.abs(s - p) < Math.abs((STILL_VIEWS[best] ?? 0) - p)) best = i;
+  });
+  return best;
+}

@@ -5,6 +5,19 @@ import { createTimeline, scrollFor } from '../../src/engine/timeline';
 import { SCENES } from '../../src/scenes/registry';
 import { BOTTOM_AT, GAPS } from '../../src/scenes/the-fall/beats';
 
+/** WebGL drawn on the CPU, as a machine without a GPU reports it (src/scenes/software-gl.ts). */
+const softwareGpu = (page: Page) =>
+  page.addInitScript(() => {
+    for (const C of [WebGLRenderingContext, WebGL2RenderingContext]) {
+      const get = C.prototype.getParameter;
+      C.prototype.getParameter = function (this: WebGLRenderingContext, name: number) {
+        // UNMASKED_RENDERER_WEBGL
+        if (name === 0x9246) return 'SwiftShader';
+        return get.call(this, name) as unknown;
+      } as typeof get;
+    }
+  });
+
 const index = SCENES.findIndex((s) => s.id === 'the-fall');
 const scene = (page: Page) => page.locator('[data-scene="the-fall"]');
 
@@ -88,5 +101,34 @@ test.describe('the fall', () => {
     await expect(scene(page)).toHaveAttribute(software ? 'data-still' : 'data-ready', '', {
       timeout: 20_000,
     });
+  });
+
+  test('without a GPU, a still view of the shaft per stop, fetched only in the scene', async ({
+    page,
+  }) => {
+    await softwareGpu(page);
+    const fetched: string[] = [];
+    page.on('request', (r) => {
+      if (r.url().includes('/images/the-fall/')) fetched.push(r.url());
+    });
+    await page.goto('/journey');
+    await page.mouse.move(10, 10).catch(() => undefined);
+    // Not before the visitor is in the scene.
+    await page.goto('/journey#horizon');
+    await page.waitForTimeout(500);
+    expect(fetched).toEqual([]);
+    for (const [i, p] of [0.07, ...GAPS.map((g) => g.at), BOTTOM_AT].entries()) {
+      await at(page, p);
+      await expect(scene(page)).toHaveAttribute('data-still', '');
+      const view = scene(page).locator('[data-views] img[data-on]');
+      await expect(view).toHaveCount(1);
+      await expect(view).toHaveAttribute('src', new RegExp(`/stop-${i}-(wide|tall)\\.webp$`));
+      await expect
+        .poll(() => view.evaluate((img: HTMLImageElement) => img.naturalWidth))
+        .toBeGreaterThan(0);
+    }
+    // One view per stop, each once: the scene never builds 3D on the CPU.
+    expect(new Set(fetched).size).toBe(fetched.length);
+    await expect(scene(page)).not.toHaveAttribute('data-ready', '');
   });
 });

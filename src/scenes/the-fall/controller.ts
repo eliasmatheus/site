@@ -4,15 +4,16 @@
  * loads on the first sign of a visitor (scroll, pointer, touch or key), so it never weighs on
  * the first paint. The world is built only while the scene owns the page's one WebGL context
  * (onBuild) and torn down when it gives it back (onFree), leaving its last frame as a still.
- * Without WebGL, or with a software one, a still gradient stands in and the old computer
- * still opens.
+ * Without WebGL, or with a software one, nothing 3D is built: a still view of the shaft stands
+ * in, one per stop with its memory in sight, fetched only once the visitor is in the scene, and
+ * the old computer still opens.
  */
 import { theFall } from '../../content/the-fall';
 import { createGlSlot } from '../gl-slot';
 import { createSettle } from '../settle';
 import type { SceneController } from '../registry';
 import { softwareGl } from '../software-gl';
-import { fallState } from './beats';
+import { fallState, stillView } from './beats';
 import type { Frame, World } from './world';
 
 const SIGNS = ['scroll', 'pointerdown', 'pointermove', 'wheel', 'touchstart', 'keydown'] as const;
@@ -25,6 +26,7 @@ const theFallScene: SceneController = ({ el, mode }) => {
   const glimpseText = q<HTMLElement>('[data-glimpse-text]');
   const retro = q<HTMLElement>('[data-retro]');
   const noWebgl = q<HTMLElement>('[data-no-webgl]');
+  const views = q<HTMLElement>('[data-views]');
   const still = mode === 'fade';
   const coarse = window.matchMedia('(pointer: coarse)').matches;
 
@@ -49,6 +51,40 @@ const theFallScene: SceneController = ({ el, mode }) => {
   let screen = -1;
   let hole = -1;
   const look = { x: 0, y: 0, tx: 0, ty: 0 };
+  /** No 3D here (a CPU WebGL, or none): the still views stand in. */
+  let stills = false;
+  /** The visitor is in the scene: its still views may load. */
+  let arrived = false;
+  let view = -1;
+  const pictures = new Map<number, HTMLImageElement>();
+
+  /** The view for a stop, fetched the first time it is needed. */
+  const picture = (i: number): HTMLImageElement => {
+    let img = pictures.get(i);
+    if (!img) {
+      img = document.createElement('img');
+      img.alt = '';
+      img.decoding = 'async';
+      const shape = el.clientWidth / Math.max(1, el.clientHeight) < 0.8 ? 'tall' : 'wide';
+      img.src = `/images/the-fall/stop-${i}-${shape}.webp`;
+      pictures.set(i, img);
+      views?.append(img);
+    }
+    return img;
+  };
+  const showView = (): void => {
+    if (!stills || !arrived || !views) return;
+    const i = stillView(p);
+    if (i === view) return;
+    pictures.get(view)?.removeAttribute('data-on');
+    view = i;
+    picture(i).setAttribute('data-on', '');
+  };
+  const useStills = (): void => {
+    stills = true;
+    el.setAttribute('data-still', '');
+    showView();
+  };
 
   const onPointer = (e: PointerEvent): void => {
     if (e.pointerType !== 'mouse') return;
@@ -95,7 +131,7 @@ const theFallScene: SceneController = ({ el, mode }) => {
   const build = (): void => {
     if (!live || world || !slot) return;
     if (softwareGl()) {
-      el.setAttribute('data-still', '');
+      useStills();
       return;
     }
     fetchCode();
@@ -111,6 +147,7 @@ const theFallScene: SceneController = ({ el, mode }) => {
       })
       .catch(() => {
         if (noWebgl) noWebgl.hidden = false;
+        useStills();
       });
   };
 
@@ -138,6 +175,10 @@ const theFallScene: SceneController = ({ el, mode }) => {
     onRest() {
       settle.rest();
     },
+    onEnter() {
+      arrived = true;
+      showView();
+    },
     onFree() {
       live = false;
       settle.cancel();
@@ -159,6 +200,7 @@ const theFallScene: SceneController = ({ el, mode }) => {
     },
     onProgress(progress) {
       p = progress;
+      showView();
       const s = fallState(p);
       if (intro) intro.style.opacity = s.intro.toFixed(3);
       if (s.glimpse !== glimpseAt) {

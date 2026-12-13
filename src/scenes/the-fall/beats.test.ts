@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FALL_STOPS, fallState, GAPS } from './beats';
+import { BOTTOM_AT, FALL_STOPS, fallState, GAPS, STILL_VIEWS, stillView } from './beats';
 
 describe('stops', () => {
   it('rest on the title, each memory, the first computer and its three screens', () => {
@@ -11,5 +11,23 @@ describe('stops', () => {
       [1, 1],
       [1, 2],
     ]);
+  });
+});
+
+describe('still views (no GPU)', () => {
+  it('one per stop from the title to the first computer, each stop on its own', () => {
+    expect(STILL_VIEWS).toHaveLength(GAPS.length + 2);
+    expect(STILL_VIEWS.at(-1)).toBe(BOTTOM_AT);
+    expect(STILL_VIEWS.map(stillView)).toEqual(STILL_VIEWS.map((_, i) => i));
+  });
+
+  it('keeps the first computer through the old screen, and the title before it', () => {
+    expect(stillView(0)).toBe(0);
+    expect(stillView(1)).toBe(GAPS.length + 1);
+    // Each memory's view is the one its stop names: view i + 1 for memory i.
+    GAPS.forEach((g, i) => {
+      expect(stillView(g.at)).toBe(i + 1);
+      expect(fallState(g.at).glimpse).toBe(i);
+    });
   });
 });
