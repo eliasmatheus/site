@@ -5,7 +5,8 @@
  * blinking, mist drifting in the valley, the sea glinting, the leaves in the wind.
  *
  * Query, in development and the lab only: ?still (one frame, for screenshots), ?t=4 (time of
- * the still), ?par=0 (no parallax).
+ * the still), ?par=0 (no parallax), ?silhouette (only the traveller, on a clear canvas, in the
+ * painting's own frame: scripts/start-silhouette.mjs makes the waiting plate's traveller of it).
  */
 import * as THREE from 'three';
 import { createSky, equatorialToLocal, framedSky } from '../lab/earth/sky';
@@ -146,12 +147,14 @@ const MIXAMO = !params.has('model') || MODEL.includes('mixamo');
 /** Ground speed of the Stride clip, m/s (bind.py prints it). */
 const STRIDE = 1.27;
 const HERO_3D = !P.dir.endsWith('/painted') && params.get('hero') !== 'paint';
+/** Only the traveller, the painting's pixel for pixel (see the query above). */
+const SILHOUETTE = params.has('silhouette');
 
 const FRAGMENT = (lights: number): string => `
 precision highp float;
 uniform sampler2D uBg, uHero, uFg, uMasks, uStars, uHero3D, uWater, uFoam, uFlow;
 uniform float uSea;
-uniform float uUse3D, uHeroExp, uPaint;
+uniform float uUse3D, uHeroExp, uPaint, uOnlyHero;
 uniform vec2 uHeroRes;
 uniform vec2 uFeet;
 uniform vec2 uRes;
@@ -272,7 +275,8 @@ void main() {
   float tw = 0.65 + 0.7 * n2(gl_FragCoord.xy * 0.35 + vec2(uTime * 2.3, uTime * 1.7));
   col += pow(clamp(stars, 0.0, 1.0), vec3(1.0 / 2.2)) * starMask * tw;
 
-  // 2. The traveller.
+  // 2. The traveller (what he adds, premultiplied, kept for ?silhouette).
+  vec4 heroOut = vec4(0.0);
   vec2 heroImg = toImg(screen, uFront, uFront.w);
   if (uUse3D > 0.5) {
     // Rendered in the painting's own frame: linear light, filmic curve, then sRGB.
@@ -302,6 +306,7 @@ void main() {
         // Into the painting's air: warmer, the blacks lifted a little towards the dusk.
         c = c * vec3(1.0, 0.93, 0.86) + vec3(0.035, 0.025, 0.04) * (1.0 - c);
         col = col * (1.0 - h.a) + c * h.a;
+        heroOut = vec4(c * h.a, h.a);
       }
     }
   } else {
@@ -326,6 +331,11 @@ void main() {
     // On a tall screen the tree would be cut by the painting's top: let it fade first.
     f *= mix(1.0, smoothstep(480.0, 560.0, fgImg.y), uTopFade);
     col = col * (1.0 - f.a) + f.rgb;
+    heroOut *= 1.0 - f.a;
+  }
+  if (uOnlyHero > 0.5) {
+    gl_FragColor = heroOut;
+    return;
   }
 
   // Finish: a soft vignette and a fine grain.
@@ -378,8 +388,12 @@ function start(
   const life = new AbortController();
   const signal = life.signal;
   let disposed = false;
-  const pixelRatio = Math.min(devicePixelRatio, 2);
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false });
+  const pixelRatio = SILHOUETTE ? 1 : Math.min(devicePixelRatio, 2);
+  const renderer = new THREE.WebGLRenderer({
+    canvas,
+    antialias: false,
+    ...(SILHOUETTE && { alpha: true, preserveDrawingBuffer: true }),
+  });
   renderer.setPixelRatio(pixelRatio);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -458,6 +472,7 @@ function start(
     uUse3D: { value: HERO_3D ? 1 : 0 },
     uHeroExp: { value: num('hexp', 0.78) },
     uPaint: { value: num('hpaint', 1) },
+    uOnlyHero: { value: SILHOUETTE ? 1 : 0 },
     uHeroRes: { value: hero3D.size },
     uFeet: { value: new THREE.Vector2(P.heroX, IH) },
   };
@@ -479,8 +494,8 @@ function start(
   /** Depth of the nearest layer, in device px of parallax at full tilt. */
   let reach = 0;
   const resize = (): void => {
-    const w = canvas.clientWidth;
-    const h = canvas.clientHeight;
+    const w = SILHOUETTE ? IW : canvas.clientWidth;
+    const h = SILHOUETTE ? IH : canvas.clientHeight;
     renderer.setSize(w, h, false);
     const W = w * pixelRatio;
     const H = h * pixelRatio;
@@ -493,7 +508,7 @@ function start(
     reach = (tall ? 6 : 10) * pixelRatio;
     if (!tall) {
       // Cover, with a little overscan for the parallax.
-      const s = Math.max(W / IW, H / IH) * 1.03;
+      const s = SILHOUETTE ? 1 : Math.max(W / IW, H / IH) * 1.03;
       const ox = (W - IW * s) / 2;
       const oy = (H - IH * s) / 2;
       uniforms.uLand.value.set(ox, oy, s, 0.45);
@@ -651,6 +666,7 @@ function start(
     prev = now;
     if (!drawn) {
       drawn = true;
+      if (SILHOUETTE) root.dataset['silhouette'] = canvas.toDataURL('image/png');
       onFirstFrame?.();
     }
     root.dataset['ready'] = '';
