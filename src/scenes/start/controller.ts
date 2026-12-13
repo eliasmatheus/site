@@ -84,6 +84,8 @@ const startScene: SceneController = ({ el }) => {
     };
     raf = requestAnimationFrame(step);
   };
+  // Waiting for him from the start, the words and the light wait too.
+  apply();
   const still = (): void => {
     stillForGood = true;
     el.setAttribute('data-still', '');
