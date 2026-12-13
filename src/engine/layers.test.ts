@@ -112,3 +112,53 @@ describe('fade mode (reduced motion)', () => {
     expect(layerStyle(tl, 0.6, 1, 'fade').interactive).toBe(true);
   });
 });
+
+describe('a dissolve (a scene with dissolve)', () => {
+  const dl = createTimeline(
+    [
+      { id: 'a', stops: [0, 1], x: 0, y: 0 },
+      { id: 'b', stops: [0, 1], x: 0, y: 0, dissolve: true },
+      { id: 'c', stops: [0, 1], x: 0, y: 0 },
+    ],
+    { step: 1000, zStep: 3000 },
+  );
+
+  for (const mode of ['fly', 'stack', 'fade'] as const) {
+    it(`${mode}: both scenes stay full screen, never a card, in and out`, () => {
+      for (const f of [0.1, 0.3, 0.5, 0.7, 0.9, 1.2, 1.5, 1.8]) {
+        const a = Math.floor(f);
+        for (const j of [a, a + 1]) {
+          const s = layerStyle(dl, f, j, mode);
+          expect(s.transform, `${mode} f ${f} j ${j}`).toBe('none');
+          expect(s.radius).toBe(0);
+          expect(s.filter).toBe('none');
+        }
+        // The one behind is there all along.
+        expect(layerStyle(dl, f, a + 1, mode).opacity).toBe(1);
+      }
+      // In: the scene before fades to the dissolving scene's dark by the middle.
+      expect(layerStyle(dl, 0.25, 0, mode).opacity).toBe(0.5);
+      expect(layerStyle(dl, 0.5, 0, mode).visible).toBe(false);
+      // Out: the dissolving scene stays whole while it goes dark, then gives way.
+      expect(layerStyle(dl, 1.3, 1, mode).opacity).toBe(1);
+      expect(layerStyle(dl, 1.75, 1, mode).opacity).toBe(0.5);
+      // Exactly one takes clicks.
+      expect(layerStyle(dl, 0.2, 0, mode).interactive).toBe(true);
+      expect(layerStyle(dl, 0.2, 1, mode).interactive).toBe(false);
+      expect(layerStyle(dl, 0.7, 0, mode).interactive).toBe(false);
+      expect(layerStyle(dl, 0.7, 1, mode).interactive).toBe(true);
+    });
+  }
+
+  it('flights between other scenes still fly', () => {
+    const plain = createTimeline(
+      [
+        { id: 'a', stops: [0], x: 0, y: 0 },
+        { id: 'b', stops: [0], x: 0, y: 0 },
+        { id: 'c', stops: [0], x: 0, y: 0, dissolve: true },
+      ],
+      { step: 1000, zStep: 3000 },
+    );
+    expect(layerStyle(plain, 0.5, 1, 'fly').transform).not.toBe('none');
+  });
+});

@@ -29,6 +29,7 @@ import { departureFragment, HOLE_FRAGMENT, LAYER_SAMPLERS, UNIFORMS, VERTEX } fr
 import { loadTunnelLayers } from './layers';
 import { createQualityControl, type Quality } from './quality';
 import { createStarfield } from './starfield';
+import { drawShip } from '../ship';
 import { DEFAULT_TITLE, mouthFor, wormAt, wormSpot, type TitleBox } from './worm';
 
 type Uniform = (typeof UNIFORMS)[number];
@@ -681,69 +682,6 @@ function buildRenderer(
   };
 }
 
-/**
- * The ship, drawn small and simple: an original crewed ship, a ring that turns to give its
- * crew gravity (the old rotating-wheel idea), four spokes to a hub, and a spine through the
- * hub with the drive at one end. Seen a little edge-on, lit from the Sun's side.
- */
-function drawShip(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  r: number,
-  lx: number,
-  ly: number,
-): void {
-  if (r < 0.5) return;
-  const lit = Math.hypot(lx, ly) > 1e-3 ? Math.atan2(-ly, lx) : 0;
-  const tilt = 0.55;
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.rotate(-0.2);
-  const shade = (a: number): string => {
-    const k = 0.45 + 0.55 * Math.max(0, Math.cos(a - lit));
-    const v = Math.round(110 + 135 * k);
-    return `rgb(${v},${v - 4},${v - 12})`;
-  };
-  // The spine, through the hub, the drive glowing faintly at its far end.
-  ctx.strokeStyle = 'rgb(150,148,142)';
-  ctx.lineWidth = Math.max(0.8, r * 0.1);
-  ctx.beginPath();
-  ctx.moveTo(0, -r * 0.55);
-  ctx.lineTo(0, r * 0.75);
-  ctx.stroke();
-  ctx.fillStyle = 'rgba(170,200,255,0.55)';
-  ctx.beginPath();
-  ctx.arc(0, r * 0.8, Math.max(0.6, r * 0.09), 0, Math.PI * 2);
-  ctx.fill();
-  // Four spokes.
-  ctx.lineWidth = Math.max(0.5, r * 0.05);
-  for (let i = 0; i < 4; i++) {
-    const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
-    ctx.strokeStyle = shade(a);
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.lineTo(Math.cos(a) * r * 0.9, Math.sin(a) * r * 0.9 * tilt);
-    ctx.stroke();
-  }
-  // The ring, a continuous band, in segments so the lit side is brighter.
-  ctx.lineWidth = Math.max(0.8, r * 0.16);
-  for (let i = 0; i < 24; i++) {
-    const a0 = (i / 24) * Math.PI * 2;
-    const a1 = ((i + 1.05) / 24) * Math.PI * 2;
-    ctx.strokeStyle = shade((a0 + a1) / 2);
-    ctx.beginPath();
-    ctx.ellipse(0, 0, r, r * tilt, 0, a0, a1);
-    ctx.stroke();
-  }
-  // The hub.
-  ctx.fillStyle = shade(lit);
-  ctx.beginPath();
-  ctx.arc(0, 0, Math.max(0.8, r * 0.16), 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
-}
-
 /** The picture held still this long (s): the page is at rest, not between two frames of a glide. */
 const IDLE_S = 0.3;
 
@@ -1087,9 +1025,10 @@ const horizonScene: SceneController = ({ el, mode }) => {
             : p < atQ((ARRIVE_END + ORBIT_Q) / 2)
               ? 'hole'
               : 'disk';
-      // The planet's shots are cutscenes; the way out to the wormhole is the visitor's own.
+      // Act I is a film from the Earth departure on (keyframes 05b to 08): cinema bars from the
+      // first stop, the same as the Earth's, until the plunge into the tunnel (09), first person.
       const f = horizonFrame(p, size.w / Math.max(1, size.h));
-      el.toggleAttribute('data-cutscene', !reduce && f.shot2 < UNDER_END && f.planet > 0.5);
+      el.toggleAttribute('data-cutscene', !reduce && p < MOUTH_AT);
       // The still planet follows the film: dark first, then the planet comes up with the dawn,
       // as the shader draws it (planet times dawn). A still lit at the first stop would go dark
       // when the shader took over and come back on the next gesture.

@@ -12,7 +12,7 @@ test.describe('the first frame', () => {
     await expect(scene.getByRole('heading', { name: 'To the stars' })).toBeVisible();
     await expect(scene.getByRole('link', { name: 'Start the journey' })).toHaveAttribute(
       'href',
-      '#horizon',
+      '#earth',
     );
     await expect(scene.getByRole('link', { name: 'See the work →' })).toHaveAttribute('href', '/');
     expect(
@@ -31,7 +31,9 @@ test.describe('the first frame', () => {
 test.describe('the first frame with reduced motion', () => {
   test.use({ reducedMotion: 'reduce' });
 
-  test('Start cuts to the end of his walk, and the next gesture to Saturn', async ({ page }) => {
+  test('Start cuts to the end of his walk, and the next gesture to the Earth from orbit', async ({
+    page,
+  }) => {
     await page.goto('/journey');
     const words = page.getByRole('heading', { name: 'To the stars' });
     await page.getByRole('link', { name: 'Start the journey' }).click();
@@ -39,7 +41,7 @@ test.describe('the first frame with reduced motion', () => {
     await expect(words).toBeHidden();
     expect(await active(page)).toBe('start');
     await page.keyboard.press('ArrowDown');
-    await expect.poll(() => active(page)).toBe('horizon');
-    await expect(page).toHaveURL(/#horizon$/);
+    await expect.poll(() => active(page)).toBe('earth');
+    await expect(page).toHaveURL(/#earth$/);
   });
 });

@@ -16,6 +16,7 @@ Tempo de leitura pensado para quem só rola, sem parar nas quests. "Work →" co
 
 | # | Momento | O que já existe | O que falta |
 | --- | --- | --- | --- |
+| 0b | **A partida da Terra (05b, 11/12/2026).** Depois da largada, a nave de anel deixa a órbita próxima, o Brasil embaixo. Um respiro sem quest; abre as barras de cinema no desktop. Ver `docs/cenas/earth-departure.md`. | Feito | |
 | 1 | **O planeta contra a luz (decidido: entra).** Um gigante gasoso com anéis, no estilo de Saturno, iluminado por trás, flare da estrela. O scroll faz o pan até o planeta ficar no centro (o flare muda com ele); daí zoom, os anéis na horizontal e o voo por baixo deles, até passar o planeta. "The long version starts far from here." | Feito (PR da partida) | |
 | 2 | **O wormhole aparece aos poucos.** Passado o planeta, um ponto minúsculo cresce. Pouca luz no começo, mais informação conforme chega perto; as estrelas da borda viram flashes finos. | A esfera do wormhole (galáxia dentro, borda, lente) | Revelação gradual, aproximação de lado, flashes na borda |
 | 3 | **Dentro.** O cilindro corre na nossa direção, vistos de perto da borda, lente grande-angular. A parede ondula, flashes, chacoalho, alarmes. É o **ponto de não retorno** (ver decisões). | O túnel de faíscas, o tranco | Parede curva, chacoalho, alarmes, a câmera fora do centro |

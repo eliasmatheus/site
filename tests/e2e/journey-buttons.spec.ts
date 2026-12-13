@@ -197,11 +197,11 @@ test.describe('Start the journey', () => {
     expect(path.filter((y) => y > (first ?? 0) && y < (walked ?? 0)).length).toBeGreaterThan(5);
     await expect(page.getByRole('heading', { name: 'To the stars' })).toBeHidden();
     await expect(page).toHaveURL(/\/journey$/);
-    // The next gesture flies on to Saturn, as a scroll would.
+    // The next gesture flies on to the Earth from orbit, as a scroll would.
     await page.keyboard.press('ArrowDown');
     await expect
       .poll(() => page.locator('[data-stage]').getAttribute('data-active'), { timeout: 60_000 })
-      .toBe('horizon');
+      .toBe('earth');
   });
 
   test('a wheel gesture on the first frame lands where the button does', async ({ page }, info) => {
@@ -245,14 +245,14 @@ test.describe('a flight between two scenes', () => {
     await withoutWebGl(page);
     await page.goto('/journey');
     await expect(page.locator('[data-stage]')).toHaveAttribute('data-active', 'start');
-    // From the end of the Start's walk to the Horizon's first stop: the camera flies.
-    const [, walked, horizon] = await stopsFor(page);
+    // From the end of the Start's walk to the Earth departure's first stop: the camera flies.
+    const [, walked, earth] = await stopsFor(page);
     const from = walked ?? 0;
-    const span = (horizon ?? 0) - from;
+    const span = (earth ?? 0) - from;
     let checked = 0;
     for (let k = 1; k < 10; k++) {
       const y = from + Math.round((span * k) / 10);
-      const front = k <= 5 ? 'start' : 'horizon';
+      const front = k <= 5 ? 'start' : 'earth';
       await jumpTo(page, y);
       // The engine applies the jump on its next frame, which a slow runner (WebKit drawing on
       // the CPU) can take a while to reach: wait for it rather than for a fixed time.

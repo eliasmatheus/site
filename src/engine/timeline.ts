@@ -34,6 +34,14 @@ export interface ScenePlacement {
    * them are only rested on the way back up.
    */
   autopilot?: readonly Autopilot[];
+  /**
+   * The flights into and out of this scene are a dissolve in place, full screen, in every
+   * staging mode: no card flying in depth, the two scenes still and full screen. The scene
+   * must be dark before its first stop and after its last: the one before it fades to that
+   * dark over the first half of the flight in; on the way out it stays whole while it goes
+   * dark itself, then gives way to the next one over the second half.
+   */
+  dissolve?: boolean;
 }
 
 export interface Autopilot {

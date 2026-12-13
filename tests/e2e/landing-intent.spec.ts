@@ -10,7 +10,7 @@ import { expect, test, type Page, type Request } from '@playwright/test';
  * layers too) and fonts.
  */
 const JOURNEY =
-  /three\.module|\/controller\.[^/]*\.js|\/main\.[^/]*\.js|\/models\/|\/images\/horizon|\/textures\/|cinzel/;
+  /three\.module|\/controller\.[^/]*\.js|\/main\.[^/]*\.js|\/models\/|\/images\/horizon|\/images\/earth|\/textures\/|cinzel/;
 
 const watch = (page: Page): string[] => {
   const seen: string[] = [];

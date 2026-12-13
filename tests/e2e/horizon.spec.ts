@@ -23,7 +23,15 @@ const scene = (page: Page) => page.locator('[data-scene="horizon"]');
 const at = async (page: Page, p: number) => {
   const mode = ((await page.locator('[data-stage]').getAttribute('data-mode')) ??
     'fly') as StageMode;
-  const y = Math.round(scrollFor(createTimeline(SCENES, MODE_CONFIG[mode]), index, p));
+  const tl = createTimeline(SCENES, MODE_CONFIG[mode]);
+  const y = Math.round(scrollFor(tl, index, p));
+  // The #horizon anchor sends the page to the scene's first stop on the engine's first frame
+  // (an instant scroll, engine.ts goToHash). A scroll made before that frame is overwritten by
+  // it, so wait for the page to be there first.
+  const first = Math.round(scrollFor(tl, index, horizon.stops[0] ?? 0));
+  await expect
+    .poll(() => page.evaluate(() => Math.round(window.scrollY)), { timeout: 30_000 })
+    .toBeGreaterThanOrEqual(first);
   await expect
     .poll(() =>
       page.evaluate((top) => {
