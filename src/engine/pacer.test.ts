@@ -99,6 +99,36 @@ const swipe = (w: Fake, px: number, frames = 12): void => {
   w.fire('touchend', { touches: [] });
 };
 
+/** Fingers on the glass, one touch per entry of `ys` (client y), all at the same x. */
+const fingers = (...ys: number[]) => ({
+  touches: ys.map((clientY, i) => ({ clientX: 120 + i * 150, clientY })),
+});
+
+/** A move of the fingers: whether the pacer kept it (prevented the browser's scroll). */
+const move = (w: Fake, ...ys: number[]): boolean => {
+  let held = false;
+  w.fire('touchmove', {
+    ...fingers(...ys),
+    cancelable: true,
+    preventDefault: () => {
+      held = true;
+    },
+  });
+  return held;
+};
+
+/** The path the button plays from `from`, every scroll position it writes. */
+const buttonPath = (from: number, to: number): number[] => {
+  const w = setup(from);
+  pacer?.next();
+  w.until(to);
+  const path = [...w.writes];
+  pacer?.destroy();
+  pacer = undefined;
+  vi.unstubAllGlobals();
+  return path;
+};
+
 // Stops in px: the walk (an autopilot), two plain stops, then the tunnel (another autopilot).
 const STOPS = [1000, 1600, 2200, 2800, 3400];
 const WALK: AutopilotSpan = { from: 1000, to: 1600, ms: 3200 };
@@ -133,6 +163,7 @@ describe('a swipe onto an autopilot is the button', () => {
       const buttonFrames = button.until(span.to);
       const buttonPath = [...button.writes];
       pacer?.destroy();
+      pacer = undefined;
       vi.unstubAllGlobals();
 
       const finger = setup(span.from);
@@ -141,7 +172,8 @@ describe('a swipe onto an autopilot is the button', () => {
       const fingerFrames = 12 + finger.until(span.to);
       expect(finger.y).toBe(span.to);
       // Set off once the finger pulled past the threshold, then the same run, frame by frame.
-      expect(Math.abs(fingerFrames - buttonFrames)).toBeLessThanOrEqual(12);
+      // (432 px over 12 frames crosses SWIPE_ON on the second, so it starts 2 frames in.)
+      expect(Math.abs(fingerFrames - buttonFrames)).toBeLessThanOrEqual(3);
       // The last few px round to the stop a little early: the run is its length, give or take.
       expect(Math.abs(buttonFrames * FRAME - span.ms)).toBeLessThan(6 * FRAME);
       expect(finger.writes.filter((y) => y !== span.from)).toEqual(
@@ -185,6 +217,101 @@ describe('a swipe onto an autopilot is the button', () => {
     w.until(WALK.from, 30);
     expect(w.y).toBe(WALK.from);
     expect(w.writes.filter((y) => y !== WALK.from)).toEqual([]);
+  });
+
+  it('a flick too short to set it off on the way sets it off on release, as the button', () => {
+    const path = buttonPath(WALK.from, WALK.to);
+    const w = setup(WALK.from);
+    // 30 px in 3 frames: under SWIPE_ON while it moves, fast enough to count on release.
+    swipe(w, 30, 3);
+    w.until(WALK.to);
+    expect(w.y).toBe(WALK.to);
+    expect(w.writes.filter((y) => y !== WALK.from)).toEqual(path.filter((y) => y !== WALK.from));
+  });
+
+  it('a cancelled touch presses nothing', () => {
+    for (const r of [false, true]) {
+      reduce = r;
+      const w = setup(TUNNEL.from);
+      // A fast 20 px pull (a flick on release), or 100 px with reduced motion, then the
+      // system takes the gesture.
+      w.fire('touchstart', fingers(700));
+      w.frame();
+      move(w, r ? 600 : 680);
+      w.fire('touchcancel', { touches: [] });
+      for (let i = 0; i < 60; i++) w.frame();
+      expect(w.y, r ? 'reduced' : 'motion').toBe(TUNNEL.from);
+      pacer?.destroy();
+      pacer = undefined;
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('a cancelled drag between plain stops glides back where it was', () => {
+    const w = setup(1600);
+    w.fire('touchstart', fingers(700));
+    w.frame();
+    move(w, 600);
+    expect(w.y).toBe(1700);
+    w.fire('touchcancel', { touches: [] });
+    w.until(1600);
+    expect(w.y).toBe(1600);
+  });
+
+  it('a second finger while it plays does not let the page scroll under the run', () => {
+    const w = setup(WALK.from);
+    w.fire('touchstart', fingers(700));
+    w.frame();
+    move(w, 600);
+    w.fire('touchstart', fingers(600, 650));
+    w.frame();
+    expect(move(w, 500, 550), 'two fingers').toBe(true);
+    // One up, the other still down and moving.
+    w.fire('touchend', fingers(500));
+    w.frame();
+    expect(move(w, 400), 'the finger left').toBe(true);
+    w.fire('touchend', { touches: [] });
+    w.until(WALK.to);
+    expect(w.y).toBe(WALK.to);
+    // Once the run is over and the fingers up, the next touch is a fresh swipe again.
+    w.fire('touchstart', fingers(150));
+    w.frame();
+    move(w, 250);
+    expect(w.y).toBe(WALK.to - 100);
+  });
+
+  it('a finger turned back before letting go rewinds, as a swipe up', () => {
+    const w = setup(WALK.from);
+    w.fire('touchstart', fingers(700));
+    w.frame();
+    // Hold at 40 px, set it off at 41, then back up past where it started.
+    move(w, 660);
+    expect(w.y).toBe(WALK.from);
+    move(w, 659);
+    for (let i = 0; i < 20; i++) {
+      w.frame();
+      move(w, 659 + i * 3);
+    }
+    for (let i = 0; i < 30; i++) w.frame();
+    w.fire('touchend', { touches: [] });
+    w.until(WALK.from);
+    expect(w.y).toBe(WALK.from);
+    expect(Math.max(...w.writes)).toBeGreaterThan(WALK.from);
+    for (let i = 0; i < 300; i++) w.frame();
+    expect(w.y, 'it stays rewound').toBe(WALK.from);
+  });
+
+  it('a finger that only slows down does not rewind', () => {
+    const w = setup(WALK.from);
+    w.fire('touchstart', fingers(700));
+    w.frame();
+    move(w, 500);
+    w.frame();
+    // Back 30 px: under SWIPE_ON, still the same push.
+    move(w, 530);
+    w.fire('touchend', { touches: [] });
+    w.until(WALK.to);
+    expect(w.y).toBe(WALK.to);
   });
 
   it('a swipe up on the way rewinds to the point', () => {
