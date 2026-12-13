@@ -9,6 +9,7 @@ import {
   atQ,
   DEPARTURE_END,
   GLOW_Q,
+  LAST_LINE,
   MOUTH_AT,
   ORBIT_Q,
   TUNNEL_END,
@@ -70,6 +71,27 @@ test.describe('horizon', () => {
     await expect(
       scene(page).getByRole('heading', { name: 'Past this line, there is only forward.' }),
     ).toBeVisible();
+  });
+
+  test('the last line sits high, in the shadow, clear of the instruments', async ({ page }) => {
+    await page.goto('/journey#horizon');
+    await at(page, LAST_LINE);
+    const line = scene(page).locator('[data-beat="3"]');
+    const hud = scene(page).locator('[data-hud]');
+    await expect(line).toHaveAttribute('data-on', '');
+    await expect(hud).toBeVisible();
+    // The bright gas fills the lower half: the whole line stays above the middle (the review
+    // of 13 Dec found it split over the shadow and the gas, centered).
+    const viewport = page.viewportSize();
+    const box = await line.boundingBox();
+    const panel = await hud.boundingBox();
+    if (!viewport || !box || !panel) throw new Error('The line and the instruments should show.');
+    expect(box.y + box.height).toBeLessThan(viewport.height * 0.5);
+    const beside = box.x + box.width <= panel.x;
+    const below = box.y >= panel.y + panel.height;
+    expect(beside || below).toBe(true);
+    // On a phone the alerts fold into the latest, so the line fits under the instruments.
+    await expect(hud.getByText('Signal lost')).toBeVisible();
   });
 
   test('the text paints before the shader, over a still ringed planet, not the black hole', async ({

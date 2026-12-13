@@ -8,14 +8,17 @@ import { SCENES } from '../../src/scenes/registry';
 // back (issue #30). Scrolling up on the way rewinds to the point, and nothing stops the visitor
 // from leaving: the Work link, the keyboard and the scroll bar work the whole time.
 
-/** The wormhole's tunnel (the Horizon's autopilot), in document px, as the engine places it. */
-const autopilot = async (page: Page) => {
+/**
+ * The wormhole's tunnel (the Horizon's autopilot), or with `walk` the Start's walk to the tower,
+ * in document px, as the engine places it.
+ */
+const autopilot = async (page: Page, walk = false) => {
   const mode = ((await page.locator('[data-stage]').getAttribute('data-mode')) ??
     'fly') as StageMode;
   const tl = createTimeline(SCENES, MODE_CONFIG[mode]);
   // The Start's walk is an autopilot too: pick the Horizon's, past the Horizon's first stop.
   const horizon = (tl.first[SCENES.findIndex((sc) => sc.id === 'horizon')] ?? 0) * tl.config.step;
-  const span = autopilotSpans(tl).find((a) => a.from >= horizon);
+  const span = autopilotSpans(tl).find((a) => (walk ? a.from < horizon : a.from >= horizon));
   if (!span) throw new Error('No autopilot in the journey.');
   return { from: Math.round(span.from), to: Math.round(span.to), ms: span.ms };
 };
@@ -121,6 +124,34 @@ const watchRewind = (page: Page) =>
       }),
   );
 
+/**
+ * The run from the point to its end took the autopilot's own time, with nothing dragged ahead
+ * and no stretch skipped: a gesture plays it as the button does.
+ */
+const expectPlayedWhole = async (page: Page, ap: { from: number; to: number; ms: number }) => {
+  const ys = await drawn(page);
+  // From the first frame past the point to the first one on its end (it rests there after).
+  const startAt = ys.findIndex(([y]) => y > ap.from + 2);
+  const endAt = ys.findIndex(([y]) => y >= ap.to);
+  const run = ys.slice(startAt, endAt + 1);
+  const wall = (run.at(-1)?.[1] ?? 0) - (run[0]?.[1] ?? 0);
+  // The pacer's own clock: each frame counts at most 100 ms, so a slow test browser (WebGL
+  // drawn on the CPU) stretches the run on the wall clock but not on this one.
+  const played = run
+    .slice(1)
+    .reduce((t, [, at], i) => t + Math.min(100, at - (run[i]?.[1] ?? at)), 0);
+  const label = `how long it played (ms), ${Math.round(wall)} ms on the wall clock`;
+  // A swipe sets it off as the button does: the finger drags none of it ahead (the first and
+  // last px round onto the stops, a frame or two).
+  expect(played, label).toBeGreaterThan(ap.ms * 0.9);
+  // And no longer than its few seconds.
+  expect(played, label).toBeLessThan(ap.ms * 1.2);
+  // It glided all the way: no frame skipped a stretch of it.
+  const step = ap.to - ap.from;
+  const moves = ys.slice(1).map(([y], i) => Math.abs(y - (ys[i]?.[0] ?? y)));
+  expect(Math.max(...moves), 'largest move in one frame').toBeLessThan(step * 0.25);
+};
+
 test.describe('autopilot', () => {
   test.describe.configure({ timeout: 120_000 });
   test.use({ deviceScaleFactor: 1 });
@@ -144,31 +175,23 @@ test.describe('autopilot', () => {
     await expect.poll(() => scrollTop(page), { timeout: 90_000 }).toBe(ap.to);
     await page.waitForTimeout(600);
     expect(await scrollTop(page), 'it hands the scroll back where it ends').toBe(ap.to);
-    const ys = await drawn(page);
-    // From the first frame past the point to the first one on its end (it rests there after).
-    const startAt = ys.findIndex(([y]) => y > ap.from + 2);
-    const endAt = ys.findIndex(([y]) => y >= ap.to);
-    const run = ys.slice(startAt, endAt + 1);
-    const wall = (run.at(-1)?.[1] ?? 0) - (run[0]?.[1] ?? 0);
-    // The pacer's own clock: each frame counts at most 100 ms, so a slow test browser (WebGL
-    // drawn on the CPU) stretches the run on the wall clock but not on this one.
-    const played = run
-      .slice(1)
-      .reduce((t, [, at], i) => t + Math.min(100, at - (run[i]?.[1] ?? at)), 0);
-    // A finger drags the first stretch past the point itself, then lets the autopilot go on.
-    expect(
-      played,
-      `how long it played (ms), ${Math.round(wall)} ms on the wall clock`,
-    ).toBeGreaterThan(ap.ms * 0.7);
-    // And no longer than its few seconds.
-    expect(
-      played,
-      `how long it played (ms), ${Math.round(wall)} ms on the wall clock`,
-    ).toBeLessThan(ap.ms * 1.2);
-    // It glided all the way: no frame skipped a stretch of the tunnel.
-    const step = ap.to - ap.from;
-    const moves = ys.slice(1).map(([y], i) => Math.abs(y - (ys[i]?.[0] ?? y)));
-    expect(Math.max(...moves), 'largest move in one frame').toBeLessThan(step * 0.25);
+    await expectPlayedWhole(page, ap);
+  });
+
+  test('a swipe on the first frame plays his walk as long as the button does', async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(!isMobile, 'touch');
+    await page.goto('/journey');
+    const walk = await autopilot(page, true);
+    await expect(page.locator('[data-stage]')).toHaveAttribute('data-active', 'start');
+    await goTo(page, walk.from);
+    await record(page);
+    // The finger does not drag the walk ahead: it sets it off, and the walk plays all of it.
+    await swipe(page);
+    await expect.poll(() => scrollTop(page), { timeout: 90_000 }).toBe(walk.to);
+    await expectPlayedWhole(page, walk);
   });
 
   test('a swipe iOS took over coasts into the tunnel and the autopilot plays the rest', async ({
@@ -314,6 +337,36 @@ test.describe('autopilot', () => {
     ).toEqual([]);
     // No flash: the white flash stays off (the tunnel's shaking and bursts are off too).
     await expect(page.locator('[data-stage-flash]')).toHaveCSS('opacity', '0');
+    await ctx.close();
+  });
+
+  test('with reduced motion a swipe cuts on release, the camera still under the finger', async ({
+    browser,
+    isMobile,
+  }) => {
+    test.skip(!isMobile, 'touch, a context of its own');
+    const ctx = await browser.newContext({
+      reducedMotion: 'reduce',
+      viewport: { width: 390, height: 844 },
+      deviceScaleFactor: 1,
+      isMobile: true,
+      hasTouch: true,
+    });
+    const page = await ctx.newPage();
+    await page.goto('/journey');
+    // The walk, then the tunnel: each one cut, and nothing drawn while the finger moves.
+    for (const ap of [await autopilot(page, true), await autopilot(page)]) {
+      await goTo(page, ap.from);
+      await record(page);
+      await swipe(page);
+      await expect.poll(() => scrollTop(page)).toBe(ap.to);
+      await page.waitForTimeout(400);
+      const ys = [...new Set((await drawn(page)).map(([y]) => y))];
+      expect(
+        ys.filter((y) => y !== ap.from && y !== ap.to),
+        'frames in between',
+      ).toEqual([]);
+    }
     await ctx.close();
   });
 });

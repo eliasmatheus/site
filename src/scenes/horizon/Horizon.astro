@@ -13,7 +13,9 @@
  */
 import { horizon } from '../../content/horizon';
 
-const centered = new Set([0, 3]);
+const centered = new Set([0]);
+/** The last line sits high, over the shadow: lower down the disk's bright gas runs through it. */
+const high = new Set([3]);
 ---
 
 <section class="horizon" data-scene="horizon" data-cutscene aria-labelledby="horizon-title">
@@ -31,7 +33,7 @@ const centered = new Set([0, 3]);
   <div class="copy">
     {horizon.beats.map((b, i) => (
       <div
-        class:list={['beat', { center: centered.has(i) }]}
+        class:list={['beat', { center: centered.has(i), high: high.has(i) }]}
         data-beat={i}
         data-on={i === 0 ? '' : undefined}
       >
@@ -380,6 +382,15 @@ const centered = new Set([0, 3]);
     transform: translateY(-50%);
   }
 
+  /* Up in the dark of the shadow, left of the instruments: at the last stop the bright gas
+     fills the lower half and the line must read whole, on the way down and back up. */
+  .beat.high {
+    top: calc(env(safe-area-inset-top, 0px) + 22vh);
+    right: calc(max(16px, env(safe-area-inset-right, 0px)) + min(300px, 100% - 32px) + 32px);
+    bottom: auto;
+    left: max(16px, 20vw, env(safe-area-inset-left, 0px));
+  }
+
   .kicker {
     margin: 0 0 14px;
     font-family: var(--font-mono);
@@ -493,7 +504,7 @@ const centered = new Set([0, 3]);
     border: 1px solid var(--alert);
     letter-spacing: 1.5px;
     color: var(--alert);
-    animation: blink 0.9s steps(2) infinite;
+    animation: alert-blink 0.9s steps(2) infinite;
   }
 
   .alert[data-on] {
@@ -525,7 +536,7 @@ const centered = new Set([0, 3]);
     color: #9b968c;
   }
 
-  @keyframes blink {
+  @keyframes alert-blink {
     50% {
       opacity: 0.35;
     }
@@ -559,6 +570,30 @@ const centered = new Set([0, 3]);
     .hud {
       top: calc(env(safe-area-inset-top, 0px) + 64px);
       width: calc(100% - 32px);
+    }
+
+    /* On a phone the instruments take the width, so the last line goes under them, still in
+       the shadow and above the bright gas. To leave it room the alerts fold into one: only
+       the latest stays up. */
+    .beat.high {
+      top: calc(env(safe-area-inset-top, 0px) + 236px);
+      right: max(16px, env(safe-area-inset-right, 0px));
+      left: max(16px, env(safe-area-inset-left, 0px));
+    }
+
+    .horizon:has(.beat.high[data-on]) .alert[data-on]:has(+ .alert[data-on]) {
+      display: none;
+    }
+
+    /* A short phone sees the gas higher up: the line sits closer to the instruments. */
+    @media (max-height: 720px) {
+      .beat.high {
+        top: calc(env(safe-area-inset-top, 0px) + 226px);
+      }
+
+      .beat.high .kicker {
+        margin-bottom: 8px;
+      }
     }
 
     /* On a phone the still black hole sits above the copy, centered, and the star with it. */
