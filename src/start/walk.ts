@@ -68,7 +68,8 @@ export function catchUp(shown: number, target: number, ms: number): number {
 }
 
 /**
- * How long the painting takes to fade in over the plate (Start.astro, its canvas's transition):
- * he holds the plate's pose until then, and only then turns to catch up with the scroll.
+ * How long he holds the plate's pose once his first frame is drawn: the painting's fade in over
+ * the plate (Start.astro, its canvas's 0.6 s transition) and a few frames to spare, so the
+ * plate is gone before he moves. Only then does he turn to catch up with the scroll.
  */
-export const HANDOFF_MS = 600;
+export const HANDOFF_MS = 750;
