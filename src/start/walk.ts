@@ -55,3 +55,21 @@ export function walkPose(p: number, rest: number): WalkPose {
     stride: p > 0 ? Math.min(1, along * 6, (1 - along) * 6) : 0,
   };
 }
+
+/** How long his whole walk takes when he catches up with the scroll (ms): the autopilot's. */
+export const CATCH_UP_MS = 3200;
+
+/**
+ * Where he is on his walk after `ms` more of catching up, from `shown` towards the scroll's
+ * `target`: at the autopilot's pace, never past the scroll.
+ */
+export function catchUp(shown: number, target: number, ms: number): number {
+  return Math.min(target, shown + Math.max(0, ms) / CATCH_UP_MS);
+}
+
+/**
+ * How long he holds the plate's pose once his first frame is drawn: the painting's fade in over
+ * the plate (Start.astro, its canvas's 0.6 s transition) and a few frames to spare, so the
+ * plate is gone before he moves. Only then does he turn to catch up with the scroll.
+ */
+export const HANDOFF_MS = 750;

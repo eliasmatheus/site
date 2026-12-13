@@ -58,7 +58,9 @@ test.describe('landing before intent', () => {
     await expect(page.locator('[data-header]')).toBeHidden();
   });
 
-  test("Start's plate is asked for with its code, before the stage wakes", async ({ page }) => {
+  test("Start's plate and its traveller are asked for with its code, before the stage wakes", async ({
+    page,
+  }) => {
     await page.goto('/', { waitUntil: 'load' });
     // When the stage leaves data-dormant (a fling straight in wakes it a moment before the
     // fade): the plate must already be on its way, or the fade starts on an empty frame.
@@ -78,8 +80,13 @@ test.describe('landing before intent', () => {
       plate:
         performance.getEntriesByType('resource').find((r) => r.name.includes('/painting/bg.webp'))
           ?.startTime ?? Infinity,
+      traveller:
+        performance
+          .getEntriesByType('resource')
+          .find((r) => r.name.includes('/painting/traveller.webp'))?.startTime ?? Infinity,
     }));
     expect(t.plate).toBeLessThan(t.woke);
+    expect(t.traveller).toBeLessThan(t.woke);
   });
 
   test('a deep link into the journey opens it, no gesture needed', async ({ page }) => {
@@ -144,13 +151,16 @@ test.describe('landing before intent', () => {
     await expect(stage).toHaveAttribute('data-active', 'start', { timeout: 15_000 });
     await expect(stage).not.toHaveAttribute('data-entering', { timeout: 15_000 });
     await expect(page.getByRole('heading', { name: 'To the stars' })).toBeVisible();
-    // Until the painting draws, the scene shows its painted plate, not an empty frame.
+    // Until the painting draws, the scene shows its painted plate, not an empty frame, and the
+    // traveller on it.
     const start = page.locator('[data-scene="start"]');
     const ready = await start.evaluate((el) => el.hasAttribute('data-ready'));
     if (!ready) {
-      expect(await start.evaluate((el) => getComputedStyle(el).backgroundImage)).toContain(
-        'painting/bg.webp',
+      const plate = await start.evaluate(
+        (el) => getComputedStyle(el.querySelector('.plate') as Element).backgroundImage,
       );
+      expect(plate).toContain('painting/bg.webp');
+      expect(plate).toContain('painting/traveller.webp');
       expect(
         await start.evaluate(
           (el) => getComputedStyle(el.querySelector('canvas[data-painted]') as Element).opacity,
