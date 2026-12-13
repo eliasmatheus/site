@@ -325,6 +325,8 @@ export function createPacer(
   };
 
   const here = (): number => aim ?? window.scrollY;
+  /** The gesture being taken set an autopilot off (a cut, with reduced motion) or rewound it. */
+  let tookAuto = false;
 
   /**
    * Runs a gesture's effect and, with a watcher that wants them, reports where it took the
@@ -337,13 +339,13 @@ export function createPacer(
     }
     const st = stops();
     const before = stopIndex(st, from ?? here());
-    const wasAuto = glide?.auto !== undefined;
+    tookAuto = glide?.auto !== undefined;
     take();
     const r = (v: number): number => Math.round(v * 100) / 100;
     watch.gesture({
       from: r(before),
       to: r(stopIndex(st, here())),
-      auto: wasAuto || glide?.auto !== undefined,
+      auto: tookAuto || glide?.auto !== undefined,
     });
   };
 
@@ -394,6 +396,7 @@ export function createPacer(
    * scroll written during momentum yet, and the glide must not take that for the visitor's.
    */
   const glideTo = (to: number, fling = 0, auto?: AutopilotSpan, start?: number): void => {
+    if (auto) tookAuto = true;
     const st = stops();
     if (reduced()) {
       stop();

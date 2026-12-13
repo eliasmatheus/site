@@ -3,6 +3,7 @@ import { MODE_CONFIG } from '../../src/engine/engine';
 import type { StageMode } from '../../src/engine/layers';
 import { autopilotSpans, createTimeline } from '../../src/engine/timeline';
 import { SCENES } from '../../src/scenes/registry';
+import { framesPass, gliding, stays } from './stage';
 
 // Past a point of no return the story plays by itself for a few seconds, then hands the scroll
 // back (issue #30). Scrolling up on the way rewinds to the point, and nothing stops the visitor
@@ -170,10 +171,11 @@ test.describe('autopilot', () => {
     if (isMobile) await swipe(page);
     else await flick(page);
     // More gestures down while it plays are absorbed: it ends where it ends.
-    await page.waitForTimeout(1500);
+    await gliding(page);
+    await framesPass(page, 15);
     if (!isMobile) await flick(page);
     await expect.poll(() => scrollTop(page), { timeout: 90_000 }).toBe(ap.to);
-    await page.waitForTimeout(600);
+    await stays(page);
     expect(await scrollTop(page), 'it hands the scroll back where it ends').toBe(ap.to);
     await expectPlayedWhole(page, ap);
   });
@@ -204,7 +206,7 @@ test.describe('autopilot', () => {
     await goTo(page, ap.from);
     await swipe(page, false);
     await expect.poll(() => scrollTop(page), { timeout: 90_000 }).toBe(ap.to);
-    await page.waitForTimeout(600);
+    await stays(page);
     expect(await scrollTop(page), 'it hands the scroll back where it ends').toBe(ap.to);
   });
 
@@ -214,12 +216,12 @@ test.describe('autopilot', () => {
     const ap = await autopilot(page);
     await goTo(page, ap.from);
     await flick(page);
-    await expect.poll(() => scrollTop(page)).toBeGreaterThan(ap.from + 50);
+    await gliding(page);
     const rewound = watchRewind(page);
     await flick(page, -1);
     expect(await rewound, 'the header shows the rewind').toBe(true);
     await expect.poll(() => scrollTop(page), { timeout: 90_000 }).toBe(ap.from);
-    await page.waitForTimeout(600);
+    await stays(page);
     expect(await scrollTop(page), 'it rests on the point').toBe(ap.from);
   });
 
@@ -229,21 +231,21 @@ test.describe('autopilot', () => {
     const ap = await autopilot(page);
     await goTo(page, ap.from);
     await swipe(page);
-    await expect.poll(() => scrollTop(page)).toBeGreaterThan(ap.from + 20);
+    await gliding(page);
     // A swipe down mid-way does not queue anything past the autopilot's end.
     await swipe(page);
     await expect.poll(() => scrollTop(page), { timeout: 90_000 }).toBe(ap.to);
-    await page.waitForTimeout(600);
+    await stays(page);
     expect(await scrollTop(page), 'nothing queued past the end').toBe(ap.to);
     // Once more, and a swipe up on the way rewinds to the point.
     await goTo(page, ap.from);
     await swipe(page);
-    await expect.poll(() => scrollTop(page)).toBeGreaterThan(ap.from + 50);
+    await gliding(page);
     const rewound = watchRewind(page);
     await swipe(page, true, -1);
     expect(await rewound, 'the header shows the rewind').toBe(true);
     await expect.poll(() => scrollTop(page), { timeout: 90_000 }).toBe(ap.from);
-    await page.waitForTimeout(600);
+    await stays(page);
     expect(await scrollTop(page), 'it rests on the point').toBe(ap.from);
   });
 
@@ -259,14 +261,14 @@ test.describe('autopilot', () => {
     await record(page);
     // Down, down again mid-glide (an autopilot queued before the point), then up.
     await page.keyboard.press('ArrowDown');
-    await page.waitForTimeout(150);
+    await framesPass(page, 2);
     await page.keyboard.press('ArrowDown');
-    await page.waitForTimeout(150);
+    await framesPass(page, 2);
     const rewound = watchRewind(page);
     await page.keyboard.press('ArrowUp');
     expect(await rewound, 'the header shows the rewind').toBe(true);
     await expect.poll(() => scrollTop(page), { timeout: 90_000 }).toBe(before);
-    await page.waitForTimeout(600);
+    await stays(page);
     expect(await scrollTop(page), 'back on the stop it came from').toBe(before);
     const ys = (await drawn(page)).map(([y]) => y);
     expect(Math.max(...ys), 'it never reached the point').toBeLessThan(ap.from);
@@ -277,7 +279,7 @@ test.describe('autopilot', () => {
     const ap = await autopilot(page);
     await goTo(page, ap.from);
     await page.keyboard.press('ArrowDown');
-    await expect.poll(() => scrollTop(page)).toBeGreaterThan(ap.from + 20);
+    await gliding(page);
     await page.getByRole('link', { name: 'Work →' }).first().click();
     await expect(page).toHaveURL(/\/$/);
   });
@@ -288,29 +290,31 @@ test.describe('autopilot', () => {
     const ap = await autopilot(page);
     await goTo(page, ap.from);
     await page.keyboard.press('ArrowDown');
-    await expect.poll(() => scrollTop(page)).toBeGreaterThan(ap.from + 20);
+    await gliding(page);
     // A key the pacer leaves to the browser (End) lets the autopilot go: the page goes to the
     // end, or, where the browser's End does not scroll (headless Chromium on Linux), it stays
     // where the key caught it instead of playing on to the autopilot's end.
     await page.keyboard.press('End');
     const end = await page.evaluate(() => document.documentElement.scrollHeight - innerHeight);
-    await page.waitForTimeout(ap.ms + 1000);
+    await stays(page);
+    await framesPass(page, 30);
     const after = await scrollTop(page);
     expect(after >= end - 4 || after < ap.to - 10, `after End, at ${after}`).toBe(true);
     // So does Home.
     await goTo(page, ap.from);
     await page.keyboard.press('ArrowDown');
-    await expect.poll(() => scrollTop(page)).toBeGreaterThan(ap.from + 20);
+    await gliding(page);
     await page.keyboard.press('Home');
-    await page.waitForTimeout(ap.ms + 1000);
+    await stays(page);
+    await framesPass(page, 30);
     const home = await scrollTop(page);
     expect(home <= 4 || home < ap.to - 10, `after Home, at ${home}`).toBe(true);
     // So does the scroll bar (a programmatic scroll here), mid-way through another run.
     await goTo(page, ap.from);
     await page.keyboard.press('ArrowDown');
-    await expect.poll(() => scrollTop(page)).toBeGreaterThan(ap.from + 20);
+    await gliding(page);
     await goTo(page, 0);
-    await page.waitForTimeout(600);
+    await stays(page);
     expect(await scrollTop(page), 'the autopilot let go').toBe(0);
   });
 
@@ -328,7 +332,7 @@ test.describe('autopilot', () => {
     await record(page);
     await page.keyboard.press('ArrowDown');
     await expect.poll(() => scrollTop(page)).toBe(ap.to);
-    await page.waitForTimeout(400);
+    await framesPass(page, 5);
     // A busy test browser may draw its first recorded frame after the cut.
     const ys = [...new Set((await drawn(page)).map(([y]) => y))];
     expect(
@@ -360,7 +364,7 @@ test.describe('autopilot', () => {
       await record(page);
       await swipe(page);
       await expect.poll(() => scrollTop(page)).toBe(ap.to);
-      await page.waitForTimeout(400);
+      await framesPass(page, 5);
       const ys = [...new Set((await drawn(page)).map(([y]) => y))];
       expect(
         ys.filter((y) => y !== ap.from && y !== ap.to),

@@ -4,6 +4,7 @@ import type { StageMode } from '../../src/engine/layers';
 import { autopilotSpans, createTimeline, stopPositions } from '../../src/engine/timeline';
 import { SCENES } from '../../src/scenes/registry';
 import { on, skipOffProject } from './projects';
+import { framesPass } from './stage';
 
 // The journey is told one beat at a time: one gesture moves one stop, wherever it is, and
 // every beat shows once, in order, going down and coming back up. Past a point of no return
@@ -184,23 +185,34 @@ const swipe = (page: Page, dir = 1, cancelable = true) =>
   );
 
 /**
- * Wait until the scroll has left `from` and rests (two reads 300 ms apart agree), and return
- * where. A gesture's glide may not have started yet when the first read comes in.
+ * Wait until the page rests on a stop other than `from` (stop index), as the engine tells it
+ * on the stage: no glide under way (`data-glide`), and the stop it rests on (`data-stop`).
  */
-const rest = async (page: Page, from: number | undefined): Promise<number> => {
-  let last = -1;
-  await expect
-    .poll(
-      async () => {
-        const y = await scrollTop(page);
-        const still = y === last && y !== from;
-        last = y;
-        return still;
+const restOn = (page: Page, from: number, message: string) =>
+  page
+    .waitForFunction(
+      (before) => {
+        const stage = document.querySelector<HTMLElement>('[data-stage]');
+        const stop = stage?.dataset['stop'];
+        return !!stage && !stage.hasAttribute('data-glide') && !!stop && Number(stop) !== before;
       },
-      { intervals: [300], timeout: 90_000 },
+      from,
+      // An autopilot plays for seconds, and frames drawn on the CPU stretch it further.
+      { polling: 100, timeout: 90_000 },
     )
-    .toBe(true);
-  return last;
+    .catch((e: unknown) => {
+      throw new Error(`${message}: ${String(e)}`);
+    });
+
+/** Wait until the scroll has left `from` (px) and rests on a stop, and return where. */
+const rest = async (page: Page, from: number | undefined): Promise<number> => {
+  const stops = await stopsFor(page);
+  await restOn(
+    page,
+    stops.findIndex((s) => Math.abs(s - (from ?? -9)) <= 2),
+    'the page rests',
+  );
+  return scrollTop(page);
 };
 
 /** Every scroll position the page drew, frame by frame, from now on. */
@@ -295,6 +307,10 @@ async function walk(
   { fast = false, cuts = false, from = '/journey' }: Walk = {},
 ) {
   await page.addInitScript(record);
+  // The engine logs every gesture the pacer takes (src/engine/engine.ts, gestureLog).
+  await page.addInitScript(() => {
+    (window as unknown as { __pacerGestures: unknown[] }).__pacerGestures = [];
+  });
   await page.goto(from);
   await page.mouse.move(450, 280).catch(() => {});
   const stops = await stopsFor(page);
@@ -304,47 +320,29 @@ async function walk(
     await goTo(page, (stops[0] ?? 0) - Math.round(vh * 0.75));
   }
   const at = (y: number) => stops.findIndex((s) => Math.abs(s - y) <= 2);
-  /** Two frames drawn: the trace has seen where the scroll is now. */
-  const drawn = () =>
-    page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-  /** Wait for the glide to end: the scroll rests on a stop other than `from`. */
+  /** Wait for the glide to end on a stop other than `before`; the trace has seen it. */
   const settle = async (before = -2) => {
-    let last = -1;
-    await expect
-      .poll(
-        async () => {
-          const y = await scrollTop(page);
-          const still = y === last && at(y) >= 0 && at(y) !== before;
-          last = y;
-          return still;
-        },
-        {
-          message: `the glide from stop ${before} rests on a stop`,
-          intervals: [250],
-          // An autopilot plays for seconds, and frames drawn on the CPU stretch it further.
-          timeout: 60_000,
-        },
-      )
-      .toBe(true);
-    await drawn();
+    await restOn(page, before, `the glide from stop ${before} rests on a stop`);
+    await framesPass(page, 2);
   };
   const legs: Sample[][] = [];
   for (const dir of [1, -1]) {
     const end = dir > 0 ? stops.length - 1 : 0;
-    const start = at(await scrollTop(page));
     await page.evaluate(() => {
       (window as unknown as { __trace: unknown[] }).__trace.length = 0;
+      (window as unknown as { __pacerGestures: unknown[] }).__pacerGestures.length = 0;
     });
     let gestures = 0;
     // Past the last stop the scroll is native again: a key pressed there scrolls on.
     const arrived = (y: number) => (dir > 0 ? y >= (stops[end] ?? 0) - 2 : at(y) === end);
     while (!arrived(await scrollTop(page))) {
       // Fast, gestures pile up mid-glide and the extra ones are absorbed.
-      expect(gestures++, 'gestures to cross the journey').toBeLessThan(stops.length * 10);
+      expect(gestures++, 'gestures to cross the journey').toBeLessThan(stops.length * 20);
       const before = at(await scrollTop(page));
       await gesture(dir);
       if (fast) {
-        await page.waitForTimeout(250);
+        // Spaced by frames, not by the clock: the same point of the glide on any machine.
+        await framesPass(page, 6);
         continue;
       }
       await settle(before);
@@ -354,11 +352,20 @@ async function walk(
       );
     }
     await settle();
-    // No gesture moved more than one stop, fast ones included (an autopilot is one gesture).
-    const skipped = dir > 0 ? AUTOPILOTS.reduce((n, a) => n + a.to - a.from - 1, 0) : 0;
-    expect(gestures, 'gestures, at most one stop each').toBeGreaterThanOrEqual(
-      Math.abs(end - start) - skipped,
+    // No gesture moved more than one stop, fast ones included. An autopilot is one gesture:
+    // set off, it ends on its end; rewound, on its point.
+    const log = await page.evaluate(
+      () =>
+        (window as unknown as { __pacerGestures: { from: number; to: number; auto: boolean }[] })
+          .__pacerGestures,
     );
+    const ends = AUTOPILOTS.flatMap((a) => [a.from, a.to]);
+    for (const g of log) {
+      if (g.auto && g.to !== g.from) expect(ends, `gesture ${g.from} to ${g.to}`).toContain(g.to);
+      else
+        expect(Math.abs(g.to - g.from), `gesture ${g.from} to ${g.to}`).toBeLessThanOrEqual(1.01);
+    }
+    expect(log.length, 'every gesture logged').toBeGreaterThan(0);
     legs.push(await page.evaluate(() => (window as unknown as { __trace: Sample[] }).__trace));
   }
   const [down = [], up = []] = legs;
