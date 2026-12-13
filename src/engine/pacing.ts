@@ -3,7 +3,9 @@
  * flick, a swipe on a phone) would carry the visitor past several beats at once, at a pace that
  * changes with the length of each scene. So inside the journey's run of stops (one per beat,
  * src/engine/timeline.ts) one gesture moves exactly one stop: the wheel, a swipe or a key starts
- * a glide to the next stop and the rest of that gesture (its momentum) is absorbed. Every step
+ * a glide to the next stop and the rest of that gesture (its momentum) is absorbed. A button
+ * ("Begin the journey") is one more such gesture, and a swipe is the same as a button: where the
+ * story plays by itself (an autopilot) the finger sets it off and does not drag it. Every step
  * takes the same time, wherever it is. A gesture during a glide queues the next stop, up to
  * MAX_AHEAD stops ahead, so a fast visitor goes faster but never past a beat unseen.
  *
@@ -35,6 +37,9 @@ const MAX_FRAME_MS = 100;
  * a few frames in a row: on a slow device a single frame can take longer than this.
  */
 const MOMENTUM_IDLE_MS = 300;
+/** A swipe moves the story once the finger has pulled this far (px), or less if it flicks. */
+const SWIPE_ON = 40;
+const FLICK_ON = 12;
 
 /**
  * Where a scroll of `delta` px from `y` should land, or undefined to let the browser scroll.
@@ -253,8 +258,16 @@ export function createPacer(
         y0: number;
         s0: number;
         t0: number;
-        mode: 'wait' | 'page' | 'native' | 'queue';
+        /**
+         * wait: too short to tell yet. page: the page follows the finger to the next stop.
+         * auto: a swipe down onto an autopilot, the page holds until the finger sets it off.
+         * native: the browser scrolls. queue: a glide plays under the finger, the swipe queues
+         * the next stop on release. done: this swipe already moved its stop.
+         */
+        mode: 'wait' | 'page' | 'auto' | 'native' | 'queue' | 'done';
         dy: number;
+        /** How far the finger pulled the page towards `to` (px, signed like the scroll). */
+        pull: number;
         /** The finger's speed at its last move, scroll px per ms. */
         v: number;
         /** Time of the last move. */
@@ -424,6 +437,7 @@ export function createPacer(
       t0: e.timeStamp,
       mode: glide ? 'queue' : 'wait',
       dy: 0,
+      pull: 0,
       v: 0,
       tm: e.timeStamp,
     };
@@ -444,7 +458,7 @@ export function createPacer(
     if (dt > 0) touch.v = (dy - touch.dy) / dt;
     touch.tm = e.timeStamp;
     touch.dy = dy;
-    if (touch.mode === 'queue') {
+    if (touch.mode === 'queue' || touch.mode === 'done') {
       if (e.cancelable) e.preventDefault();
       return;
     }
@@ -464,25 +478,39 @@ export function createPacer(
       const to = stopFor(stops(), touch.s0, Math.sign(dy) * window.innerHeight);
       touch.mode = to !== undefined && e.cancelable && !pan ? 'page' : 'native';
       touch.to = to;
+      // Down onto a point of no return, the swipe is the button: the finger does not drag the
+      // walk (or the tunnel) ahead, it sets it off, and the autopilot plays all of it.
+      if (touch.mode === 'page' && to !== undefined && to > touch.s0) {
+        if (autopilotFrom(autopilots(), touch.s0)) touch.mode = 'auto';
+      }
     }
-    if (touch.mode !== 'page' || touch.to === undefined) return;
+    if ((touch.mode !== 'page' && touch.mode !== 'auto') || touch.to === undefined) return;
     e.preventDefault();
-    // The page follows the finger, up to the next stop.
     const span = touch.to - touch.s0;
-    const moved = Math.sign(span) * Math.min(Math.abs(span), Math.max(0, dy * Math.sign(span)));
-    jump(touch.s0 + moved);
+    touch.pull = Math.sign(span) * Math.min(Math.abs(span), Math.max(0, dy * Math.sign(span)));
+    if (touch.mode === 'auto') {
+      // With reduced motion it waits for the finger to let go, then cuts.
+      if (!reduced() && Math.abs(touch.pull) > SWIPE_ON) {
+        touch.mode = 'done';
+        step(touch.to);
+      }
+      return;
+    }
+    // The page follows the finger, up to the next stop. With reduced motion it holds, and the
+    // release cuts to the stop: no camera sweeps under the finger.
+    if (!reduced()) jump(touch.s0 + touch.pull);
   };
 
   const onTouchEnd = (e: TouchEvent): void => {
     if (!touch) return;
-    if (touch.mode === 'page' && touch.to !== undefined) {
-      const moved = Math.abs(window.scrollY - touch.s0);
+    if ((touch.mode === 'page' || touch.mode === 'auto') && touch.to !== undefined) {
+      const moved = Math.abs(touch.pull);
       const fast = moved / Math.max(1, e.timeStamp - touch.t0) > 0.3;
-      const on = moved > 40 || (moved > 12 && fast);
-      // A swipe down past a point of no return lets the autopilot take it from there.
-      const auto = on && touch.to > touch.s0 ? autopilotFrom(autopilots(), touch.s0) : undefined;
-      if (auto) glideTo(auto.to, touch.v, auto);
-      else glideTo(on ? touch.to : touch.s0, on ? touch.v : 0);
+      const on = moved > SWIPE_ON || (moved > FLICK_ON && fast);
+      // A short flick onto a point of no return (or any, with reduced motion) sets it off now.
+      if (touch.mode === 'auto') {
+        if (on) step(touch.to);
+      } else glideTo(on ? touch.to : touch.s0, on ? touch.v : 0);
     } else if (touch.mode === 'queue' && Math.abs(touch.dy) > 24) {
       const to = stopFor(stops(), here(), Math.sign(touch.dy) * window.innerHeight);
       if (to !== undefined) step(to);
