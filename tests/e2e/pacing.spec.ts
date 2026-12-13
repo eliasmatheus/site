@@ -204,15 +204,25 @@ const restOn = (page: Page, from: number, message: string) =>
       throw new Error(`${message}: ${String(e)}`);
     });
 
-/** Wait until the scroll has left `from` (px) and rests on a stop, and return where. */
+/**
+ * Wait until the scroll has left `from` (px) and rests, and return where: no glide under way,
+ * and the same position over five frames (a native scroll may land off the stops).
+ */
 const rest = async (page: Page, from: number | undefined): Promise<number> => {
-  const stops = await stopsFor(page);
-  await restOn(
-    page,
-    stops.findIndex((s) => Math.abs(s - (from ?? -9)) <= 2),
-    'the page rests',
-  );
-  return scrollTop(page);
+  let y = -1;
+  await expect
+    .poll(
+      async () => {
+        y = await scrollTop(page);
+        if (y === from) return false;
+        await framesPass(page, 5);
+        const glide = await page.locator('[data-stage]').getAttribute('data-glide');
+        return glide === null && (await scrollTop(page)) === y;
+      },
+      { intervals: [50], timeout: 90_000 },
+    )
+    .toBe(true);
+  return y;
 };
 
 /** Every scroll position the page drew, frame by frame, from now on. */
