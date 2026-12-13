@@ -127,6 +127,16 @@ O que precisa estar configurado:
 - No ruleset da `main`, o check "Performance (landing gate)" como obrigatório. Sem isso uma PR vermelha ainda pode ser mergeada.
 - Se um dia ligar Firewall, Attack Challenge Mode ou BotID na Vercel: a medição vira inconclusiva (alerta, sem rollback); liberar o runner.
 
+## Testes no CI
+
+Revisão de 13/12/2026 (`reference/journal/revisoes/2026-12-13-testes/REVISAO.md`), itens 1 a 6.
+
+- **Quando roda o quê.** Toda PR roda check, Vitest, build e o gate de performance (o único check obrigatório). Os lanes E2E rápidos (um por projeto, sem `@slow`) rodam em toda PR que mexe em código; uma PR só de `docs/`, `reference/` ou `.md` pula o E2E. Os walks `@slow` rodam no push da main, toda noite e em PR que mexe em `src/engine/`, `src/scenes/`, `tests/e2e/`, na config do Playwright ou no workflow, ou que tem a label `slow`.
+- **Shards do slow.** `scripts/e2e-lanes.mjs` divide os testes `@slow` por projeto e depois em shards de um worker cada (`SLOW_SHARDS`). Um teste que só roda em alguns projetos leva uma tag `@on:<projeto>` (`tests/e2e/projects.ts`), e os shards dos outros projetos o deixam de fora. Os walks não têm retry, e o job tem teto de 30 min.
+- **Estado do engine no DOM.** O stage tem `data-ready` depois do primeiro frame (o salto de um deep link já aconteceu), `data-glide` enquanto um glide toca e `data-stop` com o índice da parada em repouso. Os specs esperam por esses atributos ou por frames (`tests/e2e/stage.ts`), não por milissegundos. Com `window.__pacerGestures = []` antes do load (só nos testes), o engine registra cada gesto do pacer (`from`, `to` em paradas, `auto`), e o walk afirma que nenhum gesto anda mais de uma parada.
+- **Pacer em Vitest.** `src/engine/pacer.journey.test.ts` percorre a jornada inteira num `window` falso com frames de 16, 100, 350 e 1000 ms: uma parada por gesto, fila de no máximo `MAX_AHEAD`, autopilot com a duração dele no relógio do pacer, nenhum frame pulando mais de 0,4 parada.
+- **Requisições da landing.** `tests/e2e/landing-requests.json` lista, por projeto, tudo o que a landing pede antes da intenção (sem hash). Um arquivo novo quebra o teste; depois de uma mudança de propósito, regrave a lista (o comando está no topo de `tests/e2e/landing-intent.spec.ts`) e revise o diff.
+
 ## Acessibilidade
 
 - `prefers-reduced-motion`: sem voo, sem partículas, cenas viram seções com fade simples; quests continuam usáveis.
