@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { TOWER, WALK_M, WALK_TURN, walkPose } from './walk';
+import { CATCH_UP_MS, TOWER, WALK_M, WALK_TURN, catchUp, walkPose } from './walk';
 
 const REST = 0.85;
 const ps = Array.from({ length: 201 }, (_, i) => i / 200);
@@ -53,5 +53,18 @@ describe('the walk to the tower', () => {
   it('is the same pose on the way back: the progress alone sets it', () => {
     expect(walkPose(0.6, REST)).toEqual(walkPose(0.6, REST));
     expect(walkPose(0.6, REST).dist).toBeGreaterThan(walkPose(0.4, REST).dist);
+  });
+});
+
+describe('catching up with the scroll', () => {
+  it('turns at the autopilot pace from the plate pose and stops where the scroll is', () => {
+    // From his first pose, the turn (WALK_TURN of the walk) takes about a second.
+    expect(catchUp(0, 1, CATCH_UP_MS * WALK_TURN)).toBeCloseTo(WALK_TURN, 6);
+    expect(catchUp(0, 0.2, CATCH_UP_MS)).toBe(0.2);
+    expect(catchUp(0.5, 0.5, 16)).toBe(0.5);
+  });
+
+  it('never steps back', () => {
+    expect(catchUp(0.3, 1, -50)).toBe(0.3);
   });
 });
