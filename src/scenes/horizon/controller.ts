@@ -22,7 +22,7 @@ import {
   UNDER_SHARE,
   CALM_END,
 } from './beats';
-import { beatAt, horizonFrame, instruments, smooth, type HorizonFrame } from './frame';
+import { beatAt, horizonFrame, instruments, type HorizonFrame } from './frame';
 import { createFlare } from './flare';
 import { departureFragment, HOLE_FRAGMENT, LAYER_SAMPLERS, UNIFORMS, VERTEX } from './shader';
 import { loadTunnelLayers } from './layers';

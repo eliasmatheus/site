@@ -31,15 +31,14 @@ import {
   Scene,
   ShaderMaterial,
   SRGBColorSpace,
-  Vector2,
   Vector3,
   WebGLRenderer,
   WebGLRenderTarget,
 } from 'three';
-import { smooth } from './beats';
 import { createLattice, type Box } from './lattice';
 import { createMemories } from './memories';
-import { COMPUTER, FREE, MEMORY_T, NAV_DIR, memoryAt, pathAt } from './path';
+import { COMPUTER, MEMORY_T, memoryAt, pathAt } from './path';
+import { aim, createView } from './view';
 
 export interface Frame {
   fall: number;
@@ -385,7 +384,6 @@ export function createWorld({ canvas, coarse, still }: Options): World | null {
     uniforms.uLP.value[i]?.copy(sp.position);
     uniforms.uLC.value[i]?.set(sp.color.r, sp.color.g, sp.color.b);
   });
-  const sights = [...places.map((m, i) => ({ ...m, t: MEMORY_T[i] ?? 0 })), { ...COMPUTER, t: 1 }];
 
   // The lens: the frame is drawn into a texture, then bent a little outward (barrel), with a
   // trace of color fringing at the edges, like an ultra-wide lens. Only while navigating.
@@ -433,71 +431,21 @@ export function createWorld({ canvas, coarse, still }: Options): World | null {
   scene.add(dust);
 
   let lastNow = 0;
-  const size = new Vector2();
+  // The projection is right from the first frame, whatever size the canvas had before.
+  const view = createView(renderer, cam);
 
   return {
-    draw({ fall, through, lookX, lookY, speed, now }) {
+    draw(frame) {
+      const { speed, now } = frame;
       const w = canvas.clientWidth;
       const h = canvas.clientHeight;
       if (!w || !h) return;
-      renderer.getSize(size);
-      if (size.x !== w || size.y !== h) {
-        renderer.setSize(w, h, false);
-        cam.aspect = w / h;
-      }
+      view.fit(w, h);
       const dt = Math.min(0.05, (now - lastNow) / 1000);
       lastNow = now;
       uniforms.uSpeed.value = still ? 0 : speed;
 
-      const p = pathAt(fall);
-      // 0 in free fall, 1 once righted and navigating.
-      const nav = smooth(FREE - 0.05, FREE + 0.06, fall);
-      const ahead = { x: NAV_DIR.x, z: NAV_DIR.z };
-      const side = { x: Math.SQRT1_2, z: -Math.SQRT1_2 };
-      // Through the end: on into the first computer's screen.
-      const px = p.x + ahead.x * through * 9;
-      const pz = p.z + ahead.z * through * 9;
-      const py = p.y;
-
-      // Free fall: down the shaft, tumbling and spinning, out of control.
-      const tumble = still ? 0 : (1 - smooth(0, 0.1, fall)) * 0.8 + (1 - nav) * 0.18;
-      const spin = fall * Math.PI * 2.4 + (still ? 0 : Math.sin(now / 2600) * 0.05);
-      const roll = spin + tumble * Math.sin(now / 430);
-      const fallLook = { x: px + lookX * 0.4, y: py - 20, z: pz + lookY * 0.4 };
-      const fallUp = { x: Math.sin(roll), y: 0, z: Math.cos(roll) };
-
-      // Navigation: level, looking along the diagonal, a little down. The grid runs to two
-      // vanishing points, one each side.
-      const navLook = {
-        x: px + ahead.x * 20 + side.x * lookX * 3,
-        y: py - 2.2 - lookY * 2,
-        z: pz + ahead.z * 20 + side.z * lookX * 3,
-      };
-      let gx = fallLook.x + (navLook.x - fallLook.x) * nav;
-      let gy = fallLook.y + (navLook.y - fallLook.y) * nav;
-      let gz = fallLook.z + (navLook.z - fallLook.z) * nav;
-      // Passing a memory, the gaze swings to it, then back to the way ahead.
-      for (const m of sights) {
-        const k = Math.max(0, 1 - Math.abs(m.t - fall) / 0.07);
-        const pull = k * k * (3 - 2 * k) * nav * (still ? 0.45 : 0.6) * (m.t === 1 ? 0 : 1);
-        gx += (m.x - gx) * pull;
-        gy += (m.y + 1 - gy) * pull;
-        gz += (m.z - gz) * pull;
-      }
-      cam.position.set(
-        px + side.x * lookX * 1.2 * nav + lookX * 1.4 * (1 - nav),
-        py,
-        pz + side.z * lookX * 1.2 * nav + lookY * 1.4 * (1 - nav),
-      );
-      cam.up.set(fallUp.x * (1 - nav), nav, fallUp.z * (1 - nav)).normalize();
-      cam.lookAt(gx, gy, gz);
-      // The shaft through a normal lens; the glide through an ultra-wide one. Speed opens it
-      // a little more, like a jump.
-      const portrait = w / h < 0.8;
-      const shaftFov = portrait ? 82 : 62;
-      const wideFov = portrait ? 104 : 84;
-      cam.fov = shaftFov + (wideFov - shaftFov) * nav + through * 16 + (still ? 0 : speed * 8);
-      cam.updateProjectionMatrix();
+      const { nav, portrait } = aim(cam, frame, w, h, still);
       if (!still) dust.rotation.y += dt * 0.03;
       const k = nav * (portrait ? 0.24 : 0.17);
       if (k < 0.01) {
