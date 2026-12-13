@@ -66,3 +66,9 @@ export const CATCH_UP_MS = 3200;
 export function catchUp(shown: number, target: number, ms: number): number {
   return Math.min(target, shown + Math.max(0, ms) / CATCH_UP_MS);
 }
+
+/**
+ * How long the painting takes to fade in over the plate (Start.astro, its canvas's transition):
+ * he holds the plate's pose until then, and only then turns to catch up with the scroll.
+ */
+export const HANDOFF_MS = 600;

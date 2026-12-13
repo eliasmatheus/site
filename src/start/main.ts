@@ -12,7 +12,7 @@ import * as THREE from 'three';
 import { createSky, equatorialToLocal, framedSky } from '../lab/earth/sky';
 import { createSkyLife } from '../lab/earth/skylife';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { walkPose } from './walk';
+import { HANDOFF_MS, walkPose } from './walk';
 import { createLedge } from './ledge';
 
 /** The painting's size, in its own pixels. */
@@ -627,23 +627,38 @@ function start(
   let raf = 0;
   let loaded = false;
   let drawn = false;
+  /**
+   * Over the painted plate (Start.astro), his first frames fade in: until the fade is over he
+   * holds the plate's pose, still, with no parallax, so one visor stays one visor. Then his
+   * clips, his head and the parallax ease in. Coming back over a still of his own, no fade.
+   */
+  const handoff = !still && !root.hasAttribute('data-ready');
+  let firstAt = -1;
+  const calm = (now: number): number => {
+    if (!handoff) return 1;
+    if (firstAt < 0) return 0;
+    const x = Math.min(1, Math.max(0, (now - firstAt - HANDOFF_MS) / 700));
+    return x * x * (3 - 2 * x);
+  };
   /** One frame, drawn now. */
   const paint = (): void => {
-    const t = still ? num('t', 4) : (performance.now() - t0) / 1000;
+    const now = performance.now();
+    const t = still ? num('t', 4) : (now - t0) / 1000;
+    const k = calm(now);
     eased.lerp(pointer, 0.05);
     const drift = new THREE.Vector2(Math.sin(t * 0.13) * 0.5, Math.sin(t * 0.09) * 0.25);
     uniforms.uPar.value
       .copy(eased)
       .multiplyScalar(-1)
       .add(still || reduced ? new THREE.Vector2() : drift)
-      .multiplyScalar(reach * parallax);
+      .multiplyScalar(reach * parallax * k);
     uniforms.uTime.value = reduced ? 4 : t;
     skyLife.update(reduced ? 4 : t, skyCamera);
     sky.follow(skyCamera);
     if (HERO_3D) {
       turn.step();
       hero3D.setSpin(turn.angle);
-      hero3D.render(reduced ? 4 : t, eased);
+      hero3D.render(reduced ? 4 : t, eased, k);
     }
     renderer.setRenderTarget(skyTarget);
     renderer.setClearColor(0x000000, 1);
@@ -666,6 +681,7 @@ function start(
     prev = now;
     if (!drawn) {
       drawn = true;
+      firstAt = now;
       if (SILHOUETTE) root.dataset['silhouette'] = canvas.toDataURL('image/png');
       onFirstFrame?.();
     }
@@ -961,7 +977,8 @@ function createHero3D(renderer: THREE.WebGLRenderer) {
       auto = false;
       play(name);
     },
-    render(t: number, pointer: THREE.Vector2): void {
+    /** `calm`, 0 to 1: at 0 he holds his pose (his clips wait), his head eases in with it. */
+    render(t: number, pointer: THREE.Vector2, calm = 1): void {
       /** How far he has turned to face the tower, 0 to 1. */
       let turned = 0;
       if (model3) {
@@ -980,7 +997,7 @@ function createHero3D(renderer: THREE.WebGLRenderer) {
         else pick(t);
       }
       if (params.has('still')) mixer?.setTime(t);
-      else mixer?.update(last < 0 ? 0 : Math.max(0, t - last));
+      else mixer?.update(last < 0 || calm === 0 ? 0 : Math.max(0, t - last));
       last = t;
       // He follows the visitor with his head, a little.
       if (head) {
@@ -988,7 +1005,7 @@ function createHero3D(renderer: THREE.WebGLRenderer) {
         const k = Math.max(0, 1 - Math.abs(spin) * 3);
         const g = MIXAMO ? 0.45 : 1;
         // Turning to the tower, he stops following the visitor: his eyes are on where he goes.
-        const f = k * g * (1 - turned);
+        const f = k * g * (1 - turned) * calm;
         look.setFromEuler(euler.set(pointer.y * 0.12 * f, -pointer.x * 0.3 * f, 0));
         (head as THREE.Object3D).quaternion.multiply(look);
       }
