@@ -3,6 +3,7 @@ import { MODE_CONFIG } from '../../src/engine/engine';
 import type { StageMode } from '../../src/engine/layers';
 import { autopilotSpans, createTimeline, stopPositions } from '../../src/engine/timeline';
 import { SCENES } from '../../src/scenes/registry';
+import { on, skipOffProject } from './projects';
 
 // The journey is told one beat at a time: one gesture moves one stop, wherever it is, and
 // every beat shows once, in order, going down and coming back up. Past a point of no return
@@ -639,14 +640,14 @@ test.describe('pacing', () => {
  * desktops; the rest runs on one browser each.
  */
 test.describe('the whole journey, beat by beat @slow', () => {
-  test.describe.configure({ timeout: 300_000 });
+  // No retries: a walk that runs out of time fails at once instead of taking three times as
+  // long to fail (a retry lands on the same slow runner).
+  test.describe.configure({ timeout: 300_000, retries: 0 });
   test.use({ deviceScaleFactor: 1 });
   test.beforeEach(async ({ page, isMobile }) => {
+    skipOffProject();
     if (!isMobile) await page.setViewportSize({ width: 900, height: 560 });
   });
-  const only = (...projects: string[]): void => {
-    test.skip(!projects.includes(test.info().project.name), `on ${projects.join(' and ')}`);
-  };
 
   test('down and back up, slow', async ({ page, isMobile }) => {
     await walk(page, (d) => (isMobile ? swipe(page, d) : flick(page, d)));
@@ -656,30 +657,31 @@ test.describe('the whole journey, beat by beat @slow', () => {
     await walk(page, (d) => (isMobile ? swipe(page, d) : burst(page, d)), { fast: true });
   });
 
-  test('from the landing, down and back up', async ({ page, isMobile }) => {
-    only('chromium-desktop', 'webkit-mobile');
-    // On the landing the wheel scrolls natively, which synthetic wheel events cannot do: the
-    // way in is a real wheel event from the test browser, then flicks inside the journey.
-    let inside = false;
-    await walk(
-      page,
-      async (d) => {
-        if (isMobile) return swipe(page, d);
-        if (inside) return flick(page, d);
-        inside = true;
-        return page.mouse.wheel(0, 500);
-      },
-      { from: '/' },
-    );
-  });
+  test(
+    'from the landing, down and back up',
+    on('chromium-desktop', 'webkit-mobile'),
+    async ({ page, isMobile }) => {
+      // On the landing the wheel scrolls natively, which synthetic wheel events cannot do: the
+      // way in is a real wheel event from the test browser, then flicks inside the journey.
+      let inside = false;
+      await walk(
+        page,
+        async (d) => {
+          if (isMobile) return swipe(page, d);
+          if (inside) return flick(page, d);
+          inside = true;
+          return page.mouse.wheel(0, 500);
+        },
+        { from: '/' },
+      );
+    },
+  );
 
-  test('down and back up with the keyboard', async ({ page }) => {
-    only('chromium-desktop');
+  test('down and back up with the keyboard', on('chromium-desktop'), async ({ page }) => {
     await walk(page, (d) => page.keyboard.press(d > 0 ? 'PageDown' : 'PageUp'), { fast: true });
   });
 
-  test('down and back up with a mouse wheel', async ({ page }) => {
-    only('webkit-desktop');
+  test('down and back up with a mouse wheel', on('webkit-desktop'), async ({ page }) => {
     await walk(page, (d) => notches(page, d));
   });
 
@@ -688,11 +690,14 @@ test.describe('the whole journey, beat by beat @slow', () => {
     ['a trackpad', (p: Page, d: number) => flick(p, d)],
     ['a mouse wheel', (p: Page, d: number) => notches(p, d)],
   ] as const) {
-    test(`with reduced motion and ${name}: a cut per beat`, async ({ browser }) => {
-      only('chromium-desktop');
-      const { ctx, page } = await reducedPage(browser);
-      await walk(page, (d) => move(page, d), { cuts: true });
-      await ctx.close();
-    });
+    test(
+      `with reduced motion and ${name}: a cut per beat`,
+      on('chromium-desktop'),
+      async ({ browser }) => {
+        const { ctx, page } = await reducedPage(browser);
+        await walk(page, (d) => move(page, d), { cuts: true });
+        await ctx.close();
+      },
+    );
   }
 });

@@ -3,6 +3,7 @@ import { MODE_CONFIG } from '../../src/engine/engine';
 import type { StageMode } from '../../src/engine/layers';
 import { createTimeline, scrollFor } from '../../src/engine/timeline';
 import { SCENES } from '../../src/scenes/registry';
+import { on, skipOffProject } from './projects';
 
 /**
  * One live WebGL renderer at a time (src/engine/renderers.ts). Every WebGL context the page
@@ -111,9 +112,6 @@ const journeyEnd = (page: Page): Promise<number> =>
  * stage mode in src/engine/renderers.test.ts.
  */
 const HEAVY = ['chromium-desktop', 'chromium-mobile'];
-const heavy = (): void => {
-  test.skip(!HEAVY.includes(test.info().project.name), 'heavy: Chromium only');
-};
 
 test.describe('one live WebGL renderer', () => {
   test.beforeEach(async ({ page }) => {
@@ -121,64 +119,70 @@ test.describe('one live WebGL renderer', () => {
   });
   test.use({ deviceScaleFactor: 1 });
 
-  test('down the whole journey and back up, never more than one, never off screen @slow', async ({
-    page,
-  }) => {
-    heavy();
-    test.setTimeout(180_000);
-    await page.setViewportSize(
-      test.info().project.name.includes('mobile')
-        ? { width: 390, height: 844 }
-        : { width: 900, height: 560 },
+  // A walk of the whole journey: no retries (tests/e2e/pacing.spec.ts says why).
+  test.describe(() => {
+    test.describe.configure({ retries: 0 });
+    test(
+      'down the whole journey and back up, never more than one, never off screen @slow',
+      on(...HEAVY),
+      async ({ page }) => {
+        skipOffProject();
+        test.setTimeout(180_000);
+        await page.setViewportSize(
+          test.info().project.name.includes('mobile')
+            ? { width: 390, height: 844 }
+            : { width: 900, height: 560 },
+        );
+        await page.goto('/journey');
+        const mode = ((await page.locator('[data-stage]').getAttribute('data-mode')) ??
+          'fly') as StageMode;
+        const tl = createTimeline(SCENES, MODE_CONFIG[mode]);
+        const end = await journeyEnd(page);
+        /** Resting in each WebGL scene, where its renderer must come up. */
+        const rests = new Map(
+          SCENES.flatMap((s, j) =>
+            s.gl
+              ? [[Math.round(scrollFor(tl, j, s.stops[s.stops.length >> 1] ?? 0)), s.id] as const]
+              : [],
+          ),
+        );
+        const path = [
+          ...new Set([
+            ...Array.from({ length: Math.ceil(end / 400) }, (_, k) => k * 400),
+            ...rests.keys(),
+            end,
+          ]),
+        ].sort((x, y) => x - y);
+        const check = async (y: number): Promise<string[]> => {
+          const { live } = await census(page, y);
+          expect(live.length, `live contexts at ${y}px`).toBeLessThanOrEqual(1);
+          for (const c of live) {
+            expect(c.visible, `${c.scene} holds a context off screen at ${y}px`).toBe(true);
+          }
+          return live.map((c) => c.scene);
+        };
+        for (const y of [...path, ...[...path].reverse()]) {
+          await check(y);
+          const id = rests.get(y);
+          if (!id) continue;
+          // The scene builds its renderer on the one context (a scroll is the visitor's sign),
+          // unless it keeps its still picture (a CPU renderer), holding no context at all.
+          const owner = async (): Promise<string[]> => {
+            const live = await check(y + 1);
+            if (live.length) return live;
+            const still = await page
+              .locator(`[data-scene="${id}"]`)
+              .evaluate((el) => el.hasAttribute('data-still'));
+            return still ? [id] : [];
+          };
+          await expect.poll(owner, { timeout: 45_000 }).toEqual([id]);
+        }
+        // Every context given back is really gone: the browser fired its loss, the canvas left.
+        await expect.poll(async () => (await census(page, 0)).lingering).toEqual([]);
+        // And between the checks too, no context ever opened beside a live one.
+        expect((await census(page, 0)).overlaps).toBe(0);
+      },
     );
-    await page.goto('/journey');
-    const mode = ((await page.locator('[data-stage]').getAttribute('data-mode')) ??
-      'fly') as StageMode;
-    const tl = createTimeline(SCENES, MODE_CONFIG[mode]);
-    const end = await journeyEnd(page);
-    /** Resting in each WebGL scene, where its renderer must come up. */
-    const rests = new Map(
-      SCENES.flatMap((s, j) =>
-        s.gl
-          ? [[Math.round(scrollFor(tl, j, s.stops[s.stops.length >> 1] ?? 0)), s.id] as const]
-          : [],
-      ),
-    );
-    const path = [
-      ...new Set([
-        ...Array.from({ length: Math.ceil(end / 400) }, (_, k) => k * 400),
-        ...rests.keys(),
-        end,
-      ]),
-    ].sort((x, y) => x - y);
-    const check = async (y: number): Promise<string[]> => {
-      const { live } = await census(page, y);
-      expect(live.length, `live contexts at ${y}px`).toBeLessThanOrEqual(1);
-      for (const c of live) {
-        expect(c.visible, `${c.scene} holds a context off screen at ${y}px`).toBe(true);
-      }
-      return live.map((c) => c.scene);
-    };
-    for (const y of [...path, ...[...path].reverse()]) {
-      await check(y);
-      const id = rests.get(y);
-      if (!id) continue;
-      // The scene builds its renderer on the one context (a scroll is the visitor's sign),
-      // unless it keeps its still picture (a CPU renderer), holding no context at all.
-      const owner = async (): Promise<string[]> => {
-        const live = await check(y + 1);
-        if (live.length) return live;
-        const still = await page
-          .locator(`[data-scene="${id}"]`)
-          .evaluate((el) => el.hasAttribute('data-still'));
-        return still ? [id] : [];
-      };
-      await expect.poll(owner, { timeout: 45_000 }).toEqual([id]);
-    }
-    // Every context given back is really gone: the browser fired its loss, the canvas left.
-    await expect.poll(async () => (await census(page, 0)).lingering).toEqual([]);
-    // And between the checks too, no context ever opened beside a live one.
-    expect((await census(page, 0)).overlaps).toBe(0);
   });
 
   test('a scene that gives its context back leaves a still over its canvas, gone once rebuilt', async ({
