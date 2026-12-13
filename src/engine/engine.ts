@@ -192,7 +192,7 @@ export function createEngine(opts: EngineOptions): Engine {
   };
 
   /**
-   * The pacer's state on the stage, for tests and assistive tech: `data-glide` while a glide
+   * The pacer's state on the stage, for tests: `data-glide` while a glide
    * plays, `data-stop` (the stop's index) while the page rests on a stop, and `data-ready` once
    * the first frame is drawn (a deep link has already jumped to its scene by then).
    */
@@ -468,6 +468,8 @@ export function createEngine(opts: EngineOptions): Engine {
     destroy() {
       settle.cancel();
       handOver(-1);
+      // First: stopping a glide tells the watcher, which schedules a frame.
+      pacer.destroy();
       destroyed = true;
       if (raf) cancelAnimationFrame(raf);
       window.removeEventListener('scroll', schedule);
@@ -475,7 +477,6 @@ export function createEngine(opts: EngineOptions): Engine {
       grows?.disconnect();
       window.removeEventListener('hashchange', goToHash);
       queries.forEach((q) => q.removeEventListener('change', onModeChange));
-      pacer.destroy();
     },
   };
 }

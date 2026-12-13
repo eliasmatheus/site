@@ -225,8 +225,7 @@ export interface Gesture {
 }
 
 /**
- * What the pacer tells whoever watches it (the engine puts it on the stage for tests and
- * assistive tech). Optional, and cheap: nothing runs per frame.
+ * What the pacer tells whoever watches it (the engine puts it on the stage for tests). Optional, and cheap: nothing runs per frame.
  */
 export interface PacerWatch {
   /** A glide started (true) or ended (false). */
@@ -618,7 +617,10 @@ export function createPacer(
   const onTouchCancel = (): void => {
     held = false;
     if (touch?.mode === 'page') glideTo(touch.s0);
-    else if (touch?.mode === 'native') watchMomentum();
+    else if (touch?.mode === 'native') {
+      momentumFrom = touch.s0;
+      watchMomentum();
+    }
     lastY = window.scrollY;
     touch = undefined;
   };

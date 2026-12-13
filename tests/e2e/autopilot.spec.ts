@@ -235,6 +235,7 @@ test.describe('autopilot', () => {
     await goTo(page, ap.from);
     await swipe(page);
     await gliding(page);
+    await framesPass(page, 10);
     // A swipe down mid-way does not queue anything past the autopilot's end.
     await swipe(page);
     await expect.poll(() => scrollTop(page), { timeout: 90_000 }).toBe(ap.to);
