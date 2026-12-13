@@ -1,7 +1,8 @@
 name: CI
 
 # The journey-wide E2E tests (@slow) run on main, every night, and on a pull request that
-# touches the engine, a scene or the E2E tests, or carries the `slow` label. A pull request
+# touches anything outside a short safe list (docs, reference, perf, Markdown), or carries the
+# `slow` label. A pull request
 # that only changes docs/ or reference/ runs no E2E at all. The landing's performance gate (the
 # check main requires) runs on every pull request.
 on:
@@ -44,11 +45,14 @@ jobs:
           fi
           files=$(git diff --name-only HEAD^1 HEAD)
           printf 'Changed:\n%s\n' "$files"
+          # Text only: no E2E at all.
           code=$(echo "$files" | grep -Ev '^(docs/|reference/)|\.md$' || true)
-          journey=$(echo "$files" | grep -E '^(src/engine/|src/scenes/|tests/e2e/|playwright\.config\.ts$|scripts/e2e-lanes\.mjs$|\.github/workflows/ci\.yml$)' || true)
+          # The journey-wide walks are skipped only when every file is on this safe list, so a
+          # new directory is covered until someone adds it here.
+          unsafe=$(echo "$files" | grep -Ev '^(docs/|reference/|perf/|\.github/ISSUE_TEMPLATE/)|\.md$|^(LICENSE|\.gitignore|\.prettierignore|\.editorconfig)$' || true)
           fast=false; slow=false
           [ -n "$code" ] && fast=true
-          { [ -n "$journey" ] || [ "$SLOW_LABEL" = true ]; } && slow=true
+          { [ -n "$unsafe" ] || [ "$SLOW_LABEL" = true ]; } && slow=true
           echo "fast=$fast" >> "$GITHUB_OUTPUT"
           echo "slow=$slow" >> "$GITHUB_OUTPUT"
           echo "E2E: fast lanes $fast, slow lanes $slow"
@@ -156,7 +160,8 @@ jobs:
           args=(--project="$PROJECT")
           [ -n "$GREP" ] && args+=(--grep "$GREP")
           [ -n "$INVERT" ] && args+=(--grep-invert "$INVERT")
-          [ -n "$SHARD" ] && args+=(--shard "$SHARD")
+          # A shard left with no test (fewer @slow tests than SLOW_SHARDS) is not a failure.
+          [ -n "$SHARD" ] && args+=(--shard "$SHARD" --pass-with-no-tests)
           [ -n "$WORKERS" ] && args+=(--workers "$WORKERS")
           npx playwright test "${args[@]}"
       - uses: actions/upload-artifact@v4
