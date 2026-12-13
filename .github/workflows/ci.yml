@@ -1,16 +1,25 @@
 name: CI
 
+# The journey-wide E2E tests (@slow) run on main, every night, and on a pull request that
+# touches anything outside a short safe list (docs, reference, perf, Markdown), or carries the
+# `slow` label. A pull request
+# that only changes docs/ or reference/ runs no E2E at all. The landing's performance gate (the
+# check main requires) runs on every pull request.
 on:
   pull_request:
+    types: [opened, synchronize, reopened, labeled]
   push:
     branches: [main]
+  schedule:
+    - cron: '23 5 * * *'
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   check:
@@ -18,8 +27,35 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       lanes: ${{ steps.lanes.outputs.lanes }}
+      e2e: ${{ steps.scope.outputs.fast == 'true' || steps.scope.outputs.slow == 'true' }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          # On a pull request HEAD is the merge commit: its first parent is the base.
+          fetch-depth: 2
+      # What this run tests (see the triggers above).
+      - name: Scope
+        id: scope
+        env:
+          EVENT: ${{ github.event_name }}
+          SLOW_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'slow') }}
+        run: |
+          if [ "$EVENT" != pull_request ]; then
+            echo "fast=true" >> "$GITHUB_OUTPUT"; echo "slow=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          files=$(git diff --name-only HEAD^1 HEAD)
+          printf 'Changed:\n%s\n' "$files"
+          # Text only: no E2E at all.
+          code=$(echo "$files" | grep -Ev '^(docs/|reference/)|\.md$' || true)
+          # The journey-wide walks are skipped only when every file is on this safe list, so a
+          # new directory is covered until someone adds it here.
+          unsafe=$(echo "$files" | grep -Ev '^(docs/|reference/|perf/|\.github/ISSUE_TEMPLATE/)|\.md$|^(LICENSE|\.gitignore|\.prettierignore|\.editorconfig)$' || true)
+          fast=false; slow=false
+          [ -n "$code" ] && fast=true
+          { [ -n "$unsafe" ] || [ "$SLOW_LABEL" = true ]; } && slow=true
+          echo "fast=$fast" >> "$GITHUB_OUTPUT"
+          echo "slow=$slow" >> "$GITHUB_OUTPUT"
+          echo "E2E: fast lanes $fast, slow lanes $slow"
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
@@ -38,16 +74,22 @@ jobs:
       # The E2E lanes come from playwright.config.ts, so a new project is never left out.
       - name: E2E lanes
         id: lanes
+        env:
+          E2E_FAST: ${{ steps.scope.outputs.fast }}
+          E2E_SLOW: ${{ steps.scope.outputs.slow }}
         run: echo "lanes=$(node scripts/e2e-lanes.mjs)" >> "$GITHUB_OUTPUT"
 
   e2e:
     name: E2E (${{ matrix.lane }})
     runs-on: ubuntu-latest
     needs: check
+    if: needs.check.outputs.e2e == 'true'
+    # A walk that hangs fails here, not after the runner's six hours.
+    timeout-minutes: 30
     strategy:
       fail-fast: false
-      # One lane per Playwright project without the journey-wide tests (tagged @slow),
-      # and one lane for the @slow tests on every project.
+      # One lane per Playwright project without the journey-wide tests (tagged @slow), and
+      # the @slow tests in shards of one worker each (scripts/e2e-lanes.mjs).
       matrix: ${{ fromJSON(needs.check.outputs.lanes) }}
     env:
       E2E_PREBUILT: '1'
@@ -69,7 +111,7 @@ jobs:
         id: pw
         run: |
           version=$(node -p "require('@playwright/test/package.json').version")
-          echo "prefix=playwright-${ImageOS}-${version}-${{ matrix.cache }}-" >> "$GITHUB_OUTPUT"
+          echo "prefix=playwright-${ImageOS}-${version}-${{ matrix.browsers }}-" >> "$GITHUB_OUTPUT"
       - name: Restore Playwright browsers
         id: pw-cache
         uses: actions/cache/restore@v4
@@ -107,13 +149,25 @@ jobs:
             ~/.cache/ms-playwright
             ~/.cache/playwright-debs
           key: ${{ steps.install.outputs.key }}
-      - run: npx playwright test ${PROJECT:+--project="$PROJECT"} ${{ matrix.grep }} @slow
+      - name: Run
         env:
           PROJECT: ${{ matrix.project }}
+          GREP: ${{ matrix.grep }}
+          INVERT: ${{ matrix.invert }}
+          SHARD: ${{ matrix.shard }}
+          WORKERS: ${{ matrix.workers }}
+        run: |
+          args=(--project="$PROJECT")
+          [ -n "$GREP" ] && args+=(--grep "$GREP")
+          [ -n "$INVERT" ] && args+=(--grep-invert "$INVERT")
+          # A shard left with no test (fewer @slow tests than SLOW_SHARDS) is not a failure.
+          [ -n "$SHARD" ] && args+=(--shard "$SHARD" --pass-with-no-tests)
+          [ -n "$WORKERS" ] && args+=(--workers "$WORKERS")
+          npx playwright test "${args[@]}"
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: playwright-report-${{ matrix.lane }}
+          name: playwright-report-${{ strategy.job-index }}-${{ matrix.project }}
           path: playwright-report/
           retention-days: 7
 

@@ -26,6 +26,8 @@ const at = async (page: Page, p: number) => {
   const mode = ((await page.locator('[data-stage]').getAttribute('data-mode')) ??
     'fly') as StageMode;
   const y = Math.round(scrollFor(createTimeline(SCENES, MODE_CONFIG[mode]), index, p));
+  // After the engine's first frame (and a deep link's jump), or the jump overwrites this.
+  await expect(page.locator('[data-stage]')).toHaveAttribute('data-ready', '', { timeout: 30_000 });
   await expect
     .poll(() =>
       page.evaluate((top) => {

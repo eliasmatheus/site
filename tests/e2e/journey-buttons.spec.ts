@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { stays } from './stage';
 import { MODE_CONFIG } from '../../src/engine/engine';
 import type { StageMode } from '../../src/engine/layers';
 import { createTimeline, stopPositions } from '../../src/engine/timeline';
@@ -133,7 +134,7 @@ test.describe('Begin the journey, pressed twice', () => {
     await page.getByRole('link', { name: 'Begin the journey' }).dblclick();
     await expect.poll(() => scrollTop(page), { timeout: 60_000 }).toBe(first);
     // Nothing more was queued: it stays there.
-    await page.waitForTimeout(1500);
+    await stays(page);
     expect(await scrollTop(page)).toBe(first);
   });
 
@@ -148,7 +149,7 @@ test.describe('Begin the journey, pressed twice', () => {
     for (let i = 0; i < 4; i++) await page.keyboard.down('Enter');
     await page.keyboard.up('Enter');
     await expect.poll(() => scrollTop(page), { timeout: 60_000 }).toBe(first);
-    await page.waitForTimeout(1500);
+    await stays(page);
     expect(await scrollTop(page)).toBe(first);
   });
 });

@@ -7,7 +7,7 @@
  * that lags behind.
  */
 import { flashAt, layerStyle, type StageMode } from './layers';
-import { createPacer } from './pacing';
+import { createPacer, type Gesture } from './pacing';
 import { glOwner } from './renderers';
 import { createSettle } from '../scenes/settle';
 import {
@@ -106,6 +106,10 @@ export interface Engine {
   destroy(): void;
 }
 
+/** Where the pacer logs its gestures, when an E2E test asked for it (tests/e2e/pacing.spec.ts). */
+const gestureLog = (): Gesture[] | undefined =>
+  (window as { __pacerGestures?: Gesture[] }).__pacerGestures;
+
 export function detectMode(win: Window = window): StageMode {
   if (win.matchMedia('(prefers-reduced-motion: reduce)').matches) return 'fade';
   if (win.matchMedia('(max-width: 767px), (pointer: coarse)').matches) return 'stack';
@@ -187,7 +191,37 @@ export function createEngine(opts: EngineOptions): Engine {
     hooks.get(id)?.[name]?.();
   };
 
+  /**
+   * The pacer's state on the stage, for tests: `data-glide` while a glide
+   * plays, `data-stop` (the stop's index) while the page rests on a stop, and `data-ready` once
+   * the first frame is drawn (a deep link has already jumped to its scene by then).
+   */
+  let gliding = false;
+  let restsOn: string | undefined;
+  let stopCache: { tl: Timeline; origin: number; ys: number[] } | undefined;
+  const markState = (): void => {
+    if (!stage.hasAttribute('data-ready')) stage.setAttribute('data-ready', '');
+    let on = '';
+    if (!gliding) {
+      if (stopCache?.tl !== tl || stopCache.origin !== origin) {
+        stopCache = { tl, origin, ys: stopPositions(tl).map((v) => Math.round(origin + v)) };
+      }
+      const y = window.scrollY;
+      const i = stopCache.ys.findIndex((v) => Math.abs(v - y) <= 2);
+      if (i >= 0) on = String(i);
+    }
+    if (on === restsOn) return;
+    restsOn = on;
+    if (on) stage.dataset['stop'] = on;
+    else delete stage.dataset['stop'];
+  };
+
   const frame = (): void => {
+    draw();
+    if (!destroyed) markState();
+  };
+
+  const draw = (): void => {
     raf = 0;
     if (destroyed) return;
     const raw = window.scrollY - origin;
@@ -391,6 +425,15 @@ export function createEngine(opts: EngineOptions): Engine {
         to: Math.round(origin + a.to),
         ms: a.ms,
       })),
+    {
+      glide(on) {
+        gliding = on;
+        stage.toggleAttribute('data-glide', on);
+        schedule();
+      },
+      // Each gesture, for the E2E tests only: they set the array before the page loads.
+      gesture: Array.isArray(gestureLog()) ? (g) => void gestureLog()?.push(g) : undefined,
+    },
   );
   if (window.location.hash) goToHash();
   schedule();
@@ -425,6 +468,8 @@ export function createEngine(opts: EngineOptions): Engine {
     destroy() {
       settle.cancel();
       handOver(-1);
+      // First: stopping a glide tells the watcher, which schedules a frame.
+      pacer.destroy();
       destroyed = true;
       if (raf) cancelAnimationFrame(raf);
       window.removeEventListener('scroll', schedule);
@@ -432,7 +477,6 @@ export function createEngine(opts: EngineOptions): Engine {
       grows?.disconnect();
       window.removeEventListener('hashchange', goToHash);
       queries.forEach((q) => q.removeEventListener('change', onModeChange));
-      pacer.destroy();
     },
   };
 }

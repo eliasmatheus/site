@@ -3,7 +3,25 @@
  * scroll, a touch, a key towards it, the pointer or the focus on the door). Deep links into
  * the journey still work.
  */
+import { readFileSync, writeFileSync } from 'node:fs';
 import { expect, test, type Page, type Request } from '@playwright/test';
+
+/**
+ * Every file the landing may ask for before intent, per project, hashes left out
+ * (tests/e2e/landing-requests.json). The pattern below only knows the journey's files of
+ * today; this list catches anything new (a scene's stills, a font) the day it arrives. After a
+ * change made on purpose, rewrite it: `E2E_LANDING_REQUESTS=write npx playwright test
+ * landing-intent --workers=1 -g "only the files"` (it adds to the list; empty it first to drop
+ * old entries), and review the diff.
+ */
+const ALLOWED = new URL('./landing-requests.json', import.meta.url);
+
+/** A request as the list keeps it: the path, or the whole URL off this origin, no hash. */
+const normalize = (url: string, base: string): string => {
+  const u = new URL(url);
+  const at = u.origin === new URL(base).origin ? u.pathname : `${u.origin}${u.pathname}`;
+  return at.replace(/\.[\w-]{8}\.(\w+)$/, '.[hash].$1');
+};
 
 /**
  * Anything that belongs to the journey: scene code, three.js, its images (the tunnel's painted
@@ -32,6 +50,31 @@ test.describe('landing before intent', () => {
     await page.waitForTimeout(4500);
     expect(seen).toEqual([]);
     await expect(page.locator('[data-stage]')).toHaveAttribute('data-dormant', '');
+  });
+
+  test('asks for only the files on its list', async ({ page, baseURL }, info) => {
+    if (!info.project.name.includes('mobile')) {
+      await page.setViewportSize({ width: 1920, height: 1080 });
+    }
+    const seen = new Set<string>();
+    page.on('request', (r: Request) => {
+      if (!r.url().startsWith('data:')) seen.add(normalize(r.url(), baseURL ?? ''));
+    });
+    await page.goto('/', { waitUntil: 'load' });
+    await page.waitForTimeout(4500);
+    const all = JSON.parse(readFileSync(ALLOWED, 'utf8')) as Record<string, string[]>;
+    const found = [...seen].sort();
+    if (process.env['E2E_LANDING_REQUESTS'] === 'write') {
+      // Added to what is there: a file that comes only now and then stays on the list.
+      all[info.project.name] = [...new Set([...(all[info.project.name] ?? []), ...found])].sort();
+      writeFileSync(ALLOWED, `${JSON.stringify(all, null, 2)}\n`);
+      return;
+    }
+    const allowed = new Set(all[info.project.name] ?? []);
+    expect(
+      found.filter((f) => !allowed.has(f)),
+      'requests not on tests/e2e/landing-requests.json',
+    ).toEqual([]);
   });
 
   test('the focus on the door starts loading Start, on a tall screen', async ({ page }, info) => {

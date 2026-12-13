@@ -2,7 +2,10 @@ import { expect, test, type Browser, type Page } from '@playwright/test';
 import { MODE_CONFIG } from '../../src/engine/engine';
 import type { StageMode } from '../../src/engine/layers';
 import { autopilotSpans, createTimeline, stopPositions } from '../../src/engine/timeline';
+import { autopilotGestureOk } from '../../src/engine/gesture-rules';
 import { SCENES } from '../../src/scenes/registry';
+import { on, skipOffProject } from './projects';
+import { framesPass } from './stage';
 
 // The journey is told one beat at a time: one gesture moves one stop, wherever it is, and
 // every beat shows once, in order, going down and coming back up. Past a point of no return
@@ -183,23 +186,44 @@ const swipe = (page: Page, dir = 1, cancelable = true) =>
   );
 
 /**
- * Wait until the scroll has left `from` and rests (two reads 300 ms apart agree), and return
- * where. A gesture's glide may not have started yet when the first read comes in.
+ * Wait until the page rests on a stop other than `from` (stop index), as the engine tells it
+ * on the stage: no glide under way (`data-glide`), and the stop it rests on (`data-stop`).
+ */
+const restOn = (page: Page, from: number, message: string) =>
+  page
+    .waitForFunction(
+      (before) => {
+        const stage = document.querySelector<HTMLElement>('[data-stage]');
+        const stop = stage?.dataset['stop'];
+        return !!stage && !stage.hasAttribute('data-glide') && !!stop && Number(stop) !== before;
+      },
+      from,
+      // An autopilot plays for seconds, and frames drawn on the CPU stretch it further.
+      { polling: 100, timeout: 90_000 },
+    )
+    .catch((e: unknown) => {
+      throw new Error(`${message}: ${String(e)}`);
+    });
+
+/**
+ * Wait until the scroll has left `from` (px) and rests, and return where: no glide under way,
+ * and the same position over five frames (a native scroll may land off the stops).
  */
 const rest = async (page: Page, from: number | undefined): Promise<number> => {
-  let last = -1;
+  let y = -1;
   await expect
     .poll(
       async () => {
-        const y = await scrollTop(page);
-        const still = y === last && y !== from;
-        last = y;
-        return still;
+        y = await scrollTop(page);
+        if (y === from) return false;
+        await framesPass(page, 5);
+        const glide = await page.locator('[data-stage]').getAttribute('data-glide');
+        return glide === null && (await scrollTop(page)) === y;
       },
-      { intervals: [300], timeout: 90_000 },
+      { intervals: [50], timeout: 90_000 },
     )
     .toBe(true);
-  return last;
+  return y;
 };
 
 /** Every scroll position the page drew, frame by frame, from now on. */
@@ -294,6 +318,10 @@ async function walk(
   { fast = false, cuts = false, from = '/journey' }: Walk = {},
 ) {
   await page.addInitScript(record);
+  // The engine logs every gesture the pacer takes (src/engine/engine.ts, gestureLog).
+  await page.addInitScript(() => {
+    (window as unknown as { __pacerGestures: unknown[] }).__pacerGestures = [];
+  });
   await page.goto(from);
   await page.mouse.move(450, 280).catch(() => {});
   const stops = await stopsFor(page);
@@ -303,47 +331,33 @@ async function walk(
     await goTo(page, (stops[0] ?? 0) - Math.round(vh * 0.75));
   }
   const at = (y: number) => stops.findIndex((s) => Math.abs(s - y) <= 2);
-  /** Two frames drawn: the trace has seen where the scroll is now. */
-  const drawn = () =>
-    page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-  /** Wait for the glide to end: the scroll rests on a stop other than `from`. */
+  /** Wait for the glide to end on a stop other than `before`; the trace has seen it. */
   const settle = async (before = -2) => {
-    let last = -1;
-    await expect
-      .poll(
-        async () => {
-          const y = await scrollTop(page);
-          const still = y === last && at(y) >= 0 && at(y) !== before;
-          last = y;
-          return still;
-        },
-        {
-          message: `the glide from stop ${before} rests on a stop`,
-          intervals: [250],
-          // An autopilot plays for seconds, and frames drawn on the CPU stretch it further.
-          timeout: 60_000,
-        },
-      )
-      .toBe(true);
-    await drawn();
+    await restOn(page, before, `the glide from stop ${before} rests on a stop`);
+    await framesPass(page, 2);
+    // The pacer tells wheel gestures apart by a pause of 180 ms between events
+    // (src/engine/pacing.ts, createWheelGestures): with reduced motion a cut ends at once, and
+    // the next turn of the wheel must not come as the tail of this one.
+    await page.waitForTimeout(250);
   };
   const legs: Sample[][] = [];
   for (const dir of [1, -1]) {
     const end = dir > 0 ? stops.length - 1 : 0;
-    const start = at(await scrollTop(page));
     await page.evaluate(() => {
       (window as unknown as { __trace: unknown[] }).__trace.length = 0;
+      (window as unknown as { __pacerGestures: unknown[] }).__pacerGestures.length = 0;
     });
     let gestures = 0;
     // Past the last stop the scroll is native again: a key pressed there scrolls on.
     const arrived = (y: number) => (dir > 0 ? y >= (stops[end] ?? 0) - 2 : at(y) === end);
     while (!arrived(await scrollTop(page))) {
       // Fast, gestures pile up mid-glide and the extra ones are absorbed.
-      expect(gestures++, 'gestures to cross the journey').toBeLessThan(stops.length * 10);
+      expect(gestures++, 'gestures to cross the journey').toBeLessThan(stops.length * 20);
       const before = at(await scrollTop(page));
       await gesture(dir);
       if (fast) {
-        await page.waitForTimeout(250);
+        // Spaced by frames, not by the clock: the same point of the glide on any machine.
+        await framesPass(page, 6);
         continue;
       }
       await settle(before);
@@ -353,11 +367,22 @@ async function walk(
       );
     }
     await settle();
-    // No gesture moved more than one stop, fast ones included (an autopilot is one gesture).
-    const skipped = dir > 0 ? AUTOPILOTS.reduce((n, a) => n + a.to - a.from - 1, 0) : 0;
-    expect(gestures, 'gestures, at most one stop each').toBeGreaterThanOrEqual(
-      Math.abs(end - start) - skipped,
+    // No gesture moved more than one stop, fast ones included. An autopilot is one gesture.
+    const log = await page.evaluate(
+      () =>
+        (window as unknown as { __pacerGestures: { from: number; to: number; auto: boolean }[] })
+          .__pacerGestures,
     );
+    for (const g of log) {
+      // From the landing above the journey, one gesture lands on its first stop.
+      if (g.from < 0 && g.to === 0) continue;
+      // An autopilot set off or rewound from inside it (src/engine/gesture-rules.ts).
+      if (g.auto && g.to !== g.from)
+        expect(autopilotGestureOk(g, AUTOPILOTS), `gesture ${g.from} to ${g.to}`).toBe(true);
+      else
+        expect(Math.abs(g.to - g.from), `gesture ${g.from} to ${g.to}`).toBeLessThanOrEqual(1.01);
+    }
+    expect(log.length, 'every gesture logged').toBeGreaterThan(0);
     legs.push(await page.evaluate(() => (window as unknown as { __trace: Sample[] }).__trace));
   }
   const [down = [], up = []] = legs;
@@ -639,14 +664,14 @@ test.describe('pacing', () => {
  * desktops; the rest runs on one browser each.
  */
 test.describe('the whole journey, beat by beat @slow', () => {
-  test.describe.configure({ timeout: 300_000 });
+  // No retries: a walk that runs out of time fails at once instead of taking three times as
+  // long to fail (a retry lands on the same slow runner).
+  test.describe.configure({ timeout: 300_000, retries: 0 });
   test.use({ deviceScaleFactor: 1 });
   test.beforeEach(async ({ page, isMobile }) => {
+    skipOffProject();
     if (!isMobile) await page.setViewportSize({ width: 900, height: 560 });
   });
-  const only = (...projects: string[]): void => {
-    test.skip(!projects.includes(test.info().project.name), `on ${projects.join(' and ')}`);
-  };
 
   test('down and back up, slow', async ({ page, isMobile }) => {
     await walk(page, (d) => (isMobile ? swipe(page, d) : flick(page, d)));
@@ -656,30 +681,31 @@ test.describe('the whole journey, beat by beat @slow', () => {
     await walk(page, (d) => (isMobile ? swipe(page, d) : burst(page, d)), { fast: true });
   });
 
-  test('from the landing, down and back up', async ({ page, isMobile }) => {
-    only('chromium-desktop', 'webkit-mobile');
-    // On the landing the wheel scrolls natively, which synthetic wheel events cannot do: the
-    // way in is a real wheel event from the test browser, then flicks inside the journey.
-    let inside = false;
-    await walk(
-      page,
-      async (d) => {
-        if (isMobile) return swipe(page, d);
-        if (inside) return flick(page, d);
-        inside = true;
-        return page.mouse.wheel(0, 500);
-      },
-      { from: '/' },
-    );
-  });
+  test(
+    'from the landing, down and back up',
+    on('chromium-desktop', 'webkit-mobile'),
+    async ({ page, isMobile }) => {
+      // On the landing the wheel scrolls natively, which synthetic wheel events cannot do: the
+      // way in is a real wheel event from the test browser, then flicks inside the journey.
+      let inside = false;
+      await walk(
+        page,
+        async (d) => {
+          if (isMobile) return swipe(page, d);
+          if (inside) return flick(page, d);
+          inside = true;
+          return page.mouse.wheel(0, 500);
+        },
+        { from: '/' },
+      );
+    },
+  );
 
-  test('down and back up with the keyboard', async ({ page }) => {
-    only('chromium-desktop');
+  test('down and back up with the keyboard', on('chromium-desktop'), async ({ page }) => {
     await walk(page, (d) => page.keyboard.press(d > 0 ? 'PageDown' : 'PageUp'), { fast: true });
   });
 
-  test('down and back up with a mouse wheel', async ({ page }) => {
-    only('webkit-desktop');
+  test('down and back up with a mouse wheel', on('webkit-desktop'), async ({ page }) => {
     await walk(page, (d) => notches(page, d));
   });
 
@@ -688,11 +714,14 @@ test.describe('the whole journey, beat by beat @slow', () => {
     ['a trackpad', (p: Page, d: number) => flick(p, d)],
     ['a mouse wheel', (p: Page, d: number) => notches(p, d)],
   ] as const) {
-    test(`with reduced motion and ${name}: a cut per beat`, async ({ browser }) => {
-      only('chromium-desktop');
-      const { ctx, page } = await reducedPage(browser);
-      await walk(page, (d) => move(page, d), { cuts: true });
-      await ctx.close();
-    });
+    test(
+      `with reduced motion and ${name}: a cut per beat`,
+      on('chromium-desktop'),
+      async ({ browser }) => {
+        const { ctx, page } = await reducedPage(browser);
+        await walk(page, (d) => move(page, d), { cuts: true });
+        await ctx.close();
+      },
+    );
   }
 });
