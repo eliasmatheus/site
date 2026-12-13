@@ -16,6 +16,13 @@
 export const DAWN_END = 0.03;
 /** The first line is on from the start; over the landing it waits for the dark (CSS). */
 export const TITLE_AT = 0;
+/** The film's frame holds for a moment once the planet is up, then the slow pan starts. */
+export const PAN_FROM = DAWN_END + 0.012;
+/**
+ * The first line leaves as the pan starts: the crescent then swings into the middle, behind
+ * it, and the planet's takes read better whole and without the same line over each of them.
+ */
+export const TITLE_LEAVES = PAN_FROM;
 /** The ringed planet against the light: the camera pans until it sits in the middle. */
 export const PAN_END = 0.1;
 /** Then it zooms in, the rings level out and we fly under them, past the planet. */
