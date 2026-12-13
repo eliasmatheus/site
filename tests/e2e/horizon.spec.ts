@@ -58,6 +58,8 @@ const at = async (page: Page, p: number) => {
 };
 
 test.describe('horizon', () => {
+  // The Horizon's shader is drawn on the CPU in CI: a busy page can hold a locator for seconds.
+  test.describe.configure({ timeout: 60_000 });
   test('starts at the ringed planet, then meets Elias at the black hole', async ({ page }) => {
     await open(page);
     await expect(
