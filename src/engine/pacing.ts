@@ -215,6 +215,26 @@ export interface Pacer {
   destroy(): void;
 }
 
+/** One gesture as the pacer took it: where the story was headed before it and after. */
+export interface Gesture {
+  /** Stop units (src/engine/pacing.ts `stopIndex`): 3 is the fourth stop. */
+  from: number;
+  to: number;
+  /** An autopilot was set off or rewound: it can span more than one stop. */
+  auto: boolean;
+}
+
+/**
+ * What the pacer tells whoever watches it (the engine puts it on the stage for tests and
+ * assistive tech). Optional, and cheap: nothing runs per frame.
+ */
+export interface PacerWatch {
+  /** A glide started (true) or ended (false). */
+  glide?(on: boolean): void;
+  /** Each gesture, once it has been taken. Only for tests. */
+  gesture?: ((g: Gesture) => void) | undefined;
+}
+
 const KEYS_DOWN = new Set(['ArrowDown', 'PageDown', ' ']);
 const KEYS_UP = new Set(['ArrowUp', 'PageUp']);
 
@@ -226,6 +246,7 @@ export function createPacer(
   stops: () => Stops,
   reduced: () => boolean,
   autopilots: () => readonly AutopilotSpan[] = () => [],
+  watch: PacerWatch = {},
 ): Pacer {
   const html = document.documentElement;
   const isNewGesture = createWheelGestures();
@@ -291,7 +312,40 @@ export function createPacer(
    */
   let momentum = false;
   let momentumWatch = 0;
+  /** Where the native swipe whose momentum is watched started (px). */
+  let momentumFrom = 0;
   let lastY = window.scrollY;
+
+  /** Whether the watcher was last told a glide is under way. */
+  let told = false;
+  const tell = (): void => {
+    if ((glide !== undefined) === told) return;
+    told = !told;
+    watch.glide?.(told);
+  };
+
+  const here = (): number => aim ?? window.scrollY;
+
+  /**
+   * Runs a gesture's effect and, with a watcher that wants them, reports where it took the
+   * story. `from` is where the gesture started (px), when the page already moved under it.
+   */
+  const gesture = (take: () => void, from?: number): void => {
+    if (!watch.gesture) {
+      take();
+      return;
+    }
+    const st = stops();
+    const before = stopIndex(st, from ?? here());
+    const wasAuto = glide?.auto !== undefined;
+    take();
+    const r = (v: number): number => Math.round(v * 100) / 100;
+    watch.gesture({
+      from: r(before),
+      to: r(stopIndex(st, here())),
+      auto: wasAuto || glide?.auto !== undefined,
+    });
+  };
 
   const jump = (top: number): void => {
     wrote = Math.round(top);
@@ -303,6 +357,7 @@ export function createPacer(
     raf = 0;
     glide = undefined;
     aim = undefined;
+    tell();
   };
 
   /** Position and speed of the glide on screen, in stop units. */
@@ -328,6 +383,7 @@ export function createPacer(
     if (done) {
       glide = undefined;
       aim = undefined;
+      tell();
     } else raf = requestAnimationFrame(tick);
   };
 
@@ -357,20 +413,20 @@ export function createPacer(
     const ms = auto ? autopilotMs(st, auto, at) : glideMs(target - at);
     glide = { from: at, speed, to: target, ms, t: 0, last, auto };
     aim = to;
+    tell();
     if (!raf) {
       wrote = Math.round(y);
       raf = requestAnimationFrame(tick);
     }
   };
 
-  const here = (): number => aim ?? window.scrollY;
-
   /**
    * One more stop in the direction of `to`, unless the glide already runs far enough ahead.
    * Past a point of no return the story plays by itself: a step down sets the autopilot off,
    * more steps down wait for it, and a step up rewinds to the point.
    */
-  const step = (to: number): void => {
+  const step = (to: number): void => gesture(() => take(to));
+  const take = (to: number): void => {
     const st = stops();
     const down = to > here();
     if (glide?.auto) {
@@ -537,11 +593,15 @@ export function createPacer(
       // reduced motion) sets it off now.
       if (touch.mode === 'auto') {
         if (on) step(touch.to);
-      } else glideTo(on ? touch.to : touch.s0, on ? touch.v : 0);
+      } else {
+        const { to, s0, v } = touch;
+        gesture(() => glideTo(on ? to : s0, on ? v : 0), s0);
+      }
     } else if (touch.mode === 'queue' && Math.abs(touch.dy) > 24) {
       const to = stopFor(stops(), here(), Math.sign(touch.dy) * window.innerHeight);
       if (to !== undefined) step(to);
     } else if (touch.mode === 'native') {
+      momentumFrom = touch.s0;
       watchMomentum();
     }
     lastY = window.scrollY;
@@ -587,15 +647,18 @@ export function createPacer(
       const s = crossedStop(stops(), lastY, y);
       if (s !== undefined) {
         momentum = false;
-        // iOS ignores a programmatic scroll during momentum unless the scroll is cut first.
-        html.style.overflow = 'hidden';
-        jump(s);
-        requestAnimationFrame(() => {
-          html.style.overflow = '';
-        });
-        // Coasting down past a point of no return: the autopilot plays the rest of it.
-        const auto = y > lastY ? autopilotFrom(autopilots(), s) : undefined;
-        if (auto && s > auto.from + EPS) glideTo(auto.to, 0, auto, s);
+        const down = y > lastY;
+        gesture(() => {
+          // iOS ignores a programmatic scroll during momentum unless the scroll is cut first.
+          html.style.overflow = 'hidden';
+          jump(s);
+          requestAnimationFrame(() => {
+            html.style.overflow = '';
+          });
+          // Coasting down past a point of no return: the autopilot plays the rest of it.
+          const auto = down ? autopilotFrom(autopilots(), s) : undefined;
+          if (auto && s > auto.from + EPS) glideTo(auto.to, 0, auto, s);
+        }, momentumFrom);
       }
     }
     lastY = window.scrollY;
