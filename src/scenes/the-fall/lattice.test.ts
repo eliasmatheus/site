@@ -42,9 +42,7 @@ describe('path', () => {
 });
 
 describe('fall beats', () => {
-  it('starts in the white flash and ends on the save file', () => {
-    expect(fallState(0).whiteout).toBe(1);
-    expect(fallState(0.5).whiteout).toBe(0);
+  it('ends on the save file', () => {
     expect(fallState(1).hole).toBe(1);
     expect(fallState(1).retro).toBe(2);
   });

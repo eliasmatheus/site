@@ -4,15 +4,17 @@
  * loads on the first sign of a visitor (scroll, pointer, touch or key), so it never weighs on
  * the first paint. The world is built only while the scene owns the page's one WebGL context
  * (onBuild) and torn down when it gives it back (onFree), leaving its last frame as a still.
- * Without WebGL, or with a software one, a still gradient stands in and the old computer
- * still opens.
+ * Without WebGL, or with a software one, nothing 3D is built: a still view of the shaft stands
+ * in, one per stop with its memory in sight, fetched only once the visitor is in the scene, and
+ * the old computer still opens.
  */
 import { theFall } from '../../content/the-fall';
 import { createGlSlot } from '../gl-slot';
 import { createSettle } from '../settle';
 import type { SceneController } from '../registry';
 import { softwareGl } from '../software-gl';
-import { fallState } from './beats';
+import { fallState, stillView } from './beats';
+import { createStills } from './stills';
 import type { Frame, World } from './world';
 
 const SIGNS = ['scroll', 'pointerdown', 'pointermove', 'wheel', 'touchstart', 'keydown'] as const;
@@ -20,12 +22,12 @@ const SIGNS = ['scroll', 'pointerdown', 'pointermove', 'wheel', 'touchstart', 'k
 const theFallScene: SceneController = ({ el, mode }) => {
   const q = <T extends Element>(sel: string): T | null => el.querySelector<T>(sel);
   const canvas = q<HTMLCanvasElement>('[data-gl]');
-  const whiteout = q<HTMLElement>('[data-whiteout]');
   const intro = q<HTMLElement>('[data-intro]');
   const glimpse = q<HTMLElement>('[data-glimpse]');
   const glimpseText = q<HTMLElement>('[data-glimpse-text]');
   const retro = q<HTMLElement>('[data-retro]');
   const noWebgl = q<HTMLElement>('[data-no-webgl]');
+  const views = q<HTMLElement>('[data-views]');
   const still = mode === 'fade';
   const coarse = window.matchMedia('(pointer: coarse)').matches;
 
@@ -50,6 +52,25 @@ const theFallScene: SceneController = ({ el, mode }) => {
   let screen = -1;
   let hole = -1;
   const look = { x: 0, y: 0, tx: 0, ty: 0 };
+  /** No 3D here (a CPU WebGL, or none): the still views stand in. */
+  let stills = false;
+  /** The visitor is in the scene: its still views may load. */
+  let arrived = false;
+  /** The tall cut: the screen is narrower than 4:5 (a phone upright). */
+  const tall = window.matchMedia('(max-aspect-ratio: 4/5)');
+  const pictures = views ? createStills(views, () => showView()) : null;
+  const showView = (): void => {
+    if (!stills || !arrived) return;
+    pictures?.show(stillView(p), tall.matches ? 'tall' : 'wide');
+  };
+  const showStills = (): void => {
+    stills = true;
+    el.setAttribute('data-still', '');
+    // The pictures stand in: no word about what this machine cannot draw over them.
+    if (noWebgl) noWebgl.hidden = true;
+    tall.addEventListener('change', showView);
+    showView();
+  };
 
   const onPointer = (e: PointerEvent): void => {
     if (e.pointerType !== 'mouse') return;
@@ -96,7 +117,7 @@ const theFallScene: SceneController = ({ el, mode }) => {
   const build = (): void => {
     if (!live || world || !slot) return;
     if (softwareGl()) {
-      el.setAttribute('data-still', '');
+      showStills();
       return;
     }
     fetchCode();
@@ -110,9 +131,7 @@ const theFallScene: SceneController = ({ el, mode }) => {
         last = null;
         run();
       })
-      .catch(() => {
-        if (noWebgl) noWebgl.hidden = false;
-      });
+      .catch(showStills);
   };
 
   const free = (): void => {
@@ -139,6 +158,10 @@ const theFallScene: SceneController = ({ el, mode }) => {
     onRest() {
       settle.rest();
     },
+    onEnter() {
+      arrived = true;
+      showView();
+    },
     onFree() {
       live = false;
       settle.cancel();
@@ -160,8 +183,8 @@ const theFallScene: SceneController = ({ el, mode }) => {
     },
     onProgress(progress) {
       p = progress;
+      showView();
       const s = fallState(p);
-      if (whiteout) whiteout.style.opacity = s.whiteout.toFixed(3);
       if (intro) intro.style.opacity = s.intro.toFixed(3);
       if (s.glimpse !== glimpseAt) {
         glimpseAt = s.glimpse;

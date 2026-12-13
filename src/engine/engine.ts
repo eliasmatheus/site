@@ -6,7 +6,7 @@
  * scene draws what it shows from the progress it gets here, never from a camera of its own
  * that lags behind.
  */
-import { layerStyle, type StageMode } from './layers';
+import { flashAt, layerStyle, type StageMode } from './layers';
 import { createPacer } from './pacing';
 import { glOwner } from './renderers';
 import { createSettle } from '../scenes/settle';
@@ -89,6 +89,11 @@ export interface EngineOptions {
    * (`data-dormant`), so its fonts and images wait too. Reaching the journey counts as intent.
    */
   waitForIntent?: boolean;
+  /**
+   * The stage's one white flash, over every layer and outside them all, so no flight scales
+   * it (ScenePlacement.flash, src/engine/layers.ts `flashAt`).
+   */
+  flash?: HTMLElement | null;
 }
 
 export interface Engine {
@@ -127,10 +132,26 @@ export function createEngine(opts: EngineOptions): Engine {
   /** Where the journey starts in the document (0 when it is the whole page). */
   let origin = 0;
   let inView: boolean | undefined;
+  /**
+   * Going back up out of the journey to the door (entry only): from the first frame above the
+   * journey until the door is whole again, or the visitor is back in. The first scene's words
+   * and its way in go before the door comes back, so there is only ever one way on.
+   */
+  let leaving = false;
   /** The scene that owns the page's one WebGL context (src/engine/renderers.ts), or -1. */
   let live = -1;
   const gl = placements.map((s) => s.gl === true);
   let wanted = opts.waitForIntent !== true;
+  /** The flash's last opacity, so it is only written when it changes. */
+  let white = -1;
+  const setFlash = (v: number): void => {
+    if (v === white || !opts.flash) return;
+    white = v;
+    opts.flash.style.opacity = String(v);
+    // What is drawn on the white (a thread of light) shows only near full white.
+    opts.flash.style.setProperty('--white', String(v));
+    opts.flash.style.visibility = v > 0 ? 'visible' : 'hidden';
+  };
 
   /**
    * Laying the whole stage out is a long task on a slow phone: done in the middle of a fling
@@ -187,6 +208,11 @@ export function createEngine(opts: EngineOptions): Engine {
       stage.style.visibility = fade > 0 ? '' : 'hidden';
       // Layers set their own pointer-events, so the whole stage opts out while it fades in.
       stage.toggleAttribute('data-entering', fade < 1);
+      if (fade < 1 && inView === true) leaving = true;
+      else if (fade >= 1 || fade <= 0) leaving = false;
+      stage.toggleAttribute('data-leaving', leaving);
+      // Nothing on the stage takes focus or a tap while the door comes back.
+      stage.inert = leaving;
       shown = fade >= 1;
     }
     if (shown !== inView) {
@@ -203,6 +229,7 @@ export function createEngine(opts: EngineOptions): Engine {
         call(j, 'onHide');
       });
       handOver(-1);
+      setFlash(0);
       // Three screens before the journey, once the visitor has shown intent (issue #98), load
       // its first scene only (Start: its controller, start/main and three.js, about 167 KB
       // gzipped), and bring the stage into the layout once the scroll is quiet. With no
@@ -252,6 +279,8 @@ export function createEngine(opts: EngineOptions): Engine {
       const id = placements[j]?.id;
       if (id) hooks.get(id)?.onProgress?.(p);
     });
+
+    setFlash(flashAt(tl, loc.f, mode));
 
     handOver(
       glOwner({ gl, visible: state.map((st) => st.visible === true), f: loc.f, current: live }),

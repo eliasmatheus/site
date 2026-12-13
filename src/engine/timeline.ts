@@ -42,6 +42,14 @@ export interface ScenePlacement {
    * dark itself, then gives way to the next one over the second half.
    */
   dissolve?: boolean;
+  /**
+   * The flight into this scene is a cut through white, in the moving staging modes (fly and
+   * stack): both layers stay still and full screen, and one flash over the whole stage,
+   * outside every layer, rises to white by the middle of the flight and clears over the
+   * second half. The scene before gives way under the white. With reduced motion there is no
+   * flash, only the crossfade (src/engine/layers.ts, `flashAt`).
+   */
+  flash?: boolean;
 }
 
 export interface Autopilot {

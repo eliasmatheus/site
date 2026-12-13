@@ -92,7 +92,7 @@ Das alternativas, ficam as que mais se aproximam do estilo visual do filme (paco
 ## Ritmo (02/12/2026, #86)
 
 - A mola da câmera saiu (`src/engine/follow.ts` não existe mais). A imagem, o texto, o HUD e os alertas saem do mesmo progresso; a suavidade vem do deslize da engine entre paradas (`docs/arquitetura.md`, "Ritmo").
-- Paradas na cena inteira, não só na partida: além das dez da partida, Elias no Off-axis (`atQ(0.36)`), o ponto de não retorno (`atQ(0.6)`), o primeiro alerta (`atQ(0.8)`) e a última fala com os quatro alertas (`LAST_LINE`, `atQ(0.91)`). O clarão começa em `FLASH_FROM` (0,95) e toca no voo para a The fall.
+- Paradas na cena inteira, não só na partida: além das dez da partida, Elias no Off-axis (`atQ(0.36)`), o ponto de não retorno (`atQ(0.6)`), o primeiro alerta (`atQ(0.8)`) e a última fala com os quatro alertas (`LAST_LINE`, `atQ(0.91)`). O clarão não é mais da cena: o voo para a The fall é um corte pelo clarão único do palco (`flash` no registro, revisão Astra de 12/12/2026), sem a cena virar cartão.
 - Voltando da queda, os alertas apagam também num corte (antes ficavam acesos se o progresso pulava direto para antes da queda).
 - **Piloto automático no túnel (#30, 06/12/2026):** a boca do wormhole é o ponto de não retorno. Um gesto para baixo ali e o túnel e a calmaria tocam sozinhos, em 5 s, até `CALM_END`; o scroll volta ao visitante com o túnel aberto. Rolar para cima no caminho rebobina até a boca. Com reduced motion é um corte da boca para o fim da calmaria. Regra geral em `docs/arquitetura.md`, "Ritmo", item 10.
 

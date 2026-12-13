@@ -1,0 +1,77 @@
+/**
+ * The fall's still views, for machines with no real WebGL (src/scenes/the-fall/controller.ts):
+ * one picture of the shaft per stop, in a tall or a wide cut (public/images/the-fall/).
+ *
+ * A picture shows only once it is decoded: until then the last one stays, so a slow network
+ * never leaves the copy over a bare gradient. A picture that arrives after the visitor has
+ * moved on is kept for later, not shown. A failed one leaves the cache and is asked for again,
+ * after a pause. The cut follows the screen: crossing the 4:5 aspect (a phone turned, a window
+ * narrowed) asks for the other one, and only the cut in use is fetched.
+ */
+export type Shape = 'tall' | 'wide';
+
+export const stillSrc = (i: number, shape: Shape): string =>
+  `/images/the-fall/stop-${i}-${shape}.webp`;
+
+/** How long a failed picture waits before it is asked for again (ms). */
+export const RETRY_MS = 2000;
+
+export interface Stills {
+  /** Show the view of stop i in this cut, once it is ready. */
+  show(i: number, shape: Shape): void;
+}
+
+/**
+ * `again` is called once a failed picture may be asked for again: the scene shows its view
+ * anew, whether or not the visitor scrolled meanwhile.
+ */
+export function createStills(host: HTMLElement, again: () => void): Stills {
+  const now = (): number => performance.now();
+  const ready = new Map<string, Promise<HTMLImageElement>>();
+  const failed = new Map<string, number>();
+  let wanted = '';
+  let shown: HTMLImageElement | null = null;
+
+  const load = (key: string, src: string): Promise<HTMLImageElement> | null => {
+    const hit = ready.get(key);
+    if (hit) return hit;
+    if (now() - (failed.get(key) ?? -Infinity) < RETRY_MS) return null;
+    const img = new Image();
+    img.alt = '';
+    img.decoding = 'async';
+    img.src = src;
+    const decoded = img.decode().then(() => img);
+    ready.set(key, decoded);
+    decoded.catch(() => {
+      ready.delete(key);
+      failed.set(key, now());
+    });
+    return decoded;
+  };
+
+  return {
+    show(i, shape) {
+      const key = `${i}-${shape}`;
+      if (key === wanted) return;
+      const decoded = load(key, stillSrc(i, shape));
+      // Failed a moment ago: the last picture stays, and a later call asks again.
+      if (!decoded) return;
+      wanted = key;
+      decoded.then(
+        (img) => {
+          // The visitor moved on (or turned the screen) while it loaded.
+          if (wanted !== key) return;
+          if (!img.isConnected) host.append(img);
+          img.setAttribute('data-on', '');
+          if (shown && shown !== img) shown.removeAttribute('data-on');
+          shown = img;
+        },
+        () => {
+          if (wanted !== key) return;
+          wanted = '';
+          window.setTimeout(again, RETRY_MS);
+        },
+      );
+    },
+  };
+}

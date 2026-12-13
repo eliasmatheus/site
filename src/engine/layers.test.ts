@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { layerStyle } from './layers';
+import { flashAt, layerStyle } from './layers';
 import { createTimeline } from './timeline';
 
 const tl = createTimeline(
@@ -160,5 +160,61 @@ describe('a dissolve (a scene with dissolve)', () => {
       { step: 1000, zStep: 3000 },
     );
     expect(layerStyle(plain, 0.5, 1, 'fly').transform).not.toBe('none');
+  });
+});
+
+describe('a cut through white (a scene with flash)', () => {
+  const wl = createTimeline(
+    [
+      { id: 'a', stops: [0, 1], x: 0, y: 0 },
+      { id: 'b', stops: [0, 1], x: 0, y: 0, flash: true },
+      { id: 'c', stops: [0, 1], x: 0, y: 0 },
+    ],
+    { step: 1000, zStep: 3000 },
+  );
+  const along = [0.05, 0.2, 0.4, 0.5, 0.6, 0.8, 0.95];
+
+  for (const mode of ['fly', 'stack'] as const) {
+    it(`${mode}: both scenes full screen and still, never a card, at every point`, () => {
+      for (const f of along) {
+        for (const j of [0, 1]) {
+          const s = layerStyle(wl, f, j, mode);
+          expect(s.transform, `${mode} f ${f} j ${j}`).toBe('none');
+          expect(s.filter).toBe('none');
+          expect(s.radius).toBe(0);
+        }
+        // The scene behind is whole all along: nothing but the two scenes and the flash.
+        expect(layerStyle(wl, f, 1, mode).opacity).toBe(1);
+      }
+      // The scene before stays whole until the middle, where the flash is all white.
+      expect(layerStyle(wl, 0.4, 0, mode).opacity).toBe(1);
+      expect(layerStyle(wl, 0.5, 0, mode).visible).toBe(false);
+      expect(flashAt(wl, 0.5, mode)).toBe(1);
+    });
+
+    it(`${mode}: the flash rises, holds white at the swap and clears, the same both ways`, () => {
+      expect(flashAt(wl, 0, mode)).toBe(0);
+      expect(flashAt(wl, 1, mode)).toBe(0);
+      expect(flashAt(wl, 0.05, mode)).toBe(0);
+      expect(flashAt(wl, 0.95, mode)).toBe(0);
+      const up = along.filter((a) => a <= 0.5).map((a) => flashAt(wl, a, mode));
+      expect(up).toEqual([...up].sort((x, y) => x - y));
+      const down = along.filter((a) => a >= 0.5).map((a) => flashAt(wl, a, mode));
+      expect(down).toEqual([...down].sort((x, y) => y - x));
+      // White wherever the scenes swap: a stop in the middle shows no edge of either.
+      expect(flashAt(wl, 0.49, mode)).toBeGreaterThan(0.95);
+      expect(flashAt(wl, 0.51, mode)).toBeGreaterThan(0.95);
+    });
+  }
+
+  it('fade (reduced motion): no flash, a plain crossfade', () => {
+    for (let f = 0; f <= 2; f += 0.05) expect(flashAt(wl, f, 'fade')).toBe(0);
+    expect(layerStyle(wl, 0.25, 0, 'fade').opacity).toBe(0.75);
+    expect(layerStyle(wl, 0.25, 1, 'fade').opacity).toBe(0.25);
+  });
+
+  it('only the flight into the flash scene: out of it, the usual flight', () => {
+    expect(flashAt(wl, 1.5, 'fly')).toBe(0);
+    expect(layerStyle(wl, 1.5, 2, 'fly').transform).not.toBe('none');
   });
 });
