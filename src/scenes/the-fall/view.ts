@@ -40,10 +40,7 @@ export function createView(renderer: Sizable, cam: PerspectiveCamera): View {
 }
 
 /** The memories and the first computer, where the gaze swings as they are passed. */
-const SIGHTS = [
-  ...MEMORY_T.map((t, i) => ({ ...memoryAt(i), t })),
-  { ...COMPUTER, t: 1 },
-];
+const SIGHTS = [...MEMORY_T.map((t, i) => ({ ...memoryAt(i), t })), { ...COMPUTER, t: 1 }];
 
 export interface Aim {
   /** 0 in free fall, 1 once righted and navigating. */
