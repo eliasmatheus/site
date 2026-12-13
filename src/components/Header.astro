@@ -17,12 +17,14 @@ const { away = false } = Astro.props;
   <span class="bar" aria-hidden="true">
     <span class="fill" data-bar></span>
   </span>
-  <span class="quests" data-quests aria-live="polite">
-    {site.header.quests(0, JOURNEY_QUESTS.length)}
+  <span class="controls">
+    <span class="quests" data-quests aria-live="polite">
+      {site.header.quests(0, JOURNEY_QUESTS.length)}
+    </span>
+    <a class="work" href="/">
+      {site.header.work}
+    </a>
   </span>
-  <a class="work" href="/">
-    {site.header.work}
-  </a>
 </header>
 
 <script>
@@ -98,8 +100,36 @@ const { away = false } = Astro.props;
     transform: scaleX(var(--journey, 0));
   }
 
-  .quests {
+  .controls {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 16px;
     margin-left: auto;
+  }
+
+  /* A quiet dark base under the quests and Work. Off by default: the difference blend keeps
+     them readable over black and white. Over mid tones (the black hole's bright disk) it
+     fails, and Work is the shortcut to the projects: there a scene sets data-bright-view, the
+     header drops the blend (src/scenes/horizon/Horizon.astro) and the base comes up. */
+  .controls::before {
+    content: '';
+    position: absolute;
+    inset: 50% -12px auto;
+    z-index: -1;
+    height: 32px;
+    border-radius: 16px;
+    background: rgb(4 5 8 / 0.62);
+    opacity: 0;
+    transform: translateY(-50%);
+    transition: opacity 0.3s ease;
+  }
+
+  :global(html[data-bright-view]) .controls::before {
+    opacity: 1;
+  }
+
+  .quests {
     font-family: var(--font-mono);
     font-size: 11px;
     letter-spacing: 1.5px;
@@ -113,7 +143,8 @@ const { away = false } = Astro.props;
 
   /* Narrow screens: the bar becomes a full-width line under the header. */
   @media (max-width: 480px) {
-    .header {
+    .header,
+    .controls {
       gap: 12px;
     }
     .bar {

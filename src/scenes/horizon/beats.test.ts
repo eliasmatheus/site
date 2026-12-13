@@ -16,6 +16,7 @@ import {
   PAN_END,
   PLANET_END,
   TITLE_AT,
+  TITLE_LEAVES,
   TUNNEL_END,
 } from './beats';
 import {
@@ -234,6 +235,17 @@ describe('beatAt', () => {
     expect(beatAt(atQ(0.6))).toBe(2);
     expect(beatAt(atQ(0.8))).toBe(-1);
     expect(beatAt(atQ(0.95))).toBe(3);
+  });
+
+  it('takes the first line off as the pan starts, before the crescent reaches the middle', () => {
+    expect(HORIZON_STOPS.slice(0, 2).map((p) => beatAt(p))).toEqual([0, 0]);
+    expect(horizonFrame(HORIZON_STOPS[1] ?? 0, 1.6).pan).toBe(0);
+    expect(beatAt(TITLE_LEAVES)).toBe(-1);
+    expect(horizonFrame(TITLE_LEAVES, 1.6).pan).toBe(0);
+    // From the planet in the middle to the wormhole's mouth, no line over the takes.
+    expect(HORIZON_STOPS.filter((p) => p >= PAN_END - 0.01 && p <= MOUTH_AT).map(beatAt)).toEqual(
+      HORIZON_STOPS.filter((p) => p >= PAN_END - 0.01 && p <= MOUTH_AT).map(() => -1),
+    );
   });
 });
 

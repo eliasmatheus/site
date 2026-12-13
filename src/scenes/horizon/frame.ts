@@ -15,9 +15,11 @@ import {
   MOUTH_AT,
   ORBIT_Q,
   PAN_END,
+  PAN_FROM,
   PLANET_END,
   Q_START,
   TITLE_AT,
+  TITLE_LEAVES,
   TUNNEL_END,
 } from './beats';
 
@@ -126,11 +128,10 @@ export const SKY_SWAP = DEPARTURE_END - 0.01;
 const GLOW_DIST = 350;
 /**
  * The plunge, in the autopilot's first second (src/engine/pacing.ts eases it out of the stop):
- * the first line leaves at once (TITLE_LEAVES, about 0.1 s in), and the sphere waits for it to
- * fade (0.3 s, Horizon.astro) before it moves towards the text (ENTER_FROM, about 0.45 s in).
- * It fills the view by ENTER_END, about 1 s in. worm.test.ts checks the timing.
+ * the sphere moves towards the middle from ENTER_FROM, about 0.45 s in, and fills the view by
+ * ENTER_END, about 1 s in. The first line is long gone by then (TITLE_LEAVES, beats.ts).
+ * worm.test.ts checks the timing.
  */
-export const TITLE_LEAVES = MOUTH_AT + 0.0002;
 export const ENTER_FROM = MOUTH_AT + 0.003;
 export const ENTER_END = MOUTH_AT + 0.016;
 /** Between these distances the point of light gives way to the ray-marched hole. */
@@ -196,7 +197,7 @@ export function horizonFrame(p: number, aspect: number): HorizonFrame {
     // No fade in: the planet comes into view because we fly towards it.
     planet: 1 - smooth(PLANET_END - 0.01, PLANET_END + 0.01, p),
     // The film's frame holds for a moment once it is up, then the slow pan.
-    pan: smooth(DAWN_END + 0.012, PAN_END, p),
+    pan: smooth(PAN_FROM, PAN_END, p),
     zoom: smooth(PAN_END, PLANET_END, p),
     flight: clamp(p / PLANET_END, 0, 1),
     shot2: clamp((p - PAN_END) / (PLANET_END - PAN_END), 0, 1),
@@ -250,7 +251,7 @@ const BEAT_RANGES_Q: readonly (readonly [number, number])[] = [
   [0.86, 1.01],
 ];
 export const BEAT_RANGES: readonly (readonly [number, number])[] = [
-  // The first line leaves as the plunge starts, before the sphere moves over it.
+  // The first line leaves as the pan starts, before the crescent swings in behind it.
   [TITLE_AT, TITLE_LEAVES],
   ...BEAT_RANGES_Q.map(([a, b]) => [atQ(a), atQ(b)] as const),
 ];
