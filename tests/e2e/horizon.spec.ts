@@ -20,6 +20,17 @@ const horizon = SCENES[index];
 if (!horizon) throw new Error('The journey should go through Horizon.');
 const scene = (page: Page) => page.locator('[data-scene="horizon"]');
 
+/**
+ * The deep link into the Horizon, once the engine has drawn its first frame (data-ready) and
+ * the stage stands in the Horizon. On a runner drawing WebGL on its CPU that can take seconds.
+ */
+const open = async (page: Page) => {
+  await page.goto('/journey#horizon');
+  const stage = page.locator('[data-stage]');
+  await expect(stage).toHaveAttribute('data-ready', '', { timeout: 30_000 });
+  await expect(stage).toHaveAttribute('data-active', 'horizon', { timeout: 30_000 });
+};
+
 /** Scroll to a point of the Horizon (0 to 1). It comes right after the first frame. */
 const at = async (page: Page, p: number) => {
   const mode = ((await page.locator('[data-stage]').getAttribute('data-mode')) ??
@@ -48,7 +59,7 @@ const at = async (page: Page, p: number) => {
 
 test.describe('horizon', () => {
   test('starts at the ringed planet, then meets Elias at the black hole', async ({ page }) => {
-    await page.goto('/journey#horizon');
+    await open(page);
     await expect(
       scene(page).getByRole('heading', { name: 'The long version starts far from here.' }),
     ).toBeVisible();
@@ -61,7 +72,7 @@ test.describe('horizon', () => {
   });
 
   test('the fall brings up the instruments and every alert', async ({ page }) => {
-    await page.goto('/journey#horizon');
+    await open(page);
     await expect(scene(page).locator('[data-hud]')).toBeHidden();
     await at(page, 0.95);
     const hud = scene(page).locator('[data-hud]');
@@ -75,7 +86,7 @@ test.describe('horizon', () => {
   });
 
   test('the last line sits high, in the shadow, clear of the instruments', async ({ page }) => {
-    await page.goto('/journey#horizon');
+    await open(page);
     await at(page, LAST_LINE);
     const line = scene(page).locator('[data-beat="3"]');
     const hud = scene(page).locator('[data-hud]');
@@ -98,7 +109,7 @@ test.describe('horizon', () => {
   test('the text paints before the shader, over a still ringed planet, not the black hole', async ({
     page,
   }) => {
-    await page.goto('/journey#horizon');
+    await open(page);
     // The film starts in the dark: the first stop is the line alone, the planet still dark too.
     await expect(
       scene(page).getByRole('heading', { name: 'The long version starts far from here.' }),
@@ -122,7 +133,7 @@ test.describe('horizon', () => {
         return get.apply(this, arguments as unknown as Parameters<typeof get>);
       } as typeof get;
     });
-    await page.goto('/journey#horizon');
+    await open(page);
     const still = (name: string) => scene(page).locator(`.still.${name}`);
     await at(page, DEPARTURE_END);
     // The shader tries (and fails) once the visitor shows up. Moving the camera past the
@@ -157,7 +168,7 @@ test.describe('horizon', () => {
         return param.call(this, program, name);
       };
     });
-    await page.goto('/journey#horizon');
+    await open(page);
     const ready = scene(page);
     await at(page, DEPARTURE_END);
     await expect(ready).toHaveAttribute('data-ready', '', { timeout: 30_000 });
@@ -176,7 +187,7 @@ test.describe('horizon', () => {
     page.on('request', (r) => {
       if (r.url().includes('/textures/wormhole/')) layers.push(new URL(r.url()).pathname);
     });
-    await page.goto('/journey#horizon');
+    await open(page);
     // Nothing before the shader is built.
     expect(layers).toEqual([]);
     await at(page, MOUTH_AT);
@@ -225,7 +236,7 @@ test.describe('horizon', () => {
    * on a slow machine too.
    */
   const intoTheTunnel = async (page: Page, count: number) => {
-    await page.goto('/journey#horizon');
+    await open(page);
     await at(page, MOUTH_AT);
     await expect(scene(page)).toHaveAttribute('data-ready', '', { timeout: 30_000 });
     await expect.poll(() => uploads(page), { timeout: 60_000 }).toBe(count);
@@ -256,7 +267,7 @@ test.describe('horizon', () => {
   test('reduced motion never shakes the view', async ({ browser }) => {
     const ctx = await browser.newContext({ reducedMotion: 'reduce' });
     const page = await ctx.newPage();
-    await page.goto('/journey#horizon');
+    await open(page);
     await at(page, MOUTH_AT + 0.03);
     await at(page, 0.9);
     await page.waitForTimeout(300);
