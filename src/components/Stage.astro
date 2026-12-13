@@ -28,7 +28,28 @@ const length = createTimeline(SCENES, MODE_CONFIG.fly).length;
   <div class="stage" data-stage data-mode="fly" data-dormant={entry ? '' : undefined}>
     <div class="stars" aria-hidden="true"></div>
     <slot />
-    <div class="flash" data-stage-flash aria-hidden="true"></div>
+    <div class="flash" data-stage-flash aria-hidden="true">
+      <!--
+        A thread of gold across the white, from the disk below to the beams above, after the
+        crack of keyframe 15 and the sparks of 14: whoever stops in the white keeps the way the
+        light runs. Drawn only near full white (--white).
+      -->
+      <svg class="thread" viewBox="0 0 100 100" preserveAspectRatio="none">
+        <defs>
+          <linearGradient id="thread-light" x1="0" y1="1" x2="1" y2="0">
+            <stop offset="0" stop-color="#e39a3e"></stop>
+            <stop offset="0.6" stop-color="#c98a3c"></stop>
+            <stop offset="1" stop-color="#c98a3c" stop-opacity="0.25"></stop>
+          </linearGradient>
+        </defs>
+        <path class="glow" d="M-4 112 C 30 74, 52 58, 104 -8"></path>
+        <path class="line" d="M-4 112 C 30 74, 52 58, 104 -8"></path>
+        <path
+          class="sparks"
+          d="M24 84 l3 -1.4 M41 66 l2.6 -2 M58 47 l3.2 -1 M73 31 l2 -2.6 M36 73 l1.8 -0.6"
+        ></path>
+      </svg>
+    </div>
     <div class="rewind" aria-hidden="true">
       <span>
         ◀◀ <small>Rewind</small>
@@ -139,6 +160,43 @@ const length = createTimeline(SCENES, MODE_CONFIG.fly).length;
     opacity: 0;
     visibility: hidden;
     pointer-events: none;
+  }
+
+  .thread {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+    fill: none;
+    stroke-linecap: round;
+    opacity: clamp(0, calc((var(--white, 0) - 0.7) / 0.3), 1);
+  }
+
+  .thread path {
+    vector-effect: non-scaling-stroke;
+  }
+
+  .thread .glow {
+    stroke: rgb(232 166 90 / 0.28);
+    stroke-width: 9px;
+  }
+
+  .thread .line {
+    /* Brightest at the disk, fading towards the beams: the way the light runs. */
+    stroke: url('#thread-light');
+    stroke-width: 1.5px;
+  }
+
+  .thread .sparks {
+    stroke: #d99a4a;
+    stroke-width: 1px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .flash {
+      display: none;
+    }
   }
 
   /*

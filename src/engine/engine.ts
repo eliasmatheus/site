@@ -148,6 +148,8 @@ export function createEngine(opts: EngineOptions): Engine {
     if (v === white || !opts.flash) return;
     white = v;
     opts.flash.style.opacity = String(v);
+    // What is drawn on the white (a thread of light) shows only near full white.
+    opts.flash.style.setProperty('--white', String(v));
     opts.flash.style.visibility = v > 0 ? 'visible' : 'hidden';
   };
 
