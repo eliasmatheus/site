@@ -43,6 +43,29 @@ const nearest = (distance: number): boolean => distance >= -0.5 && distance < 0.
 
 const round = (v: number, digits = 1): number => Number(v.toFixed(digits));
 
+const smooth = (a: number, b: number, v: number): number => {
+  const t = Math.min(1, Math.max(0, (v - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+
+/** The flight from scene a to a + 1 is a cut through white (ScenePlacement.flash). */
+const flashFlight = (tl: Timeline, a: number, mode: StageMode): boolean =>
+  mode !== 'fade' && tl.scenes[a] !== undefined && tl.scenes[a + 1]?.flash === true;
+
+/**
+ * How white the stage's one flash is (0 to 1) at camera position f. Only in a flight into a
+ * scene with `flash`, never with reduced motion: it rises over the first half of the flight,
+ * holds white at the middle, where the scenes swap under it, and clears over the second half.
+ * A pure function of the camera, so stopping halfway or turning back shows the same picture.
+ */
+export function flashAt(tl: Timeline, f: number, mode: StageMode): number {
+  const a = Math.floor(f);
+  const along = f - a;
+  if (along <= REST_EPSILON || !flashFlight(tl, a, mode)) return 0;
+  const white = along <= 0.5 ? smooth(0.1, 0.45, along) : 1 - smooth(0.55, 0.9, along);
+  return round(white, 3);
+}
+
 export function layerStyle(tl: Timeline, f: number, j: number, mode: StageMode): LayerStyle {
   const scene = tl.scenes[j];
   if (!scene) return HIDDEN;
@@ -71,6 +94,20 @@ export function layerStyle(tl: Timeline, f: number, j: number, mode: StageMode):
         interactive: nearest(distance) && opacity > 0,
       };
     }
+  }
+
+  // A cut through white (ScenePlacement.flash): both full screen and still, the scene before
+  // in front until the middle of the flight, where the flash is all white, then gone.
+  if (along > REST_EPSILON && (j === a || j === a + 1) && flashFlight(tl, a, mode)) {
+    const opacity = j === a && along >= 0.5 ? 0 : 1;
+    return {
+      visible: opacity > 0,
+      opacity,
+      transform: 'none',
+      filter: 'none',
+      radius: 0,
+      interactive: nearest(distance) && opacity > 0,
+    };
   }
 
   if (mode === 'fly') {

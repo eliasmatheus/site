@@ -28,6 +28,7 @@ const length = createTimeline(SCENES, MODE_CONFIG.fly).length;
   <div class="stage" data-stage data-mode="fly" data-dormant={entry ? '' : undefined}>
     <div class="stars" aria-hidden="true"></div>
     <slot />
+    <div class="flash" data-stage-flash aria-hidden="true"></div>
     <div class="rewind" aria-hidden="true">
       <span>
         ◀◀ <small>Rewind</small>
@@ -56,6 +57,7 @@ const length = createTimeline(SCENES, MODE_CONFIG.fly).length;
         placements: SCENES,
         entry: root.hasAttribute('data-entry'),
         waitForIntent: stage.hasAttribute('data-dormant'),
+        flash: stage.querySelector<HTMLElement>('[data-stage-flash]'),
         onJourney(progress) {
           header?.style.setProperty('--journey', progress.toFixed(4));
           // Going back in the middle of the story reads as a tape rewinding. The progress counts
@@ -123,6 +125,20 @@ const length = createTimeline(SCENES, MODE_CONFIG.fly).length;
 
   .stars {
     display: none;
+  }
+
+  /*
+   * The one white flash of a cut through white (ScenePlacement.flash): over every layer and
+   * outside them, so it always covers the whole screen. The engine writes its opacity.
+   */
+  .flash {
+    position: absolute;
+    inset: 0;
+    z-index: 10;
+    background: #fff8ee;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
   }
 
   /*

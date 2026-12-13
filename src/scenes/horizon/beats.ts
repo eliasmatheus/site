@@ -68,10 +68,11 @@ export const FALL_START = 0.7;
 export const atQ = (q: number): number =>
   DEPARTURE_END + ((q - Q_START) / (1 - Q_START)) * (1 - DEPARTURE_END);
 
-/** The last line, every alert up, just before the flash (FLASH_FROM). */
+/**
+ * The last line, every alert up. The next gesture is the flight into The fall, a cut through
+ * the stage's white flash (ScenePlacement.flash in src/scenes/registry.ts).
+ */
 export const LAST_LINE = atQ(0.91);
-/** The white flash of the fall into the next scene, from here to the end. */
-export const FLASH_FROM = 0.95;
 
 /**
  * The scene's stops, one gesture each (src/engine/pacing.ts). Through the departure: the first

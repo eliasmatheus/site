@@ -313,7 +313,7 @@ test.describe('autopilot', () => {
       'frames in between',
     ).toEqual([]);
     // No flash: the white flash stays off (the tunnel's shaking and bursts are off too).
-    await expect(page.locator('[data-scene="horizon"] [data-flash]')).toHaveCSS('opacity', '0');
+    await expect(page.locator('[data-stage-flash]')).toHaveCSS('opacity', '0');
     await ctx.close();
   });
 });

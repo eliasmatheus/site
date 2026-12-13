@@ -20,7 +20,6 @@ const SIGNS = ['scroll', 'pointerdown', 'pointermove', 'wheel', 'touchstart', 'k
 const theFallScene: SceneController = ({ el, mode }) => {
   const q = <T extends Element>(sel: string): T | null => el.querySelector<T>(sel);
   const canvas = q<HTMLCanvasElement>('[data-gl]');
-  const whiteout = q<HTMLElement>('[data-whiteout]');
   const intro = q<HTMLElement>('[data-intro]');
   const glimpse = q<HTMLElement>('[data-glimpse]');
   const glimpseText = q<HTMLElement>('[data-glimpse-text]');
@@ -161,7 +160,6 @@ const theFallScene: SceneController = ({ el, mode }) => {
     onProgress(progress) {
       p = progress;
       const s = fallState(p);
-      if (whiteout) whiteout.style.opacity = s.whiteout.toFixed(3);
       if (intro) intro.style.opacity = s.intro.toFixed(3);
       if (s.glimpse !== glimpseAt) {
         glimpseAt = s.glimpse;

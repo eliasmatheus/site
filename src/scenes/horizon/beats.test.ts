@@ -8,7 +8,6 @@ import {
   DESCENT_Q,
   DIVE_START as DIVE_Q,
   FALL_START as FALL_Q,
-  FLASH_FROM,
   GLOW_Q,
   HORIZON_STOPS,
   LAST_LINE,
@@ -250,7 +249,7 @@ describe('stops', () => {
     expect(hole.map((p) => instruments(horizonFrame(p, 1.6)).alerts)).toEqual([
       0, 0, 0, 0, 0, 0, 1, 4,
     ]);
-    expect(LAST_LINE).toBeLessThan(FLASH_FROM);
+    expect(LAST_LINE).toBeLessThan(1);
   });
 
   it('takes the way down from "Meet Elias." to the disk in three even gestures', () => {

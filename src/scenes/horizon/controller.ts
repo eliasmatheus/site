@@ -21,7 +21,6 @@ import {
   ORBIT_Q,
   UNDER_SHARE,
   CALM_END,
-  FLASH_FROM,
 } from './beats';
 import { beatAt, horizonFrame, instruments, smooth, type HorizonFrame } from './frame';
 import { createFlare } from './flare';
@@ -690,7 +689,6 @@ const horizonScene: SceneController = ({ el, mode }) => {
   const glCanvas = q<HTMLCanvasElement>('[data-gl]');
   const fxCanvas = q<HTMLCanvasElement>('[data-fx]');
   const shake = q<HTMLElement>('[data-shake]');
-  const flash = q<HTMLElement>('[data-flash]');
   const vignette = q<HTMLElement>('[data-vignette]');
   const hud = q<HTMLElement>('[data-hud]');
   const hint = q<HTMLElement>('[data-hint]');
@@ -857,7 +855,6 @@ const horizonScene: SceneController = ({ el, mode }) => {
             `translate(${((Math.random() - 0.5) * quake).toFixed(1)}px, ${((Math.random() - 0.5) * quake).toFixed(1)}px) scale(1.03)`
           : '';
     }
-    if (flash) flash.style.opacity = String(smooth(FLASH_FROM, 1, shown));
     if (vignette) vignette.style.opacity = String(f.fall * 0.9);
 
     if (renderer) {

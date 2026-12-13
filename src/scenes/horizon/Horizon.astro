@@ -26,7 +26,6 @@ const centered = new Set([0, 3]);
     <canvas class="fx" data-fx aria-hidden="true"></canvas>
   </div>
   <div class="vignette" data-vignette aria-hidden="true"></div>
-  <div class="flash" data-flash aria-hidden="true"></div>
   <div class="bars" aria-hidden="true"></div>
 
   <div class="copy">
@@ -306,16 +305,11 @@ const centered = new Set([0, 3]);
     opacity: 1;
   }
 
-  .flash,
   .vignette {
     position: absolute;
     inset: 0;
     opacity: 0;
     pointer-events: none;
-  }
-
-  .flash {
-    background: #fff8ee;
   }
 
   .vignette {

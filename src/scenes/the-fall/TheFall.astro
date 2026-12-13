@@ -29,8 +29,6 @@ import { theFall } from '../../content/the-fall';
     <b data-glimpse-text>{theFall.moments[0].label}</b>
   </p>
 
-  <div class="whiteout" data-whiteout aria-hidden="true"></div>
-
   <div class="retro" data-retro data-screen="0">
     <p class="loading">
       {theFall.retro.loading}
@@ -89,13 +87,6 @@ import { theFall } from '../../content/the-fall';
 
   .fall[data-ready] .still {
     opacity: 0;
-  }
-
-  .whiteout {
-    position: absolute;
-    inset: 0;
-    background: #fff8ee;
-    pointer-events: none;
   }
 
   .intro {
@@ -318,7 +309,6 @@ import { theFall } from '../../content/the-fall';
     padding-block: 96px 48px;
   }
 
-  :global(html:not(.js)) .fall .whiteout,
   :global(html:not(.js)) .fall .glimpse {
     display: none;
   }

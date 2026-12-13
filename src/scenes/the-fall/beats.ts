@@ -1,7 +1,7 @@
 /**
  * The fall: maps the scene's progress (0 to 1) to the descent and the overlays. Pure.
  *
- *   0    to 0.03  the white flash of the fall fades; a slow tumble settles
+ *   0    to 0.03  out of the stage's white flash (the flight in): a slow tumble settles
  *   0.03 to 0.82  free fall down the shaft, then a diagonal glide past four memories
  *   0.82 to 0.9   through the last gap: a pixel iris opens on an old computer
  *   0.9  to 1     the old computer: loading, then a save file waiting to continue
@@ -54,8 +54,6 @@ export interface FallState {
   fall: number;
   /** Going through the last gap, 0 to 1. */
   through: number;
-  /** The white flash left by the Horizon. */
-  whiteout: number;
   /** The title. */
   intro: number;
   /** Index of the moment being passed, -1 for none, GAPS.length for the first computer. */
@@ -83,7 +81,6 @@ export function fallState(p: number): FallState {
   return {
     fall,
     through,
-    whiteout: 1 - smooth(0, FALL_START, p),
     intro: smooth(0.004, 0.025, p) * (1 - smooth(0.1, 0.14, p)),
     glimpse,
     hole,

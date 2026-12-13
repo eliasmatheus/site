@@ -82,6 +82,9 @@ export const SCENES: readonly SceneEntry[] = [
     // Down the tesseract past four moments, to the first computer and its save file. One stop
     // per memory.
     stops: FALL_STOPS,
+    // Out of the black hole's flash, full screen: one white over the whole stage, never a
+    // card of the next scene flying in from depth.
+    flash: true,
     x: 0,
     y: 0,
     gl: true,
