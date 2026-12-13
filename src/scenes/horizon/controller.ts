@@ -21,6 +21,7 @@ import {
   ORBIT_Q,
   UNDER_SHARE,
   CALM_END,
+  DESCENT_Q,
 } from './beats';
 import { beatAt, horizonFrame, instruments, type HorizonFrame } from './frame';
 import { createFlare } from './flare';
@@ -30,6 +31,9 @@ import { createQualityControl, type Quality } from './quality';
 import { createStarfield } from './starfield';
 import { drawShip } from '../ship';
 import { DEFAULT_TITLE, mouthFor, wormAt, wormSpot, type TitleBox } from './worm';
+
+/** From here to the scene's end the disk runs behind the header (see `bright` below). */
+const DISK_BEHIND_HEADER = atQ((ARRIVE_END + (DESCENT_Q[0] ?? ORBIT_Q)) / 2);
 
 type Uniform = (typeof UNIFORMS)[number];
 
@@ -1032,9 +1036,12 @@ const horizonScene: SceneController = ({ el, mode }) => {
       if (stillPlanet)
         stillPlanet.style.opacity = p < CALM_END ? (f.planet * f.dawn).toFixed(3) : '';
       hud?.toggleAttribute('data-on', f.fall > 0.02 && f.fall < 0.97);
-      // The tunnel is bright behind the header: it drops its difference blend for plain text
-      // with a shadow while we are in it (Horizon.astro). The landing never sets this.
-      bright(f.inside > 0.2 && f.calm < 0.9);
+      // The tunnel, and the black hole's disk from the way down on, are bright or mid tones
+      // behind the header: it drops its difference blend for plain light text with a shadow
+      // and a dark base under its controls (Horizon.astro, Header.astro). It switches over the
+      // dark sky between "Meet Elias." and the first step down, where both looks are the same.
+      // The landing never sets this.
+      bright((f.inside > 0.2 && f.calm < 0.9) || p >= DISK_BEHIND_HEADER);
       const ins = instruments(f);
       // Before the fall no alert is up: a cut back from the fall (reduced motion, an anchor)
       // clears them too.
