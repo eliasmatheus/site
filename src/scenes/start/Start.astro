@@ -12,6 +12,7 @@ import '@fontsource-variable/fraunces';
 ---
 
 <section class="screen" data-scene="start" aria-labelledby="start-title">
+  <div class="plate" aria-hidden="true"></div>
   <canvas data-painted aria-hidden="true"></canvas>
 
   <section class="who" aria-label="The traveller">
@@ -74,13 +75,28 @@ import '@fontsource-variable/fraunces';
     --gold: rgb(240 210 150);
     --gold-deep: rgb(196 140 60);
     --cream: rgb(244 236 222);
-    /*
-     * The painted plate, still: it stands in until the painting draws its first frame (coming
-     * in from the landing's door, the code may still be loading, issue #98), and for good
-     * without WebGL (or with a CPU one). The painting loads the same file, so it costs nothing.
-     */
-    background: #05070d url('/models/start/painting/bg.webp') center / cover no-repeat;
+    background: #05070d;
     color: var(--cream);
+    /* The plate is laid out against the screen's size (cqw, cqh), as the painting is. */
+    container-type: size;
+  }
+
+  /*
+   * The painted plate, still: it stands in until the painting draws its first frame (coming
+   * in from the landing's door, the code may still be loading, issue #98), and for good
+   * without WebGL (or with a CPU one). The painting loads the same file, so it costs nothing.
+   * Over it, the traveller in the 3D one's first pose and place (scripts/start-silhouette.mjs),
+   * so he is there before the 3D one is. Both sit where the painting draws them
+   * (src/start/main.ts, resize): covering the screen with a 3% overscan, centred.
+   */
+  .plate {
+    position: absolute;
+    inset: 0;
+    background:
+      url('/models/start/painting/traveller.webp') center /
+        calc(max(100cqw, 100cqh * 1672 / 941) * 1.03) auto no-repeat,
+      url('/models/start/painting/bg.webp') center / calc(max(100cqw, 100cqh * 1672 / 941) * 1.03)
+        auto no-repeat;
   }
 
   .screen[data-still] canvas {
@@ -298,13 +314,15 @@ import '@fontsource-variable/fraunces';
 
   /*
    * The game begins: the words step aside for him as he turns to the tower, then the screen
-   * goes dark while he walks. Both follow the scene's progress to its second stop (--p), so
-   * they play back on the way up. Without JS there is no --p: all words, no dark.
+   * goes dark while he walks. Both follow his walk: the scene's progress to its second stop
+   * (--p), so they play back on the way up, or while he is behind it (his model still loading,
+   * then catching up), where he is shown (--walk, the controller). Without JS there is
+   * neither: all words, no dark.
    */
   .who,
   .chapter,
   .credit {
-    opacity: clamp(0, calc(1 - var(--p, 0) * 4), 1);
+    opacity: clamp(0, calc(1 - var(--walk, var(--p, 0)) * 4), 1);
   }
 
   .screen[data-walked] .who,
@@ -330,15 +348,25 @@ import '@fontsource-variable/fraunces';
     position: absolute;
     inset: 0;
     background: #05070d;
-    opacity: calc(clamp(0, calc((var(--p, 0) - 0.55) / 0.45), 1) * 0.7);
+    opacity: calc(clamp(0, calc((var(--walk, var(--p, 0)) - 0.55) / 0.45), 1) * 0.7);
     pointer-events: none;
   }
 
   /* Phone: the name and chapter in the sky above him, the way in at the bottom. */
   @media (max-aspect-ratio: 4/5) {
-    .screen {
-      background-position: 70% 100%;
-      background-size: auto 60%;
+    /*
+     * The painting sits low, 60% of the screen's height; the land slides left so the base
+     * shows beside him (its x, 1170, at 84% of the width), and he keeps the left (his left
+     * edge, 330, just past the screen's). Its top dissolves into the night above it, as the
+     * painting's does, behind him.
+     */
+    .plate {
+      background:
+        url('/models/start/painting/traveller.webp') calc(-2cqw - 330 * 60cqh / 941) 100% / auto
+          60cqh no-repeat,
+        linear-gradient(rgb(2 3 9), rgb(18 20 43) 40cqh, rgb(18 20 43 / 0) 55cqh),
+        url('/models/start/painting/bg.webp') calc(84cqw - 1170 * 60cqh / 941) 100% / auto 60cqh
+          no-repeat;
     }
 
     /* Under the journey's header. */
