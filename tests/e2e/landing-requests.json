@@ -1,0 +1,42 @@
+{
+  "chromium-desktop": [
+    "/",
+    "/_astro/Base.[hash].css",
+    "/_astro/Stage.astro_astro_type_script_index_0_lang.[hash].js",
+    "/_astro/fraunces-latin-wght-italic.[hash].woff2",
+    "/_astro/index.[hash].css",
+    "/_astro/jetbrains-mono-latin-wght-normal.[hash].woff2",
+    "/_astro/space-grotesk-latin-wght-normal.[hash].woff2",
+    "/_vercel/insights/script.js"
+  ],
+  "chromium-mobile": [
+    "/",
+    "/_astro/Base.[hash].css",
+    "/_astro/Stage.astro_astro_type_script_index_0_lang.[hash].js",
+    "/_astro/fraunces-latin-wght-italic.[hash].woff2",
+    "/_astro/index.[hash].css",
+    "/_astro/jetbrains-mono-latin-wght-normal.[hash].woff2",
+    "/_astro/space-grotesk-latin-wght-normal.[hash].woff2",
+    "/_vercel/insights/script.js"
+  ],
+  "webkit-desktop": [
+    "/",
+    "/_astro/Base.[hash].css",
+    "/_astro/Stage.astro_astro_type_script_index_0_lang.[hash].js",
+    "/_astro/fraunces-latin-wght-italic.[hash].woff2",
+    "/_astro/index.[hash].css",
+    "/_astro/jetbrains-mono-latin-wght-normal.[hash].woff2",
+    "/_astro/space-grotesk-latin-wght-normal.[hash].woff2",
+    "/_vercel/insights/script.js"
+  ],
+  "webkit-mobile": [
+    "/",
+    "/_astro/Base.[hash].css",
+    "/_astro/Stage.astro_astro_type_script_index_0_lang.[hash].js",
+    "/_astro/fraunces-latin-wght-italic.[hash].woff2",
+    "/_astro/index.[hash].css",
+    "/_astro/jetbrains-mono-latin-wght-normal.[hash].woff2",
+    "/_astro/space-grotesk-latin-wght-normal.[hash].woff2",
+    "/_vercel/insights/script.js"
+  ]
+}
