@@ -334,6 +334,10 @@ async function walk(
   const settle = async (before = -2) => {
     await restOn(page, before, `the glide from stop ${before} rests on a stop`);
     await framesPass(page, 2);
+    // The pacer tells wheel gestures apart by a pause of 180 ms between events
+    // (src/engine/pacing.ts, createWheelGestures): with reduced motion a cut ends at once, and
+    // the next turn of the wheel must not come as the tail of this one.
+    await page.waitForTimeout(250);
   };
   const legs: Sample[][] = [];
   for (const dir of [1, -1]) {
@@ -371,6 +375,8 @@ async function walk(
     );
     const ends = AUTOPILOTS.flatMap((a) => [a.from, a.to]);
     for (const g of log) {
+      // From the landing above the journey, one gesture lands on its first stop.
+      if (g.from < 0 && g.to === 0) continue;
       if (g.auto && g.to !== g.from) expect(ends, `gesture ${g.from} to ${g.to}`).toContain(g.to);
       else
         expect(Math.abs(g.to - g.from), `gesture ${g.from} to ${g.to}`).toBeLessThanOrEqual(1.01);

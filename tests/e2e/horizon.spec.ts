@@ -26,10 +26,14 @@ const at = async (page: Page, p: number) => {
     'fly') as StageMode;
   const tl = createTimeline(SCENES, MODE_CONFIG[mode]);
   const y = Math.round(scrollFor(tl, index, p));
-  // The #horizon anchor sends the page to the scene's first stop before the engine's first
-  // frame (engine.ts goToHash), and the stage says so (data-ready). A scroll made before that
-  // would be overwritten by it.
+  // The #horizon anchor sends the page to the scene's first stop (engine.ts goToHash). A scroll
+  // made before that is overwritten by it, so wait for the engine's first frame (data-ready)
+  // and for the page to be there.
   await expect(page.locator('[data-stage]')).toHaveAttribute('data-ready', '', { timeout: 30_000 });
+  const first = Math.round(scrollFor(tl, index, horizon.stops[0] ?? 0));
+  await expect
+    .poll(() => page.evaluate(() => Math.round(window.scrollY)), { timeout: 30_000 })
+    .toBeGreaterThanOrEqual(first);
   await expect
     .poll(() =>
       page.evaluate((top) => {
