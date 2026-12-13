@@ -2,6 +2,7 @@ import { expect, test, type Browser, type Page } from '@playwright/test';
 import { MODE_CONFIG } from '../../src/engine/engine';
 import type { StageMode } from '../../src/engine/layers';
 import { autopilotSpans, createTimeline, stopPositions } from '../../src/engine/timeline';
+import { autopilotGestureOk } from '../../src/engine/gesture-rules';
 import { SCENES } from '../../src/scenes/registry';
 import { on, skipOffProject } from './projects';
 import { framesPass } from './stage';
@@ -366,18 +367,18 @@ async function walk(
       );
     }
     await settle();
-    // No gesture moved more than one stop, fast ones included. An autopilot is one gesture:
-    // set off, it ends on its end; rewound, on its point.
+    // No gesture moved more than one stop, fast ones included. An autopilot is one gesture.
     const log = await page.evaluate(
       () =>
         (window as unknown as { __pacerGestures: { from: number; to: number; auto: boolean }[] })
           .__pacerGestures,
     );
-    const ends = AUTOPILOTS.flatMap((a) => [a.from, a.to]);
     for (const g of log) {
       // From the landing above the journey, one gesture lands on its first stop.
       if (g.from < 0 && g.to === 0) continue;
-      if (g.auto && g.to !== g.from) expect(ends, `gesture ${g.from} to ${g.to}`).toContain(g.to);
+      // An autopilot set off or rewound from inside it (src/engine/gesture-rules.ts).
+      if (g.auto && g.to !== g.from)
+        expect(autopilotGestureOk(g, AUTOPILOTS), `gesture ${g.from} to ${g.to}`).toBe(true);
       else
         expect(Math.abs(g.to - g.from), `gesture ${g.from} to ${g.to}`).toBeLessThanOrEqual(1.01);
     }

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MODE_CONFIG } from './engine';
 import type { StageMode } from './layers';
 import { createPacer, stopIndex, type AutopilotSpan, type Gesture, type Pacer } from './pacing';
+import { autopilotGestureOk } from './gesture-rules';
 import { autopilotSpans, createTimeline, stopPositions } from './timeline';
 import { SCENES } from '../scenes/registry';
 
@@ -333,9 +334,10 @@ describe('the whole journey, gestures piling up mid-glide', () => {
               expect(Math.abs(g.to - stopIndex(stops, g.y))).toBeLessThanOrEqual(2.5);
             }
             if (g.auto) {
-              // Set off or rewound: it ends on its point or its end.
-              const ends = autos.flatMap((a) => [a.from, a.to]);
-              if (g.to !== g.from) expect(ends).toContain(Math.round(g.to));
+              // Set off or rewound, from inside its autopilot (src/engine/gesture-rules.ts).
+              if (g.to !== g.from) {
+                expect(autopilotGestureOk(g, autos), `gesture ${g.from} to ${g.to}`).toBe(true);
+              }
             } else
               expect(Math.abs(g.to - g.from), `gesture ${g.from} to ${g.to}`).toBeLessThanOrEqual(
                 1.01,
@@ -376,21 +378,44 @@ describe('an autopilot, on any frame time', () => {
 
 describe('with reduced motion', () => {
   for (const name of ['flick', 'notches', 'keys', 'swipe']) {
-    it(`${name}: a cut per stop, an autopilot in one cut`, () => {
-      const mode = modeOf(name);
-      const j = journey(mode);
-      const { w, at, nextStop } = setup(mode, 0, 350, true);
-      w.scrollBy(j.stops[0] ?? 0);
-      w.settle();
-      while (at(w.y) !== j.stops.length - 1) {
-        const before = at(w.y);
-        w.drawn.length = 0;
-        INPUTS[name]?.(w, 1, w.now);
+    for (const frameMs of [16, 350]) {
+      it(`${name}, ${frameMs} ms frames: a cut per stop, down and back up, an autopilot in one cut`, () => {
+        const mode = modeOf(name);
+        const j = journey(mode);
+        const { w, at, nextStop } = setup(mode, 0, frameMs, true);
+        w.scrollBy(j.stops[0] ?? 0);
         w.settle();
-        expect(at(w.y), `one cut from stop ${before}`).toBe(nextStop(before, 1));
-        // Nothing drawn in between: from the stop to the next one.
-        expect([...new Set(w.drawn)].filter((y) => at(y) < 0)).toEqual([]);
-      }
-    });
+        for (const dir of [1, -1]) {
+          const end = dir > 0 ? j.stops.length - 1 : 0;
+          while (at(w.y) !== end) {
+            const before = at(w.y);
+            w.drawn.length = 0;
+            INPUTS[name]?.(w, dir, w.now);
+            w.settle();
+            expect(at(w.y), `one cut from stop ${before}`).toBe(nextStop(before, dir));
+            // Nothing drawn in between: from the stop to the next one.
+            expect([...new Set(w.drawn)].filter((y) => at(y) < 0)).toEqual([]);
+            // A cut ends at once: the next turn of the wheel comes after a pause, or it would
+            // be the tail of this one (createWheelGestures, 180 ms).
+            w.until(w.now + 250);
+          }
+        }
+      });
+    }
   }
+});
+
+describe('what an autopilot gesture may be', () => {
+  const spans = [{ from: 12, to: 14 }];
+  it('set off from its point, or rewound from inside it', () => {
+    expect(autopilotGestureOk({ from: 12, to: 14 }, spans)).toBe(true);
+    expect(autopilotGestureOk({ from: 13.4, to: 12 }, spans)).toBe(true);
+    expect(autopilotGestureOk({ from: 14, to: 11 }, spans)).toBe(true);
+  });
+  it('not set off from a stop before its point, nor rewound past it', () => {
+    expect(autopilotGestureOk({ from: 10, to: 14 }, spans)).toBe(false);
+    expect(autopilotGestureOk({ from: 11, to: 14 }, spans)).toBe(false);
+    expect(autopilotGestureOk({ from: 13, to: 10 }, spans)).toBe(false);
+    expect(autopilotGestureOk({ from: 16, to: 12 }, spans)).toBe(false);
+  });
 });
