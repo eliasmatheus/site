@@ -216,7 +216,10 @@ test.describe('autopilot', () => {
     const ap = await autopilot(page);
     await goTo(page, ap.from);
     await flick(page);
+    // Some way into the run, so there is something to rewind: measured in the run's own
+    // progress, however long the frames take.
     await gliding(page);
+    await expect.poll(() => scrollTop(page), { timeout: 90_000 }).toBeGreaterThan(ap.from + 20);
     const rewound = watchRewind(page);
     await flick(page, -1);
     expect(await rewound, 'the header shows the rewind').toBe(true);
@@ -240,7 +243,10 @@ test.describe('autopilot', () => {
     // Once more, and a swipe up on the way rewinds to the point.
     await goTo(page, ap.from);
     await swipe(page);
+    // Some way into the run, so there is something to rewind: measured in the run's own
+    // progress, however long the frames take.
     await gliding(page);
+    await expect.poll(() => scrollTop(page), { timeout: 90_000 }).toBeGreaterThan(ap.from + 20);
     const rewound = watchRewind(page);
     await swipe(page, true, -1);
     expect(await rewound, 'the header shows the rewind').toBe(true);
