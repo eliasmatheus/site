@@ -12,7 +12,7 @@ A ideia do stabondar.com (blocos 3D com faces), mas invertida: em vez de ver a e
 
 ## Beats (por scroll)
 
-1. O clarão branco da queda se apaga e um tombo lento estabiliza. "Here, the past is a place you can visit."
+1. O clarão branco do palco (o corte que vem da Horizon) se apaga e um tombo lento estabiliza. "Here, the past is a place you can visit."
 2. **A descida:** a câmera cai por um poço no meio de uma estrutura de vigas listradas (marrons, creme, um pouco de verde-azulado, como borradas por movimento). O poço gira devagar; o mouse desloca o ponto de vista e dá paralaxe real.
 3. **Brechas:** ao passar por cada momento, o olhar vira para uma brecha nas vigas e mostra uma janela iluminada em pixel art. Em ordem de queda: `print('Olá, Mundo!')` (2020), o deserto (2019 a 2020), a sapata (2012 a 2020), a escolha do curso (2011). Um rótulo no canto diz o que se vê ("Through a gap").
 4. **O primeiro momento:** no fundo do poço, emoldurada por vigas, a tela de boot do primeiro computador. O scroll leva até ela.
@@ -42,12 +42,12 @@ A ideia do stabondar.com (blocos 3D com faces), mas invertida: em vez de ver a e
 ## Como ficou no site (26/11/2026)
 
 - `src/scenes/the-fall/`: `beats.ts` (progresso → queda, brechas, íris e tela retrô; puro), `lattice.ts` (estrutura de vigas com semente fixa; pura e testada), `world.ts` (three.js, carregado por import dinâmico) e `controller.ts`. Copy em `src/content/the-fall.ts`.
-- Vem logo depois do Horizon (o clarão branco da queda continua aqui) e antes da The Call. Dwell de 4200 px.
+- Vem logo depois do Horizon (o voo até aqui é um corte pelo clarão branco do palco, `flash: true` no registro) e antes da The Call. Dwell de 4200 px.
 - **Sem vigas no caminho:** nenhuma viga na linha do poço e nenhuma caixa dentro da coluna da câmera (2,6 unidades do eixo, cobrindo a paralaxe do mouse). A linha de visão de cada brecha também fica livre. Os dois casos têm teste.
 - **Paradas:** um gesto por visão (título, cada brecha, o primeiro computador, o save), com o motor de `src/engine/pacing.ts`.
 - **Janelas legíveis:** ao passar por uma brecha o olhar centraliza a janela e a câmera se endireita (resolve o "texto girado" que estava em aberto); depois volta a girar descendo.
 - **Fim diferente do protótipo:** a tela retrô não repete o boot e a fala da The Call (que vem logo em seguida). Ela mostra "LOADING...", depois "SAVE FILE · LATE 90S" e um menu de RPG com "CONTINUE" e "NEW GAME", na mesma caixa de borda dupla com que a The Call abre. O ano ficou "Late 90s" porque a data exata do primeiro computador não está confirmada (1997 a 1999).
-- three.js só carrega no primeiro sinal de visitante (scroll, ponteiro, toque ou tecla). Antes disso, sem WebGL ou com WebGL por software (SwiftShader, llvmpipe: sem GPU), um gradiente parado faz o poço. Montar as vigas por software travava a página por segundos, scroll incluído. Lighthouse mobile de `/journey`: 100.
+- three.js só carrega no primeiro sinal de visitante (scroll, ponteiro, toque ou tecla). Antes disso, sem WebGL ou com WebGL por software (SwiftShader, llvmpipe: sem GPU), um gradiente parado faz o poço. Montar as vigas por software travava a página por segundos, scroll incluído. Desde a revisão Astra (12/12/2026), com WebGL por software ou sem WebGL, o gradiente não fica sozinho: entra uma vista parada do poço por parada, do título ao primeiro computador, cada uma com a memória daquela parada à vista (`public/images/the-fall/stop-<i>-<wide|tall>.webp`, uma de cada vez, `stillView` em `beats.ts`). São quadros da própria cena desenhados numa GPU, sem texto, por `scripts/fall-stills.mjs` (orçamento de 160 KB por arquivo, cerca de 900 KB os doze). Só carregam quando o visitante entra na cena (`onEnter`), uma por parada; nada de 3D é montado na CPU. Lighthouse mobile de `/journey`: 100.
 
 ## Revisão de 26/11/2026 (tarde)
 
@@ -82,3 +82,9 @@ Decidido pelo Elias: as estantes nos nós do tesseract fazem parte da cena, não
 
 - A mola da câmera saiu; a descida e as sobreposições saem do mesmo progresso, e a suavidade vem do deslize da engine (`docs/arquitetura.md`, "Ritmo").
 - As paradas voltaram, agora pela regra da jornada inteira (`FALL_STOPS`): o título depois do branco, cada memória, o primeiro computador, a íris aberta, o save e o menu. O branco que se desfaz toca no voo que chega da Horizon.
+
+## Revisão Astra (12/12/2026)
+
+- **Volta sem deformação.** Ao reconstruir o renderer no canvas novo do gl slot, que já vem com o tamanho em pixels do anterior, o `renderer.getSize` batia com o canvas e a câmera ficava com aspecto 1: o CRT estreito no celular e cerca de 60% mais largo no desktop (com DPR 1). Agora a projeção vem do tamanho que a própria vista ajustou (`createView` em `src/scenes/the-fall/view.ts`), certa desde o primeiro quadro. O enquadramento da câmera saiu de `world.ts` para `aim` no mesmo módulo, e `view.test.ts` mede a razão largura/altura do CRT na parada do primeiro computador na ida, na volta e numa segunda ida, em 1440×900 e 390×844.
+- **Sem cartão na chegada.** O branco que se desfazia dentro da cena (`whiteout`) saiu: o clarão agora é um só, do palco.
+
