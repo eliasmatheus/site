@@ -44,8 +44,8 @@ export const SCENES: readonly SceneEntry[] = [
     y: 0,
     gl: true,
     load: () => import('./start/controller'),
-    // Its still painted plate (Start.astro), shown until the painting draws.
-    preload: ['/models/start/painting/bg.webp'],
+    // Its still painted plate and the traveller on it (Start.astro), shown until it draws.
+    preload: ['/models/start/painting/bg.webp', '/models/start/painting/traveller.webp'],
   },
   {
     id: 'earth',
