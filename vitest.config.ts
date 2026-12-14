@@ -1,6 +1,6 @@
 import { configDefaults, defineConfig } from 'vitest/config';
 
-// Two projects (docs/arquitetura.md, "Testes"):
+// Two projects (docs/arquitetura.md, the testing section):
 // - core: what stays true when a scene changes (the models, the scroll engine on made-up scenes,
 //   the performance gate's rules). `npm test` and every pull request run it.
 // - journey: tests bound to the scenes, their timings and the real registry. Off the default

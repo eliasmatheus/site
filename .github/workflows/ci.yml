@@ -1,9 +1,10 @@
 name: CI
 
 # The default path, on every pull request and every push to main: check, the core unit tests,
-# the build and the landing's performance gate. Nothing else, while the journey is being explored
-# (docs/arquitetura.md, "Testes"): the scenes are checked by conformance (captures compared with
-# the plan and the keyframes), not by tests that break with every change of art direction.
+# the build and the landing's performance gate. Nothing else while the journey is being explored
+# (docs/arquitetura.md, the testing section): the scenes are checked by conformance (captures
+# compared with the plan and the keyframes), not by tests that break with every change of art
+# direction.
 #
 # Parked, not deleted: the scene unit tests (npm run test:journey), every E2E lane (fast and
 # @slow), the stills against their saved pictures (@stills) and the GPU path (@gpu). They run on a
