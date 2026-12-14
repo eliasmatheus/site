@@ -392,7 +392,8 @@ import '@fontsource-variable/fraunces';
   /*
    * The stills fade as one picture (their container), never letting what lies under them
    * through: from A on they cover the plate (the opening shot, the traveller in the dusk) and
-   * the painting's canvas (a frame frozen when it gave its context away), so those two are not
+   * the painting's canvases (live, or the frame frozen when it gave its context away,
+   * src/scenes/gl-slot.ts), so those are not
    * drawn at all there. Only before A, where the stills dissolve over the plate, do they show.
    */
   .screen[data-launch]:not([data-caught]) .stills {
@@ -400,8 +401,21 @@ import '@fontsource-variable/fraunces';
   }
 
   .screen[data-launch]:not([data-caught]) .plate,
-  .screen[data-launch]:not([data-caught]) canvas[data-painted] {
+  .screen[data-launch]:not([data-caught]) canvas[data-painted],
+  .screen[data-launch]:not([data-caught]) canvas[data-still] {
     opacity: clamp(0, calc((0.25 - var(--p, 0)) * 10000), 1);
+    transition: none;
+  }
+
+  /*
+   * And once the painting catches up again, past A, it comes back at once: never through a
+   * fade with the plate (the dusk, the traveller facing us) under it.
+   */
+  .screen[data-launch] .plate {
+    opacity: clamp(0, calc((0.25 - var(--p, 0)) * 10000), 1);
+  }
+
+  .screen[data-launch] canvas[data-painted] {
     transition: none;
   }
 
