@@ -67,7 +67,7 @@ Agora:
 
 - No voo D → E a engine dissolve em tela cheia (a Earth tem `dissolve`): na primeira metade a Start some por cima da Earth já acesa. A Start está em 1 e toca a própria saída pelo `offset` da engine: a lente inclina para cima, costa e vapor saem por baixo, o foguete encolhe e some.
 - **A brasa** (`data-stage-ember`, em `Stage.astro`) fica acima das duas camadas: o controlador da Start a leva do motor do foguete até o motor da nave da Earth no primeiro quadro dela (`driveAt` em `src/scenes/earth/frame.ts`, pela proporção da tela), e ela some quando chega. A nave da Earth só aparece nesse momento (o still e o canvas dela seguem `--d`), então nunca há dois veículos nem dois motores. Sem GPU a brasa também passa; com reduced motion não.
-- Na Earth, o `.dark` não tem mais a parcela de entrada (vale também sobre o still) e "Leaving home." espera a nave se distinguir (`LINE_IN`, 0,1).
+- Na Earth, o `.dark` não tem mais a parcela de entrada (vale também sobre o still) e "Leaving home." espera a segunda metade do voo, quando a Start já se dissolveu (`LINE_IN`, 0,02).
 - A saída para a Horizon não mudou (escurece até 0,72, `FADE_OUT`).
 
 ## O viajante

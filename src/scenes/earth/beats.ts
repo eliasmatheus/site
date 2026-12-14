@@ -29,8 +29,11 @@ export const EARTH_STOPS = [ARRIVE, DRIFT, REST] as const;
  */
 export const FADE_OUT = [0.88, 0.97] as const;
 
-/** Coming in, the first line waits until the ship stands out: not over the launch. */
-export const LINE_IN = 0.1;
+/**
+ * Coming in, the first line waits for the second half of the flight: in the first half the
+ * launch still dissolves over this picture (the progress stays at 0 there).
+ */
+export const LINE_IN = 0.02;
 
 /** The cinema bars close in over the flight in, done at the first stop (desktop only). */
 export const BARS_IN = ARRIVE;
