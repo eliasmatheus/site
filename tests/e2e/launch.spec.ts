@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { SCENES } from '../../src/scenes/registry';
-import { EMBER_GO } from '../../src/start/launch';
+import { EMBER_GO, stillNozzle } from '../../src/start/launch';
 import { START_STOPS } from '../../src/start/stops';
 import { framesPass, jump, softwareGpu, stays, stopsFor } from './stage';
 
@@ -198,6 +198,78 @@ test.describe('into orbit, one engine light at a time', () => {
   });
 });
 
+test.describe('into orbit without a GPU, one picture at a time (Astra, round 2)', () => {
+  test.beforeEach(async ({ page }) => {
+    await softwareGpu(page);
+  });
+
+  /** To the lift-off, its still loaded; returns the flight's ends in px. */
+  const toLiftOff = async (page: Page) => {
+    await page.goto('/journey');
+    await expect.poll(() => active(page)).toBe('start');
+    const stops = await stopsFor(page);
+    const d = START_STOPS.length - 1;
+    await page.keyboard.press('ArrowDown');
+    await stays(page);
+    await goTo(page, stops[d] ?? 0);
+    await page.waitForTimeout(1500);
+    return { from: stops[d] ?? 0, to: stops[d + 1] ?? 0 };
+  };
+  const offset = (page: Page) =>
+    scene(page).evaluate((el) => Number(getComputedStyle(el).getPropertyValue('--d')));
+
+  test('the opening shot never shows under the fading still, down or back up', async ({ page }) => {
+    test.setTimeout(180_000);
+    const { from, to } = await toLiftOff(page);
+    const bad: string[] = [];
+    for (const back of [false, true]) {
+      for (let k = 0; k <= 16; k++) {
+        const y = Math.round(from + ((to - from) * (back ? 16 - k : k)) / 32);
+        await goTo(page, y);
+        const off = await offset(page);
+        const under = await scene(page).evaluate((el) =>
+          ['.plate', 'canvas[data-painted]'].map((q) => {
+            const e = el.querySelector(q);
+            return e ? Number(getComputedStyle(e).opacity) : 0;
+          }),
+        );
+        if (Math.max(...under) > 0)
+          bad.push(`${back ? 'up' : 'down'} at ${off}: ${under.join(' ')}`);
+        const warm = await warmth(page);
+        if (warm > 0.02) bad.push(`${back ? 'up' : 'down'} at ${off}: warmth ${warm.toFixed(3)}`);
+      }
+    }
+    expect(bad).toEqual([]);
+  });
+
+  test('the ember comes up on the nozzle of still D, as the page crops it', async ({ page }) => {
+    test.setTimeout(180_000);
+    const { from, to } = await toLiftOff(page);
+    // Just into the flight: the still's jet is still up, the ember on its nozzle.
+    for (let k = 1; k <= 40; k++) {
+      await goTo(page, Math.round(from + ((to - from) * k) / 40));
+      const off = await offset(page);
+      if (off > 0.01) break;
+    }
+    const ember = await page.evaluate(() => {
+      const e = document.querySelector<HTMLElement>('[data-stage-ember]');
+      const css = e ? getComputedStyle(e) : null;
+      return {
+        x: parseFloat(css?.getPropertyValue('--ex') ?? ''),
+        y: parseFloat(css?.getPropertyValue('--ey') ?? ''),
+      };
+    });
+    expect(Number.isFinite(ember.x) && Number.isFinite(ember.y)).toBe(true);
+    // Still D's nozzle as the page crops it (the jet sits there in the still itself:
+    // src/start/stills.test.ts), not the live picture's, which is 28 px away at 1440 by 900.
+    const [nx, ny] = await page
+      .evaluate(() => [innerWidth, innerHeight])
+      .then(([w, h]) => stillNozzle(w ?? 0, h ?? 0));
+    expect(Math.abs(ember.x - nx), `ember ${ember.x}, nozzle ${nx}`).toBeLessThan(1);
+    expect(Math.abs(ember.y - ny), `ember ${ember.y}, nozzle ${ny}`).toBeLessThan(1);
+  });
+});
+
 test.describe('into orbit, never through black', () => {
   test('without a GPU', async ({ page }) => {
     test.setTimeout(240_000);
@@ -297,6 +369,17 @@ test.describe('into orbit with a GPU @gpu', () => {
       const [l, warm] = [await luma(page), await warmth(page)];
       if (l < 0.07) bad.push(`${where}: luma ${l.toFixed(3)}`);
       if (warm > 0.04) bad.push(`${where}: the dusk, warmth ${warm.toFixed(3)}`);
+      // While the stills stand in, nothing under them shows: no second pad from a frozen frame.
+      const under = await scene(page).evaluate((el) => {
+        if (el.hasAttribute('data-caught')) return 0;
+        const canvas = el.querySelector('canvas[data-painted]');
+        const plate = el.querySelector('.plate');
+        return Math.max(
+          canvas ? Number(getComputedStyle(canvas).opacity) : 0,
+          plate ? Number(getComputedStyle(plate).opacity) : 0,
+        );
+      });
+      if (under > 0) bad.push(`${where}: under the stills at ${under}`);
     };
     const from = stops[d + 1] ?? 0;
     const to = stops[d] ?? 0;
