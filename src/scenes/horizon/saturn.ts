@@ -371,7 +371,10 @@ interface Takes {
   near: V3;
   /** Its stop: the band thinner and higher, its lower edge over the ship's column. */
   close: Pose;
-  /** 07: the planet huge and dark over the rings, its lower edge near the middle. */
+  /**
+   * 07: from well under the ring plane, the planet's dark belly huge over the far side of the
+   * rings, its lower limb cut out against them, the ship in the dark below.
+   */
   under: Pose;
 }
 /**
@@ -379,10 +382,13 @@ interface Takes {
  * rising 12° to the right, and the band from the A ring's outer edge to the B ring's inner one
  * covers 0.45 of the height; a corner of sky stays at the top left, past the lit limb. At the
  * close stop the B ring's inner edge crosses the ship's column at 0.55 of the height. Under the
- * rings, the planet's lower limb touches (0.48 W, 0.55 H), its disk is 1.6 heights across, the
- * ring's outer edge crosses the ship's column at 570 of 900 and rises 12° to the right. That
- * view is the same all round the pole; it stands where the Sun, 38° off, lights a thin rim on the
- * planet's left and leaves the rest of the globe dark.
+ * rings (07, keyframe 07-under-rings-desktop-alt): the camera 40° under the ring plane, so the
+ * near side of the rings is out of the picture above and the far side runs behind the planet.
+ * The dark curve of the belly comes down, meets the band and goes back up on the other side.
+ * The planet's lower limb sits at (0.48 W, 0.45 H), a little higher than the plan's 0.55 so the
+ * band stays clear of the ship; the ring's outer edge crosses the ship's column at 570 of 900,
+ * rising 12° to the right. Round the pole it stands where the Sun, about 35° off, lights a thin
+ * crescent low on the limb.
  */
 const WIDE: Takes = {
   cut: {
@@ -401,18 +407,18 @@ const WIDE: Takes = {
     fov: 0.38766,
   },
   under: {
-    pos: [0.60777, 0.56029, 3.44683],
-    yaw: -0.235,
-    pitch: -0.3966,
-    roll: -0.25043,
-    fov: 0.37757,
+    pos: [1.36808, -3.40318, 3.75877],
+    yaw: -0.41642,
+    pitch: 0.52163,
+    roll: -0.27463,
+    fov: 0.25193,
   },
 };
 /**
  * Fitted on 390 x 844, the same way: band 0.55 of the height at the cut (a phone has no bars, and
  * a wider band hides more of the cut), the close take 0.6 of the way to the division, the B
  * ring's edge at 0.47 of the height in the ship's column at the close stop; under the rings, the
- * lower limb at (0.47 W, 0.49 H), the ring's outer edge at 455 of 844 in the ship's column.
+ * lower limb at (0.47 W, 0.42 H), the ring's outer edge at 455 of 844 in the ship's column.
  */
 const TALL: Takes = {
   cut: {
@@ -431,11 +437,11 @@ const TALL: Takes = {
     fov: 0.3127,
   },
   under: {
-    pos: [0.60777, 0.62918, 3.44683],
-    yaw: -0.2488,
-    pitch: -0.43787,
-    roll: -0.26431,
-    fov: 0.60592,
+    pos: [1.36808, -3.78081, 3.75877],
+    yaw: -0.43203,
+    pitch: 0.56645,
+    roll: -0.29635,
+    fov: 0.37491,
   },
 };
 /** 07 opens on the same view a little further back round the planet, then holds still. */
@@ -528,7 +534,8 @@ export const saturnPose = (p: number, aspect: number): Pose => {
 };
 
 /**
- * Exposure for the planet and for the rings, and the light model (uSExp). The rings glow
+ * Exposure for the planet and for the rings, and the light model (uSExp). Under the rings the
+ * planet's exposure falls to half, so its crescent stays a rim and the belly reads dark. The rings glow
  * brighter from close by, the gain rising over the ring's movement through the cut (0.120 to
  * 0.144), never on the cut itself. The light stays the backlit one (z 0) all through: the
  * planet is a dark globe with a lit rim, and the film's lit close-up model would show its day
@@ -537,7 +544,7 @@ export const saturnPose = (p: number, aspect: number): Pose => {
 export const saturnGain = (p: number): [number, number, number] => {
   const close = smooth(0.12, 0.144, p);
   const under = smooth(CLOSE_AT, UNDER_FROM, p);
-  return [1, mix(mix(1, 1.8, close), 1.6, under), 0];
+  return [mix(1, 0.5, under), mix(mix(1, 1.8, close), 1.6, under), 0];
 };
 /**
  * The stars stay up across the cut: the exposure never drops under this between 0.120 and

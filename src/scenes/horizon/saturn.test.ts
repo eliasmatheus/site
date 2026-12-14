@@ -359,3 +359,40 @@ describe('the ring turning', () => {
     expect(ringPhase(0, true)).toBe(ringPhase(30_000, true));
   });
 });
+
+describe('07, under the rings', () => {
+  /** What a ray from the camera meets first: the planet, the rings, or nothing. */
+  const meets = (c: Pose, x: number, y: number): 'planet' | 'ring' | 'sky' => {
+    const d = rayAt(c, x, y);
+    const o = [c.pos[0], c.pos[1] / FLAT, c.pos[2]] as const;
+    const v = [d[0], d[1] / FLAT, d[2]] as const;
+    const a = v[0] * v[0] + v[1] * v[1] + v[2] * v[2];
+    const b = o[0] * v[0] + o[1] * v[1] + o[2] * v[2];
+    const h = b * b - a * (o[0] * o[0] + o[1] * o[1] + o[2] * o[2] - 1);
+    const tp = h > 0 ? (-b - Math.sqrt(h)) / a : Infinity;
+    const tr = -c.pos[1] / d[1];
+    const rr = tr > 0 ? Math.hypot(c.pos[0] + d[0] * tr, c.pos[2] + d[2] * tr) : 0;
+    const ring = tr > 0 && rr > 1.53 && rr < 2.27;
+    if (tp > 0 && Number.isFinite(tp) && (!ring || tp < tr)) return 'planet';
+    return ring ? 'ring' : 'sky';
+  };
+
+  it.each(SCREENS)(
+    'on $name, the planet reads over the ring behind it, the ship in the dark',
+    (s) => {
+      const aspect = s.w / s.h;
+      const c = saturnPose(UNDER_AT, aspect);
+      // Down the middle: the dark globe, then the ring it hides part of, then sky.
+      const column = [0.45, 0.3, 0.15, 0, -0.15, -0.3, -0.45].map((y) => meets(c, 0, y));
+      expect(column[0]).toBe('planet');
+      expect(column).toContain('ring');
+      expect(column.at(-1)).toBe('sky');
+      expect(column.indexOf('ring')).toBeGreaterThan(column.indexOf('planet'));
+      // The planet stands in front of the ring: the band never crosses the globe's middle.
+      expect(meets(c, 0, 0.3)).toBe('planet');
+      // The ship is against the dark sky, not on the band.
+      const ship = shipAtProgress(UNDER_AT, s.w, s.h);
+      expect(meets(c, ship.x, ship.y)).toBe('sky');
+    },
+  );
+});
