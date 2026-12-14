@@ -86,6 +86,83 @@ function addPrimitive(geo, skinJoints, skinWeights, material, uv) {
     material,
   });
 }
+// The pack shell is rigid on Spine2. Its orange socket rim was weighted across
+// both shoulders. The chest hardware also inherited a left shoulder influence.
+// Identify that shared binding on the base rig before adding new primitives.
+const spine = bones.findIndex((bone) => bone.name === 'mixamorigSpine2');
+if (spine !== 13) throw new Error('Unexpected base skeleton');
+for (const { attributes, material } of gltf.meshes[0].primitives) {
+  const p = accessor(attributes.POSITION),
+    joints = accessor(attributes.JOINTS_0),
+    weights = accessor(attributes.WEIGHTS_0);
+  for (let i = 0; i < p.length / 3; i++) {
+    const x = Math.abs(p[i * 3]),
+      y = p[i * 3 + 1],
+      z = p[i * 3 + 2],
+      offset = i * 4;
+    // The sole and upper must flex on the same crease as the toes roll.
+    if (y < 0.15 && z > 0.075) {
+      const foot = p[i * 3] < 0 ? 8 : 3;
+      const flex = clamp((z - 0.095) / 0.19);
+      joints.set([flex === 1 ? 0 : foot, flex === 0 ? 0 : foot + 1, 0, 0], offset);
+      weights.set([1 - flex, flex, 0, 0], offset);
+      continue;
+    }
+    const pack = z < -0.115 && y > 0.94;
+    const controls =
+      joints[offset] === 12 &&
+      joints[offset + 3] === 14 &&
+      Math.round(weights[offset] * 100) === 35;
+    // Ease into the chest mount across the hose ends and the surrounding cloth.
+    const mount =
+      (material === 4 || material === 0) && z > 0.12
+        ? clamp((0.194 - x) / 0.06) *
+          clamp((y - 1.03) / 0.09) *
+          clamp((1.49 - y) / 0.08) *
+          clamp((z - 0.12) / 0.055)
+        : 0;
+    const t = pack || controls ? 1 : mount;
+    if (!t) continue;
+    if (t === 1) {
+      joints.set([spine, 0, 0, 0], offset);
+      weights.set([1, 0, 0, 0], offset);
+    } else {
+      let slot = offset;
+      for (let k = offset; k < offset + 4; k++) {
+        if (joints[k] === spine) {
+          slot = k;
+          break;
+        }
+        if (weights[k] < weights[slot]) slot = k;
+      }
+      for (let k = offset; k < offset + 4; k++) weights[k] *= 1 - t;
+      joints[slot] = spine;
+      weights[slot] += t;
+    }
+  }
+}
+// Remove the four isolated orange studs around the socket. They sit on
+// the continuous pack panel, separate from the switch and lower fasteners.
+const orange = gltf.meshes[0].primitives[6];
+const orangePositions = accessor(orange.attributes.POSITION);
+const stud = (i) => {
+  const [x, y, z] = orangePositions.subarray(3 * i, 3 * i + 3);
+  return Math.abs(x) < 0.12 && y > 1.31 && y < 1.43 && z < -0.264 && z > -0.272;
+};
+const original = accessor(orange.indices);
+const removed = new Set();
+for (let i = 0; i < original.length; i += 3) {
+  const triangle = original.subarray(i, i + 3);
+  if (!triangle.some(stud)) continue;
+  if (!triangle.every(stud)) throw new Error('Partial stud triangle');
+  for (const vertex of triangle) removed.add(vertex);
+}
+if (removed.size !== 100) throw new Error('Unexpected pack fasteners');
+const kept = original.filter((i) => !removed.has(i));
+const indexAccessor = gltf.accessors[orange.indices];
+views[indexAccessor.bufferView] = raw(kept);
+indexAccessor.count = kept.length;
+
 const positions = [],
   skinJoints = [],
   skinWeights = [],
@@ -203,6 +280,29 @@ addBellows(
   ].map(([y, x, r]) => [0, y, -79, x, r, 12, 13, clamp((y - 975) / 300)]),
   16,
 );
+// The boot cuff can separate from the shin when the foot rolls forward.
+for (const side of [-1, 1]) {
+  const shin = side < 0 ? 7 : 2;
+  addBellows(
+    [
+      [115, 53],
+      [147, 63],
+      [172, 66],
+      [192, 64],
+      [209, 68],
+      [242, 58],
+    ].map(([y, r]) => [
+      side * (214 - (y - 145) * 0.12),
+      y,
+      54,
+      r,
+      r * 1.17,
+      shin + 1,
+      shin,
+      clamp((y - 125) / 105),
+    ]),
+  );
+}
 function geometry(positions, triangles) {
   const geo = new T.BufferGeometry();
   geo.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
@@ -210,6 +310,75 @@ function geometry(positions, triangles) {
   return geo;
 }
 addPrimitive(geometry(positions, triangles), skinJoints, skinWeights, 4);
+// Closed profiles in the XY plane, ordered from back to front in metres.
+// A circular cap seats inside the pack rim. A rounded rectangular fabric
+// flange overlaps the control box and the suit down to the hose sockets.
+function mountProfile(rows, material, exponent = 1, segments = 32, cx = 0) {
+  const vertices = [],
+    faces = [],
+    joints = [],
+    weights = [];
+  const curve = (v) => Math.sign(v) * Math.abs(v) ** exponent;
+  for (const [ring, [cy, z, rx, ry]] of rows.entries()) {
+    for (let k = 0; k < segments; k++) {
+      const angle = (k * 2 * Math.PI) / segments;
+      vertices.push(cx + rx * curve(Math.cos(angle)), cy + ry * curve(Math.sin(angle)), z);
+      joints.push(spine, 0, 0, 0);
+      weights.push(1, 0, 0, 0);
+      const a = ring * segments + k,
+        b = ring * segments + ((k + 1) % segments);
+      if (ring) faces.push(a - segments, b - segments, a, a, b - segments, b);
+    }
+  }
+  const last = (rows.length - 1) * segments;
+  for (let k = 1; k < segments - 1; k++) faces.push(0, k + 1, k, last, last + k, last + k + 1);
+  addPrimitive(geometry(vertices, faces), joints, weights, material);
+}
+mountProfile(
+  [
+    [-0.323, 0.041],
+    [-0.322, 0.046],
+    [-0.318, 0.049],
+    [-0.318, 0.058],
+    [-0.321, 0.061],
+    [-0.321, 0.064],
+    [-0.317, 0.068],
+    [-0.291, 0.068],
+  ].map(([z, r]) => [1.425, z, r, r]),
+  3,
+);
+mountProfile(
+  [
+    [1.255, 0.116, 0.133, 0.148],
+    [1.255, 0.175, 0.155, 0.151],
+    [1.255, 0.197, 0.151, 0.149],
+    [1.255, 0.202, 0.146, 0.143],
+    [1.255, 0.208, 0.148, 0.145],
+    [1.255, 0.219, 0.139, 0.139],
+    [1.255, 0.227, 0.121, 0.129],
+    [1.255, 0.233, 0.098, 0.119],
+  ],
+  4,
+  0.38,
+  24,
+);
+// Seat each elbow fitting in a rubber collar proud of the cloth.
+for (const side of [-1, 1])
+  mountProfile(
+    [
+      [0.176, 0.048],
+      [0.214, 0.052],
+      [0.228, 0.05],
+      [0.242, 0.045],
+      [0.244, 0.038],
+      [0.241, 0.033],
+    ].map(([z, r]) => [1.155, z, r, r]),
+    0,
+    1,
+    20,
+    side * 0.104,
+  );
+
 // The rig stops at the wrist. Curl the rubber vertices and their normals in bind space.
 for (let i = 0, p = accessor(0), n = accessor(1); i < p.length; i += 3) {
   const d = Math.sign(p[i]),
