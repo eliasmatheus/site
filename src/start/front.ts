@@ -33,6 +33,7 @@ uniform vec4 uHeroT;   // his feet at A (x, y) and now (z, w)
 uniform vec2 uHeroK;   // his scale against A, his opacity
 uniform vec4 uRocketP; // x, engine y, height, opacity
 uniform vec4 uIgn;     // core, steam, reflection, climb
+uniform vec2 uRefl;    // the reflection's top and bottom (px)
 const vec2 IMG = vec2(${iw}.0, ${ih}.0);
 const float EXT = ${HERO_EXT};
 
@@ -96,16 +97,17 @@ void main() {
     vec2 padFoot = uPadP.xy + vec2(padSize.x * 0.5, padSize.y * 0.975);
     float core = uIgn.x;
     // 2. The gold strip of the reflection, down the water from the pad: two passes, wide and narrow.
-    if (uIgn.z > 0.001) {
-      float len = uIgn.z * (uRes.y - padFoot.y) * 0.95;
+    // From the water's edge below the pad to the near shore at most (reflection in launch.ts):
+    // never over the dry beach or the leaves in front. Faded over its last tenth.
+    if (uIgn.z > 0.001 && uRefl.y > uRefl.x + 1.0) {
+      float len = uRefl.y - uRefl.x;
+      float onWater = 1.0 - smoothstep(uRefl.y - len * 0.1, uRefl.y, screen.y);
       for (int k = 0; k < 2; k++) {
         float wide = k == 0 ? 1.6 : 0.65;
         float wdt = padSize.y * 0.45 * wide;
-        // From the water's edge below the pad, not on the land it stands on.
-        float y0 = padFoot.y + padSize.y * 0.06;
-        vec2 uv = vec2((screen.x - padFoot.x) / wdt + 0.5, (screen.y - y0) / max(len, 1.0));
+        vec2 uv = vec2((screen.x - padFoot.x) / wdt + 0.5, (screen.y - uRefl.x) / len);
         vec4 r = atlas(uv, vec4(0.0, 0.0, 256.0, 512.0));
-        acc = screenOn(acc, r.rgb * (k == 0 ? 0.45 : 0.9) * uCoastP.w);
+        acc = screenOn(acc, r.rgb * (k == 0 ? 0.45 : 0.9) * uCoastP.w * onWater);
       }
     }
     // 3. The cold steam behind the pad, opening to the left.

@@ -445,6 +445,7 @@ function start(
     uHeroK: { value: new THREE.Vector2(1, 1) },
     uRocketP: { value: new THREE.Vector4() },
     uIgn: { value: new THREE.Vector4() },
+    uRefl: { value: new THREE.Vector2() },
   };
   const quad = new THREE.Mesh(
     new THREE.PlaneGeometry(2, 2),
@@ -537,6 +538,8 @@ function start(
   let outward = 0;
   /** A new step's layers came in: draw it even if the progress has not moved. */
   let dirty = false;
+  /** The last frame drew the step asked for, not a step it held for want of its layers. */
+  let caught = false;
   let tallShape = false;
   /** The screen as launch.ts reads it, in device px, set on each resize. */
   const geom: Screen = { w: 1, h: 1, hero: { feet: [0, 0], h: 1 }, base: [0, 0], below: 0 };
@@ -757,6 +760,7 @@ function start(
     // With reduced motion the stills stand for each stop (Start.astro): no layers to fetch.
     if (progress > 0 && !SILHOUETTE && !reduced) askLaunch();
     const cap = !launch.path ? EDGE : !launch.fire ? BOARD : LIFT;
+    caught = progress <= cap;
     const p = Math.min(progress, cap);
     const out = p >= LIFT ? outward : 0;
     const a = hero3D.anchor();
@@ -784,6 +788,7 @@ function start(
     uniforms.uRocketP.value.set(f.rocket.x, f.rocket.engine, f.rocket.h, on * f.rocket.a);
     const fire = launch.fire ? on : 0;
     uniforms.uIgn.value.set(f.ignite * fire, f.steam * fire, f.reflect * fire, f.lift);
+    uniforms.uRefl.value.set(f.reflection.top, f.reflection.bottom);
     uniforms.uWarm.value = f.warm;
     uniforms.uBush.value = f.bush;
     uniforms.uHeroT.value.set(geom.hero.feet[0], geom.hero.feet[1], f.hero.feet[0], f.hero.feet[1]);
@@ -824,6 +829,8 @@ function start(
       onFirstFrame?.();
     }
     root.dataset['ready'] = '';
+    // The picture shows the step asked for: the stills that stood in (Start.astro) give way.
+    root.toggleAttribute('data-caught', caught);
     if (settled() || slow) return;
     raf = requestAnimationFrame(frame);
   };
@@ -859,6 +866,9 @@ function start(
     destroy(freeze) {
       if (disposed) return;
       disposed = true;
+      // Its last frame stays as a still, but the stills of the stops stand in from now on:
+      // coming back, nothing older shows while the painting is built again.
+      root.removeAttribute('data-caught');
       cancelAnimationFrame(raf);
       raf = 0;
       release();
