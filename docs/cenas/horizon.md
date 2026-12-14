@@ -296,7 +296,7 @@ Revisão em `reference/journal/revisoes/2026-12-14-astra-pr127-r3/REVISAO.md`.
 
 ### Saturno, corte do Elias (14/12/2026)
 
-A montagem de `saturno-corte-elias/saturno.mov` substitui a tabela de p de 13/12. Cada corte fica entre paradas. A câmera depende do progresso até a saída da cabine, nos dois sentidos. O atraso só começa na aproximação do wormhole.
+A montagem de 14/12 substitui a tabela de p de 13/12. Cada corte fica entre paradas. A câmera depende do progresso até a saída da cabine, nos dois sentidos. O atraso só começa na aproximação do wormhole.
 
 | Plano | Tempo aproximado | Paradas de Horizon |
 | --- | --- | --- |
