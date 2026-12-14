@@ -28,6 +28,12 @@ const length = createTimeline(SCENES, MODE_CONFIG.fly).length;
   <div class="stage" data-stage data-mode="fly" data-dormant={entry ? '' : undefined}>
     <div class="stars" aria-hidden="true"></div>
     <slot />
+    <!--
+      The launch's flame seen from far, in the flight from the Start to the Earth departure: one
+      point over both pictures as one dissolves into the other, so it is never dimmed with the
+      one it leaves (src/scenes/start/controller.ts places it).
+    -->
+    <div class="ember" data-stage-ember aria-hidden="true"></div>
     <div class="flash" data-stage-flash aria-hidden="true">
       <!--
         A thread of gold across the white, from the disk below to the beams above, after the
@@ -146,6 +152,37 @@ const length = createTimeline(SCENES, MODE_CONFIG.fly).length;
 
   .stars {
     display: none;
+  }
+
+  /*
+   * The ember: a warm point with a soft glow, at --ex, --ey (px from the top left), --ea bright.
+   * Over every layer, under the flash. Never with reduced motion (no flight to follow).
+   */
+  .ember {
+    position: absolute;
+    left: 0;
+    top: 0;
+    z-index: 5;
+    width: 28px;
+    height: 28px;
+    margin: -14px 0 0 -14px;
+    border-radius: 50%;
+    background: radial-gradient(
+      circle,
+      rgb(255 250 235) 0 7%,
+      rgb(255 200 120 / 0.85) 14%,
+      rgb(240 150 70 / 0.3) 38%,
+      rgb(240 150 70 / 0) 70%
+    );
+    transform: translate(var(--ex, -100px), var(--ey, -100px));
+    opacity: var(--ea, 0);
+    pointer-events: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .ember {
+      display: none;
+    }
   }
 
   /*
