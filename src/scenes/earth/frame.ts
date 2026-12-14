@@ -228,3 +228,15 @@ export function earthFrame(p: number, aspect: number): EarthFrame {
     light: { x: dot(sun, view.rt), y: dot(sun, view.up) },
   };
 }
+
+/**
+ * The ring ship's drive on the first picture of the scene (progress 0, the still's), on a screen
+ * `w` by `h`, from the top left (y down): where the launch's flame, seen from far, hands its
+ * glow over (src/start/launch.ts). The drive sits down the spine from the ship's centre, as
+ * src/scenes/ship.ts draws it in detail (`y0`, 1.42 radii).
+ */
+export function driveAt(w: number, h: number): readonly [number, number] {
+  const s = earthFrame(0, w / Math.max(1, h)).ship;
+  const d = 1.42 * s.r * h;
+  return [w / 2 + s.x * h - Math.sin(s.roll) * d, h / 2 - s.y * h + Math.cos(s.roll) * d];
+}
