@@ -11,7 +11,6 @@ import { SCENES } from '../scenes/registry';
 // changed in the registry keeps it too.
 
 const MODES: StageMode[] = ['fly', 'stack', 'fade'];
-const POINTS = [0.25, 0.5, 0.75];
 /** Fine enough to catch a jump between two frames of a glide. */
 const STEP = 0.002;
 
@@ -68,12 +67,40 @@ describe('every transition of the journey', () => {
       for (const { a, from, to } of pairs) {
         const name = `${from} to ${to}`;
 
-        it(`${name}: going down and coming back up show the same picture`, () => {
-          // The engine draws from the camera alone: a visitor who stops halfway, or turns back,
-          // sees what the other way showed at the same point.
-          const down = POINTS.map((p) => picture(mode, a + p));
-          const up = [...POINTS].reverse().map((p) => picture(mode, a + p));
-          expect(up.reverse()).toEqual(down);
+        it(`${name}: going down and coming back up, the same scene draws live off the hand-off`, () => {
+          // The layers are a function of the camera alone. What depends on the way the visitor
+          // came is the one WebGL context (renderers.ts): its owner keeps it a little past the
+          // middle of a flight (HANDOFF_SLACK), so turning back halfway does not rebuild both.
+          // Walked frame by frame both ways, a quarter of the way in or out, it is the same scene
+          // whichever way the visitor came, and the nearer one when it draws with WebGL.
+          const tl = createTimeline(SCENES, MODE_CONFIG[mode]);
+          const gl = SCENES.map((s) => s.gl === true);
+          const walk = (from: number, to: number) => {
+            const dir = Math.sign(to - from);
+            const at = new Map<number, number>();
+            let current = -1;
+            for (let k = 0; k <= Math.round(Math.abs(to - from) / STEP); k++) {
+              const f = Number((from + dir * k * STEP).toFixed(4));
+              const visible = SCENES.map((_, j) => layerStyle(tl, f, j, mode).visible);
+              current = glOwner({ gl, visible, f, current });
+              at.set(Number((f - a).toFixed(4)), current);
+            }
+            return at;
+          };
+          const down = walk(a, a + 1);
+          const up = walk(a + 1, a);
+          for (const p of [0.25, 0.75]) {
+            expect(up.get(p), `owner at ${p}, coming back up`).toBe(down.get(p));
+            const near = p < 0.5 ? a : a + 1;
+            // A scene past the camera may already be gone (fly): then nobody needs the context.
+            if (gl[near] && layerStyle(tl, a + p, near, mode).visible) {
+              expect(down.get(p), `owner at ${p}`).toBe(near);
+            }
+          }
+          // In the middle, either scene of the pair may hold it, never another one.
+          for (const owner of [down.get(0.5), up.get(0.5)]) {
+            if (owner !== undefined && owner >= 0) expect([a, a + 1]).toContain(owner);
+          }
         });
 
         it(`${name}: a layer at full opacity fills the screen, never a card in front`, () => {
