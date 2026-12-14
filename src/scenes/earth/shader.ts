@@ -43,9 +43,13 @@ uniform vec2 uLon, uLat;
 
 /** Open water, lit: the keyframe's steel blue (#1B4D7A), linear. */
 const vec3 OCEAN = vec3(0.009, 0.05, 0.12);
-const vec3 CLOUD = vec3(0.82, 0.83, 0.86);
+/** Clouds a soft grey, not paper white: they catch light but never outshine the limb. */
+const vec3 CLOUD = vec3(0.5, 0.52, 0.56);
 const vec3 RIM = vec3(0.42, 0.66, 1.0);
 const vec3 WARM = vec3(1.0, 0.82, 0.55);
+/** How dark the night side gets, and where it turns (dot with the glow's direction). */
+const float NIGHT = 0.3;
+const vec2 DUSK = vec2(-0.1, 0.9);
 /** The keyframe's #F0D296 glow on the limb, deeper where it is thick. */
 const vec3 AMBER = vec3(1.0, 0.68, 0.32);
 
@@ -92,22 +96,26 @@ void main(){
     float l = dot(g, vec3(0.2126, 0.7152, 0.0722));
     g = mix(vec3(l), g, 0.95);
     // Thinner than the map's, so the land shows through, never a white sheet.
-    float cloud = smoothstep(0.08, 1.0, 1.0 - t.a) * 0.72;
+    float cloud = smoothstep(0.08, 1.0, 1.0 - t.a) * 0.62;
     float ndl = dot(n, uSun);
     // A soft terminator, warmer where the light grazes.
     float day = smoothstep(-0.25, 0.3, ndl);
     vec3 light = mix(vec3(1.0, 0.8, 0.62), vec3(0.98, 0.98, 1.0), smoothstep(-0.1, 0.12, ndl));
-    col = mix(g, CLOUD, cloud) * day * light * 1.25;
+    // The night side: away from the glow the face sinks into the dark, so the brightest light
+    // is the limb up there and the lower left reads as night (keyframe 05b). Direction of the
+    // art, like the glow itself: the Sun alone lights the whole face.
+    float dusk = mix(NIGHT, 1.0, smoothstep(DUSK.x, DUSK.y, dot(n, uGlow)));
+    col = mix(g, CLOUD, cloud) * day * dusk * light * 1.05;
     // The Sun on open water: a tight glint and a wide sheen, not through clouds.
     vec3 rf = reflect(rd, n);
-    float wet = water * (1.0 - cloud);
-    col += wet * pow(max(dot(rf, uSun), 0.0), 90.0) * vec3(1.0, 0.9, 0.75) * 0.6 * day;
-    col += wet * pow(max(dot(rf, uSun), 0.0), 5.0) * vec3(0.62, 0.58, 0.5) * 0.3 * day;
+    float wet = water * (1.0 - cloud) * dusk;
+    col += wet * pow(max(dot(rf, uSun), 0.0), 90.0) * vec3(1.0, 0.9, 0.75) * 0.22 * day;
+    col += wet * pow(max(dot(rf, uSun), 0.0), 5.0) * vec3(0.62, 0.58, 0.5) * 0.14 * day;
     // Haze: the air thickens towards the limb, lit blue on the day side.
     float mu = max(dot(n, -rd), 0.0);
     float haze = pow(1.0 - mu, 2.6);
-    col = mix(col, RIM * 0.9 * smoothstep(-0.05, 0.6, ndl), haze * 0.7);
-    col += vec3(0.004, 0.014, 0.03) * day;
+    col = mix(col, RIM * 0.9 * smoothstep(-0.05, 0.6, ndl) * dusk, haze * 0.7);
+    col += vec3(0.004, 0.014, 0.03) * day * dusk;
     // The glow spills a little warmth onto the air near that limb.
     col += WARM * pow(max(dot(n, uGlow), 0.0), 10.0) * haze * 0.9;
     // Faint glow of the night side, so it is never a hole.
@@ -120,10 +128,11 @@ void main(){
     float above = hd - 1.0;
     float lit = smoothstep(-0.35, 0.55, dot(mn, uSun));
     float shell = exp(-above / 0.0055) * 1.35 + exp(-above / 0.028) * 0.22;
-    col += RIM * shell * lit;
+    // Brightest towards the glow, faint over the night side.
+    col += RIM * shell * lit * mix(0.3, 1.0, smoothstep(DUSK.x, DUSK.y, toGlow));
     // Where the Sun is just past the limb: a short warm glow along it, no streak.
     float grazing = pow(max(toGlow, 0.0), 22.0);
-    col += AMBER * grazing * (exp(-above / 0.01) * 3.2 + exp(-above / 0.05) * 0.9 + exp(-above / 0.16) * 0.18);
+    col += AMBER * grazing * (exp(-above / 0.01) * 4.2 + exp(-above / 0.05) * 1.1 + exp(-above / 0.16) * 0.18);
   }
 
   // A filmic roll-off, then back to sRGB.
