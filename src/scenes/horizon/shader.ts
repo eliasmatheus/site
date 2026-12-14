@@ -676,10 +676,12 @@ vec3 saturn(vec2 uv){
     // Dramatic light: the night side is black.
     // The very edge is a little softer, as in the film (the haze at the limb).
     lit *= smoothstep(-0.02, 0.16, dot(n, -rd));
-    col = albedo * mix(mix(vec3(1.0, 0.88, 0.74), vec3(1.0, 0.93, 0.86), uDetail), vec3(1.24, 1.02, 0.9), uSExp.z) * lit * uSExp.x;
+    col = albedo * mix(mix(vec3(0.97, 0.91, 0.96), vec3(1.0, 0.93, 0.86), uDetail), vec3(1.24, 1.02, 0.9), uSExp.z) * lit * uSExp.x;
     // Light through the thin upper atmosphere, strongest looking towards the star.
     float rim = pow(1.0 - max(dot(n, -rd), 0.0), 5.0);
     col += vec3(1.0, 0.88, 0.7) * rim * (0.2 + 1.6 * pow(max(dot(rd, L), 0.0), 2.0)) * smoothstep(-0.05, 0.35, dot(n, L));
+    // Faint reflected light on the night limb, only in the reverse angle.
+    col += vec3(0.11,0.09,0.08)*rim*(1.0-smoothstep(1.6,2.0,length(ro)));
     // With the Sun just behind the limb (06, ten o'clock), the haze there lights up: one cream
     // edge on the dark globe, fading round the limb as it turns away from the Sun.
     float edge = pow(1.0 - max(dot(n, -rd), 0.0), 8.0) * pow(max(dot(rd, L), 0.0), 300.0);
@@ -704,7 +706,7 @@ vec3 saturn(vec2 uv){
     float fwd = pow(max(dot(rd, L), 0.0), 4.0);
     // From the lit side the rings scatter sunlight back; from below only a little light
     // gets through the thinner parts.
-    vec3 tint = mix(vec3(0.95, 0.74, 0.52), vec3(1.0, 0.72, 0.6), uSExp.z);
+    vec3 tint = mix(vec3(0.93, 0.78, 0.76), vec3(1.0, 0.72, 0.6), uSExp.z);
     // Close up, only the dense rings glow; the thin C ring is a dark veil.
     tint *= mix(1.0, smoothstep(0.25, 0.6, ring), uSExp.z);
     vec3 ringCol = tint * (litSide * (0.7 + 0.6 * fwd) + (1.0 - litSide) * (0.33 + 0.12 * fwd)) * shade;

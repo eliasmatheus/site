@@ -11,6 +11,7 @@
 //   node scripts/horizon-stills.mjs [http://localhost:4391]
 //
 // Needs a machine with a GPU (headless Chromium with ANGLE on Metal here).
+import { HORIZON_STOPS, CALM_END } from '../src/scenes/horizon/beats.ts';
 import { stat } from 'node:fs/promises';
 import { chromium } from '@playwright/test';
 import sharp from 'sharp';
@@ -73,10 +74,35 @@ for (const { name, quality, maxBytes, ...shape } of SHAPES) {
   );
   const png = await page.locator('[data-scene="horizon"]').screenshot();
   const file = new URL(`first-frame-${name}.webp`, OUT);
-  await sharp(png).webp({ quality, effort: 6 }).toFile(file.pathname);
+  await sharp(png).webp({ quality, effort: 6, smartSubsample: true }).toFile(file.pathname);
   const { size } = await stat(file);
   console.log(`first-frame-${name}.webp ${size} bytes`);
   if (size > maxBytes) over = true;
+  const start = await page.evaluate(() => scrollY);
+  const mode = await page.locator('[data-stage]').getAttribute('data-mode');
+  const step = mode === 'fly' ? 1000 : 600;
+  for (let i = 1; i < HORIZON_STOPS.indexOf(CALM_END); i++) {
+    await page.evaluate((y) => scrollTo(0, y), start + i * step);
+    await page.waitForFunction((y) => Math.abs(scrollY - y) < 1, start + i * step);
+    await page.evaluate(
+      () =>
+        new Promise((resolve) => {
+          let frames = 35;
+          function tick() {
+            if (--frames) requestAnimationFrame(tick);
+            else resolve();
+          }
+          requestAnimationFrame(tick);
+        }),
+    );
+    const frame = await page.locator('[data-scene="horizon"]').screenshot();
+    const out = new URL(`stop-${i}-${name}.webp`, OUT);
+    const result = await sharp(frame)
+      .resize({ width: name === 'wide' ? 1280 : 585 })
+      .webp({ quality: 76, effort: 6 })
+      .toFile(out.pathname);
+    console.log(out.pathname, result.size);
+  }
   await page.close();
 }
 await browser.close();
