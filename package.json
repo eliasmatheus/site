@@ -13,7 +13,9 @@
     "check": "astro check && eslint . && prettier --check .",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "test": "vitest run",
+    "test": "vitest run --project core",
+    "test:journey": "vitest run --project journey",
+    "test:all": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test"
   },
