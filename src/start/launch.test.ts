@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { driveAt } from '../scenes/earth/frame';
 import { TALL, WIDE, along, launchFrame, shotFor, uncovered, type Pt, type Screen } from './launch';
 import { BOARD, EDGE, LIFT, PATH, START_AUTOPILOT, START_STOPS } from './stops';
+import { JET_OUT } from './launch';
 
 /** The painting as main.ts lays it out on a desktop and on a phone (CSS px). */
 const desktop: Screen = {
@@ -207,5 +208,57 @@ describe('into orbit (D to the Earth departure)', () => {
 
   it('only past D: before it, nothing tilts', () => {
     expect(launchFrame(BOARD, 0.4, desktop, driveAt).depart).toBe(0);
+  });
+});
+
+describe('one engine light at a time (Astra, round 1 of #132)', () => {
+  const outs = Array.from({ length: 201 }, (_, i) => (i / 200) * 0.5);
+
+  it('the ember sits on the nozzle for as long as the jet shows', () => {
+    for (const sc of screens) {
+      for (const out of outs) {
+        const f = launchFrame(LIFT, out, sc, driveAt);
+        if (f.ignite <= 0.001 || f.ember.a <= 0.001) continue;
+        const off = Math.hypot(f.ember.x - f.rocket.x, f.ember.y - f.rocket.engine);
+        expect(off, `ember off the nozzle at ${out} with the jet at ${f.ignite}`).toBeLessThan(1);
+      }
+    }
+  });
+
+  it('the jet is out before the ember leaves', () => {
+    for (const sc of screens) {
+      expect(launchFrame(LIFT, JET_OUT[1], sc, driveAt).ignite).toBe(0);
+      expect(launchFrame(LIFT, JET_OUT[1], sc, driveAt).ember.a).toBeGreaterThan(0.9);
+    }
+  });
+});
+
+describe('the reflection stays on the water (Astra, round 1 of #132)', () => {
+  it('never runs past the near shore, on any screen, at any point', () => {
+    for (const sc of [desktop, phone, { ...phone, w: 430, h: 932 }, { ...desktop, w: 1600 }]) {
+      const sh = shotFor(sc.w / sc.h);
+      for (const p of ps.filter((v) => v >= BOARD)) {
+        const f = launchFrame(p, 0, sc, driveAt);
+        const shore = f.coast.y + sh.shore * f.coast.s;
+        expect(f.reflection.bottom, `at ${p}`).toBeLessThanOrEqual(shore + 1e-6);
+        expect(f.reflection.bottom).toBeGreaterThanOrEqual(f.reflection.top);
+      }
+    }
+  });
+
+  it('on a phone it ends above the leaves in front, well short of the screen bottom', () => {
+    const f = launchFrame(LIFT, 0, phone, driveAt);
+    expect(f.reflection.bottom).toBeGreaterThan(f.reflection.top + phone.h * 0.1);
+    expect(f.reflection.bottom).toBeLessThan(phone.h * 0.85);
+  });
+});
+
+describe('the tilt into orbit keeps the coast in the picture', () => {
+  it('the shore is still on the screen at the middle of the flight', () => {
+    for (const sc of screens) {
+      const sh = shotFor(sc.w / sc.h);
+      const f = launchFrame(LIFT, 0.5, sc, driveAt);
+      expect(f.coast.y + sh.pad.y * f.coast.s).toBeLessThan(sc.h);
+    }
   });
 });

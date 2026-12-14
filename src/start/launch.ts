@@ -63,6 +63,11 @@ export interface Shot {
   baseC: Pt;
   /** At D, the rocket's nose (a share of the screen's height). */
   nose: number;
+  /**
+   * The near shore under the pad (coast px, y): where the water and the wet sand end. The
+   * reflection never runs past it, onto the dry beach or the leaves in front.
+   */
+  shore: number;
 }
 
 /** Keyframes 04 and 05, desktop: the base right of centre, the path at the lower left. */
@@ -84,6 +89,7 @@ export const WIDE: Shot = {
   baseB: [0.74, 0.54],
   baseC: [0.68, 0.543],
   nose: 0.12,
+  shore: 990,
 };
 
 /** Keyframes 04 and 05, phone: the base over his helmet, sky above it. */
@@ -108,6 +114,7 @@ export const TALL: Shot = {
   baseB: [0.5, 0.571],
   baseC: [0.64, 0.571],
   nose: 0.25,
+  shore: 1400,
 };
 
 /** A phone held upright takes the tall shot, as the painting does (main.ts, resize). */
@@ -166,6 +173,11 @@ export interface LaunchFrame {
   /** The pad (its top left and scale) and the rocket on it. */
   pad: Place & { a: number };
   rocket: { x: number; engine: number; h: number; a: number };
+  /**
+   * The reflection on the water, top and bottom on the screen (px): from the pad's foot down
+   * to the near shore at most.
+   */
+  reflection: { top: number; bottom: number };
   /** The engines, 0 to 1: the core, the steam, the reflection on the water, the climb. */
   ignite: number;
   steam: number;
@@ -229,6 +241,19 @@ export function along(trail: readonly Pt[], t: number): Pt {
 /** The ring ship's drive on the Earth departure's first picture (frame.ts, `driveAt`). */
 export type DriveAt = (w: number, h: number) => Pt;
 
+/**
+ * Into orbit (the flight's share, `out`): the jet goes out over JET_OUT while the ember comes up
+ * on the nozzle; the ember leaves the nozzle over EMBER_GO, once the jet is gone.
+ */
+export const JET_OUT = [0.02, 0.12] as const;
+export const EMBER_GO = [0.14, 0.38] as const;
+/**
+ * How far the coast sinks as the lens tilts up after the rocket (a share of the screen's
+ * height, by the middle of the flight). Not all of it: a picture of empty sky, frozen as the
+ * scene's last frame, would show on the way back.
+ */
+export const DEPART_DROP = 0.35;
+
 /** How far past the lip he walks down to B, and on to the crest (m), for his clip. */
 const DOWN_M = 9;
 const CREST_M = 4;
@@ -274,7 +299,7 @@ export function launchFrame(
   const k = mix(1, 0, lens);
   const coastS = mix(atC.s, atB.s, k);
   const coastX = mix(atC.x, atB.x, k);
-  const coastY = mix(atC.y, atB.y, k) + shift[1] * lag + depart * h * 1.05;
+  const coastY = mix(atC.y, atB.y, k) + shift[1] * lag + depart * h * DEPART_DROP;
   const coast = {
     x: coastX + shift[0] * lag,
     y: coastY,
@@ -339,17 +364,26 @@ export function launchFrame(
     x: padX,
     engine,
     h: rocketH * mix(1, 0.08, after),
-    a: padIn * (1 - smooth(0.12, 0.32, o)),
+    a: padIn * (1 - smooth(0.06, JET_OUT[1] + 0.04, o)),
   };
 
-  // The ember: the flame seen from far, from the engine to the ring ship's drive.
+  // One engine light at a time. Leaving D the jet and its halo go out while the ember comes up
+  // on the nozzle, in the same place; only once the jet is gone does the ember leave the
+  // nozzle for the ring ship's drive.
+  const ignite = smooth(0, 0.22, g) * (1 - smooth(JET_OUT[0], JET_OUT[1], o));
   const to = drive(w, h);
-  const go = smooth(0.05, 0.36, o);
+  const go = smooth(EMBER_GO[0], EMBER_GO[1], o);
   const ember = {
     x: mix(padX, to[0], go),
     y: mix(engine, to[1], go),
-    a: smooth(0, 0.1, o) * (1 - smooth(0.42, 0.5, o)),
+    a: smooth(0, JET_OUT[1], o) * (1 - smooth(0.42, 0.5, o)),
   };
+
+  // The reflection, from the pad's foot down the water, never past the near shore.
+  const reflect = smooth(0.1, 0.5, g) * (1 - smooth(JET_OUT[0], JET_OUT[1], o));
+  const shore = coast.y + sh.shore * coast.s;
+  const reflTop = padY + padH * 0.06;
+  const reflection = { top: reflTop, bottom: reflTop + reflect * Math.max(0, shore - reflTop) };
 
   return {
     walk,
@@ -365,9 +399,10 @@ export function launchFrame(
     hero,
     pad,
     rocket,
-    ignite: smooth(0, 0.22, g) * (1 - smooth(0.2, 0.45, o)),
+    reflection,
+    ignite,
     steam: smooth(0.06, 0.6, g),
-    reflect: smooth(0.1, 0.5, g) * (1 - depart),
+    reflect,
     lift,
     depart,
     ember,
