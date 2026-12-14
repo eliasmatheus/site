@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { stays } from './stage';
+import { framesPass, stays } from './stage';
 import { MODE_CONFIG } from '../../src/engine/engine';
 import type { StageMode } from '../../src/engine/layers';
 import { createTimeline, stopPositions } from '../../src/engine/timeline';
@@ -242,6 +242,64 @@ test.describe('Start the journey', () => {
     await expect.poll(() => scrollTop(page), { timeout: 60_000 }).toBe(first);
     await press(page, 'Start the journey', touch);
     await expect.poll(() => scrollTop(page), { timeout: 60_000 }).toBe(walked);
+  });
+});
+
+test.describe('Start the journey, where it is painted', () => {
+  test('takes no click before it shows over the door, nor after, and every one while it shows', async ({
+    page,
+  }, info) => {
+    test.setTimeout(240_000);
+    await withoutWebGl(page);
+    const touch = info.project.use.hasTouch === true;
+    await page.goto('/');
+    // A sign of a visitor: the stage joins the layout, its layers can show under it.
+    await page.mouse.move(200, 200);
+    const [first] = await stopsFor(page);
+    const h = await page.evaluate(() => innerHeight);
+    const stage = page.locator('[data-stage]');
+    /** Where the middle of the button is on screen, if it is. */
+    const middle = () =>
+      page.evaluate(() => {
+        const r = document.querySelector('a.start')?.getBoundingClientRect();
+        if (!r || r.bottom <= 0 || r.top >= innerHeight) return null;
+        return { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 };
+      });
+    const check = async (y: number, label: string): Promise<boolean> => {
+      await jumpTo(page, y);
+      await framesPass(page, 3);
+      const at = await middle();
+      if (!at) return false;
+      const painted = await shows(page, 'a.start');
+      expect(await takesClicks(page, 'a.start'), `${label}, painted ${painted}`).toBe(painted > 0);
+      return painted === 0;
+    };
+    // On the way in, from where the button is still under the door (the stage at opacity 0) to
+    // the journey: the first frame the stage is painted, it answers. The first position is
+    // the one of the review (issue #114), reached before the stage ever showed.
+    const unpainted: number[] = [];
+    for (const k of [1.35, 1.2, 1, 0.8, 0.65, 0.6, 0.55, 0.4, 0.2, 0.05]) {
+      const y = (first ?? 0) - Math.round(h * k);
+      if (await check(y, `in, ${k} screens above`)) unpainted.push(y);
+    }
+    expect(unpainted.length, 'positions with the button on screen, unpainted').toBeGreaterThan(1);
+    // A real press on the first of them does nothing: the page stays where it is.
+    await jumpTo(page, unpainted[0] ?? 0);
+    await framesPass(page, 3);
+    const at = await middle();
+    expect(at).not.toBeNull();
+    const before = await scrollTop(page);
+    if (touch) await page.touchscreen.tap(at?.x ?? 0, at?.y ?? 0);
+    else await page.mouse.click(at?.x ?? 0, at?.y ?? 0);
+    await framesPass(page, 10);
+    await expect(stage).not.toHaveAttribute('data-glide', '');
+    expect(await scrollTop(page)).toBe(before);
+    // And back: in the journey, then up to the door again.
+    await jumpTo(page, first ?? 0);
+    await expect.poll(() => shows(page, 'a.start'), { timeout: 30_000 }).toBeGreaterThan(0.9);
+    for (const k of [0.05, 0.3, 0.55, 0.65, 0.8, 1, 1.35]) {
+      await check((first ?? 0) - Math.round(h * k), `back, ${k} screens above`);
+    }
   });
 });
 
