@@ -23,7 +23,10 @@ export interface LayerStyle {
   interactive: boolean;
 }
 
-/** Below this distance from a scene the camera counts as resting on it. */
+/**
+ * Below this distance from a scene the camera counts as resting on it. From it on, the camera is
+ * in a flight: every position is one or the other, never neither.
+ */
 const REST_EPSILON = 0.002;
 
 const HIDDEN: LayerStyle = {
@@ -61,7 +64,7 @@ const flashFlight = (tl: Timeline, a: number, mode: StageMode): boolean =>
 export function flashAt(tl: Timeline, f: number, mode: StageMode): number {
   const a = Math.floor(f);
   const along = f - a;
-  if (along <= REST_EPSILON || !flashFlight(tl, a, mode)) return 0;
+  if (along < REST_EPSILON || !flashFlight(tl, a, mode)) return 0;
   const white = along <= 0.5 ? smooth(0.1, 0.45, along) : 1 - smooth(0.55, 0.9, along);
   return round(white, 3);
 }
@@ -77,7 +80,7 @@ export function layerStyle(tl: Timeline, f: number, j: number, mode: StageMode):
   // dissolving scene is black at both ends of its own flights (the Earth departure's dark).
   const a = Math.floor(f);
   const along = f - a;
-  if (along > REST_EPSILON && (j === a || j === a + 1)) {
+  if (along >= REST_EPSILON && (j === a || j === a + 1)) {
     const pair = [tl.scenes[a], tl.scenes[a + 1]];
     if (pair.some((sc) => sc?.dissolve) && pair.every(Boolean)) {
       // The dissolving scene owns the dark (it plays to black or from black itself): leaving, it
@@ -98,7 +101,7 @@ export function layerStyle(tl: Timeline, f: number, j: number, mode: StageMode):
 
   // A cut through white (ScenePlacement.flash): both full screen and still, the scene before
   // in front until the middle of the flight, where the flash is all white, then gone.
-  if (along > REST_EPSILON && (j === a || j === a + 1) && flashFlight(tl, a, mode)) {
+  if (along >= REST_EPSILON && (j === a || j === a + 1) && flashFlight(tl, a, mode)) {
     const opacity = j === a && along >= 0.5 ? 0 : 1;
     return {
       visible: opacity > 0,

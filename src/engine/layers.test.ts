@@ -150,6 +150,14 @@ describe('a dissolve (a scene with dissolve)', () => {
     });
   }
 
+  it('right at the edge of the rest, the flight is already the dissolve', () => {
+    // 0.002 is REST_EPSILON: the camera is either resting or in the flight, never neither.
+    for (const mode of ['fly', 'stack'] as const) {
+      expect(layerStyle(dl, 0.002, 0, mode).transform).toBe('none');
+      expect(layerStyle(dl, 0.002, 1, mode)).toMatchObject({ opacity: 1, transform: 'none' });
+    }
+  });
+
   it('flights between other scenes still fly', () => {
     const plain = createTimeline(
       [

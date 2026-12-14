@@ -5,7 +5,7 @@ import { autopilotSpans, createTimeline, stopPositions } from '../../src/engine/
 import { autopilotGestureOk } from '../../src/engine/gesture-rules';
 import { SCENES } from '../../src/scenes/registry';
 import { on, skipOffProject } from './projects';
-import { framesPass } from './stage';
+import { fixedQuality, framesPass } from './stage';
 
 // The journey is told one beat at a time: one gesture moves one stop, wherever it is, and
 // every beat shows once, in order, going down and coming back up. Past a point of no return
@@ -660,8 +660,16 @@ test.describe('pacing', () => {
 /**
  * These walks draw every scene for a minute or more. They run at one device pixel per CSS pixel
  * and, on desktop, in a small window, so they do not starve the timing tests beside them
- * (tests/e2e/renderers.spec.ts does the same). Touch runs on both phones and the wheel on both
- * desktops; the rest runs on one browser each.
+ * (tests/e2e/renderers.spec.ts does the same).
+ *
+ * Each walk runs where its input is real: the trackpad on Chromium for the desktop, the finger
+ * on WebKit for the phone, the mouse wheel on WebKit for the desktop, the keyboard and reduced
+ * motion once. Every input on every frame time, reduced motion included, is walked in Vitest in
+ * milliseconds (src/engine/pacer.journey.test.ts): these walks check the real browser's events
+ * and what each beat shows.
+ *
+ * In the CI's slow lanes each walk is a shard of its own (scripts/e2e-lanes.mjs), in this order,
+ * so the two shortest come first: Playwright gives the first shard the extra test.
  */
 test.describe('the whole journey, beat by beat @slow', () => {
   // No retries: a walk that runs out of time fails at once instead of taking three times as
@@ -670,16 +678,29 @@ test.describe('the whole journey, beat by beat @slow', () => {
   test.use({ deviceScaleFactor: 1 });
   test.beforeEach(async ({ page, isMobile }) => {
     skipOffProject();
+    await fixedQuality(page);
     if (!isMobile) await page.setViewportSize({ width: 900, height: 560 });
   });
 
-  test('down and back up, slow', async ({ page, isMobile }) => {
-    await walk(page, (d) => (isMobile ? swipe(page, d) : flick(page, d)));
+  test('down and back up with the keyboard', on('chromium-desktop'), async ({ page }) => {
+    await walk(page, (d) => page.keyboard.press(d > 0 ? 'PageDown' : 'PageUp'), { fast: true });
   });
 
-  test('down and back up, fast', async ({ page, isMobile }) => {
-    await walk(page, (d) => (isMobile ? swipe(page, d) : burst(page, d)), { fast: true });
-  });
+  test(
+    'down and back up, fast',
+    on('chromium-desktop', 'webkit-mobile'),
+    async ({ page, isMobile }) => {
+      await walk(page, (d) => (isMobile ? swipe(page, d) : burst(page, d)), { fast: true });
+    },
+  );
+
+  test(
+    'down and back up, slow',
+    on('chromium-desktop', 'webkit-mobile'),
+    async ({ page, isMobile }) => {
+      await walk(page, (d) => (isMobile ? swipe(page, d) : flick(page, d)));
+    },
+  );
 
   test(
     'from the landing, down and back up',
@@ -701,27 +722,19 @@ test.describe('the whole journey, beat by beat @slow', () => {
     },
   );
 
-  test('down and back up with the keyboard', on('chromium-desktop'), async ({ page }) => {
-    await walk(page, (d) => page.keyboard.press(d > 0 ? 'PageDown' : 'PageUp'), { fast: true });
-  });
-
   test('down and back up with a mouse wheel', on('webkit-desktop'), async ({ page }) => {
     await walk(page, (d) => notches(page, d));
   });
 
-  for (const [name, move] of [
-    ['the keyboard', (p: Page, d: number) => p.keyboard.press(d > 0 ? 'ArrowDown' : 'ArrowUp')],
-    ['a trackpad', (p: Page, d: number) => flick(p, d)],
-    ['a mouse wheel', (p: Page, d: number) => notches(p, d)],
-  ] as const) {
-    test(
-      `with reduced motion and ${name}: a cut per beat`,
-      on('chromium-desktop'),
-      async ({ browser }) => {
-        const { ctx, page } = await reducedPage(browser);
-        await walk(page, (d) => move(page, d), { cuts: true });
-        await ctx.close();
-      },
-    );
-  }
+  // A trackpad: the input whose tail could run into the next cut (a cut ends at once).
+  test(
+    'with reduced motion and a trackpad: a cut per beat',
+    on('chromium-desktop'),
+    async ({ browser }) => {
+      const { ctx, page } = await reducedPage(browser);
+      await fixedQuality(page);
+      await walk(page, (d) => flick(page, d), { cuts: true });
+      await ctx.close();
+    },
+  );
 });
