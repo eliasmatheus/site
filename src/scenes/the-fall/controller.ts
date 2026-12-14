@@ -8,6 +8,7 @@
  * in, one per stop with its memory in sight, fetched only once the visitor is in the scene, and
  * the old computer still opens.
  */
+import { brightView } from '../../components/header-view';
 import { theFall } from '../../content/the-fall';
 import { createGlSlot } from '../gl-slot';
 import { createSettle } from '../settle';
@@ -180,11 +181,19 @@ const theFallScene: SceneController = ({ el, mode }) => {
       window.removeEventListener('pointermove', onPointer);
       cancelAnimationFrame(raf);
       raf = 0;
+      brightView('the-fall', false);
     },
     onProgress(progress) {
       p = progress;
       showView();
       const s = fallState(p);
+      // Out of the flash and down the lattice its lines would run through the header's letters:
+      // it keeps the Horizon's bright view (header-view.ts) until the iris on the old computer
+      // is open, its dark screen behind the header, where both looks are the same. Not while
+      // the scene still waits ahead (progress 0, faint behind the Horizon), but already whole
+      // under the white: halfway through the cut the Horizon has gone and this scene's
+      // progress has not started yet (the engine sets the layer's opacity before this hook).
+      brightView('the-fall', (p > 0 || el.style.opacity === '1') && s.hole < 1);
       if (intro) intro.style.opacity = s.intro.toFixed(3);
       if (s.glimpse !== glimpseAt) {
         glimpseAt = s.glimpse;

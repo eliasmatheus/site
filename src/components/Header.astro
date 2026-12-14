@@ -108,10 +108,22 @@ const { away = false } = Astro.props;
     margin-left: auto;
   }
 
-  /* A quiet dark base under the quests and Work. Off by default: the difference blend keeps
-     them readable over black and white. Over mid tones (the black hole's bright disk) it
-     fails, and Work is the shortcut to the projects: there a scene sets data-bright-view, the
-     header drops the blend (src/scenes/horizon/Horizon.astro) and the base comes up. */
+  /* The bright view (header-view.ts). The difference blend keeps the header readable over
+     black and white, but over mid tones (Saturn's rings, the tunnel, the black hole's disk) it turns grey
+     on grey, and over The fall's lattice the lines run through the letters. Work is the
+     shortcut to the projects: there a scene asks for plain light text with a soft shadow, a
+     dark veil at the top and a quiet dark base under the quests and Work. It stays on through
+     the white flash into The fall, so the letters never swap colour under it, and the scenes
+     let it go over the dark, where both looks are the same. The landing never asks. */
+  :global(html[data-bright-view]) .header {
+    mix-blend-mode: normal;
+    text-shadow:
+      0 1px 2px rgb(0 0 0 / 0.75),
+      0 0 12px rgb(0 0 0 / 0.55);
+    background: linear-gradient(rgb(2 4 10 / 0.55), rgb(2 4 10 / 0));
+  }
+
+  /* The base, off by default. */
   .controls::before {
     content: '';
     position: absolute;
