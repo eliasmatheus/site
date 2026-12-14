@@ -1,0 +1,87 @@
+import { expect, test, type Page } from '@playwright/test';
+import { SCENES } from '../../src/scenes/registry';
+import { fixedQuality, jump, stopsFor } from './stage';
+
+// The GPU path, which the CI's runners never take on their own: they draw WebGL on the CPU, and
+// the scenes built on three.js keep their stills there (src/scenes/software-gl.ts). Here the
+// renderer's name is masked so every scene builds. Heavy on a CPU: these run every night only
+// (the gpu job in .github/workflows/ci.yml), with `npx playwright test --grep @gpu`, and run
+// locally on a real GPU in seconds.
+
+/** The renderer reports a GPU (not a CPU one), so every WebGL scene builds its renderer. */
+const maskGpu = (page: Page) =>
+  page.addInitScript(() => {
+    for (const C of [WebGLRenderingContext, WebGL2RenderingContext]) {
+      const get = C.prototype.getParameter;
+      C.prototype.getParameter = function (this: WebGLRenderingContext, name: number) {
+        // UNMASKED_RENDERER_WEBGL
+        if (name === 0x9246) return 'Test GPU';
+        return get.call(this, name) as unknown;
+      } as typeof get;
+    }
+  });
+
+/**
+ * The fall's projection against its canvas, once its renderer draws: the aspect the camera
+ * projects with (a test hook, src/scenes/the-fall/world.ts) and the canvas's own.
+ */
+const fallAspect = (page: Page) =>
+  page.evaluate(() => {
+    const c = document.querySelector<HTMLCanvasElement>(
+      '[data-scene="the-fall"] canvas[data-test-aspect]',
+    );
+    if (!c?.isConnected || !c.clientHeight) return null;
+    return {
+      camera: Number(c.dataset['testAspect']),
+      canvas: Number((c.clientWidth / c.clientHeight).toFixed(4)),
+    };
+  });
+
+test.describe('with a GPU @gpu', () => {
+  test.describe.configure({ timeout: 420_000, retries: 0 });
+  test.use({ deviceScaleFactor: 1 });
+
+  test('The fall projects at its canvas aspect going down, back up and down again', async ({
+    page,
+    browserName,
+  }) => {
+    test.skip(browserName !== 'chromium', 'the CI runner draws WebGL in Chromium');
+    await maskGpu(page);
+    await fixedQuality(page);
+    // Small, so the CPU of a runner can draw it.
+    await page.setViewportSize({ width: 640, height: 400 });
+    await page.goto('/journey');
+    await expect(page.locator('[data-stage]')).toHaveAttribute('data-ready', '', {
+      timeout: 30_000,
+    });
+    // The first sign of a visitor: the scenes may build.
+    await page.mouse.move(200, 200);
+    const stops = await stopsFor(page);
+    const STOPS = SCENES.flatMap((s) => s.stops.map(() => s.id));
+    const fall = STOPS.indexOf('the-fall');
+    const before = fall - 1;
+    for (const [leg, stop] of [
+      ['down', fall],
+      ['back up', before],
+      ['down again', fall],
+      ['back up again', before],
+      ['down once more', fall + 1],
+    ] as const) {
+      await jump(page, stops[stop] ?? 0, stop);
+      if (STOPS[stop] !== 'the-fall') continue;
+      await expect(page.locator('[data-scene="the-fall"]')).toHaveAttribute('data-ready', '', {
+        timeout: 120_000,
+      });
+      // The canvas's own aspect, not the window's: the stage has a minimum height.
+      await expect
+        .poll(
+          async () => {
+            const a = await fallAspect(page);
+            return a ? Math.abs(a.camera - a.canvas) : null;
+          },
+          { message: `${leg}: the projection fits the canvas`, timeout: 60_000 },
+        )
+        .toBeLessThan(0.005);
+    }
+  });
+});

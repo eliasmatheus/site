@@ -4,7 +4,9 @@ name: CI
 # touches anything outside a short safe list (docs, reference, perf, Markdown), or carries the
 # `slow` label. A pull request
 # that only changes docs/ or reference/ runs no E2E at all. The landing's performance gate (the
-# check main requires) runs on every pull request.
+# check main requires) runs on every pull request. Every night (and on a manual run) the GPU
+# path runs too (@gpu); the stills are held against their saved pictures every night and on a
+# pull request with the `slow` label (@stills).
 on:
   pull_request:
     types: [opened, synchronize, reopened, labeled]
@@ -28,6 +30,8 @@ jobs:
     outputs:
       lanes: ${{ steps.lanes.outputs.lanes }}
       e2e: ${{ steps.scope.outputs.fast == 'true' || steps.scope.outputs.slow == 'true' }}
+      stills: ${{ steps.scope.outputs.stills }}
+      playwright: ${{ steps.playwright.outputs.version }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -41,7 +45,12 @@ jobs:
           SLOW_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'slow') }}
         run: |
           if [ "$EVENT" != pull_request ]; then
-            echo "fast=true" >> "$GITHUB_OUTPUT"; echo "slow=true" >> "$GITHUB_OUTPUT"; exit 0
+            echo "fast=true" >> "$GITHUB_OUTPUT"; echo "slow=true" >> "$GITHUB_OUTPUT"
+            # The GPU path and the stills: every night and on a manual run, not on each push.
+            if [ "$EVENT" != push ]; then
+              echo "gpu=true" >> "$GITHUB_OUTPUT"; echo "stills=true" >> "$GITHUB_OUTPUT"
+            fi
+            exit 0
           fi
           files=$(git diff --name-only HEAD^1 HEAD)
           printf 'Changed:\n%s\n' "$files"
@@ -55,12 +64,17 @@ jobs:
           { [ -n "$unsafe" ] || [ "$SLOW_LABEL" = true ]; } && slow=true
           echo "fast=$fast" >> "$GITHUB_OUTPUT"
           echo "slow=$slow" >> "$GITHUB_OUTPUT"
+          echo "stills=$SLOW_LABEL" >> "$GITHUB_OUTPUT"
           echo "E2E: fast lanes $fast, slow lanes $slow"
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
+      # The stills job's container follows the Playwright this repo installs.
+      - name: Playwright version
+        id: playwright
+        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
       - run: npm run check
       - run: npm test
       - run: npm run build
@@ -93,6 +107,7 @@ jobs:
         env:
           E2E_FAST: ${{ steps.scope.outputs.fast }}
           E2E_SLOW: ${{ steps.scope.outputs.slow }}
+          E2E_GPU: ${{ steps.scope.outputs.gpu }}
         run: echo "lanes=$(node scripts/e2e-lanes.mjs)" >> "$GITHUB_OUTPUT"
 
   e2e:
@@ -172,6 +187,8 @@ jobs:
           INVERT: ${{ matrix.invert }}
           SHARD: ${{ matrix.shard }}
           WORKERS: ${{ matrix.workers }}
+          # The GPU lane masks the GPU's name so every scene builds (tests/e2e/gpu.spec.ts).
+          E2E_GPU: ${{ matrix.gpu }}
         run: |
           args=(--project="$PROJECT")
           [ -n "$GREP" ] && args+=(--grep "$GREP")
@@ -184,6 +201,40 @@ jobs:
         if: failure()
         with:
           name: playwright-report-${{ strategy.job-index }}-${{ matrix.project }}
+          path: playwright-report/
+          retention-days: 7
+
+  # The stills against their saved pictures (tests/e2e/stills.spec.ts), in the Docker image the
+  # pictures were made in: same fonts, same rasterizer. Its tag is the installed
+  # @playwright/test's version, as in scripts/stills-update.sh, which makes the pictures again.
+  stills:
+    name: E2E (stills)
+    runs-on: ubuntu-latest
+    needs: check
+    if: needs.check.outputs.stills == 'true'
+    timeout-minutes: 20
+    container:
+      image: mcr.microsoft.com/playwright:v${{ needs.check.outputs.playwright }}-noble
+      options: --ipc=host
+    env:
+      E2E_PREBUILT: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist-e2e
+          path: dist/
+      - name: Run
+        run: npx playwright test --grep @stills --project=chromium-desktop --project=chromium-mobile
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report-stills
           path: playwright-report/
           retention-days: 7
 
