@@ -135,7 +135,7 @@ Toda cena da viagem segue as técnicas de narrativa, imersão e ambientação da
 
 O fim vem antes das salas só na construção (decidido em 30/11/2026): a história fecha cedo e as salas entram depois no lugar delas, entre a missão e o presente.
 
-Cada passo com desktop e iPhone, check, testes e Lighthouse, como sempre.
+Cada passo com desktop e iPhone, check, build, os testes do núcleo, a verificação de conformidade e o gate de performance da landing (`docs/arquitetura.md`, "Testes e verificação").
 
 ## O que fica de fora do site, de propósito
 
