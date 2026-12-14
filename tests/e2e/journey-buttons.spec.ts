@@ -6,8 +6,7 @@ import { createTimeline, stopPositions } from '../../src/engine/timeline';
 import { SCENES } from '../../src/scenes/registry';
 
 // The journey's buttons move on exactly as one scroll gesture would, and work wherever they can
-// be seen. The Horizon opens dark and its planet comes up with the first gesture, never lit
-// first and then put out.
+// be seen. The Horizon's first stop is lit from the first paint, still or shader, never black.
 
 /** The journey's stops in document px, rounded like the engine rounds them. */
 const stopsFor = async (page: Page): Promise<number[]> => {
@@ -155,30 +154,38 @@ test.describe('Begin the journey, pressed twice', () => {
 });
 
 test.describe('Horizon, the first stop', () => {
-  test('opens dark and the planet comes up with the first gesture, once', async ({ page }) => {
+  test('is lit from the first paint, before and after the shader takes over', async ({ page }) => {
     test.setTimeout(240_000);
     await page.goto('/journey#horizon');
     await expect(page.locator('[data-stage]')).toHaveAttribute('data-active', 'horizon');
+    const horizon = page.locator('.horizon');
     const planet = page.locator('.horizon .still.planet');
-    // Dark from the first paint and while the scene loads: never lit, then put out.
-    const opacities: number[] = [];
+    const canvas = page.locator('.horizon .gl');
+    /** The crescent on screen: the still, or the shader's frame once it draws. */
+    const lit = async (): Promise<number> =>
+      Math.max(
+        Number(await planet.evaluate((e) => getComputedStyle(e).opacity)),
+        (await horizon.getAttribute('data-ready')) === null
+          ? 0
+          : Number(await canvas.evaluate((e) => getComputedStyle(e).opacity)),
+      );
+    // While the scene loads, before any gesture: the still's crescent, never a black frame.
+    const before: number[] = [];
     for (let i = 0; i < 8; i++) {
-      opacities.push(Number(await planet.evaluate((e) => getComputedStyle(e).opacity)));
+      before.push(await lit());
       await page.waitForTimeout(250);
     }
-    expect(Math.max(...opacities), opacities.join(' ')).toBeLessThan(0.05);
-    // One gesture down: the dawn, and the planet comes up (still or shader).
-    const [, second] = await stopsFor(page);
-    await page.keyboard.press('ArrowDown');
-    await expect.poll(() => scrollTop(page), { timeout: 60_000 }).toBeGreaterThan(second ?? 0);
-    await expect
-      .poll(
-        async () =>
-          (await page.locator('.horizon').getAttribute('data-ready')) !== null ||
-          Number(await planet.evaluate((e) => getComputedStyle(e).opacity)) > 0.9,
-        { timeout: 60_000 },
-      )
-      .toBe(true);
+    expect(Math.min(...before), before.join(' ')).toBeGreaterThan(0.9);
+    // A first sign of a visitor builds the shader; the frame stays lit through the swap.
+    await page.mouse.move(100, 100);
+    await expect(horizon).toHaveAttribute('data-ready', '', { timeout: 60_000 });
+    const after: number[] = [];
+    for (let i = 0; i < 8; i++) {
+      after.push(await lit());
+      await page.waitForTimeout(250);
+    }
+    expect(Math.min(...after), after.join(' ')).toBeGreaterThan(0.45);
+    expect(after.at(-1)).toBeGreaterThan(0.9);
   });
 });
 

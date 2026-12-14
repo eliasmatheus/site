@@ -36,9 +36,9 @@ const DIVE_START = atQ(DIVE_Q);
 const FALL_START = atQ(FALL_Q);
 
 describe('the departure', () => {
-  it('starts in the dark, then the stars, then the planet', () => {
+  it('is already lit at the first stop, and opens up with the first gesture', () => {
     const start = horizonFrame(0, 1.6);
-    expect(start.dawn).toBe(0);
+    expect(start.dawn).toBeCloseTo(0.68, 6);
     expect(horizonFrame(DAWN_END, 1.6).dawn).toBe(1);
     expect(horizonFrame(PAN_END, 1.6).planet).toBe(1);
   });
@@ -237,8 +237,9 @@ describe('beatAt', () => {
     expect(beatAt(atQ(0.95))).toBe(3);
   });
 
-  it('takes the first line off as the pan starts, before the crescent reaches the middle', () => {
-    expect(HORIZON_STOPS.slice(0, 2).map((p) => beatAt(p))).toEqual([0, 0]);
+  it('keeps the first line on the first stop only: it is gone by the next one', () => {
+    expect(HORIZON_STOPS.slice(0, 2).map((p) => beatAt(p))).toEqual([0, -1]);
+    expect(TITLE_LEAVES).toBeLessThan(HORIZON_STOPS[1] ?? 0);
     expect(horizonFrame(HORIZON_STOPS[1] ?? 0, 1.6).pan).toBe(0);
     expect(beatAt(TITLE_LEAVES)).toBe(-1);
     expect(horizonFrame(TITLE_LEAVES, 1.6).pan).toBe(0);

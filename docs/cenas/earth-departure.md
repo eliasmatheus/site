@@ -77,7 +77,7 @@ Carga: só quando o renderer é construído, o que exige a jornada e a cena na t
 
 ## Still e fallback
 
-`public/images/earth/first-frame-wide.webp` (58 KB) e `-tall.webp` (44 KB): o próprio primeiro quadro do renderer (com a nave), salvo. É o que aparece antes do renderer, sem WebGL, com WebGL por CPU e sem JS. Com JS, a imagem só é pedida quando a câmera chega a uma cena de distância (o controlador marca `data-near`; antes disso o CSS não tem `background-image`), então o palco acordando não a baixa antes da hora.
+`public/images/earth/first-frame-wide.webp` (58 KB) e `-tall.webp` (44 KB): o próprio primeiro quadro do renderer, salvo, com a nave numa camada à parte (`ship-wide.webp` e `ship-tall.webp`, de `scripts/earth-ship-layer.mjs`), que some de 0,92 a 0,97 do progresso como a nave do canvas. É o que aparece antes do renderer, sem WebGL, com WebGL por CPU e sem JS. Com JS, a imagem só é pedida quando a câmera chega a uma cena de distância (o controlador marca `data-near`; antes disso o CSS não tem `background-image`), então o palco acordando não a baixa antes da hora.
 
 Depois de uma remontagem, até o mapa voltar à GPU, a nave não é desenhada: o still do quadro anterior fica sozinho, com a nave dele (antes, a nave nova aparecia por cima do still velho).
 

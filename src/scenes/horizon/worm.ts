@@ -1,19 +1,8 @@
 /**
- * Where the wormhole sits on screen, from the tiny point to the tunnel's mouth, kept clear of
- * the first line of copy. Pure functions, in screen units: fractions of the height, from the
- * middle of the picture, y up (as the shader sees them). controller.ts measures the title and
- * projects the wormhole's direction; this module decides the circle.
+ * Where the wormhole sits on screen, from the tiny point to the tunnel's mouth. Pure functions,
+ * in screen units: fractions of the height, from the middle of the picture, y up (as the shader
+ * sees them). controller.ts projects the wormhole's direction; this module decides the circle.
  */
-
-/** The first line of copy (eyebrow and title) on screen. */
-export interface TitleBox {
-  /** How far its widest line reaches from the middle, either way. */
-  half: number;
-  /** Its top edge (the eyebrow's), over the middle. */
-  top: number;
-  /** Its bottom edge, over the middle (negative below it). */
-  bottom: number;
-}
 
 export interface Circle {
   x: number;
@@ -21,56 +10,16 @@ export interface Circle {
   r: number;
 }
 
-/** Until the title has been measured: a centered line about a third of the height wide. */
-export const DEFAULT_TITLE: TitleBox = { half: 0.32, top: 0.1, bottom: -0.06 };
-
-/** The air kept between the sphere and the text, and the gap beside it at the mouth's stop. */
-const CLEAR = 0.03;
-const GAP = 0.05;
-/** The smallest room beside the title that still holds a sphere worth the name (keyframe 08). */
-const MIN_ROOM = 0.36;
-/** The sphere's radius at the mouth's stop: beside the title, and above it. */
-const SIDE_R = 0.26;
-const ABOVE_R = 0.17;
-
 /**
  * Where the wormhole settles at its mouth's stop, and how big: keyframe 08, a large dark sphere
- * beside the title, never behind it. Where there is no room beside it (a phone, a squarer
- * window), it sits above the title instead. The screen is `aspect` wide.
+ * right of the middle on a wide screen (996, 432, radius 234 of 1440 x 900), above the middle on
+ * an upright one (195, 344, radius 143 of 390 x 844). No line of copy is up from the planet's
+ * first move to the tunnel (frame.ts), so it no longer steps round the title; the ship keeps to
+ * the lower left.
  */
-export function wormSpot(aspect: number, box: TitleBox): Circle {
-  const room = aspect / 2 - box.half - GAP;
-  if (room >= MIN_ROOM) {
-    // As big as the room allows, a little short of the screen's edge.
-    const r = Math.min(SIDE_R, room / 2 - 0.02);
-    return { x: box.half + GAP + r, y: 0.02, r };
-  }
-  const r = Math.min(ABOVE_R, aspect / 2 - 0.04);
-  return { x: 0, y: box.top + CLEAR + r, r };
-}
-
-/**
- * The circle moved out of the text's way, the shortest way: off the title's nearest edge, or
- * straight up when its center is over the text. Continuous, so a sphere sliding past the text
- * never jumps.
- */
-export function clearOf(c: Circle, box: TitleBox, gap = CLEAR): Circle {
-  const nx = Math.min(Math.max(c.x, -box.half), box.half);
-  const ny = Math.min(Math.max(c.y, box.bottom), box.top);
-  const dx = c.x - nx;
-  const dy = c.y - ny;
-  const d = Math.hypot(dx, dy);
-  const need = c.r + gap;
-  if (d >= need) return c;
-  if (d < 1e-6) return { ...c, y: box.top + need };
-  return { ...c, x: nx + (dx / d) * need, y: ny + (dy / d) * need };
-}
-
-/** Whether the circle covers any of the text (with no air kept). */
-export function overText(c: Circle, box: TitleBox): boolean {
-  const nx = Math.min(Math.max(c.x, -box.half), box.half);
-  const ny = Math.min(Math.max(c.y, box.bottom), box.top);
-  return Math.hypot(c.x - nx, c.y - ny) < c.r;
+export function wormSpot(aspect: number): Circle {
+  if (aspect >= 0.8) return { x: 0.192 * aspect, y: 0.02, r: Math.min(0.26, 0.27 * aspect) };
+  return { x: 0, y: 0.092, r: Math.min(0.17, aspect / 2 - 0.04) };
 }
 
 /**
@@ -100,28 +49,25 @@ const POINT_R = 0.004;
 
 /**
  * The wormhole at one moment of the departure. `seen` is where its direction lands on screen
- * through the camera; it drifts aside (`aside`, 0 to 1) to its spot by the title and grows with
- * the approach (`approach`, 0 to 1), always clear of the text. The plunge (`enter`, 0 to 1)
- * then carries it from the spot to the mouth, growing on a log scale so the way in keeps one
- * speed of perspective; by then the title has gone (frame.ts, BEAT_RANGES).
+ * through the camera; it drifts aside (`aside`, 0 to 1) to its spot and grows with the approach
+ * (`approach`, 0 to 1). The plunge (`enter`, 0 to 1) then carries it from the spot to the mouth,
+ * growing on a log scale so the way in keeps one speed of perspective.
  */
 export function wormAt(
   seen: { x: number; y: number },
   spot: Circle,
   mouth: Circle,
-  box: TitleBox,
   approach: number,
   aside: number,
   enter: number,
 ): Circle {
-  const at = clearOf(
-    {
-      x: seen.x + spot.x * aside,
-      y: seen.y + spot.y * aside,
-      r: POINT_R + (spot.r - POINT_R) * Math.pow(approach, 1.6),
-    },
-    box,
-  );
+  const at = {
+    // From where the camera sees it to its spot, once: the camera turning to it brings `seen`
+    // to the middle as `aside` reaches 1, so adding the spot to it would count the move twice.
+    x: seen.x + (spot.x - seen.x) * aside,
+    y: seen.y + (spot.y - seen.y) * aside,
+    r: POINT_R + (spot.r - POINT_R) * Math.pow(approach, 1.6),
+  };
   if (enter <= 0) return at;
   return {
     x: at.x + (mouth.x - at.x) * enter,

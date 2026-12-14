@@ -17,14 +17,14 @@ import {
   atQ,
   ARRIVE_END,
   MOUTH_AT,
-  CLOSE_SHARE,
   GLOW_Q,
   ORBIT_Q,
   UNDER_SHARE,
   CALM_END,
   DESCENT_Q,
-  PAN_END,
   PLANET_END,
+  TITLE_FADES,
+  TITLE_LEAVES,
 } from './beats';
 import { beatAt, horizonFrame, instruments, type HorizonFrame } from './frame';
 import { createFlare } from './flare';
@@ -34,134 +34,42 @@ import { createFixedQuality, createQualityControl, FLOOR, type Quality } from '.
 import { TEST_HOOKS, testHooks } from '../../testing/hooks';
 import { advanceClocks, startClocks } from './clock';
 import { createStarfield } from './starfield';
-import { drawShip } from '../ship';
-import { DEFAULT_TITLE, mouthFor, wormAt, wormSpot, type TitleBox } from './worm';
+import { drawShip, ringPhase } from '../ship';
+import {
+  add,
+  basis,
+  CUT_AT,
+  dot,
+  exposureFloor,
+  FLAT,
+  fwOf,
+  isPortrait,
+  lerp3,
+  norm,
+  saturnGain,
+  saturnPose,
+  scale,
+  shipAtProgress,
+  shotAt,
+  smooth,
+  SUN,
+  takesFor,
+  type V3,
+} from './saturn';
+import { mouthFor, wormAt, wormSpot } from './worm';
 
 /**
- * Under the rings: from the hard cut to the view from under the planet until the ship has
- * flown out past them, the rings' sand runs behind the header (see `bright` below).
+ * Under the rings: from when the ring's band closes in on the lens, just before the cut onto it
+ * (saturn.ts, CUT_AT), until the ship has flown out past them, the rings' sand runs behind the
+ * header (see `bright` below).
  */
-const UNDER_RINGS = PAN_END + (PLANET_END - PAN_END) * CLOSE_SHARE;
+const UNDER_RINGS = CUT_AT - 0.012;
 /** From here to the scene's end the disk runs behind the header (see `bright` below). */
 const DISK_BEHIND_HEADER = atQ((ARRIVE_END + (DESCENT_Q[0] ?? ORBIT_Q)) / 2);
 
 type Uniform = (typeof UNIFORMS)[number];
 
-type V3 = [number, number, number];
-const add = (a: V3, b: V3): V3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
-const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-const scale = (a: V3, k: number): V3 => [a[0] * k, a[1] * k, a[2] * k];
-const dot = (a: V3, b: V3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const cross = (a: V3, b: V3): V3 => [
-  a[1] * b[2] - a[2] * b[1],
-  a[2] * b[0] - a[0] * b[2],
-  a[0] * b[1] - a[1] * b[0],
-];
-const norm = (a: V3): V3 => scale(a, 1 / Math.hypot(a[0], a[1], a[2]));
-const lerp3 = (a: V3, b: V3, t: number): V3 => add(a, scale(sub(b, a), t));
 const ease = (t: number): number => t * t * (3 - 2 * t);
-
-/** Saturn's polar radius over its equatorial radius: the planet is visibly squashed. */
-const FLAT = 0.902;
-
-/** The camera's right and up for a forward direction, turned by a roll. */
-const basis = (fw: V3, roll: number): { rt: V3; up: V3 } => {
-  const rt0 = norm(cross(fw, [0, 1, 0]));
-  const up0 = cross(rt0, fw);
-  return {
-    rt: add(scale(rt0, Math.cos(roll)), scale(up0, Math.sin(roll))),
-    up: add(scale(up0, Math.cos(roll)), scale(rt0, -Math.sin(roll))),
-  };
-};
-const turnY = (v: V3, a: number): V3 => {
-  const c = Math.cos(a);
-  const s = Math.sin(a);
-  return [v[0] * c - v[2] * s, v[1], v[0] * s + v[2] * c];
-};
-
-/**
- * Shot one is the film's first view of the ringed planet, matched to the frame: the camera
- * was fitted to the planet's limb and the edges of the rings in a 1280 x 720 still (about
- * 1.5 px off on average). The ship is 6.8 radii out, 6.6° under the plane of the rings,
- * with a 0.7 lens (the frame's height spans 2·atan(0.35), about 39°), aimed left of the
- * planet so it sits cut off at the right edge. The Sun is placed where the film shows it,
- * a little right of center, high, at (690, 148): that puts it 13° above the rings and 27°
- * from the planet, so the planet is backlit. Turned about the pole so the Sun keeps its real
- * direction among the catalogue's stars; only its height above the rings is film license.
- */
-const FILM = {
-  dist: 6.7863,
-  elev: -0.115736,
-  fov: 0.7,
-  aim: [-0.577455, -0.087885] as const,
-  roll: -0.021219,
-  /** The Sun in the still, in fractions of the height from the center (y up). */
-  sun: [50 / 720, 212 / 720] as const,
-  /** The still's aspect: wider screens match its height, narrower ones its width. */
-  aspect: 16 / 9,
-};
-/** A camera in the frame the stills were fitted in (before the turn about the pole). */
-interface Key {
-  pos: V3;
-  fw: V3;
-  roll: number;
-  fov: number;
-}
-/** A camera on a line of sight from the planet: distance, height angle, aim, roll. */
-const filmKey = (
-  dist: number,
-  elev: number,
-  aim: readonly [number, number],
-  roll: number,
-  fov: number,
-  turn = 0,
-): Key => {
-  const pos: V3 = [0, dist * Math.sin(elev), dist * Math.cos(elev)];
-  const f0 = norm(scale(pos, -1));
-  const r0 = norm(cross(f0, [0, 1, 0]));
-  const u0 = cross(r0, f0);
-  const fw = norm(add(f0, add(scale(r0, aim[0]), scale(u0, aim[1]))));
-  return { pos: turnY(pos, turn), fw: turnY(fw, turn), roll, fov };
-};
-const FIRST = filmKey(FILM.dist, FILM.elev, FILM.aim, FILM.roll, FILM.fov);
-/** The turn about the pole that gives the Sun its real direction among the stars. */
-const SKY_TURN = (() => {
-  const { rt, up } = basis(FIRST.fw, FILM.roll);
-  const sun = norm(
-    add(FIRST.fw, scale(add(scale(rt, FILM.sun[0]), scale(up, FILM.sun[1])), FILM.fov)),
-  );
-  // The Sun's real direction seen from Saturn (ecliptic longitude 36.2°, from the catalogue
-  // conversion in public/data/bright-stars.bin), in the scene's frame.
-  const real: V3 = [-0.6644, 0.3421, -0.6644];
-  return { a: Math.atan2(real[2], real[0]) - Math.atan2(sun[2], sun[0]), sun };
-})();
-const toSky = (k: Key): Key => ({
-  ...k,
-  pos: turnY(k.pos, SKY_TURN.a),
-  fw: turnY(k.fw, SKY_TURN.a),
-});
-const SHOT1 = { ...toSky(FIRST), sun: turnY(SKY_TURN.sun, SKY_TURN.a) };
-/**
- * The end of the slow pan, fitted the same way to the film's frame (2.3 px): the ship has
- * drifted a third of a radius closer, the lens is a touch wider (0.727) and tilted 5.4°, the
- * planet near the middle and the Sun at the left edge (it lands within 8 px of the film's).
- */
-const PAN_END_KEY = toSky(
-  filmKey(6.45373, -0.11677, [0.050162, 0.055737], -0.094563, 0.72716, (0.75 * Math.PI) / 180),
-);
-
-/** The Sun: high, a little right of center in the first shot, behind the planet. */
-const SUN: V3 = SHOT1.sun;
-/**
- * In the close-up the film's Sun stands lower over the rings, about 8°: that is where their
- * shadows fall on the clouds in its frames (the Cassini Division's shadow lines up). Same
- * direction round the pole, so the terminator stays where it is.
- */
-const SUN_LOW: V3 = (() => {
-  const h = norm([SUN[0], 0, SUN[2]]);
-  const e = (8 * Math.PI) / 180;
-  return [h[0] * Math.cos(e), Math.sin(e), h[2] * Math.cos(e)];
-})();
 
 /** The camera flying past the planet, and where the star lands on screen. */
 export interface SaturnView {
@@ -176,131 +84,41 @@ export interface SaturnView {
   fov: number;
   /** The star in screen units (fractions of the height), and how much of it shows. */
   sun: { x: number; y: number; seen: number };
-  /** The ship on screen (fractions of the height) and the Sun's direction there. */
-  ship: { x: number; y: number; r: number; lx: number; ly: number } | null;
   /** Where the Sun is, for the light. */
   light: V3;
   /** The lens flare's scale: 1 with the film's lens, smaller with a wider one. */
   unit: number;
   /** Exposure for the planet and for the rings, and the light: 0 the film's backlit
-   * crescent, 1 the close-up's falloff. */
+   * crescent, 1 the close takes' falloff. */
   gain: [number, number, number];
 }
 
-/**
- * Shot two, after a hard cut: a close-up of the planet's edge from just outside the rings,
- * a hair under their plane, with a long lens. Its first and last frames are fitted to the
- * film's (0.85 px on the edges of the rings, the far side of the rings past the limb and the
- * limb itself): the ship sits 2.70 radii out, 0.081 under the plane, the lens is 0.183, and
- * between the two frames only the camera turns, a very slow pan towards the night side. The
- * terminator falls where the film's does with the ship 191.2° round from the first shot.
- * Then the ship pulls away towards where the wormhole waits.
- */
-/** A camera rc radii out, h under the ring plane, a round the pole, aimed off the planet. */
-const orbitKey = (
-  rc: number,
-  h: number,
-  aDeg: number,
-  aim: readonly [number, number],
-  roll: number,
-  fov: number,
-): Key => {
-  const pos = turnY(turnY([rc, -h, 0], (aDeg * Math.PI) / 180), SKY_TURN.a);
-  const toP = norm(scale(pos, -1));
-  const b = basis(toP, 0);
-  return { pos, fw: norm(add(toP, add(scale(b.rt, aim[0]), scale(b.up, aim[1])))), roll, fov };
+/** The film's lens in the first view, the lens flare's reference size. */
+const FILM_FOV = 0.7;
+
+/** The way out of the last take: on to its right, a little up, where the wormhole waits. */
+const aheadOf = (aspect: number): V3 => {
+  const last = takesFor(aspect).under;
+  return norm(add(basis(fwOf(last.yaw, last.pitch), 0).rt, [0, 0.08, 0]));
 };
-const CLOSE_START = orbitKey(2.70435, 0.08103, 191.2, [0.28435, -0.01816], -0.00016, 0.18302);
-const CLOSE_LAST = orbitKey(2.70435, 0.08103, 191.2, [0.39748, -0.02282], -0.00657, 0.18302);
-/**
- * Shot three, after another cut: the planet large on the left with its terminator, the rings
- * sweeping out with the planet's shadow across them, and the ship small against it all, for
- * scale. Composed by eye for now (the film's frames are not matched yet): 3.2 radii out, a
- * little above the rings, a 0.42 lens tilted 14°, the same low Sun as the close-up. Again
- * only the camera turns.
- */
-/** Where a pixel of a key's frame (film pixels, 1280 x 720) lies, at a distance along its ray. */
-const along = (k: Key, px: number, py: number, d: number): V3 => {
-  const { rt, up } = basis(k.fw, k.roll);
-  const ray = norm(
-    add(k.fw, scale(add(scale(rt, (px - 640) / 720), scale(up, (360 - py) / 720)), k.fov)),
-  );
-  return add(k.pos, scale(ray, d));
-};
-/** A take's camera: distance, height (negative is above the rings), angle round, aims, roll, lens. */
-interface TakeShape {
-  rc: number;
-  h: number;
-  az: number;
-  x0: number;
-  y0: number;
-  x1: number;
-  y1: number;
-  roll: number;
-  fov: number;
-}
-const take = (o: TakeShape, shipDist: number) => {
-  const start = orbitKey(o.rc, o.h, o.az, [o.x0, o.y0], o.roll, o.fov);
-  const last = orbitKey(o.rc, o.h, o.az, [o.x1, o.y1], o.roll, o.fov);
-  const shipAt = along(start, 1120, 412, shipDist);
-  return {
-    start,
-    last,
-    shipAt,
-    shipDrift: scale(norm(sub(along(last, 1052, 407, shipDist), shipAt)), shipDist * 0.002),
-    /** About 28 film pixels across at the start of the shot, like the film's ship. */
-    shipSize: (28 / 720) * start.fov,
-    /** The way out: on to the right of the shot, a little up, where the wormhole waits. */
-    ahead: norm(add(basis(last.fw, 0).rt, [0, 0.08, 0])),
-  };
-};
-/**
- * Shot three, after another hard cut: an unexpected angle from under the planet, looking up.
- * A first fit to the film's two frames by what each pixel shows (lit planet, rings, black),
- * with the limb as a guide; still loose (the rings overhead show where the film has the limb): the camera sits 1.37 radii from the center, 0.37 under the ring plane,
- * almost beneath the planet just inside the rings, with a wide 0.65 lens rolled about 26°.
- * Only the camera turns. The low Sun again, the camera 173.2° round. The ship is close by,
- * where the film has its own.
- */
-const UNDER = take(
-  {
-    rc: 1.36777,
-    h: 0.37349,
-    az: 173.2,
-    x0: 0.57735,
-    y0: -0.18209,
-    x1: 0.74228,
-    y1: -0.08793,
-    roll: 0.47779,
-    fov: 0.64694,
-  },
-  0.25,
-);
-/** Each take after the first cut, as a share of shot two's time; the rest is the way out. */
-const CLOSE_END = CLOSE_SHARE;
-const UNDER_END = UNDER_SHARE;
-/** In between two keys: position and aim move together, roll and lens with them. */
-const between = (a: Key, b: Key, t: number): Key => ({
-  pos: lerp3(a.pos, b.pos, t),
-  fw: norm(lerp3(a.fw, b.fw, t)),
-  roll: a.roll + (b.roll - a.roll) * t,
-  fov: a.fov + (b.fov - a.fov) * t,
-});
 
 /**
  * Where the wormhole is in the planet's sky: a little above the heading out of the last take,
- * so it shows above the title when it first appears ((phone ? 0.26 : 0.2) of the screen's
- * height with the way out's lens) and comes to the middle as the camera turns to it.
+ * so it shows above the ship's way when it first appears and comes to the middle as the camera
+ * turns to it.
  */
-const wormDir = (phone: boolean): V3 => {
-  const { ahead } = UNDER;
+const wormDir = (aspect: number): V3 => {
+  const ahead = aheadOf(aspect);
+  const phone = isPortrait(aspect);
   const lift = (phone ? 0.26 : 0.2) * 0.52 * (phone ? 1.5 : 1);
   return norm(add(ahead, scale(basis(ahead, 0).up, lift)));
 };
 
 /**
- * The camera operator on board: the ship's position is the flight's, but the operator pans
- * and zooms on their own, smoothly and a little late, like a documentary. A cut resets them.
+ * The camera operator on board, for the way out to the wormhole: the ship's position is the
+ * flight's, but the operator pans and zooms on their own, smoothly and a little late, like a
+ * documentary. Up to there the takes are framed exactly (saturn.ts): the engine's glide already
+ * eases each gesture, and a lag would put the cut somewhere else at each speed.
  */
 export interface Operator {
   fw: V3;
@@ -309,6 +127,27 @@ export interface Operator {
   shot: number;
 }
 
+/** Half the span of progress over which the Sun's cover is blended across the cut. */
+const CUT_BLEND = 0.004;
+
+/** How much of the Sun shows from pos: 0 behind the planet, 0.35 through the rings, else 1. */
+const sunCover = (pos: V3): number => {
+  const sun = SUN;
+  const ps: V3 = [pos[0], pos[1] / FLAT, pos[2]];
+  const ss: V3 = [sun[0], sun[1] / FLAT, sun[2]];
+  const aa = dot(ss, ss);
+  const bb = dot(ps, ss);
+  const hh = bb * bb - aa * (dot(ps, ps) - 1);
+  if (hh > 0 && (-bb - Math.sqrt(hh)) / aa > 0) return 0;
+  const tr = -pos[1] / sun[1];
+  if (tr > 0) {
+    const q = add(pos, scale(sun, tr));
+    const rr = Math.hypot(q[0], q[2]);
+    if (rr > 1.24 && rr < 2.27) return 0.35;
+  }
+  return 1;
+};
+
 function saturnView(
   f: HorizonFrame,
   aspect: number,
@@ -316,91 +155,63 @@ function saturnView(
   op: Operator,
   dt: number,
 ): SaturnView {
-  const phone = aspect < 0.8;
-  const shot = f.pan < 1 ? 1 : f.shot2 < CLOSE_END ? 2 : 3;
-  if (shot !== op.shot) {
-    op.shot = shot;
-    op.ready = false;
-  }
+  const phone = isPortrait(aspect);
+  const p = f.flight * PLANET_END;
+  const flying = f.shot2 >= UNDER_SHARE;
   let pos: V3;
   let want: V3;
   let wantFov: number;
   let roll: number;
-  let gain: [number, number, number] = [1, 1, 0];
-  // The stills' frame: same height on wide screens, same width on narrower ones.
-  const widen = Math.min(Math.max(1, FILM.aspect / aspect), phone ? 2.2 : 2);
-  if (shot === 1) {
-    // A very slow pan from the film's first frame to its last, both matched to the film.
-    const key = between(SHOT1, PAN_END_KEY, ease(f.pan));
+  let gain = saturnGain(p);
+  if (!flying) {
+    const key = saturnPose(p, aspect);
     pos = key.pos;
-    want = key.fw;
+    want = fwOf(key.yaw, key.pitch);
     roll = key.roll;
-    wantFov = key.fov * widen;
-    if (phone) {
-      // A phone cannot hold the still's width: a wider lens and, at first, the Sun high and
-      // left of center with its ghosts falling down the middle, the rings coming in from the
-      // right edge.
-      wantFov = 1.2;
-      const b = basis(SHOT1.fw, FILM.roll);
-      const start = norm(add(SHOT1.fw, add(scale(b.rt, 0.169), scale(b.up, -0.155))));
-      want = norm(lerp3(start, PAN_END_KEY.fw, ease(f.pan)));
-    }
-  } else if (shot === 2) {
-    // Time is slowed, not the ship: it holds still while the camera pans, evenly.
-    const key = between(CLOSE_START, CLOSE_LAST, f.shot2 / CLOSE_END);
-    pos = key.pos;
-    want = key.fw;
-    roll = key.roll;
-    wantFov = key.fov * widen;
-    // Exposure set for the lit clouds, light falling off as in the film; the rings glow
-    // through, brighter than from afar.
-    gain = [1, 2.7, 1];
-  } else if (f.shot2 < UNDER_END) {
-    const key = between(UNDER.start, UNDER.last, (f.shot2 - CLOSE_END) / (UNDER_END - CLOSE_END));
-    pos = key.pos;
-    want = key.fw;
-    roll = key.roll;
-    wantFov = key.fov * widen;
-    // From under the rings they glow with the light coming through.
-    gain = [1, 2, 1];
+    wantFov = key.fov;
   } else {
     // The way out, then on through the same sky towards the wormhole: it waits a little above
     // the heading, and the camera turns to face it as it grows (beyond).
-    const c = ease((f.shot2 - UNDER_END) / (1 - UNDER_END));
-    const { last, ahead } = UNDER;
+    const c = ease((f.shot2 - UNDER_SHARE) / (1 - UNDER_SHARE));
+    const last = takesFor(aspect).under;
+    const ahead = aheadOf(aspect);
+    const lastFw = fwOf(last.yaw, last.pitch);
     pos = add(last.pos, scale(ahead, 7 * c * c));
-    want = norm(lerp3(last.fw, ahead, c));
+    want = norm(lerp3(lastFw, ahead, c));
     wantFov = (last.fov + (0.52 - last.fov) * c) * (phone ? 1.5 : 1);
     roll = last.roll * (1 - c) - 0.07 * c;
-    want = norm(lerp3(want, wormDir(phone), ease(f.beyond)));
+    want = norm(lerp3(want, wormDir(aspect), ease(f.beyond)));
     gain = [1, 1, 1 - c];
   }
   want = norm(add(want, [look.x * 0.02, look.y * 0.015, 0]));
-  const k = op.ready ? 1 - Math.exp(-dt * 2.2) : 1;
+  const shot = flying ? 4 : shotAt(p);
+  if (shot !== op.shot) {
+    op.shot = shot;
+    op.ready = false;
+  }
+  // Exact up to the way out; from there, a little late.
+  const k = op.ready && flying ? 1 - Math.exp(-dt * 2.2) : 1;
   op.fw = norm(lerp3(op.fw, want, k));
   op.fov += (wantFov - op.fov) * k;
   op.ready = true;
   const fw = op.fw;
   const fov = op.fov;
-  // A slight, steady tilt: the horizon of the rings is never quite level.
   const { rt, up } = basis(fw, roll);
   // Where the star lands, and whether the planet or the rings cover it.
-  // The Sun of this shot.
-  const sun = shot === 1 ? SUN : SUN_LOW;
+  const sun = SUN;
   const depth = dot(sun, fw);
-  let seen = depth > 0.05 ? 1 : 0;
-  const ps: V3 = [pos[0], pos[1] / FLAT, pos[2]];
-  const ss: V3 = [sun[0], sun[1] / FLAT, sun[2]];
-  const aa = dot(ss, ss);
-  const bb = dot(ps, ss);
-  const hh = bb * bb - aa * (dot(ps, ps) - 1);
-  if (hh > 0 && (-bb - Math.sqrt(hh)) / aa > 0) seen = 0;
-  const tr = -pos[1] / sun[1];
-  if (tr > 0) {
-    const q = add(pos, scale(sun, tr));
-    const rr = Math.hypot(q[0], q[2]);
-    if (rr > 1.24 && rr < 2.27) seen *= 0.35;
-  }
+  // Around the cut the two cameras stand in different places, so the planet or the rings can
+  // cover the Sun in one and not the other: their two answers are blended over a short span of
+  // progress, never switched, so the flare's ghosts fade across the cut instead of blinking.
+  const near = Math.abs(p - CUT_AT) < CUT_BLEND && !flying;
+  const seen =
+    (depth > 0.05 ? 1 : 0) *
+    (near
+      ? sunCover(saturnPose(Math.min(p, CUT_AT - 1e-6), aspect).pos) +
+        (sunCover(saturnPose(Math.max(p, CUT_AT), aspect).pos) -
+          sunCover(saturnPose(Math.min(p, CUT_AT - 1e-6), aspect).pos)) *
+          smooth(CUT_AT - CUT_BLEND, CUT_AT + CUT_BLEND, p)
+      : sunCover(pos));
   // Exposure set for the planet: the larger it looms in frame, the fewer stars show.
   const dist = Math.hypot(pos[0], pos[1], pos[2]);
   const toPlanet = Math.max(0, dot(norm(scale(pos, -1)), fw));
@@ -410,7 +221,10 @@ function saturnView(
   const sunY = dot(sun, up) / Math.max(depth, 1e-3) / fov;
   const inFrame =
     depth > 0.05 && Math.abs(sunX) < aspect / 2 + 0.05 && Math.abs(sunY) < 0.55 ? seen : 0;
-  const exposure = Math.min(1, Math.max(0, 1 - (looming - 0.05) * 3.2)) * (1 - 0.95 * inFrame);
+  const exposure = Math.max(
+    exposureFloor(p),
+    Math.min(1, Math.max(0, 1 - (looming - 0.05) * 3.2)) * (1 - 0.95 * inFrame),
+  );
   return {
     exposure,
     detail: Math.min(1, Math.max(0, (4.6 - dist) / 1.5)),
@@ -420,24 +234,8 @@ function saturnView(
     up,
     fov,
     sun: { x: sunX, y: sunY, seen },
-    ship: (() => {
-      if (shot < 3 || f.shot2 >= UNDER_END) return null;
-      const t = UNDER;
-      const at = add(t.shipAt, scale(t.shipDrift, (f.shot2 - CLOSE_END) / (UNDER_END - CLOSE_END)));
-      const v = sub(at, pos);
-      const z = dot(v, fw);
-      if (z <= 0.01) return null;
-      return {
-        x: dot(v, rt) / z / fov,
-        y: dot(v, up) / z / fov,
-        r: (t.shipSize * 0.25) / z / fov / 2,
-        // Which way the Sun is, on screen, to light the dish.
-        lx: dot(sun, rt),
-        ly: dot(sun, up),
-      };
-    })(),
     light: sun,
-    unit: FILM.fov / fov,
+    unit: FILM_FOV / fov,
     gain,
   };
 }
@@ -461,17 +259,16 @@ export function departureLayout(
   look: { x: number; y: number },
   op: Operator,
   dt: number,
-  box: TitleBox,
 ): Layout {
-  const phone = aspect < 0.8;
-  const spot = wormSpot(aspect, box);
+  const phone = isPortrait(aspect);
+  const spot = wormSpot(aspect);
   const mouth = mouthFor(aspect);
   const saturn = saturnView(f, aspect, look, op, dt);
   // The wormhole in the planet's sky, seen through its camera: from the way out on, a tiny
-  // bright point above the title. The camera turns to it as it grows, and it drifts aside to
-  // settle beside the title (keyframe 08), never over the text. The plunge then carries it to
-  // the middle and opens it into the tunnel's mouth.
-  const w = wormDir(phone);
+  // bright point. The camera turns to it as it grows, and it drifts aside to its place at the
+  // mouth's stop (keyframe 08), clear of the ship. The plunge then carries it to the middle and
+  // opens it into the tunnel's mouth.
+  const w = wormDir(aspect);
   const z = dot(w, saturn.fw);
   const shows = f.shot2 >= UNDER_SHARE && z > 0.05;
   const seen = {
@@ -482,7 +279,7 @@ export function departureLayout(
     phone,
     saturn,
     worm: shows
-      ? wormAt(seen, spot, mouth, box, f.approach, ease(f.beyond), ease(f.enter))
+      ? wormAt(seen, spot, mouth, f.approach, ease(f.beyond), ease(f.enter))
       : { x: 100, y: 100, r: 0 },
     tunnel: { x: mouth.end[0], y: mouth.end[1] },
     tube: { x: mouth.x, y: mouth.y, r: mouth.t },
@@ -706,60 +503,21 @@ const horizonScene: SceneController = ({ el, mode }) => {
   const vignette = q<HTMLElement>('[data-vignette]');
   const hud = q<HTMLElement>('[data-hud]');
   const hint = q<HTMLElement>('[data-hint]');
-  const stillPlanet = q<HTMLElement>('.still.planet');
   const dist = q<HTMLElement>('[data-dist]');
   const time = q<HTMLElement>('[data-time]');
   const hull = q<HTMLElement>('[data-hull]');
   const hullRow = q<HTMLElement>('[data-hull-row]');
   const hullBar = q<HTMLElement>('[data-hull-bar]');
   const beats = [...el.querySelectorAll<HTMLElement>('[data-beat]')];
-  // Where the first line sits, so the wormhole settles beside it, never over it: read from
-  // its text (not its full-width block), relative to the middle of the picture as the shader
-  // sees it. Layout is read here, off the frame loop: on a resize, once the fonts are in and
-  // when the scene shows (src/scenes/horizon/worm.ts keeps the sphere clear of it).
-  const titleBox: TitleBox = { ...DEFAULT_TITLE };
   /** The scene's size in CSS px, kept by the resize observer so frames never read layout. */
   const size = { w: el.clientWidth, h: el.clientHeight };
-  const measureTitle = (): void => {
-    const first = beats[0];
-    if (!first) return;
-    let left = Infinity;
-    let right = -Infinity;
-    let top = Infinity;
-    let bottom = -Infinity;
-    for (const line of first.children) {
-      const range = document.createRange();
-      range.selectNodeContents(line);
-      const r = range.getBoundingClientRect();
-      if (r.width < 1) continue;
-      left = Math.min(left, r.left);
-      right = Math.max(right, r.right);
-      top = Math.min(top, r.top);
-      bottom = Math.max(bottom, r.bottom);
-    }
-    if (!Number.isFinite(left)) return;
-    // Off, the line waits a few px lower (its fade in slides it up): measure where it rests.
-    const lift = first.hasAttribute('data-on')
-      ? 0
-      : new DOMMatrixReadOnly(getComputedStyle(first).transform).m42;
-    const box = el.getBoundingClientRect();
-    if (box.height < 1) return;
-    const cx = box.left + box.width / 2;
-    const cy = box.top + box.height / 2;
-    titleBox.half = Math.max(cx - left, right - cx) / box.height;
-    titleBox.top = (cy - top + lift) / box.height;
-    titleBox.bottom = (cy - bottom + lift) / box.height;
-  };
   new ResizeObserver((entries) => {
     const box = entries[0]?.contentRect;
     if (box) {
       size.w = box.width;
       size.h = box.height;
     }
-    measureTitle();
   }).observe(el);
-  void document.fonts?.ready.then(measureTitle);
-  document.fonts?.addEventListener('loadingdone', measureTitle);
   const alerts = [...el.querySelectorAll<HTMLElement>('[data-alert]')];
   const bright = (on: boolean): void => brightView('horizon', on);
   if (!glCanvas || !fxCanvas) return {};
@@ -867,7 +625,7 @@ const horizonScene: SceneController = ({ el, mode }) => {
       look.x += ((pointer.x / Math.max(1, w) - 0.5) * 2 - look.x) * 0.05;
       look.y += ((0.5 - pointer.y / Math.max(1, h)) * 2 - look.y) * 0.05;
     }
-    const lay = departureLayout(f, w / Math.max(1, h), look, operator, dt, titleBox);
+    const lay = departureLayout(f, w / Math.max(1, h), look, operator, dt);
     if (shake) {
       shake.style.transform =
         quake > 0.2
@@ -899,10 +657,10 @@ const horizonScene: SceneController = ({ el, mode }) => {
         if (noWebgl) noWebgl.hidden = false;
       }
     }
-    drawFx(f, w, h, lay);
+    drawFx(f, w, h, lay, now);
   };
 
-  function drawFx(f: HorizonFrame, w: number, h: number, lay: Layout): void {
+  function drawFx(f: HorizonFrame, w: number, h: number, lay: Layout, now: number): void {
     if (!fx || !fxCanvas) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     if (fxCanvas.width !== Math.round(w * dpr) || fxCanvas.height !== Math.round(h * dpr)) {
@@ -912,24 +670,26 @@ const horizonScene: SceneController = ({ el, mode }) => {
     fx.setTransform(dpr, 0, 0, dpr, 0, 0);
     fx.clearRect(0, 0, w, h);
     if (!renderer) return;
-    const ship = lay.saturn.ship;
-    if (ship && f.planet > 0.01)
-      drawShip(fx, w / 2 + ship.x * h, h / 2 - ship.y * h, ship.r * h, ship.lx, ship.ly);
     // In the planet's sky (up to the wormhole's mouth) the flare belongs to the Sun; the
     // camera's moves carry it across the lens.
     if (f.inside < 0.99 && f.warp > 0.5) {
       const sun = lay.saturn.sun;
-      if (sun.seen > 0.01) {
+      // A Sun far off the edge throws no ghosts across the picture.
+      const off = Math.max(Math.abs(sun.x) - w / h / 2, Math.abs(sun.y) - 0.5);
+      const seen = sun.seen * (1 - smooth(0, 0.35, off));
+      if (seen > 0.01) {
         flare(
           fx,
           w / 2 + sun.x * h,
           h / 2 - sun.y * h,
           w,
           h,
-          (1 - f.inside) * f.dawn * sun.seen,
+          (1 - f.inside) * f.dawn * seen,
           lay.saturn.unit * h,
         );
       }
+      // The ship over the flare, so its drive never drowns in it.
+      drawTraveller(f, w, h, lay, now);
       return;
     }
     // In the still sky the shader draws the star's thin streak alone (keyframe 10), the same
@@ -937,6 +697,41 @@ const horizonScene: SceneController = ({ el, mode }) => {
     // on the star and fades as the point resolves into the disk and the shadow.
     const star = f.star * (1 - f.focus) * f.lens;
     if (star > 0.01) flare(fx, w / 2 + f.sx * h, h / 2 - f.sy * h, w, h, star, 0.5 * h);
+  }
+
+  /**
+   * The ship, from the first stop to the plunge: carried on from the Earth departure with the
+   * same pose and the same ring turning, small against the planet and the rings, then on to the
+   * wormhole. At the plunge it grows a little and falls out of the bottom of the picture, and
+   * the view is the visitor's own.
+   */
+  function drawTraveller(f: HorizonFrame, w: number, h: number, lay: Layout, now: number): void {
+    if (!fx) return;
+    const out = smooth(0, 0.32, f.enter);
+    const alpha = 1 - smooth(0.16, 0.32, f.enter);
+    if (alpha <= 0.01) return;
+    const s = shipAtProgress(Math.min(drawn, MOUTH_AT), w, h);
+    const x = w / 2 + s.x * h;
+    const y = h / 2 - s.y * h;
+    fx.save();
+    fx.globalAlpha = alpha;
+    drawShip(
+      fx,
+      x,
+      y + (1.08 * h - y) * out,
+      s.r * h * (1 + 0.12 * out),
+      lay.saturn.sun.x,
+      lay.saturn.sun.y,
+      {
+        compact: true,
+        spin: ringPhase(now, reduce),
+        tilt: s.tilt,
+        roll: s.roll,
+        lit: s.lit,
+        pulse: reduce ? 0 : 0.5 + 0.5 * Math.sin(now / 600),
+      },
+    );
+    fx.restore();
   }
 
   const run = (): void => {
@@ -1011,7 +806,6 @@ const horizonScene: SceneController = ({ el, mode }) => {
     },
     onShow() {
       visible = true;
-      measureTitle();
       control.pause();
       drawn = p;
       speed = 0;
@@ -1027,6 +821,11 @@ const horizonScene: SceneController = ({ el, mode }) => {
     onProgress(progress) {
       p = progress;
       if (!interacted && p > 1e-4) onFirstSign();
+      // The first line fades with the first gesture itself, tied to the progress (#109).
+      beats[0]?.style.setProperty(
+        '--first-alpha',
+        (1 - smooth(TITLE_FADES, TITLE_LEAVES, p)).toFixed(3),
+      );
       const b = beatAt(p);
       if (b !== beat) {
         beat = b;
@@ -1046,17 +845,15 @@ const horizonScene: SceneController = ({ el, mode }) => {
       // Act I is a film from the Earth departure on (keyframes 05b to 08): cinema bars from the
       // first stop, the same as the Earth's, until the plunge into the tunnel (09), first person.
       const f = horizonFrame(p, size.w / Math.max(1, size.h));
-      el.toggleAttribute('data-cutscene', !reduce && p < MOUTH_AT);
+      el.toggleAttribute('data-cutscene', !reduce && p <= MOUTH_AT);
       // The still planet follows the film: dark first, then the planet comes up with the dawn,
       // as the shader draws it (planet times dawn). A still lit at the first stop would go dark
       // when the shader took over and come back on the next gesture.
-      if (stillPlanet)
-        stillPlanet.style.opacity = p < CALM_END ? (f.planet * f.dawn).toFixed(3) : '';
       hud?.toggleAttribute('data-on', f.fall > 0.02 && f.fall < 0.97);
       // Saturn's rings, the tunnel, and the black hole's disk from the way down on, are bright
       // or mid tones behind the header: it drops its difference blend for plain light text with
-      // a shadow and a dark base under its controls (Header.astro). It switches on at the hard
-      // cut under the rings, off once they have gone, and over the dark sky between "Meet
+      // a shadow and a dark base under its controls (Header.astro). It switches on as the
+      // ring's band closes in on the lens before the cut, off once the rings have gone, and over the dark sky between "Meet
       // Elias." and the first step down, where both looks are the same. It stays on into The
       // fall (header-view.ts).
       bright(

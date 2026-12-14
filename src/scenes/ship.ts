@@ -3,9 +3,23 @@
  * crew gravity (the old rotating-wheel idea), four spokes to a hub, and a spine through the
  * hub with the drive at one end. Seen a little edge-on, lit from the Sun's side.
  *
- * One drawing for every shot it is in (the Earth departure and the ringed planet), so it is
- * the same ship at the same small size from one scene to the next.
+ * One ship for every shot it is in (the Earth departure and the ringed planet): the same pose,
+ * the same ring turning on the same clock, so it is the same ship from one scene to the next.
+ * Close (keyframe 05b) it shows its parts; small against the ringed planet (06 to 08) it keeps
+ * what still reads at 18 px: the spine through the hub, the lit half of the ring, the drive.
  */
+
+/** One turn of the ring, in ms (40 s, about a third of a g at its rim). */
+const RING_TURN_MS = 40000;
+/** With reduced motion the ring holds still at this angle. */
+const RING_REST = 0.6;
+
+/**
+ * How far the ring has turned at a frame's time (requestAnimationFrame's), the same in every
+ * scene, so the ring does not jump at a cut from one to the next.
+ */
+export const ringPhase = (now: number, reduce = false): number =>
+  reduce ? RING_REST : 2 * Math.PI * ((now / RING_TURN_MS) % 1);
 export interface ShipLook {
   /** How far the ring has turned (radians): the spokes go round with it. */
   spin?: number;
@@ -20,6 +34,16 @@ export interface ShipLook {
    * module at its end and a short calm flame out of it, along the spine.
    */
   detail?: boolean;
+  /**
+   * Small against the ringed planet: a dark outline holds the shape over the bright rings, a thin
+   * lit arc on the Sun's side, the spokes only while there is room for them, and the drive a
+   * steady warm point (keyframes 06 to 08).
+   */
+  compact?: boolean;
+  /** The light on the ring's rim, 1 in the Sun, 0.45 in a shadow. The drive never dims. */
+  lit?: number;
+  /** The drive's glow breathing, 0 to 1 (none with reduced motion). */
+  pulse?: number;
 }
 
 const COLD_DRIVE = { rgb: [170, 200, 255] as const, glow: 0 };
@@ -48,6 +72,11 @@ export function drawShip(
   };
   if (look.detail) {
     drawDetail(ctx, r, tilt, spin, drive, shade, lit);
+    ctx.restore();
+    return;
+  }
+  if (look.compact) {
+    drawCompact(ctx, r, tilt, spin, lit - (look.roll ?? -0.2), look.lit ?? 1, look.pulse ?? 0);
     ctx.restore();
     return;
   }
@@ -197,5 +226,98 @@ function drawDetail(
   ctx.lineTo(mw * 0.22, r * 1.42);
   ctx.lineTo(-mw * 0.22, r * 1.42);
   ctx.closePath();
+  ctx.fill();
+}
+
+/**
+ * The ship small (06 to 08), in its own frame: the spine along +y, the drive at that end, the
+ * bow at -y. Sizes in CSS px where a line must stay a pixel or two whatever the ship's size.
+ * `light` is the Sun's direction in this frame (radians, canvas angles).
+ */
+function drawCompact(
+  ctx: CanvasRenderingContext2D,
+  r: number,
+  tilt: number,
+  spin: number,
+  light: number,
+  lit: number,
+  pulse: number,
+): void {
+  const ry = r * tilt;
+  const engineY = r * 1.33;
+  const cream = (a: number): string => `rgba(235,220,195,${(a * lit).toFixed(3)})`;
+  // The drive's halo first, under the rest: a warm point, no tail.
+  const halo = 3.5;
+  const g = ctx.createRadialGradient(0, engineY, 0, 0, engineY, halo);
+  const glow = 0.85 + 0.15 * pulse;
+  g.addColorStop(0, `rgba(255,223,166,${0.95 * glow})`);
+  g.addColorStop(0.45, `rgba(240,200,140,${0.4 * glow})`);
+  g.addColorStop(1, 'rgba(255,152,52,0)');
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(0, engineY, halo, 0, Math.PI * 2);
+  ctx.fill();
+  // The spine, from the bow through the hub to the drive: a dark base, a light thread on it.
+  ctx.lineCap = 'butt';
+  ctx.strokeStyle = '#0a0e14';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(0, -r);
+  ctx.lineTo(0, engineY);
+  ctx.stroke();
+  ctx.strokeStyle = `rgba(182,173,160,${(0.55 + 0.45 * lit).toFixed(3)})`;
+  ctx.lineWidth = 0.8;
+  ctx.beginPath();
+  ctx.moveTo(-0.5, -r);
+  ctx.lineTo(-0.5, engineY - 1);
+  ctx.stroke();
+  // The ring: a dark rim that holds the shape over the bright rings behind it.
+  ctx.strokeStyle = '#0a0e14';
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, r, ry, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  // Four spokes, turning; they give way as the ship gets too small for them (10 px to 7 px).
+  const room = Math.min(1, Math.max(0, (r - 7) / 3));
+  if (room > 0) {
+    ctx.strokeStyle = `rgba(121,119,114,${(room * (0.5 + 0.5 * lit)).toFixed(3)})`;
+    ctx.lineWidth = 0.8;
+    for (let i = 0; i < 2; i++) {
+      const a = spin + Math.PI / 4 + (i * Math.PI) / 2;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * r, Math.sin(a) * ry);
+      ctx.lineTo(-Math.cos(a) * r, -Math.sin(a) * ry);
+      ctx.stroke();
+    }
+  }
+  // The Sun's side of the ring: a thin lit arc, a third of the way round.
+  ctx.strokeStyle = cream(1);
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  // The angle on the ellipse whose point faces the light.
+  const t = Math.atan2(Math.sin(light) / Math.max(tilt, 0.05), Math.cos(light));
+  ctx.ellipse(0, 0, r, ry, 0, t - Math.PI / 3, t + Math.PI / 3);
+  ctx.stroke();
+  // Where two opposite spokes meet the rim, a brighter point each: the turn reads even when the
+  // spokes are gone. They keep most of their light in the planet's shadow (the rest of the rim
+  // dims to 0.45), or the turn is the first thing lost there.
+  const a = spin + Math.PI / 4;
+  ctx.fillStyle = `rgba(235,220,195,${(0.9 * (0.85 + 0.15 * lit)).toFixed(3)})`;
+  for (const k of [0, Math.PI]) {
+    ctx.beginPath();
+    ctx.arc(Math.cos(a + k) * r, Math.sin(a + k) * ry, 1 - 0.1 * lit, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // The hub, and a short block at the stern before the drive.
+  ctx.fillStyle = `rgba(174,170,156,${(0.6 + 0.4 * lit).toFixed(3)})`;
+  ctx.beginPath();
+  ctx.arc(0, 0, Math.max(0.9, r * 0.14), 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#514941';
+  ctx.fillRect(-Math.max(1.2, r * 0.13), r * 0.92, Math.max(2.4, r * 0.26), r * 0.33);
+  // The drive itself: a hot core, never dimmed by the shadow.
+  ctx.fillStyle = '#ffda97';
+  ctx.beginPath();
+  ctx.arc(0, engineY, Math.min(1.4, Math.max(1, r * 0.1)), 0, Math.PI * 2);
   ctx.fill();
 }

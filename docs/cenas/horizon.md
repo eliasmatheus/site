@@ -8,7 +8,7 @@ Abrir a jornada com algo de tirar o fôlego e que mostre o tom do site: um burac
 
 ## Beats (por scroll)
 
-1. **Wormhole:** a jornada começa rolando, sem botão, diante de uma esfera no espaço: um wormhole com outra galáxia distorcida dentro e arcos de luz na borda ("The long version starts far from here."). O buraco negro não aparece aqui: o que vem depois é surpresa. O scroll aproxima a esfera até ela encher a tela e a câmera entra num túnel azul-escuro com faíscas quentes.
+1. **Saturno e o wormhole** (atualizado em 13/12/2026, ver "Saturno devolve a escala à viagem" no fim): a cena abre em Saturno contra a luz, já aceso, com a nave da Terra. "The long version starts far from here." só fica na primeira parada. A câmera passa pelo anel, por baixo dele e segue até um ponto que vira a esfera do wormhole. O buraco negro não aparece aqui: o que vem depois é surpresa. A esfera enche a tela e a câmera entra num túnel azul-escuro com faíscas quentes.
 2. **Parada brusca:** tranco e clarão, longe do buraco negro.
 3. **Chegada ao hoje:** a câmera se aproxima até o enquadramento Off-axis e aparece "Meet Elias.".
 4. "Every story has a point of no return." A câmera começa a descer.
@@ -175,7 +175,7 @@ A revisão reprovou o visual da primeira rodada (comparações dela em `referenc
 
 Comparação: `docs/screens/wormhole-08-09/*-v2.jpg`.
 
-## Abertura no escuro (09/12/2026)
+## Abertura no escuro (09/12/2026, substituída em 13/12/2026)
 
 - A primeira parada da Horizon é escura: o filme começa no escuro (`DAWN_END`) e Saturno e a estrela acendem com o primeiro gesto. Antes, a imagem parada do planeta (`.still.planet`) ficava acesa na primeira parada enquanto o shader desenhava preto (`dawn` 0): a cena abria com Saturno e o Sol brilhando, eles sumiam quando o shader assumia e voltavam no primeiro scroll. Agora a imagem parada segue o mesmo amanhecer do shader (`planet * dawn` no controlador e, antes de o controlador carregar, `--p` no CSS), então a parada mostra só o título sobre o escuro, com ou sem shader, e na troca de renderer o still copiado do último quadro também é escuro. Sem JS a imagem fica acesa. Coberto por `tests/e2e/journey-buttons.spec.ts`.
 
@@ -236,3 +236,60 @@ Custo no celular (mesmo método, máquina com load average entre 4 e 8, mediana 
 - **Ultrawide.** Em 2560x1080 o buraco da saída crescia centrado no fundo do tubo, à direita, e sobrava um arco do túnel na borda esquerda entre p 0,444 e 0,452. Quando o canto mais distante passa de 1,8 raio do tubo (o de 1440x900), o buraco se desloca para o meio enquanto abre e cresce na mesma proporção, e chega a todos os cantos juntos. Em 16:10 e no celular os dois fatores dão 1 e nada muda.
 - **Parede esticada.** No mesmo 2560, entre p 0,37 e 0,42, a parede além da borda de perto (profundidade abaixo de -0,4, que em 1440 e 390 não aparece) virava uma mancha laranja à esquerda: ela agora escurece até 35% ali.
 - **Testes.** O teste da camada que chega depois do `dispose` agora confere que nenhuma textura sobe e que cada imagem decodificada é fechada; ele falha sem a guarda que descarta a camada atrasada. A guarda repetida em `upload()` saiu, porque nunca decidia nada. Os e2e das camadas esperam as subidas de fato (`texImage2D` do tamanho das camadas), e não um tempo fixo: o positivo espera as três antes de entrar no túnel; o de falha confere que o pedido de `wall-color` falhou, que as outras duas subiram e que o `uLayers` fica em 0 dentro do túnel.
+
+## Saturno devolve a escala à viagem (13/12/2026, #49 e #109)
+
+Plano do Astra em `reference/journal/revisoes/2026-12-13-astra-saturno-plano/PLANO.md` (fora do repositório), com as revisões de 12 e 13/12. Capturas antes e depois em `reference/journal/capturas/2026-12-13/saturno-nave/`.
+
+### O que mudou
+
+- **A primeira parada já está acesa.** O amanhecer começa em 0,68 (`dawn = 0,68 + 0,32 · smooth(0, DAWN_END, p)`): Saturno contra a luz, o Sol encostado no limbo às 10h e uma única borda creme acesa sobre o hemisfério escuro (um brilho de borda no shader, voltado para o Sol). A imagem parada (`first-frame-{wide,tall}.webp`) é o próprio p = 0 do shader, com a nave e o brilho, sem barras nem HTML. Ela não depende mais de `--p`: fica acesa até o shader desenhar o mesmo quadro (`data-ready`) e, sem WebGL, até a próxima imagem parada (a estrela, em `CALM_END`), então 08 nunca fica vazio.
+- **A frase só na primeira parada.** "The long version starts far from here." sai durante o primeiro gesto, presa ao progresso (`--first-alpha = 1 − smooth(TITLE_FADES, TITLE_LEAVES, p)`, de 0,012 a 0,036), sem a transição de opacidade do CSS. Em 0,04 já não há frase. No desktop ela fica à esquerda do planeta (x de 86 a 625 em 1440, centrada na altura); no celular, abaixo do planeta, centrada em 0,675 da altura, nunca acima de 0,571 (o molde do celular de #109). Com movimento reduzido, a frase fica na primeira parada e troca sem voo.
+- **A câmera é uma função pura do progresso** (`saturn.ts`, com testes). O operador atrasado só existe da saída para o wormhole em diante; até lá o enquadramento é exato, então o corte não depende da velocidade nem do sentido do gesto.
+- **06, o planeta contra a luz.** Três chaves por formato, ajustadas na carga (mínimos quadrados) para o centro e o raio equatorial do plano, com o Sol tangente ao limbo às 10h. O Sol fica no lugar dele no céu (o mesmo `SKY_TURN`): a câmera anda em volta do planeta até vê-lo ali, nunca o contrário. Outros tamanhos escalam os centros pela largura e pela altura e o raio pelo menor fator (desktop: largura/1440 e altura útil entre as barras/602; celular: largura/390 e altura/844).
+- **06 para 07, o corte no anel.** De 0,102 a 0,132 a câmera chega perto da borda próxima do anel com uma lente longa. Em 0,132 há um corte para a câmera mais próxima, com a mesma mira, o mesmo roll e a mesma lente: só muda o lugar de onde ela olha, na reta que passa por um ponto da Divisão de Cassini, então a divisão é a mesma linha nos dois quadros (menos de 2 px de diferença em 1440) e todas as estrelas ficam onde estavam. A câmera inclina para baixo no mesmo ritmo dos dois lados (a divisão sobe 9,17 alturas por unidade de progresso, 0,49 da altura no corte, 12° subindo para a direita), então o corte cai no meio de um movimento. O ganho do anel sobe de 0,120 a 0,144, nunca no corte, e a exposição das estrelas não cai abaixo de 0,18 nesse trecho.
+- **07, por baixo dos anéis.** Do close (0,1655) uma órbita contínua (raio, altura e ângulo, nunca uma corda por dentro do planeta ou dos anéis) leva ao take alt, com a câmera 40° abaixo do plano dos anéis: o lado próximo dos anéis fica fora do quadro, em cima, e o lado de lá passa atrás do planeta. A curva escura do ventre desce, encontra a faixa e volta a subir, com um crescente fino embaixo, e a nave fica no céu escuro abaixo da faixa (borda externa a 570 de 900 na coluna da nave). A exposição do planeta cai à metade ali, para o globo continuar escuro. A luz fica a do contraluz o tempo todo (o modelo do close do filme mostrava o lado diurno visto de baixo dos anéis).
+- **08, a esfera.** O lugar dela na boca não depende mais do título (`wormSpot(aspect)`: 996, 432, raio 234 em 1440 x 900; 195, 344, raio 143 em 390 x 844). O ponto vai de onde a câmera o vê até esse lugar uma vez só (antes o deslocamento era somado duas vezes).
+- **A nave** (`ship.ts`, variante `compact`). A mesma de 05b, com a mesma pose e o anel girando no mesmo relógio (`ringPhase`, uma volta a cada 40 s, parado com movimento reduzido). Pequena: contorno grafite de 1,8 px, um arco creme de 120° do lado do Sol (45% na sombra), eixo de −1r a +1,33r, cubo, bloco na popa, motor âmbar fora da elipse e sem cauda; os raios somem de 10 a 7 px e dois pontos opostos no aro continuam mostrando o giro. Ela vai pela tabela do plano (`shipAtProgress`, interpolação cúbica monotônica, 16 a 32 px), passa para a sombra entre 0,178 e 0,208, aponta a proa para onde vai na tela (a tangente do próprio caminho, ver abaixo) e, no mergulho, cresce 12% e sai pelo rodapé enquanto some. Desenhada no canvas 2D que já existia, depois do flare: nada novo para baixar.
+- **05b para 06.** O escuro da Terra na saída só chega a 0,72 e a nave da Terra some entre 0,92 e 0,97 do progresso dela (no estilo do canvas, porque o último quadro fica nele quando a Horizon pega o contexto), então as duas naves nunca aparecem juntas no dissolve.
+- **Barras.** `data-cutscene` vale até a boca inclusive (`p <= MOUTH_AT`), sempre sem movimento reduzido; no celular continuam sem barras.
+
+### Tabela de p (desktop / celular)
+
+| p | O que se vê | Nave D | Nave C |
+|---|---|---|---|
+| 0 | Saturno 1040,450 R229 / 195,260 R130, Sol às 10h, frase | 745,348 Ø30 | 135,354 Ø22 |
+| 0,040 | Saturno 1020,450 R250 / 195,260 R144, sem frase | 722,377 Ø28 | 157,377 Ø21 |
+| 0,099 | Saturno inteiro 760,450 R279 / 195,270 R158 | 639,531 Ø26 | 215,403 Ø20 |
+| 0,132 | corte no anel | | |
+| 0,1655 | close: a faixa mais fina, a borda de baixo na coluna da nave | 573,562 Ø24 | 235,450 Ø18 |
+| 0,2255 | por baixo dos anéis (07) | 482,626 Ø24 | 260,510 Ø18 |
+| 0,250 | o ponto | 456,637 Ø23 | 247,536 Ø18 |
+| 0,285 | a esfera pequena | 427,644 Ø22 | 196,567 Ø17 |
+| 0,350 | a esfera 996,432 R234 / 195,344 R143 | 395,651 Ø21 | 116,582 Ø16 |
+
+### Diferenças que ficam
+
+- O cabeçalho no celular sob os anéis (`data-bright-view` de p até 0,26, item 8 do plano) ficou para a PR do cabeçalho, que mexe em `Header.astro`.
+- As câmeras do corte, do close e de 07 foram ajustadas para 1440 x 900 e 390 x 844 e ficam fixas no mundo; em outros tamanhos do mesmo formato a lente é a mesma e a largura visível muda. 06 é ajustado para cada tamanho.
+- A fotometria (o brilho da borda às 10h, o ganho do anel visto de baixo) foi ajustada a olho no Chromium com Metal e fica para o teste visual do Astra.
+- A tangência do ventre em 07 ficou em 0,45 da altura no desktop e 0,42 no celular, acima dos 0,55 e 0,49 do plano, para a faixa não passar na nave.
+
+### Primeira rodada de correções (13/12/2026, revisão do Astra em 21257a5)
+
+Revisão em `reference/journal/revisoes/2026-12-13-astra-pr127/REVISAO.md`; capturas da ida e da volta em `capturas/2026-12-13/saturno-nave/depois-r1/`.
+
+- **07 perdia o planeta.** A câmera ficava logo acima do plano: a face iluminada dos anéis passava na frente do globo e sobrava uma diagonal de sombra. Agora ela fica 40° abaixo do plano (por formato), com o planeta na frente do lado de lá dos anéis, como no 07-alt. Testado em `saturn.test.ts`: na coluna do meio, de cima para baixo, planeta, anel e céu; a nave sobre o céu.
+- **O reflexo piscava no corte.** No celular a câmera de longe via o Sol e a de perto o via atrás dos anéis, então os fantasmas do flare apagavam de uma vez em 0,132 e voltavam no recuo. A cobertura do Sol pelas duas câmeras agora é misturada de 0,128 a 0,136 (`CUT_BLEND`), nos dois sentidos. Testado em `worm.test.ts`.
+- **O giro sumia na sombra.** Os dois encontros dos raios com o aro ficam com quase toda a luz na sombra do planeta (o resto do aro continua a 45%), então o giro continua legível em 07.
+
+### O eixo da nave na trajetória (14/12/2026, pedido do Elias)
+
+A proa seguia um ângulo fixo (o de 05b, depois −1,12 no desktop e +1,12 no celular) e, de 0,2255 em diante, virava para o wormhole. Medido contra a tangente do caminho na tela, o desvio era de 40° a 90° até 0,2255 e de 105° a 175° depois: a nave andava de lado e, no fim, de ré. Agora a rotação sai da corda do próprio caminho em ±0,002 de progresso (`shipAtProgress`). O desvio máximo caiu para 1,9° no desktop e 1,0° no celular, nas curvas das marcas, e a proa gira no máximo uns 4° por milésimo de progresso, sem salto no corte. Em 05b a nave da Terra continua com a pose dela. Na troca para Saturno a proa muda de direção dentro do dissolve. A nave da Terra some de 0,92 a 0,97 do progresso dela, no canvas e também na imagem parada (camada própria, abaixo), então as duas não aparecem juntas nem quando a Terra ainda está na imagem parada. Capturas em `capturas/2026-12-14/saturno-eixo/`.
+
+### Terceira revisão do Astra (14/12/2026, 4764b02)
+
+Revisão em `reference/journal/revisoes/2026-12-14-astra-pr127-r3/REVISAO.md`.
+
+- **A primeira pintura com a pose antiga.** As imagens paradas (`first-frame-{wide,tall}.webp`) ainda tinham a nave na pose de antes do eixo novo: ao mover o ponteiro sem rolar, o shader assumia e a nave virava 58° no desktop e 47° no celular. Agora elas saem de um script, `scripts/horizon-stills.mjs` (o p = 0 do shader no build, com a nave e o brilho, sem barras nem HTML, com teto de bytes igual ao das imagens anteriores), que deve rodar de novo sempre que o primeiro quadro mudar. Pesam 11,1 KB e 7,6 KB (antes 11,8 e 8,4). `stills.test.ts` procura o núcleo âmbar do motor na imagem onde `shipAtProgress(0)` o põe e falha se ele estiver do lado oposto: reprova as imagens antigas.
+- **Duas naves no dissolve com a Terra na imagem parada.** A nave da Terra fazia parte da imagem parada (`first-frame-*.webp` da Terra), e o fade de 0,92 a 0,97 só chegava ao canvas. `scripts/earth-ship-layer.mjs` tirou a nave da imagem (o céu refeito linha a linha embaixo dela) e a pôs numa camada própria (`ship-{wide,tall}.webp`), sobreposta à imagem com a mesma rampa (`Earth.astro`). Imagem e camada juntas pesam um pouco menos que a imagem antiga (57,6 e 43,7 KB, antes 57,7 e 44,0).
