@@ -4,7 +4,7 @@ Protótipo: `reference/prototype/black-hole.html` (v5: wormhole, Cinematic Off-a
 
 ## Intenção
 
-Abrir a jornada com algo de tirar o fôlego e que mostre o tom do site: um buraco negro calculado no navegador, com a luz curvada em volta dele e o disco de gás passando na frente. Homenagem de estilo a Interestelar, sem nomes, naves, trilha ou imagens do filme.
+Abrir a jornada com algo de tirar o fôlego e que mostre o tom do site: um buraco negro calculado no navegador, com a luz curvada em volta dele e o disco de gás passando na frente. A cena usa uma nave própria, sem nomes, trilha ou imagens de terceiros.
 
 ## Beats (por scroll)
 
@@ -293,3 +293,21 @@ Revisão em `reference/journal/revisoes/2026-12-14-astra-pr127-r3/REVISAO.md`.
 
 - **A primeira pintura com a pose antiga.** As imagens paradas (`first-frame-{wide,tall}.webp`) ainda tinham a nave na pose de antes do eixo novo: ao mover o ponteiro sem rolar, o shader assumia e a nave virava 58° no desktop e 47° no celular. Agora elas saem de um script, `scripts/horizon-stills.mjs` (o p = 0 do shader no build, com a nave e o brilho, sem barras nem HTML, com teto de bytes igual ao das imagens anteriores), que deve rodar de novo sempre que o primeiro quadro mudar. Pesam 11,1 KB e 7,6 KB (antes 11,8 e 8,4). `stills.test.ts` procura o núcleo âmbar do motor na imagem onde `shipAtProgress(0)` o põe e falha se ele estiver do lado oposto: reprova as imagens antigas.
 - **Duas naves no dissolve com a Terra na imagem parada.** A nave da Terra fazia parte da imagem parada (`first-frame-*.webp` da Terra), e o fade de 0,92 a 0,97 só chegava ao canvas. `scripts/earth-ship-layer.mjs` tirou a nave da imagem (o céu refeito linha a linha embaixo dela) e a pôs numa camada própria (`ship-{wide,tall}.webp`), sobreposta à imagem com a mesma rampa (`Earth.astro`). Imagem e camada juntas pesam um pouco menos que a imagem antiga (57,6 e 43,7 KB, antes 57,7 e 44,0).
+
+### Saturno, corte do Elias (14/12/2026)
+
+A montagem de 14/12 substitui a tabela de p de 13/12. Cada corte fica entre paradas. A câmera depende do progresso até a saída da cabine, nos dois sentidos. O atraso só começa na aproximação do wormhole.
+
+| Plano | Tempo aproximado | Paradas de Horizon |
+| --- | --- | --- |
+| Plano geral, Sol e flare à esquerda | 0 a 19,5 s | 0, 0.04, 0.078 |
+| Anéis sobre as nuvens, terminador para a esquerda | 19,5 a 36 s | 0.09, 0.118, 0.146 |
+| Cubo e braço da nave saem da sombra | 36 a 45 s | 0.155, 0.184 |
+| Limbo escuro e nave à direita, diminuindo | 45 a 55 s | 0.194, 0.22 |
+| Instrumentos | último corte | 0.227 |
+
+Na cabine a câmera fica parada de `CABIN` (0.224) até `FLY_OUT` (0.23), e a parada 0.227 cai no meio dessa espera, longe do corte e da virada para o wormhole (`saturn.ts`, testado em `saturn.test.ts`). O casco e a ponte são pintados uma vez por progresso e tamanho e copiados nos outros quadros (`onboard.ts`).
+
+Os dois primeiros planos retomam as lentes calibradas do Horizon anterior à #127. No celular o enquadramento é vertical e sem barras. No desktop as barras continuam desde a Terra. O plano do casco mostra em detalhe o anel de quatro braços da partida, desenhado em Canvas 2D. A cabine é um painel próprio com sinal, órbita e atitude. Não há ator, interior de filme nem áudio. A última virada usa o céu de catálogo da própria cena.
+
+Sem WebGL, a primeira imagem fica até a próxima decodificar. O navegador pede só o formato atual, conforme o visitante avança. Refaça as imagens da partida até o túnel com `scripts/horizon-stills.mjs` depois de mudar planos ou paradas. O teste de imagens compara todas as paradas de cada formato. Capturas e vídeos locais em `reference/journal/capturas/2026-12-14/saturno-refino/`.
