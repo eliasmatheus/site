@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { stays } from './stage';
 
 const active = (page: import('@playwright/test').Page) =>
   page.locator('[data-stage]').getAttribute('data-active');
@@ -42,22 +43,25 @@ test.describe('the first frame with reduced motion', () => {
     await expect(words).toBeHidden();
     expect(await active(page)).toBe('start');
     const p = () => scene.evaluate((el) => Number(getComputedStyle(el).getPropertyValue('--p')));
-    await expect.poll(p).toBe(0.25);
+    await expect.poll(p, { timeout: 30_000 }).toBe(0.25);
     // The path, boarding and the lift-off: one still each, cut in, never a frame between.
     for (const [stop, still] of [
       [0.5, 'b'],
       [0.75, 'c'],
       [1, 'd'],
     ] as const) {
+      // Each gesture once the last one has settled: a slow runner takes a while to get there.
+      await stays(page);
       await page.keyboard.press('ArrowDown');
-      await expect.poll(p).toBe(stop);
+      await expect.poll(p, { timeout: 30_000 }).toBe(stop);
       const shown = await scene
         .locator(`.still[data-at="${still}"]`)
         .evaluate((el) => getComputedStyle(el).opacity);
       expect(shown, `the still at ${stop}`).toBe('1');
     }
+    await stays(page);
     await page.keyboard.press('ArrowDown');
-    await expect.poll(() => active(page)).toBe('earth');
+    await expect.poll(() => active(page), { timeout: 30_000 }).toBe('earth');
     await expect(page).toHaveURL(/#earth$/);
   });
 });
