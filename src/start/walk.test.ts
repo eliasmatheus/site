@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { EDGE } from './stops';
 import { CATCH_UP_MS, TOWER, WALK_M, WALK_TURN, catchUp, walkPose } from './walk';
 
 const REST = 0.85;
@@ -58,13 +59,18 @@ describe('the walk to the tower', () => {
 
 describe('catching up with the scroll', () => {
   it('turns at the autopilot pace from the plate pose and stops where the scroll is', () => {
-    // From his first pose, the turn (WALK_TURN of the walk) takes about a second.
-    expect(catchUp(0, 1, CATCH_UP_MS * WALK_TURN)).toBeCloseTo(WALK_TURN, 6);
+    // From his first pose, the turn (WALK_TURN of the walk to the lip) takes about a second.
+    expect(catchUp(0, EDGE, CATCH_UP_MS * WALK_TURN)).toBeCloseTo(WALK_TURN * EDGE, 6);
     expect(catchUp(0, 0.2, CATCH_UP_MS)).toBe(0.2);
-    expect(catchUp(0.5, 0.5, 16)).toBe(0.5);
+    expect(catchUp(0.2, 0.2, 16)).toBe(0.2);
+  });
+
+  it('plays nothing late past the lip: there he is where the scroll is', () => {
+    expect(catchUp(0, 1, CATCH_UP_MS)).toBe(1);
+    expect(catchUp(EDGE * 0.9, 0.6, CATCH_UP_MS * 0.2)).toBe(0.6);
   });
 
   it('never steps back', () => {
-    expect(catchUp(0.3, 1, -50)).toBe(0.3);
+    expect(catchUp(0.1, EDGE, -50)).toBe(0.1);
   });
 });

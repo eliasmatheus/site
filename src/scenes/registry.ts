@@ -10,6 +10,7 @@ import type { ScenePlacement } from '../engine/timeline';
 import { EARTH_STOPS } from './earth/beats';
 import { HORIZON_AUTOPILOT, HORIZON_STOPS } from './horizon/beats';
 import { FALL_STOPS } from './the-fall/beats';
+import { START_AUTOPILOT, START_STOPS } from '../start/stops';
 
 export interface SceneContext {
   /** The scene's layer element. */
@@ -35,11 +36,12 @@ export const SCENES: readonly SceneEntry[] = [
   {
     id: 'start',
     label: 'To the stars',
-    // The first frame, on Earth: who he is and the way in. Then his walk to the launch tower,
-    // the screen going dark: one gesture (or Start the journey) plays it by itself, as a point
-    // of no return, and the next one flies on to Saturn.
-    stops: [0, 1],
-    autopilot: [{ from: 0, to: 1, ms: 3200 }],
+    // The first frame, on Earth: who he is and the way in. Then, one gesture each (the first
+    // one, or Start the journey), his walk to the lip, down the path, out of sight behind the
+    // grass while the lens closes on the base, and the lift-off (src/start/stops.ts). Each plays
+    // by itself, as a point of no return; the next gesture follows the rocket into orbit.
+    stops: START_STOPS,
+    autopilot: START_AUTOPILOT,
     x: 0,
     y: 0,
     gl: true,
