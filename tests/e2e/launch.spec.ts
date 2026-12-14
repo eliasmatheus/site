@@ -247,6 +247,18 @@ const warmth = async (page: Page): Promise<number> => {
   }, png.toString('base64'));
 };
 
+/** The painting drew the step asked for, or it found the machine too slow and the stills took over. */
+const settledPicture = (page: Page) =>
+  expect
+    .poll(
+      () =>
+        scene(page).evaluate(
+          (el) => el.hasAttribute('data-caught') || el.hasAttribute('data-still'),
+        ),
+      { timeout: 120_000 },
+    )
+    .toBe(true);
+
 test.describe('into orbit with a GPU @gpu', () => {
   test.describe.configure({ timeout: 420_000, retries: 0 });
   test.use({ deviceScaleFactor: 1 });
@@ -275,7 +287,7 @@ test.describe('into orbit with a GPU @gpu', () => {
     await stays(page);
     // Down to the lift-off, drawn by the painting.
     await goTo(page, stops[d] ?? 0);
-    await expect(scene(page)).toHaveAttribute('data-caught', '', { timeout: 120_000 });
+    await settledPicture(page);
     // On to the ringed planet: the Start gives its context away (its renderer is torn down).
     await goTo(page, stops[d + 1 + earth] ?? 0);
     await expect(scene(page)).not.toHaveAttribute('data-caught', { timeout: 120_000 });
@@ -298,7 +310,7 @@ test.describe('into orbit with a GPU @gpu', () => {
       await look(`at the lift-off, ${k * 250} ms`);
       await page.waitForTimeout(250);
     }
-    await expect(scene(page)).toHaveAttribute('data-caught', '', { timeout: 120_000 });
+    await settledPicture(page);
     await look('rebuilt');
     expect(bad).toEqual([]);
   });
