@@ -748,7 +748,8 @@ function start(
    * decoded the picture holds the last step it can draw (the lip, then boarding).
    */
   const compose = (): LaunchFrame => {
-    if (progress > 0 && !SILHOUETTE) askLaunch();
+    // With reduced motion the stills stand for each stop (Start.astro): no layers to fetch.
+    if (progress > 0 && !SILHOUETTE && !reduced) askLaunch();
     const cap = !launch.path ? EDGE : !launch.fire ? BOARD : LIFT;
     const p = Math.min(progress, cap);
     const out = p >= LIFT ? outward : 0;
