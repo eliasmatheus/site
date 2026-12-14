@@ -113,6 +113,9 @@ for (const { attributes, material } of gltf.meshes[0].primitives) {
       joints[offset] === 12 &&
       joints[offset + 3] === 14 &&
       Math.round(weights[offset] * 100) === 35;
+    // The two metal hose ferrules have different source weights. Both
+    // seat in the rigid collars, while the hoses below them still bend.
+    const ferrule = material === 5 && x < 0.162 && y > 1.096 && y < 1.15 && z > 0.225;
     // Ease into the chest mount across the hose ends and the surrounding cloth.
     const mount =
       (material === 4 || material === 0) && z > 0.12
@@ -121,7 +124,7 @@ for (const { attributes, material } of gltf.meshes[0].primitives) {
           clamp((1.49 - y) / 0.08) *
           clamp((z - 0.12) / 0.055)
         : 0;
-    const t = pack || controls ? 1 : mount;
+    const t = pack || controls || ferrule ? 1 : mount;
     if (!t) continue;
     if (t === 1) {
       joints.set([spine, 0, 0, 0], offset);
