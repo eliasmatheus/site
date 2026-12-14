@@ -188,7 +188,7 @@ const limbHalfWidth = (c: Pose): number => {
 };
 
 /** Least squares by damped Gauss-Newton with a numeric Jacobian: small problems only. */
-export const solve = (f: (x: number[]) => number[], x0: number[], iterations = 40): number[] => {
+const solve = (f: (x: number[]) => number[], x0: number[], iterations = 40): number[] => {
   let x = [...x0];
   let lambda = 1e-3;
   const cost = (r: number[]): number => r.reduce((s, v) => s + v * v, 0);
@@ -251,7 +251,7 @@ const gauss = (M: number[][], b: number[]): number[] => {
  * tangent to the limb at ten o'clock. The Sun keeps its place among the stars: the camera moves
  * round the planet (and a little up or down) until it sees the Sun there, and turns to frame.
  */
-const fitShot1 = (aspect: number, k: PlanetKey, seed?: number[]): Pose => {
+const fitShot1 = (aspect: number, k: PlanetKey): Pose => {
   const c = toScreen(aspect, k.X, k.Y);
   const rho = k.R * sizeScale(aspect);
   const sunX = c.x + SUN_OUT * rho * Math.cos(SUN_AT);
@@ -276,39 +276,32 @@ const fitShot1 = (aspect: number, k: PlanetKey, seed?: number[]): Pose => {
       0.05 * ((x[1] ?? ELEV) - ELEV),
     ];
   };
-  let x0 = seed;
-  if (!x0) {
-    // Round the pole, the place that sees the Sun at the planet's edge, nearest the film's.
-    const want = Math.atan(SUN_OUT * Math.tan(Math.asin(1 / k.dist)));
-    let best = SKY_TURN.a;
-    let err = Infinity;
-    for (let i = 0; i < 720; i++) {
-      const az = SKY_TURN.a + ((i - 360) / 360) * Math.PI;
-      const sep = Math.acos(clamp(dot(SUN, norm(scale(posOf(az, ELEV, k.dist), -1))), -1, 1));
-      const e = Math.abs(sep - want) + 0.01 * Math.abs(az - SKY_TURN.a);
-      if (e < err) {
-        err = e;
-        best = az;
-      }
+  // Round the pole, the place that sees the Sun at the planet's edge, nearest the film's.
+  const want = Math.atan(SUN_OUT * Math.tan(Math.asin(1 / k.dist)));
+  let best = SKY_TURN.a;
+  let err = Infinity;
+  for (let i = 0; i < 720; i++) {
+    const az = SKY_TURN.a + ((i - 360) / 360) * Math.PI;
+    const sep = Math.acos(clamp(dot(SUN, norm(scale(posOf(az, ELEV, k.dist), -1))), -1, 1));
+    const e = Math.abs(sep - want) + 0.01 * Math.abs(az - SKY_TURN.a);
+    if (e < err) {
+      err = e;
+      best = az;
     }
-    const fw = norm(scale(posOf(best, ELEV, k.dist), -1));
-    x0 = [best, ELEV, yawOf(fw), pitchOf(fw), 0, Math.tan(Math.asin(1 / k.dist)) / rho];
   }
+  const fw = norm(scale(posOf(best, ELEV, k.dist), -1));
+  const x0 = [best, ELEV, yawOf(fw), pitchOf(fw), 0, Math.tan(Math.asin(1 / k.dist)) / rho];
   return pose(solve(residual, x0));
 };
 
 const shot1Cache = new Map<number, Pose[]>();
 /** Shot one's keys for a screen, fitted once per shape. */
-export const shot1Keys = (aspect: number): Pose[] => {
+const shot1Keys = (aspect: number): Pose[] => {
   const key = Math.round(aspect * 1000);
   const hit = shot1Cache.get(key);
   if (hit) return hit;
   const keys = isPortrait(aspect) ? SHOT1_TALL : SHOT1_WIDE;
-  const out: Pose[] = [];
-  for (const k of keys) {
-    const prev = out[out.length - 1];
-    out.push(fitShot1(aspect, k, prev ? undefined : undefined));
-  }
+  const out = keys.map((k) => fitShot1(aspect, k));
   // Keep the yaw from wrapping between keys.
   for (let i = 1; i < out.length; i++) {
     const a = out[i - 1] as Pose;
@@ -318,10 +311,9 @@ export const shot1Keys = (aspect: number): Pose[] => {
   shot1Cache.set(key, out);
   return out;
 };
-export { SHOT1_P };
 
 /** In between two poses, each part eased the same. */
-export const between = (a: Pose, b: Pose, t: number): Pose => ({
+const between = (a: Pose, b: Pose, t: number): Pose => ({
   pos: lerp3(a.pos, b.pos, t),
   yaw: mix(a.yaw, b.yaw, t),
   pitch: mix(a.pitch, b.pitch, t),
@@ -341,7 +333,7 @@ const hermite = (a: number, b: number, da: number, db: number, t: number): numbe
 };
 
 /** Shot one at p, up to the whole planet (0.099): open up, hold, then the pan with no words. */
-export const shot1At = (p: number, aspect: number): Pose => {
+const shot1At = (p: number, aspect: number): Pose => {
   const [k0, k1, k2] = shot1Keys(aspect) as [Pose, Pose, Pose];
   if (p <= SHOT1_P[1]) return between(k0, k1, ease(clamp(p / SHOT1_P[1], 0, 1)));
   return between(k1, k2, ease(clamp((p - PAN_FROM) / (SHOT1_P[2] - PAN_FROM), 0, 1)));
