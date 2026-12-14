@@ -3,7 +3,6 @@ import {
   ARRIVE_END as ARRIVE_Q,
   atQ,
   CALM_END,
-  DAWN_END,
   DEPARTURE_END,
   DESCENT_Q,
   DIVE_START as DIVE_Q,
@@ -13,10 +12,7 @@ import {
   LAST_LINE,
   MOUTH_AT,
   ORBIT_Q,
-  PAN_END,
   PLANET_END,
-  TITLE_AT,
-  TITLE_LEAVES,
   TUNNEL_END,
 } from './beats';
 import {
@@ -27,6 +23,10 @@ import {
   horizonFrame,
   instruments,
   SKY_SWAP,
+  DAWN_END,
+  TITLE_AT,
+  TITLE_LEAVES,
+  PAN_END,
 } from './frame';
 
 const ARRIVE_END = atQ(ARRIVE_Q);
