@@ -4,6 +4,7 @@ import { MODE_CONFIG } from '../../src/engine/engine';
 import type { StageMode } from '../../src/engine/layers';
 import { createTimeline, stopPositions } from '../../src/engine/timeline';
 import { SCENES } from '../../src/scenes/registry';
+import { START_STOPS } from '../../src/start/stops';
 
 // The journey's buttons move on exactly as one scroll gesture would, and work wherever they can
 // be seen. The Horizon's first stop is lit from the first paint, still or shader, never black.
@@ -190,13 +191,13 @@ test.describe('Horizon, the first stop', () => {
 });
 
 test.describe('Start the journey', () => {
-  test('plays his walk to the tower, the same as one scroll gesture', async ({ page }, info) => {
+  test('plays his walk to the lip, the same as one scroll gesture', async ({ page }, info) => {
     test.setTimeout(240_000);
     await withoutWebGl(page);
     const touch = info.project.use.hasTouch === true;
     await page.goto('/journey');
     await expect(page.locator('[data-stage]')).toHaveAttribute('data-active', 'start');
-    const [first, walked] = await stopsFor(page);
+    const [first, walked, ...launch] = await stopsFor(page);
     await recordScroll(page);
     await press(page, 'Start the journey', touch);
     // The walk is a point of no return: one gesture plays it by itself to the second stop.
@@ -205,7 +206,13 @@ test.describe('Start the journey', () => {
     expect(path.filter((y) => y > (first ?? 0) && y < (walked ?? 0)).length).toBeGreaterThan(5);
     await expect(page.getByRole('heading', { name: 'To the stars' })).toBeHidden();
     await expect(page).toHaveURL(/\/journey$/);
-    // The next gesture flies on to the Earth from orbit, as a scroll would.
+    // The path, boarding and the lift-off: one gesture each, as a scroll would, still the Start.
+    for (const stop of launch.slice(0, 3)) {
+      await page.keyboard.press('ArrowDown');
+      await expect.poll(() => scrollTop(page), { timeout: 60_000 }).toBe(stop);
+      expect(await page.locator('[data-stage]').getAttribute('data-active')).toBe('start');
+    }
+    // The next one follows the rocket into orbit: the Earth departure.
     await page.keyboard.press('ArrowDown');
     await expect
       .poll(() => page.locator('[data-stage]').getAttribute('data-active'), { timeout: 60_000 })
@@ -290,9 +297,10 @@ test.describe('a flight between two scenes', () => {
     await withoutWebGl(page);
     await page.goto('/journey');
     await expect(page.locator('[data-stage]')).toHaveAttribute('data-active', 'start');
-    // From the end of the Start's walk to the Earth departure's first stop: the camera flies.
-    const [, walked, earth] = await stopsFor(page);
-    const from = walked ?? 0;
+    // From the Start's lift-off to the Earth departure's first stop: the camera flies.
+    const stops = await stopsFor(page);
+    const earth = stops[START_STOPS.length];
+    const from = stops[START_STOPS.length - 1] ?? 0;
     const span = (earth ?? 0) - from;
     let checked = 0;
     for (let k = 1; k < 10; k++) {
