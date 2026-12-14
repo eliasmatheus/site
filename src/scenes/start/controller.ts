@@ -129,14 +129,21 @@ const startScene: SceneController = ({ el }) => {
     }
     void module.then(({ mountStart }) => {
       if (screen || !live) return;
-      screen = mountStart(el, driveAt, () => {
-        slot.drawn();
-        if (shown < 0) return;
-        // Gone on before he came: he is simply where the scroll is. Here: he fades in over the
-        // plate in its pose, then turns.
-        if (!visible) release();
-        else if (!raf && !handoff) handoff = window.setTimeout(followScroll, HANDOFF_MS);
-      });
+      screen = mountStart(
+        el,
+        driveAt,
+        () => {
+          slot.drawn();
+          if (shown < 0) return;
+          // Gone on before he came: he is simply where the scroll is. Here: he fades in over the
+          // plate in its pose, then turns.
+          if (!visible) release();
+          else if (!raf && !handoff) handoff = window.setTimeout(followScroll, HANDOFF_MS);
+        },
+        // A machine too slow to draw it with the scroll (WebGL on the CPU without saying so):
+        // the stills stand in, as without WebGL.
+        still,
+      );
       if (!screen) {
         still();
         return;

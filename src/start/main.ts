@@ -312,11 +312,12 @@ export function mountStart(
   root: HTMLElement,
   drive: DriveAt,
   onFirstFrame?: () => void,
+  onSlow?: () => void,
 ): StartScreen | null {
   const canvas = root.querySelector<HTMLCanvasElement>('[data-painted]');
   if (!canvas) return null;
   try {
-    return start(root, canvas, drive, onFirstFrame);
+    return start(root, canvas, drive, onFirstFrame, onSlow);
   } catch {
     canvas.remove();
     return null;
@@ -328,6 +329,7 @@ function start(
   canvas: HTMLCanvasElement,
   drive: DriveAt,
   onFirstFrame?: () => void,
+  onSlow?: () => void,
 ): StartScreen {
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   // Every listener goes with the screen when it is torn down.
@@ -786,6 +788,7 @@ function start(
   };
   /** A picture that only moves with the scroll (a slow machine, ?still): one frame per change. */
   const kick = (): void => {
+    if (slow && !still) return;
     if (dirty && loaded && visible && !disposed && !raf) raf = requestAnimationFrame(frame);
   };
   const frame = (): void => {
@@ -798,7 +801,11 @@ function start(
     // few stalls (the next scene compiling its shaders) do not read as a slow machine.
     if (prev && ++frames > 3 && gaps.length < 15) {
       gaps.push(now - prev);
-      if (gaps.length === 15) slow = (gaps.sort((x, y) => x - y)[7] ?? 0) > 120;
+      if (gaps.length === 15) {
+        slow = (gaps.sort((x, y) => x - y)[7] ?? 0) > 120;
+        // Too slow to draw the launch with the scroll: the stills take over (Start.astro).
+        if (slow && !still) onSlow?.();
+      }
     }
     prev = now;
     if (!drawn) {
