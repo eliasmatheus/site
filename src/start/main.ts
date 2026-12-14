@@ -713,7 +713,26 @@ function start(
    * one task: a stall of about 200 ms each time the coast came on screen (issue #114). Here
    * first, a texture per task, the shaders linking off the main thread
    * (KHR_parallel_shader_compile), so the first frame only draws. The plate covers the wait.
+   * Torn down or its context lost on the way, it stops where it is.
    */
+  const gone = (): boolean => disposed || renderer.getContext().isContextLost();
+  /**
+   * Until every program of `materials` has linked, asked every 10 ms without blocking. Not
+   * three's compileAsync: its poll goes on after the renderer is disposed and throws there.
+   * After about 2 s it lets the first frame wait for them, as it did before.
+   */
+  const linked = async (materials: Set<THREE.Material>): Promise<void> => {
+    for (let tries = 0; tries < 200; tries++) {
+      if (gone()) return;
+      let all = true;
+      for (const m of materials) {
+        const props = renderer.properties.get(m) as { currentProgram?: { isReady(): boolean } };
+        if (props.currentProgram?.isReady() === false) all = false;
+      }
+      if (all) return;
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+  };
   const warm = async (): Promise<void> => {
     const views: View[] = [
       [skyScene, skyCamera, skyTarget],
@@ -721,21 +740,21 @@ function start(
       ...hero3D.views(),
     ];
     for (const t of texturesOf(views.map(([s]) => s))) {
-      if (disposed) return;
+      if (gone()) return;
       renderer.initTexture(t);
       await nextTask();
     }
     for (const [s, c, target] of views) {
-      if (disposed) return;
+      if (gone()) return;
       // A program depends on where it draws (a target draws linear colour, the screen sRGB).
       renderer.setRenderTarget(target);
-      const ready = renderer.compileAsync(s, c);
+      const materials = renderer.compile(s, c);
       renderer.setRenderTarget(null);
-      await ready;
+      await linked(materials);
     }
     // The shadow pass's programs are made as it first draws: drawing him once, off screen, in
     // a task of its own.
-    if (disposed || !HERO_3D) return;
+    if (gone() || !HERO_3D) return;
     // At t -1, his clips do not run on from this frame: the first real one starts them.
     hero3D.render(-1, eased, 0);
     renderer.setRenderTarget(null);
@@ -745,13 +764,16 @@ function start(
     if (disposed) return;
     if (pending > 0) setTimeout(whenLoaded, 100);
     else
-      void warm().then(() => {
-        if (disposed) return;
-        loaded = true;
-        // Give the star catalogue a moment on a still render.
-        if (still) setTimeout(frame, 900);
-        else if (visible && !raf) raf = requestAnimationFrame(frame);
-      });
+      // A warm-up that fails (a bad image, a lost context) leaves it to the first frame, as before.
+      void warm()
+        .catch(() => undefined)
+        .then(() => {
+          if (disposed) return;
+          loaded = true;
+          // Give the star catalogue a moment on a still render.
+          if (still) setTimeout(frame, 900);
+          else if (visible && !raf) raf = requestAnimationFrame(frame);
+        });
   };
   whenLoaded();
 
@@ -1037,6 +1059,8 @@ function createHero3D(renderer: THREE.WebGLRenderer) {
             if (renderer.getContext().isContextLost()) return;
             const pmrem = new THREE.PMREMGenerator(renderer);
             scene.environment = pmrem.fromEquirectangular(env).texture;
+            // Filtered into the environment map: the plate-sized copy is no longer needed.
+            env.dispose();
             if (ground) {
               ground.scene.environment = scene.environment;
               ground.scene.environmentIntensity = 0.12;
