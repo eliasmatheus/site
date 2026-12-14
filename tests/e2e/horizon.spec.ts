@@ -4,11 +4,13 @@ import type { StageMode } from '../../src/engine/layers';
 import { createTimeline, scrollFor } from '../../src/engine/timeline';
 import { SCENES } from '../../src/scenes/registry';
 import { LAYER_NAMES } from '../../src/scenes/horizon/layers';
+import { FALL_STOPS } from '../../src/scenes/the-fall/beats';
 import {
   ARRIVE_END,
   atQ,
   DEPARTURE_END,
   GLOW_Q,
+  HORIZON_STOPS,
   LAST_LINE,
   MOUTH_AT,
   ORBIT_Q,
@@ -32,11 +34,11 @@ const open = async (page: Page) => {
 };
 
 /** Scroll to a point of the Horizon (0 to 1). It comes right after the first frame. */
-const at = async (page: Page, p: number) => {
+const at = async (page: Page, p: number, j = index) => {
   const mode = ((await page.locator('[data-stage]').getAttribute('data-mode')) ??
     'fly') as StageMode;
   const tl = createTimeline(SCENES, MODE_CONFIG[mode]);
-  const y = Math.round(scrollFor(tl, index, p));
+  const y = Math.round(scrollFor(tl, j, p));
   // The #horizon anchor sends the page to the scene's first stop (engine.ts goToHash). A scroll
   // made before that is overwritten by it, so wait for the engine's first frame (data-ready)
   // and for the page to be there.
@@ -269,6 +271,27 @@ test.describe('horizon', () => {
     await page.waitForTimeout(1500);
     expect(await layersUniform(page)).toBe(0);
     expect(await uploads(page)).toBe(LAYER_NAMES.length - 1);
+  });
+
+  test('the header keeps its dark base under the rings and through the flash', async ({ page }) => {
+    const html = page.locator('html');
+    await open(page);
+    await expect(html).not.toHaveAttribute('data-bright-view');
+    // The view from under the planet, the rings' sand behind the quests and Work.
+    await at(page, HORIZON_STOPS[4] ?? 0);
+    await expect(html).toHaveAttribute('data-bright-view', '');
+    await at(page, HORIZON_STOPS[5] ?? 0);
+    await expect(html).not.toHaveAttribute('data-bright-view');
+    // From the last line, through the white and down the lattice, the letters never swap.
+    await at(page, LAST_LINE);
+    await expect(html).toHaveAttribute('data-bright-view', '');
+    await at(page, FALL_STOPS[0] ?? 0, index + 1);
+    await expect(html).toHaveAttribute('data-bright-view', '');
+    // The old computer's dark screen: both looks are the same, the blend comes back.
+    await at(page, FALL_STOPS[6] ?? 1, index + 1);
+    await expect(html).not.toHaveAttribute('data-bright-view');
+    await at(page, LAST_LINE);
+    await expect(html).toHaveAttribute('data-bright-view', '');
   });
 
   test('reduced motion never shakes the view', async ({ browser }) => {

@@ -64,12 +64,28 @@ jobs:
       - run: npm run check
       - run: npm test
       - run: npm run build
-      # The one build of this run: every E2E job serves it. Kept a week so a later
-      # "Re-run failed jobs" still finds it.
+      # The test hooks (src/testing/hooks.ts) never reach a visitor.
+      - name: No test hooks in production
+        run: |
+          if grep -rl '__testHooks' dist/; then
+            echo "::error::The production build has test hooks in it."; exit 1
+          fi
+      # The production build, for the performance gate. Kept a week so a later "Re-run failed
+      # jobs" still finds it.
       - uses: actions/upload-artifact@v4
         with:
           name: dist
           path: dist/
+          retention-days: 7
+      # The same site with test hooks: every E2E job serves it.
+      - name: Build for E2E
+        if: steps.scope.outputs.fast == 'true' || steps.scope.outputs.slow == 'true'
+        run: TEST_HOOKS=1 npx astro build --outDir dist-e2e
+      - uses: actions/upload-artifact@v4
+        if: steps.scope.outputs.fast == 'true' || steps.scope.outputs.slow == 'true'
+        with:
+          name: dist-e2e
+          path: dist-e2e/
           retention-days: 7
       # The E2E lanes come from playwright.config.ts, so a new project is never left out.
       - name: E2E lanes
@@ -102,7 +118,7 @@ jobs:
       - run: npm ci
       - uses: actions/download-artifact@v4
         with:
-          name: dist
+          name: dist-e2e
           path: dist/
       # Browsers and the .deb files of their system deps. The runner starts clean, so the
       # deps still install every run, but from these files instead of a slow apt mirror.

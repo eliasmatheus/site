@@ -4,19 +4,7 @@ import type { StageMode } from '../../src/engine/layers';
 import { createTimeline, scrollFor } from '../../src/engine/timeline';
 import { SCENES } from '../../src/scenes/registry';
 import { BOTTOM_AT, GAPS } from '../../src/scenes/the-fall/beats';
-
-/** WebGL drawn on the CPU, as a machine without a GPU reports it (src/scenes/software-gl.ts). */
-const softwareGpu = (page: Page) =>
-  page.addInitScript(() => {
-    for (const C of [WebGLRenderingContext, WebGL2RenderingContext]) {
-      const get = C.prototype.getParameter;
-      C.prototype.getParameter = function (this: WebGLRenderingContext, name: number) {
-        // UNMASKED_RENDERER_WEBGL
-        if (name === 0x9246) return 'SwiftShader';
-        return get.call(this, name) as unknown;
-      } as typeof get;
-    }
-  });
+import { softwareGpu } from './stage';
 
 const index = SCENES.findIndex((s) => s.id === 'the-fall');
 const scene = (page: Page) => page.locator('[data-scene="the-fall"]');
