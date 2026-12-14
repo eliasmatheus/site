@@ -98,3 +98,9 @@ Depois de alterar o modelo, a câmera, a luz ou o recorte da folhagem, rode `npm
 - Em B a base fica a cerca de 70% da largura num desktop 16:10, não 78%: com esta costa, mais à direita abriria um buraco à esquerda. A compressão da lente de B para C é então quase só o zoom (0,92 para 1) e a saída da trilha. No celular a costa só desliza até onde cobre a tela, e a base fica a uns 56% em vez de 50%.
 - A troca do platô para a costa é uma dissolução ancorada na base, não um casamento de perspectiva: as duas pinturas não têm a mesma câmera. A trilha cobre a borda de baixo, mas o céu e o mar se fundem.
 - O reflexo é recortado abaixo da plataforma, não por uma máscara de água (não há máscara no handoff).
+
+## Revisão Astra da #132, rodada 1 (14/12/2026)
+
+- **Volta da Earth com GPU:** a Start solta o contexto quando a Horizon o pega, e o último quadro dela virava o still (o céu vazio do fim da inclinação). Na volta, esse céu aparecia, depois o poente (o renderer reconstruído ainda sem as camadas) e a base apagada. Agora o renderer marca `data-caught` só quando desenha o passo pedido; sem isso, os stills A a D cobrem a cena, e na saída para a órbita eles apagam junto com o jato. A inclinação também afunda a costa só até 35% da tela (`DEPART_DROP`), nunca um céu vazio. Medido com GPU, voltando da Horizon até D: luma mínima 0,128 no desktop e 0,142 no celular (antes, cerca de 0,06), sem quadro do poente.
+- **Um foco de motor:** o jato e o halo apagam de 0,02 a 0,12 do voo (`JET_OUT`) enquanto a brasa acende no bocal; ela só sai para o motor da nave depois (`EMBER_GO`, 0,14 a 0,38). Sem GPU o still D apaga no mesmo trecho.
+- **Reflexo só na água:** termina na linha da costa abaixo da plataforma (`shore`, 990 px da costa larga e 1400 da alta), com fade no último décimo. Os stills D foram reexportados.
