@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { driveAt } from '../scenes/earth/frame';
 import { TALL, WIDE, along, launchFrame, shotFor, uncovered, type Pt, type Screen } from './launch';
 import { BOARD, EDGE, LIFT, PATH, START_AUTOPILOT, START_STOPS } from './stops';
-import { JET_OUT } from './launch';
+import { EMBER_GO, JET_OUT, emberAt, stillNozzle } from './launch';
 
 /** The painting as main.ts lays it out on a desktop and on a phone (CSS px). */
 const desktop: Screen = {
@@ -260,5 +260,34 @@ describe('the tilt into orbit keeps the coast in the picture', () => {
       const f = launchFrame(LIFT, 0.5, sc, driveAt);
       expect(f.coast.y + sh.pad.y * f.coast.s).toBeLessThan(sc.h);
     }
+  });
+});
+
+describe('the ember on the still (Astra, round 2 of #132)', () => {
+  it('sits on still D nozzle as the page crops it, not on the live picture', () => {
+    // Still D is the picture at 1600 by 900 (or 900 by 1600), cover-fitted and centred: on a
+    // 1440 by 900 screen its base is 80 px left of where it was drawn, at 1008, not at 979.
+    const [x] = stillNozzle(1440, 900);
+    expect(x).toBeCloseTo(0.68 * 1600 - 80, 0);
+    const live = launchFrame(LIFT, 0, desktop, driveAt).rocket.x;
+    expect(Math.abs(x - live)).toBeGreaterThan(20);
+    // A 16:9 screen shows the still as it was drawn: there both agree.
+    const wide: Screen = { ...desktop, w: 1600, h: 900 };
+    expect(stillNozzle(1600, 900)[0]).toBeCloseTo(launchFrame(LIFT, 0, wide, driveAt).rocket.x, 6);
+    expect(stillNozzle(1600, 900)[1]).toBeCloseTo(
+      launchFrame(LIFT, 0, wide, driveAt).rocket.engine,
+      6,
+    );
+  });
+
+  it('stays on the nozzle until the jet is out, then heads for the drive', () => {
+    const from: Pt = [10, 20];
+    const to: Pt = [300, 40];
+    for (let o = 0; o <= EMBER_GO[0]; o += 0.005) {
+      const e = emberAt(o, from, to);
+      expect([e.x, e.y]).toEqual(from);
+    }
+    const there = emberAt(EMBER_GO[1], from, to);
+    expect([there.x, there.y]).toEqual(to);
   });
 });

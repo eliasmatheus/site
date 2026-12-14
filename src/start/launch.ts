@@ -371,13 +371,7 @@ export function launchFrame(
   // on the nozzle, in the same place; only once the jet is gone does the ember leave the
   // nozzle for the ring ship's drive.
   const ignite = smooth(0, 0.22, g) * (1 - smooth(JET_OUT[0], JET_OUT[1], o));
-  const to = drive(w, h);
-  const go = smooth(EMBER_GO[0], EMBER_GO[1], o);
-  const ember = {
-    x: mix(padX, to[0], go),
-    y: mix(engine, to[1], go),
-    a: smooth(0, JET_OUT[1], o) * (1 - smooth(0.42, 0.5, o)),
-  };
+  const ember = emberAt(o, [padX, engine], drive(w, h));
 
   // The reflection, from the pad's foot down the water, never past the near shore.
   const reflect = smooth(0.1, 0.5, g) * (1 - smooth(JET_OUT[0], JET_OUT[1], o));
@@ -420,4 +414,36 @@ export function uncovered(f: LaunchFrame, sc: Screen, sh: Shot): number {
   const pathTop = f.path.a > 0.99 ? f.path.y + sh.path.h * f.path.s * opaque : Infinity;
   const covered = Math.max(plateBottom, coastBottom);
   return Math.max(0, Math.min(h, pathTop) - covered) / h;
+}
+
+/**
+ * The ember at `out` into the flight to the Earth: on the nozzle `from` while the jet goes out
+ * (JET_OUT), then on its way to the ring ship's drive `to` (EMBER_GO), gone at the middle of the
+ * flight, where the ship's own drive has its glow.
+ */
+export function emberAt(out: number, from: Pt, to: Pt): { x: number; y: number; a: number } {
+  const o = clamp01(out);
+  const go = smooth(EMBER_GO[0], EMBER_GO[1], o);
+  return {
+    x: mix(from[0], to[0], go),
+    y: mix(from[1], to[1], go),
+    a: smooth(0, JET_OUT[1], o) * (1 - smooth(0.42, 0.5, o)),
+  };
+}
+
+/** The stills' own frames (scripts/start-stills.mjs): 1600 by 900, or 900 by 1600. */
+export const STILL_WIDE: Pt = [1600, 900];
+export const STILL_TALL: Pt = [900, 1600];
+
+/**
+ * Where the nozzle is in still D as the page shows it on a screen `w` by `h`: the still is the
+ * picture at D in its own frame, cover-fitted and centred (Start.astro), so its crop is not the
+ * live picture's. The tall still for a screen at most 4:5, as the CSS picks it.
+ */
+export function stillNozzle(w: number, h: number): Pt {
+  const [sw, sh] = w / h <= 0.8 ? STILL_TALL : STILL_WIDE;
+  const sc: Screen = { w: sw, h: sh, hero: { feet: [0, 0], h: 1 }, base: [0, 0], below: 0 };
+  const f = launchFrame(LIFT, 0, sc, () => [0, 0]);
+  const k = Math.max(w / sw, h / sh);
+  return [(w - sw * k) / 2 + f.rocket.x * k, (h - sh * k) / 2 + f.rocket.engine * k];
 }
