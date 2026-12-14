@@ -87,3 +87,68 @@ export const stopsFor = async (page: Page): Promise<number[]> => {
     Math.round(origin + y),
   );
 };
+
+/**
+ * Moves the page to y at once, as a link or the scroll bar would, and lets the engine draw. With
+ * `stop` (an index, or -1 for none) it waits until the engine rests on that stop.
+ */
+export const jump = async (page: Page, y: number, stop: number) => {
+  await expect
+    .poll(() =>
+      page.evaluate((top) => {
+        window.scrollTo(0, top);
+        window.dispatchEvent(new Event('scroll'));
+        return Math.round(window.scrollY);
+      }, y),
+    )
+    .toBe(y);
+  if (stop >= 0) {
+    await expect(page.locator('[data-stage]'), `at rest on stop ${stop}`).toHaveAttribute(
+      'data-stop',
+      String(stop),
+      { timeout: 30_000 },
+    );
+  }
+  // Going up shows "rewind" for a moment (src/components/Stage.astro): gone before anything is read.
+  await expect(page.locator('[data-stage]')).not.toHaveAttribute('data-rewind', {
+    timeout: 10_000,
+  });
+  await framesPass(page, 3);
+};
+
+/**
+ * Marks the canvases that show (`data-test-mask`), and only those, for a capture to mask: what
+ * is drawn with time (a shader, a 3D scene, the 2D effects) and not with the scroll. A canvas
+ * that is hidden, out of the layout, see-through, behind a whole scene or idle (its scene keeps a
+ * still) is left out:
+ * masked, its box would cover the whole capture. Returns the selector to mask.
+ */
+export const markMoving = async (page: Page): Promise<string> => {
+  await page.evaluate(() => {
+    // Earlier layers paint over later ones: behind a whole, opaque one, nothing shows.
+    const layers = [...document.querySelectorAll<HTMLElement>('[data-scene]')];
+    const front = layers.findIndex((l) => {
+      const css = getComputedStyle(l);
+      return css.visibility === 'visible' && css.opacity === '1' && css.transform === 'none';
+    });
+    const hidden = new Set(front >= 0 ? layers.slice(front + 1) : []);
+    for (const c of document.querySelectorAll('canvas')) {
+      const layer = c.closest<HTMLElement>('[data-scene]');
+      if (layer && hidden.has(layer)) {
+        c.removeAttribute('data-test-mask');
+        continue;
+      }
+      let alpha = getComputedStyle(c).visibility === 'visible' ? 1 : 0;
+      for (let e: Element | null = c; e && alpha > 0; e = e.parentElement) {
+        const css = getComputedStyle(e);
+        alpha = css.display === 'none' ? 0 : alpha * Number(css.opacity);
+      }
+      const r = c.getBoundingClientRect();
+      // A scene keeping its still picture draws nothing on its canvases.
+      const idle = c.closest('[data-still]:not([data-ready])') !== null;
+      const on = alpha > 0.01 && r.width > 0 && r.height > 0 && !idle;
+      c.toggleAttribute('data-test-mask', on);
+    }
+  });
+  return 'canvas[data-test-mask]';
+};
