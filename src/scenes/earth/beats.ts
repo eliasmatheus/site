@@ -8,8 +8,8 @@
  *
  * The flight in plays what comes before ARRIVE: out of the dark the launch left behind, the
  * Earth comes up and the cinema bars close in (desktop). The flight out plays what comes
- * after REST: the picture goes dark, the way the ringed planet's scene opens, its planet
- * then dawning where the Earth was.
+ * after REST: the picture dims (never to black) and dissolves into the ringed planet's first
+ * stop, already lit, the ship carried on in the same pose.
  */
 
 /** First stop: in close orbit, the Earth filling the lower right, the ship just off it. */
@@ -22,8 +22,9 @@ export const REST = 0.86;
 export const EARTH_STOPS = [ARRIVE, DRIFT, REST] as const;
 
 /**
- * The dark: gone by FADE_IN (the flight in), back from FADE_OUT[0] to black at FADE_OUT[1]
- * (the flight out). Earth.astro draws it from --p with these numbers; keep them in step.
+ * The dark: gone by FADE_IN (the flight in); from FADE_OUT[0] to FADE_OUT[1] (the flight out)
+ * it comes back only to 0.72, so the picture is never black before the ringed planet.
+ * Earth.astro draws it from --p with these numbers; keep them in step.
  */
 export const FADE_IN = 0.12;
 export const FADE_OUT = [0.88, 0.97] as const;

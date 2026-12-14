@@ -89,9 +89,11 @@ import { earth } from '../../content/earth';
   }
 
   /*
-   * The dark the launch leaves behind and the ringed planet opens in: gone by FADE_IN, back
-   * from FADE_OUT (beats.ts), straight from the engine's progress (--p), so it plays with the
-   * scroll both ways, over the still and the renderer alike. Without JS there is no --p.
+   * The dark the launch leaves behind: gone by FADE_IN (beats.ts), straight from the engine's
+   * progress (--p), so it plays with the scroll both ways, over the still and the renderer
+   * alike. On the way out it only dims (to 0.72 from FADE_OUT): the ringed planet's first stop is
+   * already lit behind it, so the picture never goes fully black between the two. Without JS
+   * there is no --p.
    */
   .dark {
     position: absolute;
@@ -104,7 +106,7 @@ import { earth } from '../../content/earth';
   :global(html.js) .dark {
     opacity: max(
       calc(1 - clamp(0, var(--p, 0) / 0.12, 1)),
-      clamp(0, calc((var(--p, 0) - 0.88) / 0.09), 1)
+      calc(0.72 * clamp(0, calc((var(--p, 0) - 0.88) / 0.09), 1))
     );
   }
 

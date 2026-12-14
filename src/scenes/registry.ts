@@ -51,10 +51,10 @@ export const SCENES: readonly SceneEntry[] = [
     id: 'earth',
     label: 'Leaving Earth',
     // Keyframe 05b: the ring ship leaving a close orbit, a calm breath after the launch. Out of
-    // the dark onto the Earth, the ship heading out, then a rest that fades back to the dark
-    // the ringed planet opens in. No quest.
+    // the dark onto the Earth, the ship heading out, then a rest that dims and dissolves into
+    // the ringed planet's first stop, already lit. No quest.
     stops: EARTH_STOPS,
-    // In from the dark of the walk and out to the dark the ringed planet opens in, full screen:
+    // In from the dark of the walk and out into the ringed planet's lit first stop, full screen:
     // a dissolve, not a card flying in depth.
     dissolve: true,
     x: 0,
