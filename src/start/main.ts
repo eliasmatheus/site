@@ -622,6 +622,8 @@ function start(
     if (!turn.dragging) return;
     turn.dragging = false;
     turn.releasedAt = performance.now();
+    // With reduced motion he stays where the finger leaves him: no spin after.
+    if (reduced) turn.velocity = 0;
     document.body.style.cursor = '';
   };
   canvas.style.touchAction = 'pan-y';
@@ -654,6 +656,8 @@ function start(
         turn.angle += d;
         turn.velocity = d;
         turn.lastX = e.clientX;
+        dirty = true;
+        kick();
       } else if (visible && HERO_3D && e.pointerType === 'mouse') {
         const over =
           overHero(e.clientX, e.clientY) && !(e.target as Element).closest('a, button, .card');
@@ -719,7 +723,7 @@ function start(
       .copy(eased)
       .multiplyScalar(-1)
       .add(still || reduced ? new THREE.Vector2() : drift)
-      .multiplyScalar(reach * parallax * k);
+      .multiplyScalar(reach * parallax * k * (reduced ? 0 : 1));
     uniforms.uTime.value = reduced ? 4 : t;
     const f = compose();
     skyLife.update(reduced ? 4 : t, skyCamera);
@@ -786,9 +790,14 @@ function start(
     uniforms.uHeroK.value.set(f.hero.k, f.hero.a);
     return f;
   };
-  /** A picture that only moves with the scroll (a slow machine, ?still): one frame per change. */
+  /**
+   * A picture that only moves with the scroll (reduced motion, ?still): one frame per change.
+   * With reduced motion past the first frame the stills cover it (Start.astro): none at all.
+   */
+  const settled = (): boolean => still || reduced;
   const kick = (): void => {
     if (slow && !still) return;
+    if (reduced && progress > 0) return;
     if (dirty && loaded && visible && !disposed && !raf) raf = requestAnimationFrame(frame);
   };
   const frame = (): void => {
@@ -815,7 +824,7 @@ function start(
       onFirstFrame?.();
     }
     root.dataset['ready'] = '';
-    if (still || slow) return;
+    if (settled() || slow) return;
     raf = requestAnimationFrame(frame);
   };
   if (HERO_3D)
