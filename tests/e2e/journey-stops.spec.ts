@@ -3,7 +3,15 @@ import { autopilotSpans, createTimeline, stopPositions } from '../../src/engine/
 import { SCENES } from '../../src/scenes/registry';
 import { MOUTH_AT } from '../../src/scenes/horizon/beats';
 import { on, skipOffProject } from './projects';
-import { fixedQuality, framesPass, jump, markMoving, softwareGpu, stopsFor } from './stage';
+import {
+  fixedQuality,
+  framesPass,
+  frozenClock,
+  jump,
+  markMoving,
+  softwareGpu,
+  stopsFor,
+} from './stage';
 
 // Every stop of the journey, the page moved there directly (no gesture: tests/e2e/pacing.spec.ts
 // walks the gestures), down to the end and back up. Without a GPU, as the CI's runners are (the
@@ -284,6 +292,7 @@ test.describe('reduced motion, stop by stop @slow', () => {
       const page = await ctx.newPage();
       await softwareGpu(page);
       await fixedQuality(page);
+      await frozenClock(page);
       const stops = await opened(page);
       for (const { stop, leg } of downAndUp(stops.length)) {
         const where = `${leg}, stop ${stop} (${STOPS[stop]?.id})`;
@@ -326,12 +335,10 @@ test.describe('reduced motion, stop by stop @slow', () => {
         expect.soft(state.endless, `${where}: endless animations`).toEqual([]);
         expect(state.moved, `${where}: a layer in flight`).toEqual([]);
         expect(state.flash, `${where}: the flash`).toBe(0);
-        // The Horizon's shader keeps a slowed clock with reduced motion (the tunnel at 0.3, the
-        // disk at 0.25, src/scenes/horizon/controller.ts): a choice, not a flight. Everything
-        // else, its 2D effects included, holds still.
-        await markMoving(page);
-        const shader = page.locator('[data-scene="horizon"] canvas[data-gl][data-test-mask]');
-        const still = { animations: 'allow' as const, mask: [shader] };
+        // Nothing is masked. The Horizon's tunnel stands still with reduced motion; its disk keeps
+        // a slowed clock (almost still, a choice: src/scenes/horizon/clock.ts), held here by the
+        // test hook so the comparison sees the whole shader.
+        const still = { animations: 'allow' as const };
         const a = await page.screenshot(still);
         await page.waitForTimeout(500);
         const b = await page.screenshot(still);
