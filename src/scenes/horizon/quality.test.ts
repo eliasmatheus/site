@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   below,
+  createFixedQuality,
   createGovernor,
   createQualityControl,
+  FLOOR,
   lower,
   MIN_SCALE,
   MIN_STEPS,
@@ -168,5 +170,14 @@ describe('the governor', () => {
     const said = run(c, steady(0.5), 60);
     expect(said.filter((v) => v === 'lower').length).toBeGreaterThanOrEqual(3);
     expect(c.quality.scale).toBeLessThan(0.5);
+  });
+});
+
+describe('fixed quality (the E2E tests)', () => {
+  it('stays at the floor, whatever the frames', () => {
+    const c = createFixedQuality(FLOOR);
+    for (let i = 0; i < 2000; i++) c.frame(i % 2 ? 0.5 : 0.001, i % 3 === 0);
+    c.pause();
+    expect(c.quality).toEqual({ scale: MIN_SCALE, steps: MIN_STEPS, bonus: 0 });
   });
 });

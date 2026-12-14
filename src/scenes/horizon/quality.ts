@@ -187,3 +187,11 @@ export function createQualityControl(start: Quality): QualityControl {
     pause: () => governor.pause(),
   };
 }
+
+/** The floor: the least the Horizon draws. */
+export const FLOOR: Quality = { scale: MIN_SCALE, steps: MIN_STEPS, bonus: 0 };
+
+/** Quality that never changes, whatever the frames (the E2E tests, src/testing/hooks.ts). */
+export function createFixedQuality(at: Quality): QualityControl {
+  return { quality: { ...at }, frame: () => undefined, pause: () => undefined };
+}

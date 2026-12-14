@@ -28,8 +28,9 @@ export default defineConfig({
     { name: 'webkit-mobile', use: { ...devices['iPhone 13'], ...mobile } },
   ],
   webServer: {
-    // CI builds once in the check job and hands dist/ to every E2E job (E2E_PREBUILT).
-    command: `${process.env['E2E_PREBUILT'] === '1' ? '' : 'npm run build && '}npm run preview -- --port ${PORT} --ignore-lock`,
+    // The tests run on a build with test hooks (src/testing/hooks.ts). CI builds it once in the
+    // check job and hands it to every E2E job as dist/ (E2E_PREBUILT).
+    command: `${process.env['E2E_PREBUILT'] === '1' ? '' : 'TEST_HOOKS=1 npm run build && '}npm run preview -- --port ${PORT} --ignore-lock`,
     url: `http://localhost:${PORT}`,
     reuseExistingServer: !process.env['CI'],
     timeout: 120_000,

@@ -27,7 +27,8 @@ import { beatAt, horizonFrame, instruments, type HorizonFrame } from './frame';
 import { createFlare } from './flare';
 import { departureFragment, HOLE_FRAGMENT, LAYER_SAMPLERS, UNIFORMS, VERTEX } from './shader';
 import { loadTunnelLayers } from './layers';
-import { createQualityControl, type Quality } from './quality';
+import { createFixedQuality, createQualityControl, FLOOR, type Quality } from './quality';
+import { TEST_HOOKS, testHooks } from '../../testing/hooks';
 import { createStarfield } from './starfield';
 import { drawShip } from '../ship';
 import { DEFAULT_TITLE, mouthFor, wormAt, wormSpot, type TitleBox } from './worm';
@@ -773,10 +774,20 @@ const horizonScene: SceneController = ({ el, mode }) => {
   let renderer: Renderer | null = null;
   /** The renderer could not be built (no WebGL): the loop still runs the 2D effects. */
   let failed = false;
-  /** Turns quality down under 50 fps and back up once frames have room (quality.ts). */
-  const control = createQualityControl(
-    coarse ? { scale: 0.55, steps: 120, bonus: 0.25 } : { scale: 0.75, steps: 200, bonus: 0.25 },
-  );
+  /**
+   * Turns quality down under 50 fps and back up once frames have room (quality.ts). The E2E
+   * tests can hold it at the floor instead (src/testing/hooks.ts), and the layer says so.
+   */
+  const fixed = TEST_HOOKS && testHooks().fixedQuality === true;
+  if (TEST_HOOKS && fixed) el.setAttribute('data-test-quality', 'floor');
+  const control =
+    TEST_HOOKS && fixed
+      ? createFixedQuality(FLOOR)
+      : createQualityControl(
+          coarse
+            ? { scale: 0.55, steps: 120, bonus: 0.25 }
+            : { scale: 0.75, steps: 200, bonus: 0.25 },
+        );
   const quality = control.quality;
   // A tab coming back is not a slow device.
   document.addEventListener('visibilitychange', () => control.pause());

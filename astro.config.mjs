@@ -21,10 +21,27 @@ function labPages() {
   };
 }
 
+/**
+ * Test hooks (src/testing/hooks.ts): compiled in on the dev server and in a build with
+ * TEST_HOOKS=1 (the E2E tests' build), left out of the production build.
+ * @returns {import('vite').Plugin}
+ */
+function testHooks() {
+  return {
+    name: 'test-hooks',
+    config: (_, { command }) => ({
+      define: {
+        __TEST_HOOKS__: JSON.stringify(command === 'serve' || process.env['TEST_HOOKS'] === '1'),
+      },
+    }),
+  };
+}
+
 export default defineConfig({
   site: 'https://eliasmatheus.com.br',
   output: 'static',
   integrations: [react(), labPages()],
+  vite: { plugins: [testHooks()] },
   // The old work page now lives on the landing. Vercel answers with a 308 (vercel.json);
   // this static redirect covers local previews.
   // The first frame was its own page (/start) before it opened the journey.
