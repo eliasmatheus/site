@@ -344,10 +344,10 @@ const length = createTimeline(SCENES, MODE_CONFIG.fly).length;
   }
 
   /*
-   * Except the way in ("Start the journey"): once it shows over the door it works, like the
-   * door's own link under it. Both move on as one scroll gesture would (data-journey-next).
-   * Not on the way back up (data-leaving): then the first scene's words are gone and only the
-   * door's link is left.
+   * Except the way in ("Start the journey"): from its first painted frame over the door it
+   * works, like the door's own link under it (before that the engine makes the stage inert).
+   * Both move on as one scroll gesture would (data-journey-next). Not on the way back up
+   * (data-leaving): then the first scene's words are gone and only the door's link is left.
    */
   .stage[data-entering]:not([data-leaving]) :global(a[data-journey-next]) {
     pointer-events: auto !important;

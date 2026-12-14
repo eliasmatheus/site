@@ -241,15 +241,19 @@ export function createEngine(opts: EngineOptions): Engine {
       // of it, the stage is in (otherwise it would stay at 0.999, never taking a tap).
       const span = window.innerHeight * 0.6;
       const fade = raw > -1 ? 1 : Math.min(1, Math.max(0, (raw + span) / span));
-      stage.style.opacity = fade.toFixed(3);
-      stage.style.visibility = fade > 0 ? '' : 'hidden';
+      const opacity = fade.toFixed(3);
+      const painted = Number(opacity) > 0;
+      stage.style.opacity = opacity;
+      stage.style.visibility = painted ? '' : 'hidden';
       // Layers set their own pointer-events, so the whole stage opts out while it fades in.
       stage.toggleAttribute('data-entering', fade < 1);
       if (fade < 1 && inView === true) leaving = true;
       else if (fade >= 1 || fade <= 0) leaving = false;
       stage.toggleAttribute('data-leaving', leaving);
-      // Nothing on the stage takes focus or a tap while the door comes back.
-      stage.inert = leaving;
+      // Nothing on the stage takes focus or a tap while the door comes back, nor while none of
+      // it is painted: its layers show under a stage at opacity 0, and the way in there would
+      // take a click on what still looks like the door (issue #114).
+      stage.inert = leaving || !painted;
       shown = fade >= 1;
     }
     if (shown !== inView) {

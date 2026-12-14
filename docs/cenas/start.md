@@ -85,6 +85,14 @@ O primeiro comando cria os foles, curva os dedos, ajusta os clipes e aplica a ba
 
 Depois de alterar o modelo, a câmera, a luz ou o recorte da folhagem, rode `npm run dev -- --port 4392`. Em outro terminal com acesso à GPU, rode `node scripts/start-silhouette.mjs`. O script regenera `public/models/start/painting/traveller.webp` e falha acima de 48.000 bytes. Depois, `node scripts/start-stills.mjs` para os stills A a D.
 
+## O botão e a montagem da costa (issue #114)
+
+**Onde o Start responde.** Vindo da landing, o palco entra por cima da porta com a opacidade subindo de 0 a 1 (`src/engine/engine.ts`, `draw`). As camadas já ficam visíveis um pouco antes, sob um palco ainda em opacidade 0, e a exceção de `pointer-events` do "Start the journey" (`src/components/Stage.astro`) fazia o botão pegar o clique sobre o que ainda parecia a porta. Agora o palco fica `inert` enquanto a opacidade escrita for 0, e também na volta (`data-leaving`, como já era). O botão responde do primeiro ao último quadro em que aparece. O teste é "Start the journey, where it is painted" em `tests/e2e/journey-buttons.spec.ts`.
+
+**A pausa ao montar.** O perfil (CDP, Chromium com GPU) mostrou que a pausa de uns 200 ms era o primeiro quadro da pintura: ele subia todas as texturas (cerca de 75 ms, decodificando as imagens) e esperava todos os shaders ligarem (cerca de 70 ms), na mesma tarefa. O PMREM do traje somava mais uns 70 ms numa tarefa junto com a preparação do modelo. Em `src/start/main.ts`, `warm` faz isso antes do primeiro quadro: uma textura por tarefa (`initTexture`), os shaders com `compileAsync` (KHR_parallel_shader_compile, fora da thread principal), cada cena com o alvo em que desenha, e uma passada do traveller fora da tela para os shaders da sombra. O PMREM ficou em duas tarefas. A placa pintada cobre a espera, e nada novo baixa na landing.
+
+**O que sobrou.** No desktop, a primeira vez que o palco aparece sobre a porta, um quadro de 67 a 83 ms sem script: é a GPU rasterizando e decodificando as imagens CSS da placa. Já existia antes e não é a montagem da pintura. Para medir de novo: intervalo entre callbacks de `requestAnimationFrame` com Chromium com GPU (`--use-angle=metal`), 1440 x 900 com roda e 390 x 844 com toque, um gesto por vez da landing até Saturno e de volta à porta.
+
 ## Aceite (#48)
 
 - [x] Sem trecho escuro entre a base e a Terra, ida e volta, com e sem GPU, com reduced motion (`tests/e2e/launch.spec.ts`; o caminho com GPU na lane noturna).
