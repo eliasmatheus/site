@@ -1,4 +1,8 @@
 import { expect, type Page } from '@playwright/test';
+import { MODE_CONFIG } from '../../src/engine/engine';
+import type { StageMode } from '../../src/engine/layers';
+import { createTimeline, stopPositions } from '../../src/engine/timeline';
+import { SCENES } from '../../src/scenes/registry';
 
 /**
  * Waits that follow the engine, not the clock. On a runner drawing WebGL on its CPU a frame can
@@ -40,4 +44,46 @@ export const stays = async (page: Page) => {
   await expect(stage(page), 'nothing more queued').not.toHaveAttribute('data-glide', {
     timeout: 1,
   });
+};
+
+/**
+ * The Horizon draws at its lowest quality all along (src/testing/hooks.ts): on a runner drawing
+ * WebGL on its CPU every frame then costs about the same, so a walk's time does not change as
+ * quality goes down and back up. Before the page loads.
+ */
+export const fixedQuality = (page: Page) =>
+  page.addInitScript(() => {
+    const w = window as unknown as { __testHooks?: Record<string, unknown> };
+    w.__testHooks = { ...w.__testHooks, fixedQuality: true };
+  });
+
+/** WebGL drawn on the CPU, as a machine without a GPU reports it (src/scenes/software-gl.ts). */
+export const softwareGpu = (page: Page) =>
+  page.addInitScript(() => {
+    for (const C of [WebGLRenderingContext, WebGL2RenderingContext]) {
+      const get = C.prototype.getParameter;
+      C.prototype.getParameter = function (this: WebGLRenderingContext, name: number) {
+        // UNMASKED_RENDERER_WEBGL
+        if (name === 0x9246) return 'SwiftShader';
+        return get.call(this, name) as unknown;
+      } as typeof get;
+    }
+  });
+
+/**
+ * The journey's stops in document px, as the engine places them: below the landing on `/`, the
+ * journey starts at a fractional point of the page, rounded like the engine rounds it.
+ */
+export const stopsFor = async (page: Page): Promise<number[]> => {
+  const mode = ((await page.locator('[data-stage]').getAttribute('data-mode')) ??
+    'fly') as StageMode;
+  const origin = await page.evaluate(() => {
+    const root = document.querySelector<HTMLElement>('[data-journey]');
+    if (!root) return 0;
+    const entry = root.hasAttribute('data-entry') ? window.innerHeight : 0;
+    return root.getBoundingClientRect().top + window.scrollY + entry;
+  });
+  return stopPositions(createTimeline(SCENES, MODE_CONFIG[mode])).map((y) =>
+    Math.round(origin + y),
+  );
 };
