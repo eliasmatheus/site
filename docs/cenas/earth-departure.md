@@ -4,7 +4,7 @@ Quadros-alvo: `05b-earth-departure-desktop.jpeg` e `05b-earth-departure-phone.jp
 
 ## Intenção
 
-Um respiro depois da largada. A nave de anel deixa a órbita próxima da Terra em silêncio, entre a caminhada até a torre (a Start, que termina no escuro) e o planeta em contraluz (a Horizon). Sem quest. É o primeiro plano no vácuo e abre as barras de cinema do Ato I no desktop.
+Um respiro depois da largada. A nave de anel deixa a órbita próxima da Terra em silêncio, entre a decolagem (a Start, que termina com o foguete no ar, quadro 05) e o planeta em contraluz (a Horizon). Sem quest. É o primeiro plano no vácuo e abre as barras de cinema do Ato I no desktop.
 
 ## Decisões do Elias que valem aqui (10/12/2026)
 
@@ -28,8 +28,8 @@ Antes, os voos para dentro e para fora da cena eram os da engine: a camada voava
 
 Agora a cena tem `dissolve: true` no registro (`src/engine/layers.ts`, coberto por `layers.test.ts`): nos voos de e para ela, nos três modos (desktop, celular, reduced motion), as duas camadas ficam paradas em tela cheia, sem transform nem cantos, a de trás sempre inteira. A cena com `dissolve` é dona do escuro:
 
-- **Entrada (do Start):** na primeira metade do voo o Start apaga por cima da Terra, que ainda está no escuro (progresso 0, `.dark` cheio). Na segunda metade a Terra toca o que vem antes de `ARRIVE`: sai do escuro (`FADE_IN`, 0,12) e as barras fecham até a primeira parada.
-- **Saída (para a Horizon):** na primeira metade a Terra fica inteira enquanto toca o que vem depois de `REST` e escurece até o preto (`FADE_OUT`, 0,88 a 0,97; o progresso chega a 1 no meio do voo). Na segunda metade a camada preta some e revela a primeira parada da Horizon, já com o título e as barras. No meio do voo a tela fica preta: esse é o instante de preto.
+- **Entrada (da Start, desde a #48, 14/12/2026):** sem preto. Na primeira metade do voo a Start some por cima da Terra já acesa (o `.dark` não tem mais parcela de entrada, nem sobre o still). A Start toca a própria saída nesse meio voo (a lente inclina atrás do foguete, ver `docs/cenas/start.md`) e a brasa do palco leva a chama até o motor da nave no primeiro quadro (`driveAt` em `frame.ts`). A nave da Terra espera a brasa chegar: o still da nave e o canvas dela seguem `--d`, o deslocamento da câmera que a engine passa a cada camada, e só aparecem no último décimo da primeira metade, quando a brasa apaga no motor. Na segunda metade a Terra toca o que vem antes de `ARRIVE`: as barras fecham até a primeira parada, e "Leaving home." espera a nave se distinguir (`LINE_IN`, 0,1). Antes havia, no meio desse voo, um trecho de tela preta (4 de 41 posições abaixo de 0,04 de luma no desktop, 5 de 41 no celular).
+- **Saída (para a Horizon):** na primeira metade a Terra fica inteira enquanto toca o que vem depois de `REST` e escurece até 0,72 (`FADE_OUT`, 0,88 a 0,97; o progresso chega a 1 no meio do voo). Na segunda metade ela some e revela a primeira parada da Horizon, já com o título e as barras.
 
 O Saturno amanhece depois, no gesto seguinte, no mesmo lugar onde estava a Terra (massa à direita, terço esquerdo livre). Um corte seco Terra → Saturno exigiria que a primeira parada da Horizon abrisse acesa, o que desfaria a abertura no escuro de 09/12; fica registrado como opção.
 
@@ -101,4 +101,4 @@ Depois de uma remontagem, até o mapa voltar à GPU, a nave não é desenhada: o
 - A Terra é física. No desktop os continentes ainda ficam maiores do que no quadro, que mostra meio globo (das Américas à África) num disco do mesmo tamanho; aparecem o Caribe, o norte da América do Sul, o Atlântico e a borda da África. No celular a América do Sul aparece quase inteira, mas o disco é um pouco menor que o do quadro (0,5 contra 0,6 altura de raio) para ela caber na largura.
 - A nave é desenhada em 2D: tem espinha, módulo e chama, mas não o volume nem a luz do quadro. Na Horizon ela segue no desenho simples.
 - O céu em volta do brilho âmbar fica um pouco mais claro que no quadro.
-- A saída para o 06 passa por um instante de preto (ver "Os voos").
+- A saída para o 06 escurece até 0,72, nunca até o preto (ver "Os voos"). A Horizon está sendo refeita em outra PR.

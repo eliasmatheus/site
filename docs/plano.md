@@ -68,6 +68,7 @@ A nova narrativa é a direção. O que não fizer mais sentido do que já foi fe
 - [x] Revisão Astra, quatro bugs graves (12/12/2026): o voo Horizon → The fall é um corte pelo clarão único do palco, sem cartão; a The fall não deforma mais o CRT na volta; na volta à porta só o convite dela fica na tela; sem GPU, a The fall mostra uma vista parada do poço por parada. Ver `docs/cenas/the-fall.md` e `docs/arquitetura.md`.
 - [x] Revisão Astra da #116, três ajustes médios (13/12/2026): no disco do buraco negro o cabeçalho deixa a diferença de cores e põe QUESTS e Work sobre uma base escura discreta, com letras claras estáveis; a primeira frase da Horizon sai quando a panorâmica começa, antes de o crescente de Saturno chegar ao centro; "Every story has a point of no return." ganha um degradê mais fundo no canto inferior esquerdo enquanto está na tela. O degrau no traço do disco fica para a revisão do desenho do disco.
 - [x] Revisão Astra da #121, sobras do cabeçalho (13/12/2026): sob os anéis de Saturno (do corte para a vista de baixo do planeta até a nave sair deles) QUESTS e Work ganham a mesma base escura do disco. A base e as letras claras seguem do disco pelo clarão até a malha de The Fall, sem troca de cor no branco, e a diferença de cores volta só quando a íris do primeiro computador abre, sobre a tela escura. Quem pede a base é cada cena, pelo nome (`src/components/header-view.ts`). Capturas em `docs/screens/header-leftovers/`.
+- [x] A caminhada até a torre e a decolagem (#48, 14/12/2026, plano visual e camadas do Astra): a Start ganhou quatro paradas depois da primeira tela, um gesto e um piloto automático cada, ida e volta pelo progresso: A, a borda (a caminhada de antes, agora sem o véu escuro); B, a trilha (04), com a lente inclinando para baixo e a costa à noite entrando no lugar do platô; C, o embarque (05 sem chama), ele some atrás da moita e a lente fecha na base; D, a decolagem (05). O voo para a Earth departure segue o foguete: a chama vira uma brasa acima das duas camadas e termina no motor da nave, sem preto, sem cartão, sem dois veículos. Sem GPU e com reduced motion, quatro stills por forma exportados da própria composição. Camadas só depois do primeiro gesto na cena, nada na landing. Ver `docs/cenas/start.md` e `docs/cenas/earth-departure.md`. Falta medir num iPhone real.
 
 ### Nova ordem proposta (revisão de direção de arte de 12/12/2026)
 
@@ -81,7 +82,7 @@ Ordem resultante:
 
 ```
 M0 (#26, #28) contínuo, com o registro de ida e volta por transição
-M5 parcial: #48 (lançamento) + #49 + 05 → 05b → 06      prova: seguir o viajante sem ler
+M5 parcial: #48 (lançamento, feito) + #49 + 05 → 05b → 06      prova: seguir o viajante sem ler
 M1 #32 + M2 #34, #35 juntos                              prova de movimento
 M2 #36 (uma fresta) > M3 #38 > #39 com #40
 M4 > M6 > M7 > M8, M6 > M9
