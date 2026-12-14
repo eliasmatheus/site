@@ -31,6 +31,7 @@ jobs:
       lanes: ${{ steps.lanes.outputs.lanes }}
       e2e: ${{ steps.scope.outputs.fast == 'true' || steps.scope.outputs.slow == 'true' }}
       stills: ${{ steps.scope.outputs.stills }}
+      playwright: ${{ steps.playwright.outputs.version }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -70,6 +71,10 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
+      # The stills job's container follows the Playwright this repo installs.
+      - name: Playwright version
+        id: playwright
+        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
       - run: npm run check
       - run: npm test
       - run: npm run build
@@ -200,8 +205,8 @@ jobs:
           retention-days: 7
 
   # The stills against their saved pictures (tests/e2e/stills.spec.ts), in the Docker image the
-  # pictures were made in: same fonts, same rasterizer. Its tag follows @playwright/test's
-  # version (package.json pins it); scripts/stills-update.sh makes the pictures again.
+  # pictures were made in: same fonts, same rasterizer. Its tag is the installed
+  # @playwright/test's version, as in scripts/stills-update.sh, which makes the pictures again.
   stills:
     name: E2E (stills)
     runs-on: ubuntu-latest
@@ -209,7 +214,7 @@ jobs:
     if: needs.check.outputs.stills == 'true'
     timeout-minutes: 20
     container:
-      image: mcr.microsoft.com/playwright:v1.63.0-noble
+      image: mcr.microsoft.com/playwright:v${{ needs.check.outputs.playwright }}-noble
       options: --ipc=host
     env:
       E2E_PREBUILT: '1'
