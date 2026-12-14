@@ -16,6 +16,21 @@ import {
   ORBIT_Q,
   TUNNEL_END,
 } from '../../src/scenes/horizon/beats';
+import { fixedQuality, framesPass, pixelsOff, stays } from './stage';
+
+/** What was set off by the last move (a fade of the copy) has ended, or 3 s have passed. */
+const settled = (page: Page) =>
+  page.evaluate(() =>
+    Promise.race([
+      Promise.all(
+        document
+          .getAnimations()
+          .filter((a) => a.effect?.getComputedTiming().iterations !== Infinity)
+          .map((a) => a.finished.catch(() => undefined)),
+      ),
+      new Promise((r) => setTimeout(r, 3000)),
+    ]),
+  );
 
 const index = SCENES.findIndex((s) => s.id === 'horizon');
 const horizon = SCENES[index];
@@ -292,6 +307,27 @@ test.describe('horizon', () => {
     await expect(html).not.toHaveAttribute('data-bright-view');
     await at(page, LAST_LINE);
     await expect(html).toHaveAttribute('data-bright-view', '');
+  });
+
+  test('with reduced motion the tunnel stands still', async ({ browser }) => {
+    const ctx = await browser.newContext({ reducedMotion: 'reduce' });
+    const page = await ctx.newPage();
+    // Quality held, so what changes is the picture, not its resolution.
+    await fixedQuality(page);
+    await open(page);
+    await at(page, TUNNEL_END);
+    // The tunnel on screen and drawn, the copy's fade over.
+    await stays(page);
+    await expect(scene(page)).toHaveAttribute('data-ready', '');
+    await framesPass(page, 10);
+    await settled(page);
+    const a = await page.screenshot({ animations: 'allow' });
+    await page.waitForTimeout(500);
+    await framesPass(page, 10);
+    const b = await page.screenshot({ animations: 'allow' });
+    // Running, about a third of the screen changed in half a second.
+    expect(await pixelsOff(page, a, b), 'pixels that changed in half a second').toBeLessThan(0.001);
+    await ctx.close();
   });
 
   test('reduced motion never shakes the view', async ({ browser }) => {

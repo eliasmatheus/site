@@ -32,6 +32,7 @@ import { departureFragment, HOLE_FRAGMENT, LAYER_SAMPLERS, UNIFORMS, VERTEX } fr
 import { loadTunnelLayers } from './layers';
 import { createFixedQuality, createQualityControl, FLOOR, type Quality } from './quality';
 import { TEST_HOOKS, testHooks } from '../../testing/hooks';
+import { advanceClocks, startClocks } from './clock';
 import { createStarfield } from './starfield';
 import { drawShip, ringPhase } from '../ship';
 import {
@@ -583,10 +584,9 @@ const horizonScene: SceneController = ({ el, mode }) => {
 
   // ---------- loop ----------
   let last = performance.now();
-  let clock = 0;
-  let diskTime = 0;
-  /** How far the disk's clouds have rushed past the camera, in radii along the orbit. */
-  let flow = 0;
+  /** The shader's clocks (clock.ts); the E2E tests can freeze them (src/testing/hooks.ts). */
+  let clocks = startClocks();
+  const frozen = TEST_HOOKS && testHooks().frozenClock === true;
   let burst = 0;
   const look = { x: 0, y: 0 };
   const operator: Operator = { fw: [0, 0, -1], fov: 0.2, ready: false, shot: 0 };
@@ -612,10 +612,10 @@ const horizonScene: SceneController = ({ el, mode }) => {
     // Moving fast through the wormhole, the sparks rush faster; in the calm they slow away to
     // nothing, and the still sky does not move at all.
     const rush = (1 + f.turbulence * 2) * (1 - f.calm * 0.9) * (1 - f.still);
-    clock += dt * (reduce ? 0.3 : (1 + Math.min(5, Math.abs(speed) * 40)) * rush);
-    diskTime += dt * (reduce ? 0.25 : 1);
-    // Skimming the disk the clouds rush past, faster and faster towards the dive.
-    flow += dt * (reduce ? 0.1 : 0.3 + 2.6 * Math.pow(f.rush, 1.5));
+    // Skimming the disk the clouds rush past, faster and faster towards the dive. With reduced
+    // motion the tunnel stands still at each stop (clock.ts).
+    clocks = advanceClocks(clocks, { dt, reduce, shown, speed, rush, dive: f.rush, frozen });
+    const { clock, disk: diskTime, flow } = clocks;
 
     // In the tunnel the view shakes and bright parts of the universe flash past.
     if (!reduce && f.turbulence > 0.3 && Math.random() < dt * 2.5) burst = 1;

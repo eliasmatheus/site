@@ -17,6 +17,11 @@ export interface TestHooks {
    * every frame then costs about the same, instead of changing as quality goes down and up.
    */
   fixedQuality?: boolean;
+  /**
+   * The Horizon's shader clocks stand still (src/scenes/horizon/clock.ts): with reduced motion
+   * the disk keeps a slowed clock on purpose, and a comparison in pixels needs it held.
+   */
+  frozenClock?: boolean;
 }
 
 /** The hooks this page was given, or none. */
