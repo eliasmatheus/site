@@ -389,10 +389,19 @@ import '@fontsource-variable/fraunces';
     background-color: rgb(5 7 13 / calc(1 - var(--gone)));
   }
 
-  .screen[data-launch]:not([data-caught]) .stills,
+  /*
+   * The stills fade as one picture (their container), never letting what lies under them
+   * through: from A on they cover the plate (the opening shot, the traveller in the dusk) and
+   * the painting's canvas (a frame frozen when it gave its context away), so those two are not
+   * drawn at all there. Only before A, where the stills dissolve over the plate, do they show.
+   */
+  .screen[data-launch]:not([data-caught]) .stills {
+    opacity: calc(1 - var(--gone));
+  }
+
   .screen[data-launch]:not([data-caught]) .plate,
   .screen[data-launch]:not([data-caught]) canvas[data-painted] {
-    opacity: calc(1 - var(--gone));
+    opacity: clamp(0, calc((0.25 - var(--p, 0)) * 10000), 1);
     transition: none;
   }
 

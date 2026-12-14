@@ -24,7 +24,7 @@ import { createGlSlot } from '../gl-slot';
 import { createSettle } from '../settle';
 import { softwareGl } from '../software-gl';
 import { HANDOFF_MS, catchUp } from '../../start/walk';
-import { launchFrame, type Screen } from '../../start/launch';
+import { emberAt, launchFrame, stillNozzle } from '../../start/launch';
 import { EDGE, LIFT } from '../../start/stops';
 import { driveAt } from '../earth/frame';
 
@@ -61,8 +61,16 @@ const startScene: SceneController = ({ el }) => {
     }
     const w = el.clientWidth || innerWidth;
     const h = el.clientHeight || innerHeight;
-    const sc: Screen = { w, h, hero: { feet: [0, 0], h: 1 }, base: [0, 0], below: 0 };
-    const f = launchFrame(LIFT, out, sc, driveAt).ember;
+    // The stills show (no painting, or one not yet caught up): their nozzle is where still D's
+    // crop puts it, not where the live picture would. The painting: its own.
+    const f = el.hasAttribute('data-caught')
+      ? launchFrame(
+          LIFT,
+          out,
+          { w, h, hero: { feet: [0, 0], h: 1 }, base: [0, 0], below: 0 },
+          driveAt,
+        ).ember
+      : emberAt(out, stillNozzle(w, h), driveAt(w, h));
     ember.style.setProperty('--ex', `${f.x.toFixed(1)}px`);
     ember.style.setProperty('--ey', `${f.y.toFixed(1)}px`);
     ember.style.setProperty('--ea', f.a.toFixed(3));
