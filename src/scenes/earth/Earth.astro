@@ -55,8 +55,32 @@ import { earth } from '../../content/earth';
     }
   }
 
+  /*
+   * The ship, a layer of its own over the still (scripts/earth-ship-layer.mjs took it out of the
+   * picture): on the way out it gives way as the renderer's ship does (FADE_OUT in beats.ts,
+   * 0.92 to 0.97 of the progress), so a still that is up through the dissolve never shows it
+   * next to the ringed planet's ship.
+   */
+  .still::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: url('/images/earth/ship-wide.webp') center / auto 100% no-repeat;
+  }
+
+  :global(html.js) .still::after {
+    opacity: calc(1 - clamp(0, (var(--p, 0) - 0.92) / 0.05, 1));
+  }
+
+  @media (max-aspect-ratio: 4 / 5) {
+    .still::after {
+      background-image: url('/images/earth/ship-tall.webp');
+    }
+  }
+
   /* Not fetched until the camera is one scene away (the controller sets data-near). */
-  :global(html.js) .earth:not([data-near]) .still {
+  :global(html.js) .earth:not([data-near]) .still,
+  :global(html.js) .earth:not([data-near]) .still::after {
     background-image: none;
   }
 
