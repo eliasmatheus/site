@@ -356,6 +356,9 @@ import '@fontsource-variable/fraunces';
    * step that leads to it, with the scroll both ways. With reduced motion the steps are cuts
    * (the autopilot jumps), so the stills cut too, over the painting. Nothing is fetched before
    * the visitor's first gesture in the scene (data-launch), and only the shape of screen at hand.
+   * With the painting, they also stand in whenever it cannot draw the step asked for
+   * (data-caught off): while it is built again on the way back from the Earth, or while a
+   * step's layers are still loading. Nothing older (the dusk, the pad without its flame) shows.
    */
   .stills {
     display: none;
@@ -364,12 +367,33 @@ import '@fontsource-variable/fraunces';
     pointer-events: none;
   }
 
-  .screen[data-still][data-launch] .stills {
+  .screen[data-launch]:not([data-caught]) .stills {
     display: block;
   }
 
-  .screen[data-still][data-launch] .still {
+  .screen[data-launch]:not([data-caught]) .still {
     background-image: var(--img);
+  }
+
+  /*
+   * Into orbit (the camera past the scene, --d): the still's jet goes out as the painting's does
+   * (JET_OUT in launch.ts, 0.02 to 0.12 of the flight), while the stage's ember comes up on the
+   * nozzle, so there is one engine light at a time; the picture goes with it, down to the Earth
+   * already lit behind. The painting, when it draws, plays this itself.
+   */
+  .screen {
+    --gone: clamp(0, calc((var(--d, 0) - 0.02) / 0.1), 1);
+  }
+
+  .screen[data-launch]:not([data-caught]) {
+    background-color: rgb(5 7 13 / calc(1 - var(--gone)));
+  }
+
+  .screen[data-launch]:not([data-caught]) .stills,
+  .screen[data-launch]:not([data-caught]) .plate,
+  .screen[data-launch]:not([data-caught]) canvas[data-painted] {
+    opacity: calc(1 - var(--gone));
+    transition: none;
   }
 
   @media (prefers-reduced-motion: reduce) {

@@ -87,6 +87,9 @@ const startScene: SceneController = ({ el }) => {
     el.toggleAttribute('data-walked', walk > 0.25);
     // Past the first gesture the launch's pictures may load (the stills too, in CSS).
     if (progress > 0) el.setAttribute('data-launch', '');
+    // Before the painting draws (built later, or again on the way back), it has caught up only
+    // where the plate stands for it: the first frame and his walk. Past the lip the stills do.
+    if (!screen && !stillForGood) el.toggleAttribute('data-caught', p <= EDGE);
     if (shown < 0) el.style.removeProperty('--walk');
     else el.style.setProperty('--walk', walk.toFixed(4));
     placeEmber();
@@ -118,6 +121,7 @@ const startScene: SceneController = ({ el }) => {
   apply();
   const still = (): void => {
     stillForGood = true;
+    el.removeAttribute('data-caught');
     el.setAttribute('data-still', '');
     release();
   };
