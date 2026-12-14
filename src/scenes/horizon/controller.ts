@@ -9,6 +9,7 @@
  * Two full-screen programs, the departure and the black hole, swap by the scene's progress:
  * each frame runs one of them, never both (shader.ts).
  */
+import { brightView } from '../../components/header-view';
 import { createGlSlot } from '../gl-slot';
 import { createSettle } from '../settle';
 import type { SceneController } from '../registry';
@@ -22,6 +23,8 @@ import {
   UNDER_SHARE,
   CALM_END,
   DESCENT_Q,
+  PAN_END,
+  PLANET_END,
 } from './beats';
 import { beatAt, horizonFrame, instruments, type HorizonFrame } from './frame';
 import { createFlare } from './flare';
@@ -32,6 +35,11 @@ import { createStarfield } from './starfield';
 import { drawShip } from '../ship';
 import { DEFAULT_TITLE, mouthFor, wormAt, wormSpot, type TitleBox } from './worm';
 
+/**
+ * Under the rings: from the hard cut to the view from under the planet until the ship has
+ * flown out past them, the rings' sand runs behind the header (see `bright` below).
+ */
+const UNDER_RINGS = PAN_END + (PLANET_END - PAN_END) * CLOSE_SHARE;
 /** From here to the scene's end the disk runs behind the header (see `bright` below). */
 const DISK_BEHIND_HEADER = atQ((ARRIVE_END + (DESCENT_Q[0] ?? ORBIT_Q)) / 2);
 
@@ -751,9 +759,7 @@ const horizonScene: SceneController = ({ el, mode }) => {
   void document.fonts?.ready.then(measureTitle);
   document.fonts?.addEventListener('loadingdone', measureTitle);
   const alerts = [...el.querySelectorAll<HTMLElement>('[data-alert]')];
-  const bright = (on: boolean): void => {
-    document.documentElement.toggleAttribute('data-bright-view', on);
-  };
+  const bright = (on: boolean): void => brightView('horizon', on);
   if (!glCanvas || !fxCanvas) return {};
 
   const reduce = mode === 'fade';
@@ -1036,12 +1042,17 @@ const horizonScene: SceneController = ({ el, mode }) => {
       if (stillPlanet)
         stillPlanet.style.opacity = p < CALM_END ? (f.planet * f.dawn).toFixed(3) : '';
       hud?.toggleAttribute('data-on', f.fall > 0.02 && f.fall < 0.97);
-      // The tunnel, and the black hole's disk from the way down on, are bright or mid tones
-      // behind the header: it drops its difference blend for plain light text with a shadow
-      // and a dark base under its controls (Horizon.astro, Header.astro). It switches over the
-      // dark sky between "Meet Elias." and the first step down, where both looks are the same.
-      // The landing never sets this.
-      bright((f.inside > 0.2 && f.calm < 0.9) || p >= DISK_BEHIND_HEADER);
+      // Saturn's rings, the tunnel, and the black hole's disk from the way down on, are bright
+      // or mid tones behind the header: it drops its difference blend for plain light text with
+      // a shadow and a dark base under its controls (Header.astro). It switches on at the hard
+      // cut under the rings, off once they have gone, and over the dark sky between "Meet
+      // Elias." and the first step down, where both looks are the same. It stays on into The
+      // fall (header-view.ts).
+      bright(
+        (p >= UNDER_RINGS && p < PLANET_END) ||
+          (f.inside > 0.2 && f.calm < 0.9) ||
+          p >= DISK_BEHIND_HEADER,
+      );
       const ins = instruments(f);
       // Before the fall no alert is up: a cut back from the fall (reduced motion, an anchor)
       // clears them too.
