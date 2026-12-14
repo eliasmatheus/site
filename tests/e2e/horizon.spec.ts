@@ -16,6 +16,7 @@ import {
   ORBIT_Q,
   TUNNEL_END,
 } from '../../src/scenes/horizon/beats';
+import { on, skipOffProject } from './projects';
 import { fixedQuality, framesPass, frozenClock, pixelsOff, stays } from './stage';
 
 /** What was set off by the last move (a fade of the copy) has ended, or 3 s have passed. */
@@ -325,30 +326,41 @@ test.describe('horizon', () => {
     await ctx.close();
   });
 
-  test('with reduced motion and the clocks held, every stop is one picture', async ({
-    browser,
-  }) => {
-    test.setTimeout(180_000);
-    const ctx = await browser.newContext({ reducedMotion: 'reduce' });
-    const page = await ctx.newPage();
-    await fixedQuality(page);
-    await frozenClock(page);
-    await open(page);
-    for (const stop of HORIZON_STOPS) {
-      await at(page, stop);
-      await stays(page);
-      await framesPass(page, 10);
-      await settled(page);
-      const a = await page.screenshot({ animations: 'allow' });
-      await page.waitForTimeout(500);
-      await framesPass(page, 10);
-      const b = await page.screenshot({ animations: 'allow' });
-      expect
-        .soft(await pixelsOff(page, a, b), `stop ${stop}: pixels that changed in half a second`)
-        .toBeLessThan(0.001);
-    }
-    await ctx.close();
-  });
+  // The disk keeps a slowed clock with reduced motion (almost still, a choice): held by the
+  // test hook, each of its stops is one picture. The tunnel's stops are the test above. A small
+  // window, as WebGL is drawn on the CPU here.
+  test(
+    'with reduced motion and the clocks held, every stop at the black hole is one picture',
+    on('chromium-desktop', 'webkit-mobile'),
+    async ({ browser, isMobile }) => {
+      skipOffProject();
+      test.setTimeout(120_000);
+      const ctx = await browser.newContext({
+        reducedMotion: 'reduce',
+        deviceScaleFactor: 1,
+        ...(isMobile
+          ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true }
+          : { viewport: { width: 900, height: 560 } }),
+      });
+      const page = await ctx.newPage();
+      await fixedQuality(page);
+      await frozenClock(page);
+      await open(page);
+      for (const stop of HORIZON_STOPS.filter((q) => q >= DEPARTURE_END)) {
+        await at(page, stop);
+        await stays(page);
+        await settled(page);
+        const a = await page.screenshot({ animations: 'allow' });
+        await page.waitForTimeout(500);
+        await framesPass(page, 10);
+        const b = await page.screenshot({ animations: 'allow' });
+        expect
+          .soft(await pixelsOff(page, a, b), `stop ${stop}: pixels that changed in half a second`)
+          .toBeLessThan(0.001);
+      }
+      await ctx.close();
+    },
+  );
 
   test('reduced motion never shakes the view', async ({ browser }) => {
     const ctx = await browser.newContext({ reducedMotion: 'reduce' });
