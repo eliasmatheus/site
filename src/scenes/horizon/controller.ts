@@ -710,8 +710,7 @@ const horizonScene: SceneController = ({ el, mode }) => {
     const out = smooth(0, 0.32, f.enter);
     const alpha = 1 - smooth(0.16, 0.32, f.enter);
     if (alpha <= 0.01) return;
-    const worm = lay.worm.r > 0 ? lay.worm : undefined;
-    const s = shipAtProgress(Math.min(drawn, MOUTH_AT), w, h, worm);
+    const s = shipAtProgress(Math.min(drawn, MOUTH_AT), w, h);
     const x = w / 2 + s.x * h;
     const y = h / 2 - s.y * h;
     fx.save();

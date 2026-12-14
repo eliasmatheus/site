@@ -617,47 +617,51 @@ export interface ShipMark {
   lit: number;
 }
 
+/** The ship's last mark: after it, the plunge carries it out of the picture (controller.ts). */
+const SHIP_END = SHIP_P[SHIP_P.length - 1] ?? 0.35;
+/**
+ * The span of progress the heading is read over, either way: the path's chord over it, so the
+ * bow follows the way the ship goes on screen and turns smoothly where the path bends at a mark.
+ */
+const HEADING_SPAN = 0.002;
+
+/** Where the ship is on the design screen at progress p (CSS px): center and long diameter. */
+const shipMark = (tall: boolean, p: number): [number, number, number] => {
+  const marks = tall ? SHIP_TALL : SHIP_WIDE;
+  return [0, 1, 2].map((i) =>
+    monotone(
+      SHIP_P,
+      marks.map((m) => m[i] ?? 0),
+      p,
+    ),
+  ) as [number, number, number];
+};
+
 /**
  * Where the ship is at progress p on a w x h screen (CSS px), from the plan's marks. The size
- * scales with the form's smaller factor, never under 16 px or over 32 px across. `to` is where
- * the wormhole is on screen once it shows: from 0.2255 the bow turns to it, the shortest way,
- * and points at it from 0.285 on.
+ * scales with the form's smaller factor, never under 16 px or over 32 px across. The bow points
+ * the way the ship moves on screen, read off its own path (Elias, 14/12/2026): a fixed angle had
+ * it flying sideways, and at the end backwards, under the rings.
  */
-export const shipAtProgress = (
-  p: number,
-  w: number,
-  h: number,
-  to?: { x: number; y: number },
-): ShipMark => {
+export const shipAtProgress = (p: number, w: number, h: number): ShipMark => {
   const aspect = w / Math.max(1, h);
   const tall = isPortrait(aspect);
-  const marks = tall ? SHIP_TALL : SHIP_WIDE;
-  const X = monotone(
-    SHIP_P,
-    marks.map((m) => m[0]),
-    p,
-  );
-  const Y = monotone(
-    SHIP_P,
-    marks.map((m) => m[1]),
-    p,
-  );
-  const D = monotone(
-    SHIP_P,
-    marks.map((m) => m[2]),
-    p,
-  );
+  const [X, Y, D] = shipMark(tall, p);
   const at = toScreen(aspect, X, Y);
   const px = clamp(D * sizeScale(aspect) * h, 16, 32);
-  // Earth's pose at its rest (05b), easing to the pose under the rings by the whole planet.
+  // The heading: the chord of the path round p, on the real screen (x and y scale apart).
+  const q = clamp(p, 0, SHIP_END);
+  const a = toScreen(
+    aspect,
+    ...(shipMark(tall, Math.max(0, q - HEADING_SPAN)).slice(0, 2) as [number, number]),
+  );
+  const b = toScreen(
+    aspect,
+    ...(shipMark(tall, Math.min(SHIP_END, q + HEADING_SPAN)).slice(0, 2) as [number, number]),
+  );
+  // The bow on the screen vector (dx, dy), y down: roll = atan2(dx, -dy).
+  const roll = Math.atan2(b.x - a.x, b.y - a.y);
   const k = ease(clamp(p / SHOT1_P[2], 0, 1));
-  let roll = tall ? mix(1.57, 1.12, k) : mix(-1.45, -1.12, k);
-  if (to && p > UNDER_AT) {
-    // The bow on the screen vector (dx, dy), y down: roll = atan2(dx, -dy).
-    const aim = Math.atan2(to.x - at.x, to.y - at.y);
-    const turn = ease(clamp((p - UNDER_AT) / (0.285 - UNDER_AT), 0, 1));
-    roll += Math.atan2(Math.sin(aim - roll), Math.cos(aim - roll)) * turn;
-  }
   return {
     x: at.x,
     y: at.y,

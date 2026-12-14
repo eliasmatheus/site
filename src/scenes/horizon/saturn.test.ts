@@ -323,24 +323,22 @@ describe('the ship', () => {
     }
   });
 
-  it("starts in the Earth departure's pose and turns its bow to the wormhole the short way", () => {
-    expect(shipAtProgress(0, 1440, 900).roll).toBeCloseTo(-1.45, 6);
-    expect(shipAtProgress(0, 390, 844).roll).toBeCloseTo(1.57, 6);
-    expect(shipAtProgress(0.099, 1440, 900).roll).toBeCloseTo(-1.12, 6);
-    expect(shipAtProgress(0.099, 390, 844).roll).toBeCloseTo(1.12, 6);
-    // The wormhole up and to the right of the ship: the bow points at it by 0.285.
-    const worm = { x: 0.3, y: 0.02 };
-    const at = shipAtProgress(0.285, 1440, 900, worm);
-    const want = Math.atan2(worm.x - at.x, worm.y - at.y);
-    expect(Math.cos(at.roll - want)).toBeCloseTo(1, 6);
-    // On the way, never more than the short way round.
-    let last = shipAtProgress(UNDER_AT, 1440, 900, worm).roll;
-    for (let p = UNDER_AT; p <= 0.285; p += 0.001) {
-      const r = shipAtProgress(p, 1440, 900, worm).roll;
-      expect(Math.abs(r - last)).toBeLessThan(0.2);
-      last = r;
+  it.each(SCREENS)('on $name, points its bow the way it moves on screen, turning smoothly', (s) => {
+    const angle = (a: number): number => (((a * 180) / Math.PI + 540) % 360) - 180;
+    let last: number | null = null;
+    for (let p = 0; p <= 0.35; p += 0.0005) {
+      const d = 0.0002;
+      const a = shipAtProgress(Math.max(0, p - d), s.w, s.h);
+      const b = shipAtProgress(Math.min(0.35, p + d), s.w, s.h);
+      const m = shipAtProgress(p, s.w, s.h);
+      // The way it moves: the path's tangent on screen (y down), roll = atan2(dx, -dy).
+      const tangent = Math.atan2(b.x - a.x, b.y - a.y);
+      expect(Math.abs(angle(m.roll - tangent)), `at ${p.toFixed(4)}`).toBeLessThan(3);
+      // No jump: at most a few degrees per thousandth of progress, the cut included.
+      if (last !== null)
+        expect(Math.abs(angle(m.roll - last)), `at ${p.toFixed(4)}`).toBeLessThan(2.5);
+      last = m.roll;
     }
-    expect(Math.abs(last - shipAtProgress(UNDER_AT, 1440, 900).roll)).toBeLessThanOrEqual(Math.PI);
   });
 
   it("passes into the planet's shadow under the rings, its drive never dimmed", () => {
