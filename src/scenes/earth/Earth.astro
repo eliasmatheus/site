@@ -199,7 +199,8 @@ import { earth } from '../../content/earth';
     /*
      * One line at a time: a line leaves in --out, and the next one only starts once it is gone
      * (its delay is --out), so the two never share the screen, however fast the scroll goes or
-     * turns back. Visibility flips once the fade out is over, and as the fade in starts.
+     * turns back. Visibility flips once the fade out is over, and at once on the way in (the
+     * line waits at opacity 0): a delay there would keep it visible through a hidden layer.
      */
     --out: 0.35s;
     transition:
@@ -215,7 +216,7 @@ import { earth } from '../../content/earth';
     transition:
       opacity 0.6s ease-out var(--out),
       transform 0.6s ease-out var(--out),
-      visibility 0s linear var(--out);
+      visibility 0s;
   }
 
   .kicker {
@@ -272,7 +273,7 @@ import { earth } from '../../content/earth';
     .beat[data-on] {
       transition:
         opacity 0.3s ease-out var(--out),
-        visibility 0s linear var(--out);
+        visibility 0s;
     }
   }
 
