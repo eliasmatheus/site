@@ -1,3 +1,4 @@
+import { HORIZON_STOPS, CALM_END } from './beats';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
@@ -56,5 +57,34 @@ describe('the first-paint stills', () => {
       y: 2 * (s.h / 2 - ship.y * s.h) - at.y,
     };
     expect(await warmth(file, s.w, back, 3)).toBeLessThan(60);
+  });
+});
+
+describe('the fallback edit', () => {
+  it.each(STILLS)('has a different picture at every departure stop ($name)', async ({ name }) => {
+    const pictures = [];
+    for (let i = 0; i < HORIZON_STOPS.indexOf(CALM_END); i++) {
+      const file = i ? 'stop-' + i : 'first-frame';
+      const path = fileURLToPath(
+        new URL(`../../../public/images/horizon/${file}-${name}.webp`, import.meta.url),
+      );
+      const pixels = await sharp(path)
+        .resize(320, 180, { fit: 'fill' })
+        .greyscale()
+        .raw()
+        .toBuffer();
+      expect(
+        pixels.some((value) => value > 40),
+        file,
+      ).toBe(true);
+      for (const other of pictures) {
+        const changed = pixels.reduce(
+          (sum, v, k) => sum + Number(Math.abs(v - (other[k] ?? 0)) > 5),
+          0,
+        );
+        expect(changed, file).toBeGreaterThan(40);
+      }
+      pictures.push(pixels);
+    }
   });
 });

@@ -14,6 +14,7 @@ import {
   LAST_LINE,
   MOUTH_AT,
   ORBIT_Q,
+  PLANET_END,
   TUNNEL_END,
 } from '../../src/scenes/horizon/beats';
 import { fixedQuality, framesPass, pixelsOff, stays } from './stage';
@@ -156,8 +157,19 @@ test.describe('horizon', () => {
     });
     await open(page);
     const still = (name: string) => scene(page).locator(`.still.${name}`);
-    // Out at the wormhole's mouth (08) the ringed planet's still stays up: never an empty frame.
-    await at(page, MOUTH_AT);
+    // The previous still stays up until the new one has decoded, in either direction.
+    const stops = HORIZON_STOPS.slice(0, HORIZON_STOPS.indexOf(MOUTH_AT) + 1);
+    const shape = (page.viewportSize()?.width ?? 0) < 500 ? 'tall' : 'wide';
+    for (const p of [...stops, ...stops.slice(0, -1).reverse()]) {
+      await at(page, p);
+      const i = stops.indexOf(p);
+      const file = i ? 'stop-' + i : 'first-frame';
+      await expect(still('planet')).toHaveCSS(
+        'background-image',
+        new RegExp(file + '-' + shape + '\\.webp'),
+      );
+      await expect(scene(page).locator('[data-no-webgl]')).toBeHidden();
+    }
     await expect(still('planet')).toHaveCSS('opacity', '1');
     await at(page, DEPARTURE_END);
     // The shader tries (and fails) once the visitor shows up. Moving the camera past the
@@ -295,7 +307,7 @@ test.describe('horizon', () => {
     // The view from under the planet, the rings' sand behind the quests and Work.
     await at(page, HORIZON_STOPS[4] ?? 0);
     await expect(html).toHaveAttribute('data-bright-view', '');
-    await at(page, HORIZON_STOPS[5] ?? 0);
+    await at(page, PLANET_END);
     await expect(html).not.toHaveAttribute('data-bright-view');
     // From the last line, through the white and down the lattice, the letters never swap.
     await at(page, LAST_LINE);
