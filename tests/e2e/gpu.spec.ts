@@ -41,6 +41,45 @@ test.describe('with a GPU @gpu', () => {
   test.describe.configure({ timeout: 420_000, retries: 0 });
   test.use({ deviceScaleFactor: 1 });
 
+  test('leaving the coast while it warms up throws nothing', async ({ page, browserName }) => {
+    test.skip(browserName !== 'chromium', 'the CI runner draws WebGL in Chromium');
+    await maskGpu(page);
+    // When the painting gets its WebGL context: its warm-up (textures, then shaders) follows.
+    await page.addInitScript(() => {
+      const get = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, id: string) {
+        // eslint-disable-next-line prefer-rest-params
+        const ctx = get.apply(this, arguments as unknown as Parameters<typeof get>);
+        if (ctx && id.startsWith('webgl') && this.matches('[data-scene="start"] canvas')) {
+          (window as unknown as { startGl?: number }).startGl ??= performance.now();
+        }
+        return ctx;
+      } as typeof get;
+    });
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.setViewportSize({ width: 640, height: 400 });
+    // The visitor goes on at a different moment of the warm-up each time (issue #114 review).
+    for (const wait of [0, 50, 100, 150, 200, 250, 300, 400]) {
+      await page.goto('/journey');
+      await page.mouse.move(200, 200);
+      await page.waitForFunction(() => (window as unknown as { startGl?: number }).startGl, null, {
+        timeout: 60_000,
+      });
+      await page.waitForTimeout(wait);
+      // Straight to the end of the journey: another scene takes the context, the coast goes.
+      await page.evaluate(() => {
+        window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' });
+        window.dispatchEvent(new Event('scroll'));
+      });
+      await expect(page.locator('[data-stage]')).not.toHaveAttribute('data-active', 'start', {
+        timeout: 60_000,
+      });
+      await page.waitForTimeout(600);
+      expect(errors, `gone on ${wait} ms into the warm-up`).toEqual([]);
+    }
+  });
+
   test('The fall projects at its canvas aspect going down, back up and down again', async ({
     page,
     browserName,
