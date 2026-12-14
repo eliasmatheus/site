@@ -320,7 +320,13 @@ void main() {
 
   // 3. The foreground frame, nearest: leaves and grass in the wind.
   vec2 fgImg = toImg(screen, uFront, uFront.w * 1.6);
-  float tree = smoothstep(380.0, 60.0, fgImg.y) * smoothstep(80.0, 500.0, fgImg.x);
+  // On phones the land starts below the sky. Anchor the crown to the viewport
+  // instead, with just the outer branches reaching past the navigation.
+  bool canopy = uTopFade > 0.5 && screen.y < 0.32 * uRes.y;
+  if (canopy) {
+    fgImg = vec2(305.0, 24.0) + (screen - uPar * 1.6) / (0.46 * uPx);
+  }
+  float tree = (1.0 - smoothstep(60.0, 380.0, fgImg.y)) * smoothstep(80.0, 500.0, fgImg.x);
   float grass = smoothstep(900.0, 620.0, fgImg.y) * smoothstep(560.0, 900.0, fgImg.y + 300.0);
   float sway = tree * 3.0 + grass * 2.0;
   fgImg += sway * vec2(
@@ -328,8 +334,16 @@ void main() {
     0.4 * cos(uTime * 1.1 + fgImg.x * 0.017));
   if (inside(fgImg)) {
     vec4 f = texture2D(uFg, tex(fgImg));
-    // On a tall screen the tree would be cut by the painting's top: let it fade first.
-    f *= mix(1.0, smoothstep(480.0, 560.0, fgImg.y), uTopFade);
+    if (fgImg.y < 420.0 && fgImg.x < 900.0) {
+      // Recover leaf edges from the next mip levels, keeping colour premultiplied.
+      vec4 soft = texture2D(uFg, tex(fgImg), 2.0);
+      float alpha = smoothstep(0.10, 0.90, f.a);
+      vec3 pigment = f.rgb / max(f.a, 0.01);
+      vec3 nearby = soft.rgb / max(soft.a, 0.01);
+      f = vec4(clamp(pigment + 0.65 * (pigment - nearby), 0.0, 1.0) * alpha, alpha);
+    }
+    if (canopy) f *= 0.7 * (1.0 - smoothstep(110.0, 250.0, fgImg.y));
+    else if (uTopFade > 0.5) f *= smoothstep(480.0, 560.0, fgImg.y);
     col = col * (1.0 - f.a) + f.rgb;
     heroOut *= 1.0 - f.a;
   }

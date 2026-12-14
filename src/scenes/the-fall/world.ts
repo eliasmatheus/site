@@ -39,6 +39,7 @@ import { createLattice, type Box } from './lattice';
 import { createMemories } from './memories';
 import { COMPUTER, MEMORY_T, memoryAt, pathAt } from './path';
 import { aim, createView } from './view';
+import { TEST_HOOKS } from '../../testing/hooks';
 
 export interface Frame {
   fall: number;
@@ -441,6 +442,8 @@ export function createWorld({ canvas, coarse, still }: Options): World | null {
       const h = canvas.clientHeight;
       if (!w || !h) return;
       view.fit(w, h);
+      // The projection's aspect, for the E2E tests to set against the canvas (tests/e2e/gpu.spec.ts).
+      if (TEST_HOOKS) canvas.dataset['testAspect'] = cam.aspect.toFixed(4);
       const dt = Math.min(0.05, (now - lastNow) / 1000);
       lastNow = now;
       uniforms.uSpeed.value = still ? 0 : speed;
