@@ -68,8 +68,16 @@ import { earth } from '../../content/earth';
     background: url('/images/earth/ship-wide.webp') center / auto 100% no-repeat;
   }
 
+  /*
+   * Coming in, while the launch still shows over this picture, the ship waits: the launch's
+   * flame, far off (the stage's ember), crosses to its drive first, and the ship comes up as it
+   * gets there (--d, the camera's offset from the scene, -1 to 0 in the flight in). One vehicle
+   * on the screen at a time.
+   */
   :global(html.js) .still::after {
-    opacity: calc(1 - clamp(0, (var(--p, 0) - 0.92) / 0.05, 1));
+    opacity: calc(
+      (1 - clamp(0, (var(--p, 0) - 0.92) / 0.05, 1)) * clamp(0, (var(--d, 0) + 0.6) / 0.1, 1)
+    );
   }
 
   @media (max-aspect-ratio: 4 / 5) {
@@ -113,9 +121,10 @@ import { earth } from '../../content/earth';
   }
 
   /*
-   * The dark the launch leaves behind: gone by FADE_IN (beats.ts), straight from the engine's
-   * progress (--p), so it plays with the scroll both ways, over the still and the renderer
-   * alike. On the way out it only dims (to 0.72 from FADE_OUT): the ringed planet's first stop is
+   * No dark on the way in: the launch dissolves straight into the lit Earth, its flame carried
+   * to the ship's drive by the stage's ember (issue #48). On the way out it only dims (to 0.72
+   * from FADE_OUT, beats.ts), straight from the engine's progress (--p), so it plays with the
+   * scroll both ways, over the still and the renderer alike: the ringed planet's first stop is
    * already lit behind it, so the picture never goes fully black between the two. Without JS
    * there is no --p.
    */
@@ -128,10 +137,7 @@ import { earth } from '../../content/earth';
   }
 
   :global(html.js) .dark {
-    opacity: max(
-      calc(1 - clamp(0, var(--p, 0) / 0.12, 1)),
-      calc(0.72 * clamp(0, calc((var(--p, 0) - 0.88) / 0.09), 1))
-    );
+    opacity: calc(0.72 * clamp(0, calc((var(--p, 0) - 0.88) / 0.09), 1));
   }
 
   /*
@@ -177,6 +183,14 @@ import { earth } from '../../content/earth';
     position: absolute;
     inset: 0;
     pointer-events: none;
+  }
+
+  /*
+   * Coming in, the words wait until the ship stands out (LINE_IN, beats.ts): not over the
+   * launch dissolving away.
+   */
+  :global(html.js) .copy {
+    opacity: clamp(0, calc((var(--p, 0.14) - 0.08) / 0.04), 1);
   }
 
   /* The left third: the words, over a soft shade that keeps them readable on any sky. */

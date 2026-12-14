@@ -1,6 +1,6 @@
 import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
-import { ARRIVE, DRIFT, EARTH_STOPS, FADE_IN, FADE_OUT, lineAt, REST } from './beats';
+import { ARRIVE, DRIFT, EARTH_STOPS, FADE_OUT, LINE_IN, lineAt, REST } from './beats';
 import { earthFrame, geo, hit, project, surface } from './frame';
 import { mapFor, MAPS } from './texture';
 
@@ -26,17 +26,23 @@ function disk(p: number, aspect: number) {
 }
 
 describe('beats', () => {
-  it('three calm stops, in order, the dark in the flights only', () => {
+  it('three calm stops, in order, the dark in the flight out only', () => {
     expect(EARTH_STOPS).toEqual([ARRIVE, DRIFT, REST]);
-    expect(FADE_IN).toBeLessThan(ARRIVE);
     expect(FADE_OUT[0]).toBeGreaterThan(REST);
     expect(FADE_OUT[1]).toBeLessThan(1);
   });
 
   it('one line per stop, none at the rest', () => {
     expect(lineAt(ARRIVE)).toBe(0);
+    expect(LINE_IN).toBeLessThan(ARRIVE);
     expect(lineAt(DRIFT)).toBe(1);
     expect(lineAt(REST)).toBe(-1);
+  });
+
+  it('no line while the launch dissolves away, coming in', () => {
+    expect(lineAt(0)).toBe(-1);
+    expect(lineAt(LINE_IN / 2)).toBe(-1);
+    expect(lineAt(LINE_IN)).toBe(0);
   });
 });
 
