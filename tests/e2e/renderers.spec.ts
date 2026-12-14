@@ -4,6 +4,7 @@ import type { StageMode } from '../../src/engine/layers';
 import { createTimeline, scrollFor } from '../../src/engine/timeline';
 import { SCENES } from '../../src/scenes/registry';
 import { on, skipOffProject } from './projects';
+import { fixedQuality } from './stage';
 
 /**
  * One live WebGL renderer at a time (src/engine/renderers.ts). Every WebGL context the page
@@ -128,6 +129,7 @@ test.describe('one live WebGL renderer', () => {
       async ({ page }) => {
         skipOffProject();
         test.setTimeout(180_000);
+        await fixedQuality(page);
         await page.setViewportSize(
           test.info().project.name.includes('mobile')
             ? { width: 390, height: 844 }
