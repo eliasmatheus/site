@@ -13,7 +13,7 @@ import { fixedQuality } from './stage';
  * The test machines draw WebGL on the CPU, and Start and The fall keep a still picture there
  * instead of building their renderers (Horizon builds anyway). Locally the GPU's name is masked
  * so they all build. On CI it is not: three.js scenes built on the CPU of a shared runner
- * starve the timing tests beside them.
+ * starve the timing tests beside them. The nightly GPU job masks it on CI too (E2E_GPU=1).
  */
 const track = (mask: boolean): void => {
   const contexts: {
@@ -116,7 +116,8 @@ const HEAVY = ['chromium-desktop', 'chromium-mobile'];
 
 test.describe('one live WebGL renderer', () => {
   test.beforeEach(async ({ page }) => {
-    await page.addInitScript(track, !process.env['CI']);
+    // The nightly GPU job (E2E_GPU=1) masks it on CI too: every scene builds there.
+    await page.addInitScript(track, !process.env['CI'] || process.env['E2E_GPU'] === '1');
   });
   test.use({ deviceScaleFactor: 1 });
 
@@ -125,10 +126,12 @@ test.describe('one live WebGL renderer', () => {
     test.describe.configure({ retries: 0 });
     test(
       'down the whole journey and back up, never more than one, never off screen @slow',
-      on(...HEAVY),
+      // Also in the nightly GPU job (tests/e2e/gpu.spec.ts), where every scene builds.
+      { tag: [...on(...HEAVY).tag, '@gpu'] },
       async ({ page }) => {
         skipOffProject();
-        test.setTimeout(180_000);
+        // With every scene built on a runner's CPU (the GPU job), each one takes a while.
+        test.setTimeout(process.env['E2E_GPU'] === '1' ? 900_000 : 180_000);
         await fixedQuality(page);
         await page.setViewportSize(
           test.info().project.name.includes('mobile')
