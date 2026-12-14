@@ -14,10 +14,15 @@ import { createSkyLife } from '../lab/earth/skylife';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { HANDOFF_MS, walkPose } from './walk';
 import { createLedge } from './ledge';
+import { FRONT, HERO_EXT } from './front';
+import { launchFrame, shotFor, type DriveAt, type LaunchFrame, type Screen } from './launch';
+import { BOARD, EDGE, LIFT } from './stops';
 
 /** The painting's size, in its own pixels. */
 const IW = 1672;
 const IH = 941;
+/** Where the plateau's launch base stands in the painting (y, px): the seam is anchored on it. */
+const BASE_Y = 640;
 
 /** A point in the painting (its pixels): x, y, blink phase (or -1 for a steady lamp), size. */
 type Light = [number, number, number, number];
@@ -152,14 +157,10 @@ const SILHOUETTE = params.has('silhouette');
 
 const FRAGMENT = (lights: number): string => `
 precision highp float;
-uniform sampler2D uBg, uHero, uFg, uMasks, uStars, uHero3D, uWater, uFoam, uFlow;
+uniform sampler2D uBg, uMasks, uStars, uWater, uFoam, uFlow;
 uniform float uSea;
-uniform float uUse3D, uHeroExp, uPaint, uOnlyHero;
-uniform vec2 uHeroRes;
-uniform vec2 uFeet;
 uniform vec2 uRes;
 uniform vec4 uLand;   // offset x, offset y, scale, depth (device px, y down)
-uniform vec4 uFront;  // the same, for the traveller and the foreground
 uniform vec2 uPar;    // parallax, device px at depth 1
 uniform float uTime, uPx, uTopFade;
 uniform vec4 uLights[${lights}];
@@ -275,83 +276,6 @@ void main() {
   float tw = 0.65 + 0.7 * n2(gl_FragCoord.xy * 0.35 + vec2(uTime * 2.3, uTime * 1.7));
   col += pow(clamp(stars, 0.0, 1.0), vec3(1.0 / 2.2)) * starMask * tw;
 
-  // 2. The traveller (what he adds, premultiplied, kept for ?silhouette).
-  vec4 heroOut = vec4(0.0);
-  vec2 heroImg = toImg(screen, uFront, uFront.w);
-  if (uUse3D > 0.5) {
-    // Rendered in the painting's own frame: linear light, filmic curve, then sRGB.
-    if (inside(heroImg)) {
-      vec4 h = texture2D(uHero3D, tex(heroImg));
-      if (h.a > 0.001) {
-        // Painted like the rest: a small Kuwahara (each pixel takes the calmest corner).
-        vec2 px = 1.0 / uHeroRes;
-        vec2 uv = tex(heroImg);
-        vec4 best = h; float minVar = 1e9;
-        for (int k = 0; k < 4; k++) {
-          vec2 dir = vec2(k == 1 || k == 3 ? 1.0 : -1.0, k >= 2 ? 1.0 : -1.0);
-          vec4 m = vec4(0.0); vec3 s2 = vec3(0.0);
-          for (int j = 0; j <= 2; j++) for (int i = 0; i <= 2; i++) {
-            vec4 c = texture2D(uHero3D, uv + vec2(float(i), float(j)) * dir * px * uPaint);
-            m += c; s2 += c.rgb * c.rgb;
-          }
-          m /= 9.0; s2 /= 9.0;
-          vec3 v = abs(s2 - m.rgb * m.rgb);
-          float var = v.r + v.g + v.b;
-          if (var < minVar) { minVar = var; best = m; }
-        }
-        h = best;
-        vec3 c = h.rgb / max(h.a, 1e-3) * uHeroExp;
-        c = clamp((c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14), 0.0, 1.0);
-        c = pow(c, vec3(1.0 / 2.2));
-        // Into the painting's air: warmer, the blacks lifted a little towards the dusk.
-        c = c * vec3(1.0, 0.93, 0.86) + vec3(0.035, 0.025, 0.04) * (1.0 - c);
-        col = col * (1.0 - h.a) + c * h.a;
-        heroOut = vec4(c * h.a, h.a);
-      }
-    }
-  } else {
-    // The painted one, breathing (the chest rises: a stretch up from the feet).
-    heroImg = uFeet + (heroImg - uFeet) / vec2(1.0, 1.0 + 0.0035 * sin(uTime * 1.5));
-    if (inside(heroImg)) {
-      vec4 h = texture2D(uHero, tex(heroImg));
-      col = col * (1.0 - h.a) + h.rgb;
-    }
-  }
-
-  // 3. The foreground frame, nearest: leaves and grass in the wind.
-  vec2 fgImg = toImg(screen, uFront, uFront.w * 1.6);
-  // On phones the land starts below the sky. Anchor the crown to the viewport
-  // instead, with just the outer branches reaching past the navigation.
-  bool canopy = uTopFade > 0.5 && screen.y < 0.32 * uRes.y;
-  if (canopy) {
-    fgImg = vec2(305.0, 24.0) + (screen - uPar * 1.6) / (0.46 * uPx);
-  }
-  float tree = (1.0 - smoothstep(60.0, 380.0, fgImg.y)) * smoothstep(80.0, 500.0, fgImg.x);
-  float grass = smoothstep(900.0, 620.0, fgImg.y) * smoothstep(560.0, 900.0, fgImg.y + 300.0);
-  float sway = tree * 3.0 + grass * 2.0;
-  fgImg += sway * vec2(
-    sin(uTime * 1.3 + fgImg.y * 0.02 + fgImg.x * 0.011) + 0.5 * sin(uTime * 2.9 + fgImg.x * 0.05),
-    0.4 * cos(uTime * 1.1 + fgImg.x * 0.017));
-  if (inside(fgImg)) {
-    vec4 f = texture2D(uFg, tex(fgImg));
-    if (fgImg.y < 420.0 && fgImg.x < 900.0) {
-      // Recover leaf edges from the next mip levels, keeping colour premultiplied.
-      vec4 soft = texture2D(uFg, tex(fgImg), 2.0);
-      float alpha = smoothstep(0.10, 0.90, f.a);
-      vec3 pigment = f.rgb / max(f.a, 0.01);
-      vec3 nearby = soft.rgb / max(soft.a, 0.01);
-      f = vec4(clamp(pigment + 0.65 * (pigment - nearby), 0.0, 1.0) * alpha, alpha);
-    }
-    if (canopy) f *= 0.7 * (1.0 - smoothstep(110.0, 250.0, fgImg.y));
-    else if (uTopFade > 0.5) f *= smoothstep(480.0, 560.0, fgImg.y);
-    col = col * (1.0 - f.a) + f.rgb;
-    heroOut *= 1.0 - f.a;
-  }
-  if (uOnlyHero > 0.5) {
-    gl_FragColor = heroOut;
-    return;
-  }
-
   // Finish: a soft vignette and a fine grain.
   vec2 c = gl_FragCoord.xy / uRes - 0.5;
   col *= mix(1.0, 0.7, smoothstep(0.3, 0.85, length(c * vec2(uRes.x / uRes.y, 1.0)) / max(uRes.x / uRes.y, 1.0) * 1.3));
@@ -370,10 +294,13 @@ export interface StartScreen {
    */
   destroy(freeze: (drew: boolean) => void): void;
   /**
-   * Where he is on his walk to the tower, 0 (on his spot) to 1 (at the lip, facing the launch
-   * base): the scene's progress to its second stop, so the walk plays back on the way up too.
+   * The scene's progress, 0 to 1 (src/start/stops.ts: his walk to the lip, the path, the base,
+   * the lift-off) and, at 1, how far into the flight out to the Earth (`out`, 0 to 1). The same
+   * point shows the same picture going down or back up. Past the lip the new layers are fetched
+   * (the path and the coast first, then the ignition); until a step's layers are decoded the
+   * picture holds the last one it can draw.
    */
-  walk(p: number): void;
+  at(p: number, out: number): void;
 }
 
 /**
@@ -381,11 +308,15 @@ export interface StartScreen {
  * the screen is still its words and its two ways in: the canvas goes, and this returns null.
  * `onFirstFrame` runs once the first frame is up.
  */
-export function mountStart(root: HTMLElement, onFirstFrame?: () => void): StartScreen | null {
+export function mountStart(
+  root: HTMLElement,
+  drive: DriveAt,
+  onFirstFrame?: () => void,
+): StartScreen | null {
   const canvas = root.querySelector<HTMLCanvasElement>('[data-painted]');
   if (!canvas) return null;
   try {
-    return start(root, canvas, onFirstFrame);
+    return start(root, canvas, drive, onFirstFrame);
   } catch {
     canvas.remove();
     return null;
@@ -395,6 +326,7 @@ export function mountStart(root: HTMLElement, onFirstFrame?: () => void): StartS
 function start(
   root: HTMLElement,
   canvas: HTMLCanvasElement,
+  drive: DriveAt,
   onFirstFrame?: () => void,
 ): StartScreen {
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -489,6 +421,28 @@ function start(
     uOnlyHero: { value: SILHOUETTE ? 1 : 0 },
     uHeroRes: { value: hero3D.size },
     uFeet: { value: new THREE.Vector2(P.heroX, IH) },
+    // The launch (src/start/front.ts), off until the visitor walks past the lip.
+    uCoast: { value: new THREE.Texture() },
+    uPath: { value: new THREE.Texture() },
+    uPad: { value: new THREE.Texture() },
+    uRocket: { value: new THREE.Texture() },
+    uLight: { value: new THREE.Texture() },
+    uSteamB: { value: new THREE.Texture() },
+    uSteamF: { value: new THREE.Texture() },
+    uCoastP: { value: new THREE.Vector4() },
+    uPathP: { value: new THREE.Vector4() },
+    uPadP: { value: new THREE.Vector4() },
+    uCoastSize: { value: new THREE.Vector2(1, 1) },
+    uPathSize: { value: new THREE.Vector2(1, 1) },
+    uWarm: { value: 0 },
+    uBush: { value: -1 },
+    uFgA: { value: 1 },
+    uFgShift: { value: new THREE.Vector2() },
+    uLaunchOn: { value: 0 },
+    uHeroT: { value: new THREE.Vector4() },
+    uHeroK: { value: new THREE.Vector2(1, 1) },
+    uRocketP: { value: new THREE.Vector4() },
+    uIgn: { value: new THREE.Vector4() },
   };
   const quad = new THREE.Mesh(
     new THREE.PlaneGeometry(2, 2),
@@ -503,6 +457,88 @@ function start(
   quad.frustumCulled = false;
   const scene = new THREE.Scene();
   scene.add(quad);
+  // The front pass, over the plateau: premultiplied, so the plateau shows where it draws nothing.
+  const frontQuad = new THREE.Mesh(
+    new THREE.PlaneGeometry(2, 2),
+    new THREE.ShaderMaterial({
+      vertexShader: 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }',
+      fragmentShader: FRONT(IW, IH),
+      uniforms,
+      depthTest: false,
+      depthWrite: false,
+      transparent: true,
+      blending: THREE.CustomBlending,
+      blendSrc: THREE.OneFactor,
+      blendDst: THREE.OneMinusSrcAlphaFactor,
+    }),
+  );
+  frontQuad.frustumCulled = false;
+  const frontScene = new THREE.Scene();
+  frontScene.add(frontQuad);
+
+  // The launch's layers (Astra's, 14/12/2026): only the shape of screen at hand, and only once
+  // the visitor has walked to the lip; the path and the coast first, then the ignition.
+  const launch = { asked: false, shape: '', path: false, fire: false };
+  const launchTex = (name: string, onLoad: () => void): THREE.Texture => {
+    const t = loader.load(`/models/start/launch/${name}.webp`, () => {
+      // Upload it now, while the picture still holds the last step it can draw.
+      renderer.initTexture(t);
+      onLoad();
+    });
+    t.colorSpace = THREE.NoColorSpace;
+    t.premultiplyAlpha = true;
+    t.anisotropy = 4;
+    // The light atlas: soft gradients side by side, read without mips so no cell bleeds.
+    if (name === 'light') {
+      t.generateMipmaps = false;
+      t.minFilter = THREE.LinearFilter;
+    }
+    return t;
+  };
+  const askLaunch = (): void => {
+    const shape = tallShape ? 'tall' : 'wide';
+    if (launch.asked && launch.shape === shape) return;
+    launch.asked = true;
+    launch.shape = shape;
+    launch.path = launch.fire = false;
+    const first = [`coast-${shape}`, `path-${shape}`, 'pad', 'rocket'];
+    let left = first.length;
+    const [coast, path, pad, rocket] = first.map((n) =>
+      launchTex(n, () => {
+        if (--left > 0 || launch.shape !== shape) return;
+        uniforms.uCoast.value = coast as THREE.Texture;
+        uniforms.uPath.value = path as THREE.Texture;
+        uniforms.uPad.value = pad as THREE.Texture;
+        uniforms.uRocket.value = rocket as THREE.Texture;
+        launch.path = true;
+        dirty = true;
+        kick();
+        let more = 3;
+        const fire = ['light', 'steam-back', 'steam-front'].map((n) =>
+          launchTex(n, () => {
+            if (--more > 0 || launch.shape !== shape) return;
+            [uniforms.uLight.value, uniforms.uSteamB.value, uniforms.uSteamF.value] = fire as [
+              THREE.Texture,
+              THREE.Texture,
+              THREE.Texture,
+            ];
+            launch.fire = true;
+            dirty = true;
+            kick();
+          }),
+        );
+      }),
+    );
+  };
+  /** Where the scene is (stops.ts) and how far into the flight out, as last set. */
+  let progress = 0;
+  let outward = 0;
+  /** A new step's layers came in: draw it even if the progress has not moved. */
+  let dirty = false;
+  let tallShape = false;
+  /** The screen as launch.ts reads it, in device px, set on each resize. */
+  const geom: Screen = { w: 1, h: 1, hero: { feet: [0, 0], h: 1 }, base: [0, 0], below: 0 };
+  const landBase = new THREE.Vector4();
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 
   /** Depth of the nearest layer, in device px of parallax at full tilt. */
@@ -539,6 +575,22 @@ function start(
       uniforms.uTopFade.value = 1;
       hero3D.setScale(s);
     }
+    landBase.copy(uniforms.uLand.value);
+    // The painted plateau's launch base on the screen, and how far the painting reaches below it.
+    const l = uniforms.uLand.value;
+    geom.w = W;
+    geom.h = H;
+    geom.base = [l.x + P.baseX * l.z, l.y + BASE_Y * l.z];
+    geom.below = l.y + IH * l.z - H;
+    const sh = shotFor(w / h);
+    uniforms.uCoastSize.value.set(sh.coast.w, sh.coast.h);
+    uniforms.uPathSize.value.set(sh.path.w, sh.path.h);
+    if (tall !== tallShape) {
+      tallShape = tall;
+      // Another shape of screen (a tablet turned): its own layers, once they are wanted.
+      if (launch.asked) askLaunch();
+    }
+    dirty = true;
   };
   resize();
   addEventListener('resize', resize, { signal });
@@ -667,6 +719,7 @@ function start(
       .add(still || reduced ? new THREE.Vector2() : drift)
       .multiplyScalar(reach * parallax * k);
     uniforms.uTime.value = reduced ? 4 : t;
+    const f = compose();
     skyLife.update(reduced ? 4 : t, skyCamera);
     sky.follow(skyCamera);
     if (HERO_3D) {
@@ -674,16 +727,70 @@ function start(
       hero3D.setSpin(turn.angle);
       hero3D.render(reduced ? 4 : t, eased, k);
     }
-    renderer.setRenderTarget(skyTarget);
-    renderer.setClearColor(0x000000, 1);
-    renderer.clear();
-    renderer.render(skyScene, skyCamera);
+    // The plateau, while any of it shows: once the coast covers it, only the front pass draws.
+    const plateau = !SILHOUETTE && !(uniforms.uLaunchOn.value > 0.5 && f.coast.a >= 0.999);
+    if (plateau) {
+      renderer.setRenderTarget(skyTarget);
+      renderer.setClearColor(0x000000, 1);
+      renderer.clear();
+      renderer.render(skyScene, skyCamera);
+    }
     renderer.setRenderTarget(null);
-    renderer.render(scene, camera);
+    renderer.setClearColor(0x000000, SILHOUETTE ? 0 : 1);
+    if (plateau) renderer.render(scene, camera);
+    else renderer.clear();
+    renderer.autoClear = false;
+    renderer.render(frontScene, camera);
+    renderer.autoClear = true;
+  };
+  /**
+   * The launch at the progress as set (launch.ts), into the uniforms. Until a step's layers are
+   * decoded the picture holds the last step it can draw (the lip, then boarding).
+   */
+  const compose = (): LaunchFrame => {
+    if (progress > 0 && !SILHOUETTE) askLaunch();
+    const cap = !launch.path ? EDGE : !launch.fire ? BOARD : LIFT;
+    const p = Math.min(progress, cap);
+    const out = p >= LIFT ? outward : 0;
+    const a = hero3D.anchor();
+    const fr = uniforms.uFront.value;
+    geom.hero = {
+      feet: [fr.x + a.feet[0] * fr.z, fr.y + a.feet[1] * fr.z],
+      h: Math.max(1, a.h * fr.z),
+    };
+    const sh = shotFor(geom.w / geom.h);
+    const f = launchFrame(p, out, geom, drive, sh);
+    hero3D.setLaunch(f.walk, f.further, f.stride, f.ledge);
+    const on = launch.path && p > EDGE ? 1 : 0;
+    uniforms.uLaunchOn.value = on;
+    uniforms.uLand.value.set(
+      landBase.x + f.plate.dx,
+      landBase.y + f.plate.dy,
+      landBase.z,
+      landBase.w,
+    );
+    uniforms.uFgShift.value.set(f.plate.dx, f.plate.dy);
+    uniforms.uFgA.value = f.fg;
+    uniforms.uCoastP.value.set(f.coast.x, f.coast.y, f.coast.s, on * f.coast.a);
+    uniforms.uPathP.value.set(f.path.x, f.path.y, f.path.s, on * f.path.a);
+    uniforms.uPadP.value.set(f.pad.x, f.pad.y, f.pad.s, on * f.pad.a);
+    uniforms.uRocketP.value.set(f.rocket.x, f.rocket.engine, f.rocket.h, on * f.rocket.a);
+    const fire = launch.fire ? on : 0;
+    uniforms.uIgn.value.set(f.ignite * fire, f.steam * fire, f.reflect * fire, f.lift);
+    uniforms.uWarm.value = f.warm;
+    uniforms.uBush.value = f.bush;
+    uniforms.uHeroT.value.set(geom.hero.feet[0], geom.hero.feet[1], f.hero.feet[0], f.hero.feet[1]);
+    uniforms.uHeroK.value.set(f.hero.k, f.hero.a);
+    return f;
+  };
+  /** A picture that only moves with the scroll (a slow machine, ?still): one frame per change. */
+  const kick = (): void => {
+    if (dirty && loaded && visible && !disposed && !raf) raf = requestAnimationFrame(frame);
   };
   const frame = (): void => {
     raf = 0;
     if (!visible || disposed) return;
+    dirty = false;
     paint();
     const now = performance.now();
     // Only back-to-back frames count, not the gap while the layer was hidden. The median, so a
@@ -746,8 +853,11 @@ function start(
       renderer.dispose();
       renderer.forceContextLoss();
     },
-    walk(p) {
-      hero3D.setWalk(p);
+    at(p, out) {
+      if (p !== progress || out !== outward) dirty = true;
+      progress = Math.min(1, Math.max(0, p));
+      outward = Math.min(1, Math.max(0, out));
+      kick();
     },
   };
 }
@@ -761,13 +871,27 @@ function start(
 function createHero3D(renderer: THREE.WebGLRenderer) {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(30, IW / IH, 0.1, 100);
+  // The painting's frame, longer at the bottom: his feet are below it, and past the lip, once he
+  // is small on the path, all of him shows (front.ts, HERO_EXT).
+  camera.setViewOffset(IW, IH, 0, 0, IW, IH * HERO_EXT);
   const target = new THREE.WebGLRenderTarget(2, 2, { type: THREE.HalfFloatType, samples: 4 });
   const size = new THREE.Vector2(2, 2);
   const pivot = new THREE.Group();
-  /** The walk to the tower, 0 to 1 (the scene's progress), and the spot he walks from. */
+  /** The walk to the tower, 0 to 1 (walk.ts), and the spot he walks from. */
   let walkP = 0;
   let homeX = 0;
   let homeZ = 0;
+  /** Past the lip: metres walked on (his clip only), his clip's weight, the ledge's opacity. */
+  let further = 0;
+  let onward = 0;
+  let ledgeA = 1;
+  /** His hips' x in the model, the ground's height and his own (world units), once fitted. */
+  let hipX = 0;
+  let groundY = 0;
+  let tallM = 1.8;
+  /** Where he stands at the lip, in the painting's px (his feet, his height). */
+  const anchorAt = { feet: [P.heroX, 1190] as [number, number], h: 1005 };
+  const probe = new THREE.Vector3();
   /** The walk has taken over his clips (the idle ones wait until he is back on his spot). */
   let walkOn = false;
   scene.add(pivot);
@@ -872,7 +996,7 @@ function createHero3D(renderer: THREE.WebGLRenderer) {
     size,
     setScale(s: number): void {
       const k = Math.min(s, 2600 / IW);
-      size.set(Math.round(IW * k), Math.round(IH * k));
+      size.set(Math.round(IW * k), Math.round(IH * HERO_EXT * k));
       target.setSize(size.x, size.y);
     },
     load(plate: THREE.Texture, done: () => void): void {
@@ -931,6 +1055,18 @@ function createHero3D(renderer: THREE.WebGLRenderer) {
         pivot.position.set(x - cx, feet * dt - box.min.y, -d);
         homeX = pivot.position.x;
         homeZ = pivot.position.z;
+        hipX = cx;
+        groundY = feet * dt;
+        tallM = h;
+        // Where he stands at the lip, his back to us: the painting's px (the extended frame's).
+        const end = walkPose(1, num('ry', 0.85));
+        const toImg = (y: number): [number, number] => {
+          probe.set(homeX + hipX + end.dx, y, homeZ + end.dz).project(camera);
+          return [((probe.x + 1) / 2) * IW, ((1 - probe.y) / 2) * IH * HERO_EXT];
+        };
+        const foot = toImg(groundY);
+        anchorAt.feet = foot;
+        anchorAt.h = foot[1] - (toImg(groundY + tallM)[1] ?? 0);
         // Light from the painting's Sun: behind him, a little right, low; the fill from the
         // camera's side, high on the left; a warm bounce from the rock under him.
         const at = new THREE.Vector3(x, feet * dt + h * 0.6, -d);
@@ -971,9 +1107,20 @@ function createHero3D(renderer: THREE.WebGLRenderer) {
         withEnv();
       });
     },
-    /** Where he is on the walk to the tower, 0 to 1 (see StartScreen.walk). */
-    setWalk(p: number): void {
-      walkP = Math.min(1, Math.max(0, p));
+    /**
+     * Where he is: his walk to the lip (0 to 1, walk.ts), then the metres he walks on down the
+     * path (only his clip: the front pass moves him), his clip's weight there, and how much of
+     * the ledge under him shows (launch.ts).
+     */
+    setLaunch(walk: number, more: number, stride: number, ledge: number): void {
+      walkP = Math.min(1, Math.max(0, walk));
+      further = more;
+      onward = stride;
+      ledgeA = ledge;
+    },
+    /** Where he stands at the lip, in the painting's px: his feet and his height. */
+    anchor(): { feet: readonly [number, number]; h: number } {
+      return anchorAt;
     },
     get walking(): boolean {
       return walkP > 0;
@@ -1002,7 +1149,7 @@ function createHero3D(renderer: THREE.WebGLRenderer) {
         model3.rotation.y = pose.ry;
         pivot.position.x = homeX + pose.dx;
         pivot.position.z = homeZ + pose.dz;
-        stride(pose.dist, walkP > 0 ? pose.stride : -1);
+        stride(pose.dist + further, walkP > 0 ? Math.max(pose.stride, onward) : -1);
       }
       if (head && headRest) head.quaternion.copy(headRest);
       // A still frame is set by time; a live one runs, so clips can cross-fade.
@@ -1027,8 +1174,9 @@ function createHero3D(renderer: THREE.WebGLRenderer) {
       renderer.setClearColor(0x000000, 0);
       renderer.clear();
       renderer.render(scene, camera);
-      if (ground) {
+      if (ground && ledgeA > 0.001) {
         ground.update(t);
+        ground.fade(ledgeA);
         renderer.autoClear = false;
         renderer.render(ground.scene, camera);
         renderer.autoClear = true;
