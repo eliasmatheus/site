@@ -22,6 +22,12 @@ Três paradas, um gesto cada:
 2. `DRIFT` (0,5): a nave se afasta, a Terra recua. "It gets small fast."
 3. `REST` (0,86): o repouso, sem texto. A Terra menor (cerca de 0,86 do tamanho), a nave pequena no escuro.
 
+### Uma frase por vez (issue #111, 14/12/2026)
+
+As duas frases ocupam o mesmo lugar e antes trocavam num crossfade de 0,7 s: por um instante uma ficava em cima da outra (revisão de 12/12, desktop aos 14,5 s). Agora a frase que sai some em 0,35 s (`--out` em `Earth.astro`) e a que entra só começa depois desse tempo (o atraso da transição é o próprio `--out`). Como toda saída leva no máximo `--out` e toda entrada espera `--out`, as duas nunca dividem a tela, em qualquer velocidade de rolagem, indo ou voltando, mesmo quando a rolagem muda de sentido no meio da troca. Com reduced motion vale o mesmo, mais curto (0,2 s de saída, 0,3 s de entrada). O repouso continua sem legenda.
+
+`tests/e2e/earth.spec.ts` varre a cena inteira, da parada anterior à seguinte, para baixo e para cima, rápido (dois quadros por passo) e devagar (um passo a cada 0,25 s, no meio das trocas), com e sem reduced motion, nos quatro projetos, e conta a cada quadro quantas frases aparecem (opacidade acima de 1%): nunca mais de uma, e cada uma chega a aparecer inteira.
+
 ### Os voos: uma dissolução em tela cheia, pelo preto (revisão da PR #107, 12/12/2026)
 
 Antes, os voos para dentro e para fora da cena eram os da engine: a camada voava em profundidade como um cartão de cantos arredondados sobre a vinheta do palco. Na entrada, a Terra acesa aparecia como cartão com o título do Start por cima; na saída, o escuro do CSS só chegava perto do fim, e a Horizon surgia como um cartão flutuante com o título. Parecia uma página rolando.
@@ -47,7 +53,18 @@ A Terra é uma esfera de raio 1 em eixos geográficos. A câmera fica sobre um p
 - Celular: sobre 24° S, 57° W, a 7 raios, norte para cima, disco de 0,5 altura de raio com o centro abaixo da tela. A América do Sul aparece quase inteira (Caracas, Recife, Lima e o Rio na tela, testado), com o Caribe junto ao limbo.
 - Alcântara: fica na boca da baía de São Marcos, com o continente a oeste e o mar aberto a leste. Com o norte para cima, oeste é esquerda e leste é direita. O teste lê o próprio mapa (um ponto de terra a oeste, um de mar a leste) e exige que, na tela, o mar fique à direita da terra e que essa separação seja principalmente horizontal (mais que o dobro da vertical), em todas as paradas. Na versão anterior a costa aparecia com o mar em cima e a terra embaixo, e o teste aceitava isso.
 - O recuo é a câmera subindo (4 → 4,64 e 7 → 8,14 raios), a uma taxa constante por beat, inclusive nos voos.
-- O Sol fica parado no mundo, vindo de perto da câmera, de cima e da direita: a face quase toda de dia, como no quadro (antes, uma faixa escura larga cobria o terço esquerdo do disco e a terra ao lado ficava bege). O brilho âmbar fica no limbo em cima à direita (`glowAt`, 72° no desktop e 58° no celular): direção de arte, não de física, curto e quente, sem risco anamórfico (que é do 06).
+- O Sol fica parado no mundo, de cima e da direita, um pouco de trás da câmera. O brilho âmbar fica no limbo em cima à direita (`glowAt`, 72° no desktop e 58° no celular): direção de arte, não de física, curto e quente, sem risco anamórfico (que é do 06).
+
+### O lado noturno (issue #111, 14/12/2026)
+
+Na revisão de 12 e 13/12 as nuvens muito brancas e o continente claro tiravam a noite do quadro, e as nuvens chamavam mais atenção que a nave. Agora:
+
+- **O Sol vem mais de lado** (`frame.ts`: `fw` de −0,67 para −0,32, `rt` 0,7, `up` 0,55): o terminador entra pelo limbo de baixo à esquerda no desktop, como no quadro, sem a faixa larga escura da primeira versão. A face do meio continua de dia.
+- **A face escurece longe do brilho** (`shader.ts`, `NIGHT` e `DUSK`): quanto mais longe da direção do brilho âmbar, mais a face afunda no escuro, até 0,3 da luz. Também é direção de arte. A névoa azul do limbo, o reflexo no mar e o leve azul do lado do dia seguem o mesmo fator, então o limbo de baixo à esquerda não acende.
+- **Nuvens cinza-claras, não brancas** (`CLOUD` de 0,82 para 0,5 e cobertura de 0,72 para 0,62); exposição da face de 1,25 para 1,05; o brilho do Sol no mar mais contido (o ponto branco perto de Recife no celular sumiu).
+- **O limbo é a luz mais forte:** o aro azul fica fraco do lado da noite e forte perto do brilho, e o brilho âmbar no limbo ficou mais intenso (3,2 → 4,2 no núcleo).
+
+No celular a América do Sul continua inteira e de dia; o Pacífico, embaixo à esquerda, escurece. Risco anotado na issue: nuvens mais escuras podem ficar barrentas em celular com brilho baixo; conferir no iPhone (#28).
 
 ## Camadas
 
@@ -77,7 +94,7 @@ Carga: só quando o renderer é construído, o que exige a jornada e a cena na t
 
 ## Still e fallback
 
-`public/images/earth/first-frame-wide.webp` (58 KB) e `-tall.webp` (44 KB): o próprio primeiro quadro do renderer, salvo, com a nave numa camada à parte (`ship-wide.webp` e `ship-tall.webp`, de `scripts/earth-ship-layer.mjs`), que some de 0,92 a 0,97 do progresso como a nave do canvas. É o que aparece antes do renderer, sem WebGL, com WebGL por CPU e sem JS. Com JS, a imagem só é pedida quando a câmera chega a uma cena de distância (o controlador marca `data-near`; antes disso o CSS não tem `background-image`), então o palco acordando não a baixa antes da hora.
+`public/images/earth/first-frame-wide.webp` (48 KB) e `-tall.webp` (38 KB): o próprio primeiro quadro do renderer, salvo por `scripts/earth-stills.mjs` (sem a nave, com reduced motion para a deriva ficar em zero; rode de novo sempre que o primeiro quadro mudar). O orçamento de cada um é o tamanho que tinha quando a cena entrou menos a camada da nave, então still e nave juntos nunca pesam mais que o still sozinho pesava. A nave fica numa camada à parte (`ship-wide.webp` e `ship-tall.webp`, de `scripts/earth-ship-layer.mjs`, iguais às de antes), que some de 0,92 a 0,97 do progresso como a nave do canvas. É o que aparece antes do renderer, sem WebGL, com WebGL por CPU e sem JS. Com JS, a imagem só é pedida quando a câmera chega a uma cena de distância (o controlador marca `data-near`; antes disso o CSS não tem `background-image`), então o palco acordando não a baixa antes da hora.
 
 Depois de uma remontagem, até o mapa voltar à GPU, a nave não é desenhada: o still do quadro anterior fica sozinho, com a nave dele (antes, a nave nova aparecia por cima do still velho).
 
@@ -94,11 +111,14 @@ Depois de uma remontagem, até o mapa voltar à GPU, a nave não é desenhada: o
 - [x] Três beats, sem quest, botão = rolagem.
 - [x] Letterbox só no desktop, do 05b ao túnel.
 - [x] Assets só na jornada, com orçamento e fallback.
-- [ ] Medir num iPhone real.
+- [x] O lado noturno lê como noite, com a luz mais forte no limbo; o mesmo mapa, stills no mesmo orçamento (#111).
+- [x] Nunca duas frases na tela ao mesmo tempo, em qualquer posição, indo e voltando (#111, `earth.spec.ts`).
+- [ ] Medir num iPhone real (inclui as nuvens mais escuras com brilho baixo, #28).
 
 ## O que ainda difere dos quadros
 
 - A Terra é física. No desktop os continentes ainda ficam maiores do que no quadro, que mostra meio globo (das Américas à África) num disco do mesmo tamanho; aparecem o Caribe, o norte da América do Sul, o Atlântico e a borda da África. No celular a América do Sul aparece quase inteira, mas o disco é um pouco menor que o do quadro (0,5 contra 0,6 altura de raio) para ela caber na largura.
 - A nave é desenhada em 2D: tem espinha, módulo e chama, mas não o volume nem a luz do quadro. Na Horizon ela segue no desenho simples.
 - O céu em volta do brilho âmbar fica um pouco mais claro que no quadro.
+- A noite é parcial: no quadro o terço de baixo à esquerda do disco está quase todo na sombra; aqui o terminador só pega o limbo e o resto escurece por direção de arte. Ir além escurece a América do Sul no celular, que a revisão pediu para manter.
 - A saída para o 06 passa por um instante de preto (ver "Os voos").
