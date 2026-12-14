@@ -35,6 +35,7 @@ import { drawShip, ringPhase } from '../ship';
 import {
   add,
   basis,
+  CUT_AT,
   dot,
   exposureFloor,
   FLAT,
@@ -117,6 +118,27 @@ export interface Operator {
   shot: number;
 }
 
+/** Half the span of progress over which the Sun's cover is blended across the cut. */
+const CUT_BLEND = 0.004;
+
+/** How much of the Sun shows from pos: 0 behind the planet, 0.35 through the rings, else 1. */
+const sunCover = (pos: V3): number => {
+  const sun = SUN;
+  const ps: V3 = [pos[0], pos[1] / FLAT, pos[2]];
+  const ss: V3 = [sun[0], sun[1] / FLAT, sun[2]];
+  const aa = dot(ss, ss);
+  const bb = dot(ps, ss);
+  const hh = bb * bb - aa * (dot(ps, ps) - 1);
+  if (hh > 0 && (-bb - Math.sqrt(hh)) / aa > 0) return 0;
+  const tr = -pos[1] / sun[1];
+  if (tr > 0) {
+    const q = add(pos, scale(sun, tr));
+    const rr = Math.hypot(q[0], q[2]);
+    if (rr > 1.24 && rr < 2.27) return 0.35;
+  }
+  return 1;
+};
+
 function saturnView(
   f: HorizonFrame,
   aspect: number,
@@ -169,19 +191,18 @@ function saturnView(
   // Where the star lands, and whether the planet or the rings cover it.
   const sun = SUN;
   const depth = dot(sun, fw);
-  let seen = depth > 0.05 ? 1 : 0;
-  const ps: V3 = [pos[0], pos[1] / FLAT, pos[2]];
-  const ss: V3 = [sun[0], sun[1] / FLAT, sun[2]];
-  const aa = dot(ss, ss);
-  const bb = dot(ps, ss);
-  const hh = bb * bb - aa * (dot(ps, ps) - 1);
-  if (hh > 0 && (-bb - Math.sqrt(hh)) / aa > 0) seen = 0;
-  const tr = -pos[1] / sun[1];
-  if (tr > 0) {
-    const q = add(pos, scale(sun, tr));
-    const rr = Math.hypot(q[0], q[2]);
-    if (rr > 1.24 && rr < 2.27) seen *= 0.35;
-  }
+  // Around the cut the two cameras stand in different places, so the planet or the rings can
+  // cover the Sun in one and not the other: their two answers are blended over a short span of
+  // progress, never switched, so the flare's ghosts fade across the cut instead of blinking.
+  const near = Math.abs(p - CUT_AT) < CUT_BLEND && !flying;
+  const seen =
+    (depth > 0.05 ? 1 : 0) *
+    (near
+      ? sunCover(saturnPose(Math.min(p, CUT_AT - 1e-6), aspect).pos) +
+        (sunCover(saturnPose(Math.max(p, CUT_AT), aspect).pos) -
+          sunCover(saturnPose(Math.min(p, CUT_AT - 1e-6), aspect).pos)) *
+          smooth(CUT_AT - CUT_BLEND, CUT_AT + CUT_BLEND, p)
+      : sunCover(pos));
   // Exposure set for the planet: the larger it looms in frame, the fewer stars show.
   const dist = Math.hypot(pos[0], pos[1], pos[2]);
   const toPlanet = Math.max(0, dot(norm(scale(pos, -1)), fw));

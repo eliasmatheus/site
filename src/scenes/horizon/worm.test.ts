@@ -118,3 +118,16 @@ describe('the plunge', () => {
     for (const k of ['x', 'y', 'r'] as const) expect(tunnel[k]).toBeCloseTo(mouth[k], 9);
   });
 });
+
+describe('the Sun across the cut', () => {
+  it.each(SCREENS)('on $name, its flare fades through the cut, never blinks', (s) => {
+    const aspect = s.w / s.h;
+    let last: number | null = null;
+    for (let p = 0.126; p <= 0.138; p += 0.0002) {
+      const seen = departureLayout(horizonFrame(p, aspect), aspect, { x: 0, y: 0 }, operator(), 1)
+        .saturn.sun.seen;
+      if (last !== null) expect(Math.abs(seen - last), `at ${p.toFixed(4)}`).toBeLessThan(0.05);
+      last = seen;
+    }
+  });
+});
