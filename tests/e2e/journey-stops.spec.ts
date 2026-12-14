@@ -19,7 +19,7 @@ import { fixedQuality, framesPass, jump, markMoving, softwareGpu, stopsFor } fro
 // - The cinema bars where the film is, the same coming back, never on a phone or with reduced
 //   motion.
 // - With reduced motion nothing moves at a stop (@slow).
-// - Coming back up shows the picture going down showed, at each stop and halfway (@slow).
+// - Coming back up shows the picture going down showed, at each stop and mid-flight (@slow).
 //
 // The file name puts it before pacing.spec.ts: in the CI's slow shards (scripts/e2e-lanes.mjs)
 // its two short @slow tests share the first one.
@@ -222,16 +222,22 @@ test.describe('the cinema bars', () => {
       skipOffProject();
       await softwareGpu(page);
       await fixedQuality(page);
+      // Smaller than the project's window: the Horizon draws on the runner's CPU. The bars keep
+      // the proportion (about 149 px each at 1440 x 900, 99 here).
+      if (!isMobile) await page.setViewportSize({ width: 960, height: 600 });
       const stops = await opened(page);
       const { width, height } = page.viewportSize() ?? { width: 0, height: 0 };
-      // 2.39:1 inside the window (Earth.astro, Horizon.astro): about 149 px each at 1440 x 900.
+      // 2.39:1 inside the window (Earth.astro, Horizon.astro).
       const bar = Math.round((height - width / 2.39) / 2);
+      // The film's scenes and the stop on either side of them.
+      const film = STOPS.flatMap((x, i) => (x.id === 'earth' || x.id === 'horizon' ? [i] : []));
+      const near = new Set([(film[0] ?? 0) - 1, ...film, (film.at(-1) ?? 0) + 1]);
       for (const { stop, leg } of downAndUp(stops.length)) {
         const s = STOPS[stop];
-        if (!s) continue;
+        if (!s || !near.has(stop)) continue;
         await jump(page, stops[stop] ?? 0, stop);
-        const film = s.id === 'earth' || (s.id === 'horizon' && s.p < MOUTH_AT);
-        const want = !isMobile && film ? [bar, bar] : [0, 0];
+        const shot = s.id === 'earth' || (s.id === 'horizon' && s.p < MOUTH_AT);
+        const want = !isMobile && shot ? [bar, bar] : [0, 0];
         await expect
           .poll(() => bars(page), {
             message: `${leg}, stop ${stop} (${s.id} at ${s.p}): the bars`,
@@ -246,7 +252,7 @@ test.describe('the cinema bars', () => {
     skipOffProject();
     const ctx = await browser.newContext({
       reducedMotion: 'reduce',
-      viewport: { width: 1440, height: 900 },
+      viewport: { width: 960, height: 600 },
     });
     const page = await ctx.newPage();
     await softwareGpu(page);
@@ -385,7 +391,7 @@ test.describe('down and back up, the same picture @slow', () => {
   test.use({ deviceScaleFactor: 1 });
 
   test(
-    'at every stop and halfway to the next',
+    'at every stop and halfway through every flight',
     on('chromium-desktop', 'webkit-mobile'),
     async ({ page, isMobile }, info) => {
       skipOffProject();
@@ -402,9 +408,12 @@ test.describe('down and back up, the same picture @slow', () => {
         to: ys.indexOf(a.to),
       }));
       const inAuto = (i: number) => auto.some((a) => i >= a.from && i < a.to);
+      // Each stop, and the middle of each flight from one scene to the next (between two beats
+      // of a scene the stops already show what changes).
       const places = stops.flatMap((y, i) => {
         const next = stops[i + 1];
-        return next === undefined || inAuto(i)
+        const flight = STOPS[i + 1] !== undefined && STOPS[i + 1]?.id !== STOPS[i]?.id;
+        return next === undefined || inAuto(i) || !flight
           ? [{ y, stop: i }]
           : [
               { y, stop: i },

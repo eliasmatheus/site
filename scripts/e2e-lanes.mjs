@@ -16,12 +16,13 @@ const { default: config } = await import('../playwright.config.ts');
 /**
  * Shards per project for the @slow tests. Playwright cuts a project's tests into contiguous
  * runs of the same count, the extra ones going to the first shards, so these follow where the
- * walks are (two to five minutes each on a slow runner). On chromium-desktop the first two
- * shards take two short tests each (the stop-by-stop checks of tests/e2e/journey-stops.spec.ts,
- * then the keyboard and the fast walk) and every other walk has a shard of its own; on
- * webkit-mobile the first takes the two short ones. A wrong number only costs balance.
+ * walks are (two to five minutes each on a slow runner): one test per shard on chromium-desktop,
+ * and on webkit-mobile the first shard takes the two short stop-by-stop checks
+ * (tests/e2e/journey-stops.spec.ts). With the fast lanes, check and perf, a pull request runs 20
+ * jobs, GitHub's limit at once for this account: one more shard would queue. A wrong number only
+ * costs balance.
  */
-const SLOW_SHARDS = { 'chromium-desktop': 6, 'webkit-mobile': 4 };
+const SLOW_SHARDS = { 'chromium-desktop': 8, 'webkit-mobile': 4 };
 
 const projects = (config.projects ?? []).map((p) => ({
   name: p.name,
