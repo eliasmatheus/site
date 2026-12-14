@@ -708,15 +708,50 @@ function start(
       pending--;
       if (!still && location.pathname.startsWith('/lab')) clipBar(hero3D);
     });
+  /**
+   * Drawn cold, the first frame uploaded every texture and waited for every shader to link, in
+   * one task: a stall of about 200 ms each time the coast came on screen (issue #114). Here
+   * first, a texture per task, the shaders linking off the main thread
+   * (KHR_parallel_shader_compile), so the first frame only draws. The plate covers the wait.
+   */
+  const warm = async (): Promise<void> => {
+    const views: View[] = [
+      [skyScene, skyCamera, skyTarget],
+      [scene, camera, null],
+      ...hero3D.views(),
+    ];
+    for (const t of texturesOf(views.map(([s]) => s))) {
+      if (disposed) return;
+      renderer.initTexture(t);
+      await nextTask();
+    }
+    for (const [s, c, target] of views) {
+      if (disposed) return;
+      // A program depends on where it draws (a target draws linear colour, the screen sRGB).
+      renderer.setRenderTarget(target);
+      const ready = renderer.compileAsync(s, c);
+      renderer.setRenderTarget(null);
+      await ready;
+    }
+    // The shadow pass's programs are made as it first draws: drawing him once, off screen, in
+    // a task of its own.
+    if (disposed || !HERO_3D) return;
+    // At t -1, his clips do not run on from this frame: the first real one starts them.
+    hero3D.render(-1, eased, 0);
+    renderer.setRenderTarget(null);
+    await nextTask();
+  };
   const whenLoaded = (): void => {
     if (disposed) return;
     if (pending > 0) setTimeout(whenLoaded, 100);
-    else {
-      loaded = true;
-      // Give the star catalogue a moment on a still render.
-      if (still) setTimeout(frame, 900);
-      else if (visible && !raf) raf = requestAnimationFrame(frame);
-    }
+    else
+      void warm().then(() => {
+        if (disposed) return;
+        loaded = true;
+        // Give the star catalogue a moment on a still render.
+        if (still) setTimeout(frame, 900);
+        else if (visible && !raf) raf = requestAnimationFrame(frame);
+      });
   };
   whenLoaded();
 
@@ -750,6 +785,32 @@ function start(
       hero3D.setWalk(p);
     },
   };
+}
+
+/** A scene, the camera it is drawn with, and where it is drawn (null: the screen). */
+type View = [THREE.Object3D, THREE.Camera, THREE.WebGLRenderTarget | null];
+
+/** Resolves in a later task, so the page can draw a frame in between. */
+const nextTask = (): Promise<void> => new Promise((resolve) => setTimeout(resolve));
+
+/** The images the scenes' materials sample, not yet on the GPU's side (render targets aside). */
+function texturesOf(scenes: THREE.Object3D[]): THREE.Texture[] {
+  const found = new Set<THREE.Texture>();
+  const add = (v: unknown): void => {
+    if (v instanceof THREE.Texture && !v.isRenderTargetTexture && v.image) found.add(v);
+  };
+  for (const s of scenes) {
+    s.traverse((o) => {
+      const m = (o as THREE.Mesh).material;
+      if (!m) return;
+      for (const mat of Array.isArray(m) ? m : [m]) {
+        Object.values(mat).forEach(add);
+        if (mat instanceof THREE.ShaderMaterial)
+          Object.values(mat.uniforms).forEach((u) => add(u.value));
+      }
+    });
+  }
+  return [...found];
 }
 
 /**
@@ -868,6 +929,15 @@ function createHero3D(renderer: THREE.WebGLRenderer) {
 
   return {
     target,
+    /** What it draws, each scene with its camera and target (to warm up before the first frame). */
+    views(): View[] {
+      return ground
+        ? [
+            [scene, camera, target],
+            [ground.scene, camera, target],
+          ]
+        : [[scene, camera, target]];
+    },
     /** Device px per painting px. */
     size,
     setScale(s: number): void {
@@ -949,6 +1019,8 @@ function createHero3D(renderer: THREE.WebGLRenderer) {
         );
         // The painting as the world around him, for the visor and the sheen of the suit.
         const withEnv = (): void => {
+          // Torn down in the meantime (the context went to another scene).
+          if (renderer.getContext().isContextLost()) return;
           const img = plate.image as HTMLImageElement | undefined;
           if (!img?.complete) {
             setTimeout(withEnv, 50);
@@ -958,17 +1030,23 @@ function createHero3D(renderer: THREE.WebGLRenderer) {
           env.mapping = THREE.EquirectangularReflectionMapping;
           env.colorSpace = THREE.SRGBColorSpace;
           env.needsUpdate = true;
-          const pmrem = new THREE.PMREMGenerator(renderer);
-          scene.environment = pmrem.fromEquirectangular(env).texture;
-          if (ground) {
-            ground.scene.environment = scene.environment;
-            ground.scene.environmentIntensity = 0.12;
-          }
-          scene.environmentIntensity = num('env', 0.25);
-          pmrem.dispose();
-          done();
+          // Uploaded on its own, then filtered in the next task: together with the model's
+          // setup they made one long task (issue #114).
+          renderer.initTexture(env);
+          setTimeout(() => {
+            if (renderer.getContext().isContextLost()) return;
+            const pmrem = new THREE.PMREMGenerator(renderer);
+            scene.environment = pmrem.fromEquirectangular(env).texture;
+            if (ground) {
+              ground.scene.environment = scene.environment;
+              ground.scene.environmentIntensity = 0.12;
+            }
+            scene.environmentIntensity = num('env', 0.25);
+            pmrem.dispose();
+            done();
+          });
         };
-        withEnv();
+        setTimeout(withEnv);
       });
     },
     /** Where he is on the walk to the tower, 0 to 1 (see StartScreen.walk). */
