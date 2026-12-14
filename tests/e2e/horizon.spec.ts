@@ -112,15 +112,17 @@ test.describe('horizon', () => {
     page,
   }) => {
     await open(page);
-    // The film starts in the dark: the first stop is the line alone, the planet still dark too.
+    // The first stop is the line beside the crescent, lit from the first paint: the still until
+    // the shader draws the same frame.
     await expect(
       scene(page).getByRole('heading', { name: 'The long version starts far from here.' }),
     ).toBeVisible();
-    await expect(scene(page).locator('.still.planet')).toHaveCSS('opacity', '0');
-    // The black hole is a surprise for later: the planet comes up with the dawn.
-    await at(page, 0.04);
-    await expect(scene(page).locator('.still.planet')).toHaveCSS('opacity', '1');
+    if ((await scene(page).getAttribute('data-ready')) === null)
+      await expect(scene(page).locator('.still.planet')).toHaveCSS('opacity', '1');
+    // The black hole is a surprise for later; the line is gone by the next stop.
     await expect(scene(page).locator('.still.hole')).toHaveCSS('opacity', '0');
+    await at(page, 0.04);
+    await expect(scene(page).locator('[data-beat="0"]')).not.toHaveAttribute('data-on');
   });
 
   test('without WebGL a still sits behind the text: the star, the black hole, the disk', async ({
@@ -137,6 +139,9 @@ test.describe('horizon', () => {
     });
     await open(page);
     const still = (name: string) => scene(page).locator(`.still.${name}`);
+    // Out at the wormhole's mouth (08) the ringed planet's still stays up: never an empty frame.
+    await at(page, MOUTH_AT);
+    await expect(still('planet')).toHaveCSS('opacity', '1');
     await at(page, DEPARTURE_END);
     // The shader tries (and fails) once the visitor shows up. Moving the camera past the
     // scene's first frame counts, even when the scene's code loaded after the scroll event.
