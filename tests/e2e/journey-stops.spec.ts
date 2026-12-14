@@ -343,10 +343,11 @@ test.describe('reduced motion, stop by stop @slow', () => {
 });
 
 /**
- * Share of pixels that differ between two PNG captures of the same size, compared in the page
- * (a channel more than 24 apart). 1 when the sizes differ.
+ * Two PNG captures of the same size, compared in the page: the share of the screen compared
+ * (neither capture masked there: Playwright paints masks #FF00FF) and, of that, the share of
+ * pixels that differ (a channel more than 24 apart). Sizes that differ: nothing compared.
  */
-async function differs(page: Page, a: Buffer, b: Buffer): Promise<number> {
+async function compare(page: Page, a: Buffer, b: Buffer): Promise<{ off: number; seen: number }> {
   return page.evaluate(
     async ([x, y]) => {
       const load = async (b64: string) => {
@@ -361,9 +362,14 @@ async function differs(page: Page, a: Buffer, b: Buffer): Promise<number> {
         return ctx?.getImageData(0, 0, c.width, c.height);
       };
       const [p, q] = await Promise.all([load(x), load(y)]);
-      if (!p || !q || p.width !== q.width || p.height !== q.height) return 1;
+      if (!p || !q || p.width !== q.width || p.height !== q.height) return { off: 1, seen: 0 };
+      const masked = (d: Uint8ClampedArray, i: number) =>
+        d[i] === 255 && d[i + 1] === 0 && d[i + 2] === 255;
       let off = 0;
+      let seen = 0;
       for (let i = 0; i < p.data.length; i += 4) {
+        if (masked(p.data, i) || masked(q.data, i)) continue;
+        seen++;
         for (let k = 0; k < 3; k++) {
           if (Math.abs((p.data[i + k] ?? 0) - (q.data[i + k] ?? 0)) > 24) {
             off++;
@@ -371,11 +377,16 @@ async function differs(page: Page, a: Buffer, b: Buffer): Promise<number> {
           }
         }
       }
-      return off / (p.width * p.height);
+      const all = p.width * p.height;
+      return { off: seen ? off / seen : 0, seen: seen / all };
     },
     [a.toString('base64'), b.toString('base64')] as const,
   );
 }
+
+/** Share of the compared pixels that differ between two captures (see `compare`). */
+const differs = async (page: Page, a: Buffer, b: Buffer): Promise<number> =>
+  (await compare(page, a, b)).off;
 
 const attach = async (info: TestInfo, name: string, png: Buffer) =>
   info.attach(name, { body: png, contentType: 'image/png' });
@@ -399,8 +410,9 @@ test.describe('down and back up, the same picture @slow', () => {
       await fixedQuality(page);
       if (!isMobile) await page.setViewportSize({ width: 900, height: 560 });
       const stops = await opened(page);
-      // Inside an autopilot (the first frame's walk, the Horizon's tunnel) nobody stops: it
-      // plays on by itself, so only its ends are places.
+      // Inside an autopilot (the first frame's walk, the Horizon's tunnel) nobody stops on the
+      // way down: it plays on by itself, so no point between its stops is a place. Its stops
+      // are (TUNNEL_END inside the tunnel's: a visitor rests there coming back up).
       const tl = createTimeline(SCENES);
       const ys = stopPositions(tl);
       const auto = autopilotSpans(tl).map((a) => ({
@@ -410,7 +422,11 @@ test.describe('down and back up, the same picture @slow', () => {
       const inAuto = (i: number) => auto.some((a) => i >= a.from && i < a.to);
       // Each stop, and the middle of each flight from one scene to the next (between two beats
       // of a scene the stops already show what changes).
+      // The Horizon is left out: its picture is its shader, drawn with time and masked whole, so
+      // nothing of it would be compared (the floor below would fail). Its way back is checked
+      // by the walks (tests/e2e/pacing.spec.ts, each beat in reverse order).
       const places = stops.flatMap((y, i) => {
+        if (STOPS[i]?.id === 'horizon') return [];
         const next = stops[i + 1];
         const flight = STOPS[i + 1] !== undefined && STOPS[i + 1]?.id !== STOPS[i]?.id;
         return next === undefined || inAuto(i) || !flight
@@ -440,6 +456,8 @@ test.describe('down and back up, the same picture @slow', () => {
         return last;
       };
       const down = new Map<number, Buffer>();
+      /** The scene in front at each place, going down. */
+      const scene = new Map<number, string>();
       for (const { y, stop } of places) {
         // The end of an autopilot is reached the visitor's way, by playing it: one key from its
         // point. Coming back up, a jump is the visitor's way (one gesture rewinds it).
@@ -453,21 +471,35 @@ test.describe('down and back up, the same picture @slow', () => {
         } else await jump(page, y, stop);
         await framesPass(page, 3);
         down.set(y, await shoot());
+        scene.set(y, (await page.locator('[data-stage]').getAttribute('data-active')) ?? '');
       }
       const off: string[] = [];
+      /** The share of the screen compared at each place. */
+      const compared: number[] = [];
       for (const { y, stop } of [...places].reverse()) {
         await jump(page, y, stop);
         await framesPass(page, 3);
         const up = await shoot();
         const before = down.get(y);
         if (!before) continue;
-        const d = await differs(page, before, up);
-        if (d < 0.01) continue;
+        const { off: d, seen } = await compare(page, before, up);
         const where = stop >= 0 ? `stop ${stop}` : `${y}px`;
-        off.push(`${where}: ${(d * 100).toFixed(1)}% of the pixels`);
+        // A floor: under a tenth of the screen left once the moving canvases are masked, the
+        // place is compared blind, and that is a failure, not a pass.
+        if (seen < 0.1) {
+          off.push(`${where} (${scene.get(y)}): only ${(seen * 100).toFixed(1)}% compared`);
+          continue;
+        }
+        compared.push(seen);
+        if (d < 0.01) continue;
+        off.push(`${where}: ${(d * 100).toFixed(1)}% of the pixels compared`);
         await attach(info, `${where} down`, before);
         await attach(info, `${where} up`, up);
       }
+      info.annotations.push({
+        type: 'compared',
+        description: `least share of the screen compared: ${Math.round(Math.min(...compared) * 100)}%`,
+      });
       expect(off, 'places that look different coming back up').toEqual([]);
     },
   );
