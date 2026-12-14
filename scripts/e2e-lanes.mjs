@@ -3,7 +3,7 @@
 // - E2E_FAST=true: one lane per project, without the journey-wide tests (tagged @slow), the
 //   GPU path (@gpu) and the stills against their saved pictures (@stills), which run apart.
 // - E2E_GPU=true: one lane, the tests tagged @gpu on chromium-desktop with the GPU's name masked
-//   (tests/e2e/gpu.spec.ts), one test at a time. Every night.
+//   (tests/e2e/gpu.spec.ts), one test at a time. Only on a manual run.
 // - E2E_SLOW=true: the @slow tests, split by project and then into shards that run one test at
 //   a time (two software WebGL pages on one runner starve each other). A test tagged
 //   `@on:<project>` (tests/e2e/projects.ts) only goes into that project's shards, so no shard
@@ -47,7 +47,7 @@ if (fast) {
       lane: p.name,
       project: p.name,
       grep: '',
-      // The nightly GPU job and the stills' baselines run on their own (ci.yml).
+      // The GPU path and the stills' baselines run on their own (ci.yml).
       invert: '@slow|@gpu|@stills',
       shard: '',
       workers: '',

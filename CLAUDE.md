@@ -37,7 +37,9 @@ O rosto real do Elias aparece só em momentos-chave da jornada (o astronauta, um
 - "Para baixo e para o lado": para baixo = próxima cena da narrativa; para o lado = refinar uma cena. Não refine uma cena além do critério de aceite antes de a próxima existir.
 - Uma cena por PR, com print ou vídeo curto do desktop e do mobile na descrição.
 - Mudanças que dependem umas das outras (por exemplo, uma cena em cima da anterior) vão numa stack do GitHub (`gh stack`): `gh stack init`/`add` para as branches, `gh stack submit` para as PRs, `gh stack sync` depois de um merge. Uma PR por camada, de baixo para cima.
-- Antes de dar algo por pronto: `npm run build`, `npm run check`, testes, e Lighthouse mobile da página.
+- Antes de dar algo por pronto: `npm run build`, `npm run check`, `npm test` (só os testes rápidos do núcleo: modelos, engine, regras do gate de performance) e a verificação de conformidade. Não escreva nem rode Vitest de cena nem Playwright por padrão (decisão do Elias, 14/12/2026): eles ficam parados, rodáveis à mão, até o site amadurecer. Detalhes em `docs/arquitetura.md#testes-e-verificação`.
+- Verificação de conformidade: capturas de cada parada e gravações do caminho de ida e de volta, no desktop (1440 × 900) e no iPhone (390 × 844), comparadas por um modelo com o plano (`docs/cenas/<cena>.md`, `docs/viagem.md`) e com os keyframes. As divergências vão na descrição da PR.
+- A landing (`/`) nunca pode perder performance: o gate de performance roda em toda PR e é obrigatório.
 - Commits pequenos, mensagens em inglês.
 - Build in public: tudo o que fica público no GitHub é em inglês (commits, comentários no código, títulos e descrições de PR, comentários). Sem rodapé ou trailer de IA ("Generated with Claude Code", `Co-Authored-By: Claude`, link de sessão). Os docs em `docs/` e a conversa continuam em português.
 

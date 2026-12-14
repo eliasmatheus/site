@@ -6,7 +6,7 @@ Cada fase termina com deploy funcionando. Uma cena só conta como pronta quando 
 
 - [x] Projeto Astro + React + TypeScript estrito, ESLint, Prettier, Vitest, Playwright (Chromium e WebKit, viewport desktop 1440 x 900 e mobile 390 x 844).
 - [x] Scripts `dev`, `build`, `check`, `test`, `test:e2e`.
-- [x] CI no GitHub Actions rodando check, testes e build em cada PR.
+- [x] CI no GitHub Actions rodando check, testes e build em cada PR. Desde 14/12/2026 só check, build, os testes do núcleo e o gate de performance; E2E, stills e Vitest de cena ficam parados (`docs/arquitetura.md`, "Testes e verificação").
 - [x] Deploy de preview por PR (Cloudflare Pages ou Vercel). Vercel, projeto `eliasmatheus-site` no time `eliasmatheus-projects`, ligado ao repositório (Astro, `npm run build`, `dist/`, Node 22).
 - [x] Extrair o copy de `reference/prototype/World.dc.html` para `src/content/` (um arquivo por cena, inglês).
 - [x] `src/models/exposure.ts` e `src/models/footing.ts` com testes (ver `docs/modelos.md`).

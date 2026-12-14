@@ -4,9 +4,9 @@ import { fixedQuality, jump, stopsFor } from './stage';
 
 // The GPU path, which the CI's runners never take on their own: they draw WebGL on the CPU, and
 // the scenes built on three.js keep their stills there (src/scenes/software-gl.ts). Here the
-// renderer's name is masked so every scene builds. Heavy on a CPU: these run every night only
-// (the gpu job in .github/workflows/ci.yml), with `npx playwright test --grep @gpu`, and run
-// locally on a real GPU in seconds.
+// renderer's name is masked so every scene builds. Heavy on a CPU: on CI these run only on a
+// manual run (the GPU lane in .github/workflows/ci.yml), with `npx playwright test --grep @gpu`,
+// and run locally on a real GPU in seconds.
 
 /** The renderer reports a GPU (not a CPU one), so every WebGL scene builds its renderer. */
 const maskGpu = (page: Page) =>

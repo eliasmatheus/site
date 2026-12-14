@@ -10,7 +10,7 @@ import { fixedQuality, jump, markMoving, softwareGpu, stopsFor } from './stage';
 //
 // The saved pictures are made in the Playwright Docker image, the one the CI job runs in (same
 // fonts, same rasterizer), never by the CI: `scripts/stills-update.sh` makes them again after a
-// change on purpose. They run every night and on a pull request with the `slow` label (the
+// change on purpose. They run on a manual run and on a pull request with the `slow` label (the
 // stills job in .github/workflows/ci.yml), with `npx playwright test --grep @stills`.
 
 const STOPS = SCENES.flatMap((s) => s.stops.map((p) => ({ id: s.id, p })));
