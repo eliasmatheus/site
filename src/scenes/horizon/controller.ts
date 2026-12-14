@@ -18,15 +18,22 @@ import {
   ARRIVE_END,
   MOUTH_AT,
   GLOW_Q,
+  HORIZON_STOPS,
+  TUNNEL_END,
   ORBIT_Q,
-  UNDER_SHARE,
   CALM_END,
   DESCENT_Q,
   PLANET_END,
+} from './beats';
+import {
+  beatAt,
+  horizonFrame,
+  instruments,
+  type HorizonFrame,
   TITLE_FADES,
   TITLE_LEAVES,
-} from './beats';
-import { beatAt, horizonFrame, instruments, type HorizonFrame } from './frame';
+} from './frame';
+import { onboardLayer } from './onboard';
 import { createFlare } from './flare';
 import { departureFragment, HOLE_FRAGMENT, LAYER_SAMPLERS, UNIFORMS, VERTEX } from './shader';
 import { loadTunnelLayers } from './layers';
@@ -40,8 +47,14 @@ import {
   basis,
   CUT_AT,
   dot,
-  exposureFloor,
+  lowSun,
+  HULL,
+  LIMB,
+  CABIN,
   FLAT,
+  FLY_OUT,
+  flyOut,
+  wormDir,
   fwOf,
   isPortrait,
   lerp3,
@@ -53,17 +66,10 @@ import {
   shotAt,
   smooth,
   SUN,
-  takesFor,
   type V3,
 } from './saturn';
 import { mouthFor, wormAt, wormSpot } from './worm';
 
-/**
- * Under the rings: from when the ring's band closes in on the lens, just before the cut onto it
- * (saturn.ts, CUT_AT), until the ship has flown out past them, the rings' sand runs behind the
- * header (see `bright` below).
- */
-const UNDER_RINGS = CUT_AT - 0.012;
 /** From here to the scene's end the disk runs behind the header (see `bright` below). */
 const DISK_BEHIND_HEADER = atQ((ARRIVE_END + (DESCENT_Q[0] ?? ORBIT_Q)) / 2);
 
@@ -96,24 +102,6 @@ export interface SaturnView {
 /** The film's lens in the first view, the lens flare's reference size. */
 const FILM_FOV = 0.7;
 
-/** The way out of the last take: on to its right, a little up, where the wormhole waits. */
-const aheadOf = (aspect: number): V3 => {
-  const last = takesFor(aspect).under;
-  return norm(add(basis(fwOf(last.yaw, last.pitch), 0).rt, [0, 0.08, 0]));
-};
-
-/**
- * Where the wormhole is in the planet's sky: a little above the heading out of the last take,
- * so it shows above the ship's way when it first appears and comes to the middle as the camera
- * turns to it.
- */
-const wormDir = (aspect: number): V3 => {
-  const ahead = aheadOf(aspect);
-  const phone = isPortrait(aspect);
-  const lift = (phone ? 0.26 : 0.2) * 0.52 * (phone ? 1.5 : 1);
-  return norm(add(ahead, scale(basis(ahead, 0).up, lift)));
-};
-
 /**
  * The camera operator on board, for the way out to the wormhole: the ship's position is the
  * flight's, but the operator pans and zooms on their own, smoothly and a little late, like a
@@ -126,9 +114,6 @@ export interface Operator {
   ready: boolean;
   shot: number;
 }
-
-/** Half the span of progress over which the Sun's cover is blended across the cut. */
-const CUT_BLEND = 0.004;
 
 /** How much of the Sun shows from pos: 0 behind the planet, 0.35 through the rings, else 1. */
 const sunCover = (pos: V3): number => {
@@ -157,7 +142,7 @@ function saturnView(
 ): SaturnView {
   const phone = isPortrait(aspect);
   const p = f.flight * PLANET_END;
-  const flying = f.shot2 >= UNDER_SHARE;
+  const flying = p >= FLY_OUT;
   let pos: V3;
   let want: V3;
   let wantFov: number;
@@ -172,25 +157,23 @@ function saturnView(
   } else {
     // The way out, then on through the same sky towards the wormhole: it waits a little above
     // the heading, and the camera turns to face it as it grows (beyond).
-    const c = ease((f.shot2 - UNDER_SHARE) / (1 - UNDER_SHARE));
-    const last = takesFor(aspect).under;
-    const ahead = aheadOf(aspect);
-    const lastFw = fwOf(last.yaw, last.pitch);
-    pos = add(last.pos, scale(ahead, 7 * c * c));
-    want = norm(lerp3(lastFw, ahead, c));
-    wantFov = (last.fov + (0.52 - last.fov) * c) * (phone ? 1.5 : 1);
+    const out = flyOut(p, aspect);
+    const { c, last } = out;
+    pos = out.pos;
+    want = out.fw;
+    wantFov = last.fov + ((phone ? 0.78 : 0.52) - last.fov) * c;
     roll = last.roll * (1 - c) - 0.07 * c;
     want = norm(lerp3(want, wormDir(aspect), ease(f.beyond)));
-    gain = [1, 1, 1 - c];
+    gain = [0.6 + 0.4 * c, 1.1 - 0.1 * c, 1 - c];
   }
   want = norm(add(want, [look.x * 0.02, look.y * 0.015, 0]));
-  const shot = flying ? 4 : shotAt(p);
+  const shot = p >= PLANET_END ? 7 : flying ? 6 : shotAt(p);
   if (shot !== op.shot) {
     op.shot = shot;
     op.ready = false;
   }
-  // Exact up to the way out; from there, a little late.
-  const k = op.ready && flying ? 1 - Math.exp(-dt * 2.2) : 1;
+  // Keep the turn out of the cabin reversible. Lag starts beyond the first wormhole stop.
+  const k = op.ready && p >= PLANET_END ? 1 - Math.exp(-dt * 2.2) : 1;
   op.fw = norm(lerp3(op.fw, want, k));
   op.fov += (wantFov - op.fov) * k;
   op.ready = true;
@@ -198,20 +181,9 @@ function saturnView(
   const fov = op.fov;
   const { rt, up } = basis(fw, roll);
   // Where the star lands, and whether the planet or the rings cover it.
-  const sun = SUN;
+  const sun = p < CUT_AT ? SUN : lowSun;
   const depth = dot(sun, fw);
-  // Around the cut the two cameras stand in different places, so the planet or the rings can
-  // cover the Sun in one and not the other: their two answers are blended over a short span of
-  // progress, never switched, so the flare's ghosts fade across the cut instead of blinking.
-  const near = Math.abs(p - CUT_AT) < CUT_BLEND && !flying;
-  const seen =
-    (depth > 0.05 ? 1 : 0) *
-    (near
-      ? sunCover(saturnPose(Math.min(p, CUT_AT - 1e-6), aspect).pos) +
-        (sunCover(saturnPose(Math.max(p, CUT_AT), aspect).pos) -
-          sunCover(saturnPose(Math.min(p, CUT_AT - 1e-6), aspect).pos)) *
-          smooth(CUT_AT - CUT_BLEND, CUT_AT + CUT_BLEND, p)
-      : sunCover(pos));
+  const seen = p < CUT_AT && depth > 0.05 ? sunCover(pos) : 0;
   // Exposure set for the planet: the larger it looms in frame, the fewer stars show.
   const dist = Math.hypot(pos[0], pos[1], pos[2]);
   const toPlanet = Math.max(0, dot(norm(scale(pos, -1)), fw));
@@ -222,7 +194,7 @@ function saturnView(
   const inFrame =
     depth > 0.05 && Math.abs(sunX) < aspect / 2 + 0.05 && Math.abs(sunY) < 0.55 ? seen : 0;
   const exposure = Math.max(
-    exposureFloor(p),
+    0.025,
     Math.min(1, Math.max(0, 1 - (looming - 0.05) * 3.2)) * (1 - 0.95 * inFrame),
   );
   return {
@@ -270,7 +242,7 @@ export function departureLayout(
   // opens it into the tunnel's mouth.
   const w = wormDir(aspect);
   const z = dot(w, saturn.fw);
-  const shows = f.shot2 >= UNDER_SHARE && z > 0.05;
+  const shows = f.flight * PLANET_END >= FLY_OUT && z > 0.05;
   const seen = {
     x: dot(w, saturn.rt) / Math.max(z, 1e-3) / saturn.fov,
     y: dot(w, saturn.up) / Math.max(z, 1e-3) / saturn.fov,
@@ -516,6 +488,7 @@ const horizonScene: SceneController = ({ el, mode }) => {
     if (box) {
       size.w = box.width;
       size.h = box.height;
+      if (failed) updateStill();
     }
   }).observe(el);
   const alerts = [...el.querySelectorAll<HTMLElement>('[data-alert]')];
@@ -533,12 +506,42 @@ const horizonScene: SceneController = ({ el, mode }) => {
   let held = 0;
   /** The progress the last frame drew, and how fast it moves (progress per second). */
   let drawn = 0;
+  /** The hull and the bridge, painted once per progress and size (onboard.ts). */
+  const onboard = onboardLayer();
   let speed = 0;
   let beat = 0;
   let alertsUp = -1;
   let renderer: Renderer | null = null;
   /** The renderer could not be built (no WebGL): the loop still runs the 2D effects. */
   let failed = false;
+  // Decode before swapping. The previous picture covers a slow connection or a failed
+  // request. Never fetch these on a working GPU or while the landing is dormant.
+  const planet = q<HTMLElement>('.still.planet');
+  let pending = '';
+  function updateStill() {
+    if (!planet || !failed) return;
+    if (noWebgl) noWebgl.hidden = p < CALM_END;
+    if (p >= CALM_END) return;
+    const shape = isPortrait(size.w / size.h) ? 'tall' : 'wide';
+    const index = HORIZON_STOPS.findIndex(
+      (stop, i) => stop === TUNNEL_END || p < (stop + (HORIZON_STOPS[i + 1] ?? 1)) / 2,
+    );
+    const file = index <= 0 ? 'first-frame' : 'stop-' + index;
+    const url = '/images/horizon/' + file + '-' + shape + '.webp';
+    if (pending === url) return;
+    pending = url;
+    const image = new Image();
+    image.src = url;
+    void image
+      .decode()
+      .then(() => {
+        if (failed && pending === url) planet.style.backgroundImage = 'url(' + url + ')';
+      })
+      .catch(() => {
+        if (pending === url) pending = '';
+      });
+  }
+
   /**
    * Turns quality down under 50 fps and back up once frames have room (quality.ts). The E2E
    * tests can hold it at the floor instead (src/testing/hooks.ts), and the layer says so.
@@ -621,7 +624,7 @@ const horizonScene: SceneController = ({ el, mode }) => {
     if (!reduce && f.turbulence > 0.3 && Math.random() < dt * 2.5) burst = 1;
     burst = Math.max(0, burst - dt * 4);
     const quake = reduce ? 0 : f.turbulence * 9 + Math.pow(f.fall, 2) * 18;
-    if (pointer.active) {
+    if (pointer.active && !reduce) {
       look.x += ((pointer.x / Math.max(1, w) - 0.5) * 2 - look.x) * 0.05;
       look.y += ((0.5 - pointer.y / Math.max(1, h)) * 2 - look.y) * 0.05;
     }
@@ -701,12 +704,17 @@ const horizonScene: SceneController = ({ el, mode }) => {
 
   /**
    * The ship, from the first stop to the plunge: carried on from the Earth departure with the
-   * same pose and the same ring turning, small against the planet and the rings, then on to the
+   * same ring turning, seen first from afar, then from the docking collar and on to the
    * wormhole. At the plunge it grows a little and falls out of the bottom of the picture, and
    * the view is the visitor's own.
    */
   function drawTraveller(f: HorizonFrame, w: number, h: number, lay: Layout, now: number): void {
     if (!fx) return;
+    if (drawn >= HULL && drawn < LIMB)
+      return onboard.draw(fx, w, h, 'hull', (drawn - HULL) / (LIMB - HULL));
+    if (drawn >= CABIN && drawn < PLANET_END)
+      return onboard.draw(fx, w, h, 'bridge', 1 - smooth(0.233, PLANET_END, drawn));
+    onboard.release();
     const out = smooth(0, 0.32, f.enter);
     const alpha = 1 - smooth(0.16, 0.32, f.enter);
     if (alpha <= 0.01) return;
@@ -766,14 +774,15 @@ const horizonScene: SceneController = ({ el, mode }) => {
       // Only until the context comes back: a later build may work (memory pressure on a
       // phone right after another scene let go of its context). A fresh canvas for it.
       failed = true;
+      updateStill();
       slot.free(false);
-      if (noWebgl) noWebgl.hidden = false;
     }
     run();
   };
   /** Give the context back, leaving the last frame as a still over the canvas. */
   const free = (): void => {
     stop();
+    onboard.release();
     if (!renderer) return;
     redraw?.();
     renderer.dispose();
@@ -820,6 +829,7 @@ const horizonScene: SceneController = ({ el, mode }) => {
     },
     onProgress(progress) {
       p = progress;
+      if (failed) updateStill();
       if (!interacted && p > 1e-4) onFirstSign();
       // The first line fades with the first gesture itself, tied to the progress (#109).
       beats[0]?.style.setProperty(
@@ -846,18 +856,15 @@ const horizonScene: SceneController = ({ el, mode }) => {
       // first stop, the same as the Earth's, until the plunge into the tunnel (09), first person.
       const f = horizonFrame(p, size.w / Math.max(1, size.h));
       el.toggleAttribute('data-cutscene', !reduce && p <= MOUTH_AT);
-      // The still planet follows the film: dark first, then the planet comes up with the dawn,
-      // as the shader draws it (planet times dawn). A still lit at the first stop would go dark
-      // when the shader took over and come back on the next gesture.
       hud?.toggleAttribute('data-on', f.fall > 0.02 && f.fall < 0.97);
       // Saturn's rings, the tunnel, and the black hole's disk from the way down on, are bright
       // or mid tones behind the header: it drops its difference blend for plain light text with
       // a shadow and a dark base under its controls (Header.astro). It switches on as the
-      // ring's band closes in on the lens before the cut, off once the rings have gone, and over the dark sky between "Meet
+      // cut reveals the rings and switches off in the dark sky before the wormhole and between "Meet
       // Elias." and the first step down, where both looks are the same. It stays on into The
       // fall (header-view.ts).
       bright(
-        (p >= UNDER_RINGS && p < PLANET_END) ||
+        (p >= CUT_AT && p < PLANET_END) ||
           (f.inside > 0.2 && f.calm < 0.9) ||
           p >= DISK_BEHIND_HEADER,
       );

@@ -12,25 +12,7 @@
  * after the departure, so its beats and framings did not have to change.
  */
 
-/**
- * The first stop is already lit (a rim of the planet against the Sun from the first paint); the
- * first gesture opens the exposure the rest of the way by DAWN_END.
- */
-export const DAWN_END = 0.03;
-/** The first line is on from the start; coming from the landing it waits for the stage (CSS). */
-export const TITLE_AT = 0;
-/** The film's frame holds for a moment once the planet is up, then the slow pan starts. */
-export const PAN_FROM = DAWN_END + 0.012;
-/**
- * The first line rides only the first stop: it fades out over the first gesture (from
- * TITLE_FADES to TITLE_LEAVES, tied to the progress, not to a clock), while the planet opens up.
- * The planet's takes then read whole, with no line over any of them (#109).
- */
-export const TITLE_FADES = 0.012;
-export const TITLE_LEAVES = 0.036;
-/** The ringed planet against the light: the camera pans until it sits in the middle. */
-export const PAN_END = 0.1;
-/** Then it zooms in, the rings level out and we fly under them, past the planet. */
+/** Out of the cabin, facing the wormhole. */
 export const PLANET_END = 0.25;
 /** A tiny point ahead grows into the wormhole, revealed a little at a time, until its mouth. */
 export const MOUTH_AT = 0.35;
@@ -42,15 +24,6 @@ export const TUNNEL_END = 0.42;
 export const CALM_END = 0.46;
 /** A still sky; then the black hole. */
 export const DEPARTURE_END = 0.5;
-
-/**
- * After the first cut the planet is told in takes, each a share of PAN_END to PLANET_END:
- * the close-up to CLOSE_SHARE, the view from under the planet to UNDER_SHARE, then the ship
- * heads out to the wormhole (the cutscenes end there).
- */
-export const CLOSE_SHARE = 0.45;
-export const UNDER_SHARE = 0.85;
-const take = (share: number): number => PAN_END + (PLANET_END - PAN_END) * share;
 
 /** The black hole's own timeline (q). */
 export const Q_START = 0.2;
@@ -97,9 +70,16 @@ export const LAST_LINE = atQ(0.91);
 export const HORIZON_STOPS: readonly number[] = [
   0,
   0.04,
-  PAN_END - 0.001,
-  take(CLOSE_SHARE) - 0.002,
-  take(UNDER_SHARE) - 0.002,
+  0.078,
+  // Three passes along the rings, two over the hull, two at the limb and the instruments.
+  0.09,
+  0.118,
+  0.146,
+  0.155,
+  0.184,
+  0.194,
+  0.22,
+  0.227,
   // The wormhole in the planet's sky: a tiny point once the camera has turned out, then a
   // small sphere bending the stars round it, then its mouth.
   PLANET_END,

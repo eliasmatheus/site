@@ -107,7 +107,7 @@ const high = new Set([3]);
    * the shader does not move the limb. The camera scales the planet with the smaller of the
    * width and the picture between the bars (saturn.ts), which is what `cover` does to a 16:10
    * frame on 16:10 and wider screens; a phone's frame is matched by height, as its camera is.
-   * Without WebGL it stays up until the next still (the star), so 08 is never an empty frame.
+   * Without WebGL the controller swaps in each stop once its image has decoded.
    */
   .planet {
     background: #000 url('/images/horizon/first-frame-wide.webp') center / cover no-repeat;

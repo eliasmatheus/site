@@ -7,21 +7,35 @@ import {
   ARRIVE_END,
   atQ,
   CALM_END,
-  DAWN_END,
   DEPARTURE_END,
   DIVE_START,
   FALL_START,
   GLOW_Q,
   MOUTH_AT,
   ORBIT_Q,
-  PAN_END,
-  PAN_FROM,
   PLANET_END,
   Q_START,
-  TITLE_AT,
-  TITLE_LEAVES,
   TUNNEL_END,
 } from './beats';
+
+/**
+ * The first stop is already lit (a rim of the planet against the Sun from the first paint); the
+ * first gesture opens the exposure the rest of the way by DAWN_END.
+ */
+export const DAWN_END = 0.03;
+/** The first line is on from the start; coming from the landing it waits for the stage (CSS). */
+export const TITLE_AT = 0;
+/** The film's frame holds for a moment once the planet is up, then the slow pan starts. */
+export const PAN_FROM = 0.042;
+/**
+ * The first line rides only the first stop: it fades out over the first gesture (from
+ * TITLE_FADES to TITLE_LEAVES, tied to the progress, not to a clock), while the planet opens up.
+ * The planet's takes then read whole, with no line over any of them (#109).
+ */
+export const TITLE_FADES = 0.012;
+export const TITLE_LEAVES = 0.036;
+/** The ringed planet against the light: the camera pans until it sits in the middle. */
+export const PAN_END = 0.1;
 
 /** Black hole timeline at scene progress p (Q_START before the departure ends). */
 const qAt = (p: number): number =>
@@ -71,8 +85,6 @@ export interface HorizonFrame extends Framing {
   zoom: number;
   /** The whole flight past the planet, linear, 0 to 1 (the camera eases it as one move). */
   flight: number;
-  /** After the cut: the flyby, linear, 0 to 1. */
-  shot2: number;
   /** Approaching the wormhole, 0 far to 1 at its mouth. */
   approach: number;
   /** Past the planet to the wormhole's mouth, linear, 0 to 1 (the camera turns to face it). */
@@ -129,7 +141,7 @@ const GLOW_DIST = 350;
 /**
  * The plunge, in the autopilot's first second (src/engine/pacing.ts eases it out of the stop):
  * the sphere moves towards the middle from ENTER_FROM, about 0.45 s in, and fills the view by
- * ENTER_END, about 1 s in. The first line is long gone by then (TITLE_LEAVES, beats.ts).
+ * ENTER_END, about 1 s in. The first line is long gone by then (TITLE_LEAVES).
  * worm.test.ts checks the timing.
  */
 export const ENTER_FROM = MOUTH_AT + 0.003;
@@ -201,7 +213,6 @@ export function horizonFrame(p: number, aspect: number): HorizonFrame {
     pan: smooth(PAN_FROM, PAN_END, p),
     zoom: smooth(PAN_END, PLANET_END, p),
     flight: clamp(p / PLANET_END, 0, 1),
-    shot2: clamp((p - PAN_END) / (PLANET_END - PAN_END), 0, 1),
     approach: smooth(PLANET_END - 0.01, MOUTH_AT, p),
     beyond: clamp((p - PLANET_END) / (MOUTH_AT - PLANET_END), 0, 1),
     reveal: smooth(PLANET_END, MOUTH_AT - 0.015, p),
