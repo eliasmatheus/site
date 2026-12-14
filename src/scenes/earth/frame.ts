@@ -207,7 +207,7 @@ export function earthFrame(p: number, aspect: number): EarthFrame {
   // from behind the camera, so the face is in daylight, the limb up there catches it and the
   // night side falls off to the lower left.
   const base = shotView(shot, shot('near'));
-  const sun = norm(add(add(scale(base.rt, 0.55), scale(base.up, 0.5)), scale(base.fw, -0.67)));
+  const sun = norm(add(add(scale(base.rt, 0.7), scale(base.up, 0.55)), scale(base.fw, -0.32)));
   const ga = shot('glowAt') * DEG;
   const glow = norm(
     add(add(scale(base.rt, Math.cos(ga)), scale(base.up, Math.sin(ga))), scale(base.fw, 0.15)),
