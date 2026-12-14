@@ -1,4 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
+import { SCENES } from '../../src/scenes/registry';
+import { EMBER_GO } from '../../src/start/launch';
 import { START_STOPS } from '../../src/start/stops';
 import { framesPass, jump, softwareGpu, stays, stopsFor } from './stage';
 
@@ -165,6 +167,37 @@ const noDark = async (page: Page, n = 20) => {
   expect(dark, 'black frames between the lift-off and the Earth').toEqual([]);
 };
 
+test.describe('into orbit, one engine light at a time', () => {
+  test('without a GPU the still jet is out before the ember leaves the nozzle', async ({
+    page,
+  }) => {
+    test.setTimeout(180_000);
+    await softwareGpu(page);
+    await page.goto('/journey');
+    await expect.poll(() => active(page)).toBe('start');
+    const stops = await stopsFor(page);
+    const d = START_STOPS.length - 1;
+    await page.keyboard.press('ArrowDown');
+    await stays(page);
+    const from = stops[d] ?? 0;
+    const to = stops[d + 1] ?? 0;
+    await goTo(page, from);
+    const seen: string[] = [];
+    for (let k = 1; k <= 20; k++) {
+      await goTo(page, Math.round(from + ((to - from) * k) / 20));
+      const { off, still } = await scene(page).evaluate((el) => ({
+        off: Number(getComputedStyle(el).getPropertyValue('--d')),
+        still: Number(getComputedStyle(el.querySelector('.stills') as Element).opacity),
+      }));
+      // Past the point where the ember leaves the nozzle, the still (with its jet) is gone.
+      if (off >= 0 && off < 0.5 && off >= EMBER_GO[0] && still > 0.01) {
+        seen.push(`${off.toFixed(3)}: still at ${still}`);
+      }
+    }
+    expect(seen).toEqual([]);
+  });
+});
+
 test.describe('into orbit, never through black', () => {
   test('without a GPU', async ({ page }) => {
     test.setTimeout(240_000);
@@ -182,23 +215,91 @@ test.describe('into orbit, never through black', () => {
   });
 });
 
+/** The renderer reports a GPU (not a CPU one), so the Start builds its painting. */
+const maskGpu = (page: Page) =>
+  page.addInitScript(() => {
+    for (const C of [WebGLRenderingContext, WebGL2RenderingContext]) {
+      const get = C.prototype.getParameter;
+      C.prototype.getParameter = function (this: WebGLRenderingContext, name: number) {
+        if (name === 0x9246) return 'Test GPU';
+        return get.call(this, name) as unknown;
+      } as typeof get;
+    }
+  });
+
+/** Mean red minus mean blue (0 to 1) of the screen: above 0.04, the plateau's dusk is back. */
+const warmth = async (page: Page): Promise<number> => {
+  const png = await page.screenshot();
+  return page.evaluate(async (b64) => {
+    const img = new Image();
+    img.src = `data:image/png;base64,${b64}`;
+    await img.decode();
+    const c = document.createElement('canvas');
+    c.width = 64;
+    c.height = Math.round((64 * img.height) / img.width);
+    const ctx = c.getContext('2d');
+    if (!ctx) return 0;
+    ctx.drawImage(img, 0, 0, c.width, c.height);
+    const d = ctx.getImageData(0, 0, c.width, c.height).data;
+    let s = 0;
+    for (let i = 0; i < d.length; i += 4) s += ((d[i] ?? 0) - (d[i + 2] ?? 0)) / 255;
+    return s / (d.length / 4);
+  }, png.toString('base64'));
+};
+
 test.describe('into orbit with a GPU @gpu', () => {
   test.describe.configure({ timeout: 420_000, retries: 0 });
   test.use({ deviceScaleFactor: 1 });
 
   test('the painted launch and its ember, never through black', async ({ page, browserName }) => {
     test.skip(browserName !== 'chromium', 'the CI runner draws WebGL in Chromium');
-    // The renderer reports a GPU (not a CPU one), so the Start builds its painting.
-    await page.addInitScript(() => {
-      for (const C of [WebGLRenderingContext, WebGL2RenderingContext]) {
-        const get = C.prototype.getParameter;
-        C.prototype.getParameter = function (this: WebGLRenderingContext, name: number) {
-          if (name === 0x9246) return 'Test GPU';
-          return get.call(this, name) as unknown;
-        } as typeof get;
-      }
-    });
+    await maskGpu(page);
     await page.setViewportSize({ width: 640, height: 400 });
     await noDark(page, 10);
+  });
+
+  test('back from the ringed planet: the lift-off, never an empty sky or the dusk', async ({
+    page,
+    browserName,
+  }) => {
+    test.skip(browserName !== 'chromium', 'the CI runner draws WebGL in Chromium');
+    await maskGpu(page);
+    await page.setViewportSize({ width: 640, height: 400 });
+    await page.goto('/journey');
+    await expect.poll(() => active(page)).toBe('start');
+    await page.mouse.move(100, 100);
+    const stops = await stopsFor(page);
+    const d = START_STOPS.length - 1;
+    const earth = SCENES.find((sc) => sc.id === 'earth')?.stops.length ?? 3;
+    await page.keyboard.press('ArrowDown');
+    await stays(page);
+    // Down to the lift-off, drawn by the painting.
+    await goTo(page, stops[d] ?? 0);
+    await expect(scene(page)).toHaveAttribute('data-caught', '', { timeout: 120_000 });
+    // On to the ringed planet: the Start gives its context away (its renderer is torn down).
+    await goTo(page, stops[d + 1 + earth] ?? 0);
+    await expect(scene(page)).not.toHaveAttribute('data-caught', { timeout: 120_000 });
+    // Back up from the Earth's first stop to the lift-off, and while the painting is rebuilt.
+    const bad: string[] = [];
+    const look = async (where: string) => {
+      const [l, warm] = [await luma(page), await warmth(page)];
+      if (l < 0.07) bad.push(`${where}: luma ${l.toFixed(3)}`);
+      if (warm > 0.04) bad.push(`${where}: the dusk, warmth ${warm.toFixed(3)}`);
+    };
+    const from = stops[d + 1] ?? 0;
+    const to = stops[d] ?? 0;
+    await goTo(page, from);
+    await page.waitForTimeout(1500);
+    for (let k = 0; k <= 10; k++) {
+      await goTo(page, Math.round(from + ((to - from) * k) / 10));
+      await look(`up ${k}/10`);
+    }
+    for (let k = 0; k < 12; k++) {
+      await look(`at the lift-off, ${k * 250} ms`);
+      await page.waitForTimeout(250);
+    }
+    await expect(scene(page)).toHaveAttribute('data-caught', '', { timeout: 120_000 });
+    await look('rebuilt');
+    expect(bad).toEqual([]);
   });
 });
