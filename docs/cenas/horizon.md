@@ -4,7 +4,7 @@ Protótipo: `reference/prototype/black-hole.html` (v5: wormhole, Cinematic Off-a
 
 ## Intenção
 
-Abrir a jornada com algo de tirar o fôlego e que mostre o tom do site: um buraco negro calculado no navegador, com a luz curvada em volta dele e o disco de gás passando na frente. Homenagem de estilo a Interestelar, sem nomes, naves, trilha ou imagens do filme.
+Abrir a jornada com algo de tirar o fôlego e que mostre o tom do site: um buraco negro calculado no navegador, com a luz curvada em volta dele e o disco de gás passando na frente. A cena usa uma nave própria, sem nomes, trilha ou imagens de terceiros.
 
 ## Beats (por scroll)
 
