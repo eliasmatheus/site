@@ -4,16 +4,17 @@
  * calm, a still sky with a star in it; the star swells into a glow and comes into focus as a
  * black hole at the Off-axis view; the camera skims over its disk, then a first-person fall
  * with instruments and alerts.
- * src/scenes/horizon/controller.ts draws it (WebGL shader + a 2D lens flare); the beats and
- * the camera come from src/scenes/horizon/beats.ts and frame.ts.
+ * src/scenes/horizon/controller.ts draws it (WebGL shader, a 2D lens flare and the ship); the
+ * beats come from beats.ts, the camera from frame.ts and, at the ringed planet, saturn.ts.
  *
  * Before the shader is ready, and without WebGL or JS, stills stand in: the shader's own
- * first frame of the ringed planet, then in CSS the star, the black hole and its disk seen
- * from just above. Every line of copy stays readable.
+ * first frame of the ringed planet (already lit), then in CSS the star, the black hole and its
+ * disk seen from just above. Every line of copy stays readable.
  */
 import { horizon } from '../../content/horizon';
 
-const centered = new Set([0]);
+/** The first line sits beside the planet (wide) or under it (upright), never over it. */
+const first = new Set([0]);
 /** The last line sits high, over the shadow: lower down the disk's bright gas runs through it. */
 const high = new Set([3]);
 ---
@@ -33,7 +34,7 @@ const high = new Set([3]);
   <div class="copy">
     {horizon.beats.map((b, i) => (
       <div
-        class:list={['beat', { center: centered.has(i), high: high.has(i) }]}
+        class:list={['beat', { first: first.has(i), high: high.has(i) }]}
         data-beat={i}
         data-on={i === 0 ? '' : undefined}
       >
@@ -100,24 +101,16 @@ const high = new Set([3]);
   }
 
   /*
-   * The still ringed planet, the journey's opening: the shader's own first frame, rendered
-   * and saved (public/images/horizon), so the page opens on exactly what the camera shows.
-   * Sized like the shader's lens: the frame's width on screens narrower than 16:9, its
-   * height on wider ones (the rest is black space); a phone gets its own taller frame,
-   * matched by height. What waits past the planet stays a surprise.
+   * The still ringed planet, the journey's opening: the shader's own first frame (the crescent
+   * already lit, the ship, the Sun's glow), rendered at 1440 x 900 and 390 x 844 and saved
+   * (public/images/horizon), so the page opens on exactly what the camera shows and the swap to
+   * the shader does not move the limb. The camera scales the planet with the smaller of the
+   * width and the picture between the bars (saturn.ts), which is what `cover` does to a 16:10
+   * frame on 16:10 and wider screens; a phone's frame is matched by height, as its camera is.
+   * Without WebGL it stays up until the next still (the star), so 08 is never an empty frame.
    */
   .planet {
-    background: #000 url('/images/horizon/first-frame-wide.webp') center / contain no-repeat;
-  }
-
-  /*
-   * The film starts in the dark (DAWN_END in beats.ts): at the first stop the shader draws
-   * black and the planet and its star come up with the first gesture. The still does the same,
-   * or the page would open on a bright planet that goes dark when the shader takes over and
-   * comes back on the next scroll. Without JS there is no --p and it stays lit.
-   */
-  :global(html.js) .planet {
-    opacity: clamp(0, calc(var(--p, 0) / 0.03), 1);
+    background: #000 url('/images/horizon/first-frame-wide.webp') center / cover no-repeat;
   }
 
   @media (max-aspect-ratio: 4 / 5) {
@@ -386,16 +379,48 @@ const high = new Set([3]);
       visibility 0s;
   }
 
-  .beat.center {
+  /*
+   * The first line, beside the planet on a wide screen: left aligned between x 86 and 625 of
+   * 1440, centred on the middle of the height. It fades with the first gesture itself
+   * (--first-alpha, set from the progress by controller.ts), not on a clock: half a move back
+   * and it is half there. Without JS it is simply on.
+   */
+  .beat.first {
     top: 50%;
-    right: 0;
+    right: auto;
     bottom: auto;
-    left: 0;
-    max-width: 720px;
-    margin: 0 auto;
-    padding-inline: 16px;
-    text-align: center;
+    width: min(37.5vw, 640px);
+    max-width: none;
+    transform: translateY(calc(-50% + 12px));
+  }
+
+  .beat.first[data-on] {
+    opacity: var(--first-alpha, 1);
     transform: translateY(-50%);
+    transition:
+      transform 0.7s ease,
+      visibility 0s;
+  }
+
+  /* Upright, under the planet: the block centred on 0.675 of the height, its top never above
+     0.571 (482 and 570 of 844), the lines centred under the disk. */
+  @media (max-aspect-ratio: 4 / 5) {
+    .beat.first {
+      top: 57.1%;
+      right: max(16px, env(safe-area-inset-right, 0px));
+      bottom: 22.1%;
+      left: max(16px, env(safe-area-inset-left, 0px));
+      width: auto;
+      display: flex;
+      flex-direction: column;
+      justify-content: safe center;
+      text-align: center;
+      transform: translateY(12px);
+    }
+
+    .beat.first[data-on] {
+      transform: none;
+    }
   }
 
   /* Up in the dark of the shadow, left of the instruments: at the last stop the bright gas
@@ -638,6 +663,20 @@ const high = new Set([3]);
     }
   }
 
+  @media (prefers-reduced-motion: reduce) and (min-aspect-ratio: 4 / 5) {
+    .beat.first,
+    .beat.first[data-on] {
+      transform: translateY(-50%);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) and (max-aspect-ratio: 4 / 5) {
+    .beat.first,
+    .beat.first[data-on] {
+      transform: none;
+    }
+  }
+
   @media (prefers-reduced-motion: reduce) {
     .beat {
       transform: none;
@@ -650,10 +689,6 @@ const high = new Set([3]);
       transition:
         opacity 0.3s ease,
         visibility 0s;
-    }
-
-    .beat.center {
-      transform: translateY(-50%);
     }
 
     .alert {

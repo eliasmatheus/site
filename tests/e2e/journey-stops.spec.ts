@@ -236,7 +236,9 @@ test.describe('the cinema bars', () => {
         const s = STOPS[stop];
         if (!s || !near.has(stop)) continue;
         await jump(page, stops[stop] ?? 0, stop);
-        const shot = s.id === 'earth' || (s.id === 'horizon' && s.p < MOUTH_AT);
+        // The bars hold through the wormhole's mouth inclusive and open with the plunge into
+        // the tunnel (09), first person (Horizon controller, data-cutscene).
+        const shot = s.id === 'earth' || (s.id === 'horizon' && s.p <= MOUTH_AT);
         const want = !isMobile && shot ? [bar, bar] : [0, 0];
         await expect
           .poll(() => bars(page), {

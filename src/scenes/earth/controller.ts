@@ -11,7 +11,7 @@ import type { SceneController } from '../registry';
 import { createGlSlot } from '../gl-slot';
 import { createSettle } from '../settle';
 import { softwareGl } from '../software-gl';
-import { drawShip } from '../ship';
+import { drawShip, ringPhase } from '../ship';
 import { createQualityControl, type Quality } from '../horizon/quality';
 import { createStarfield, type Starfield } from '../horizon/starfield';
 import { lineAt } from './beats';
@@ -22,8 +22,10 @@ import { loadEarthMap, mapFor, MAPS, type EarthMap, type MapName } from './textu
 const DEG = Math.PI / 180;
 /** The picture held still this long (s): the page is at rest, uploads can't be felt. */
 const IDLE_S = 0.3;
-/** The ring turns once every 40 s (about a third of a g at its rim). */
-const RING_TURN_S = 40;
+const smooth = (a: number, b: number, v: number): number => {
+  const t = Math.min(1, Math.max(0, (v - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
 /**
  * The Earth drifts under the camera, barely (at most 0.08° a second): back and forth over
  * 2° each way, so a visitor who stays never drifts off the map (texture.ts crops the world).
@@ -192,7 +194,7 @@ const earthScene: SceneController = ({ el, mode }) => {
   let clock = 0;
   let last = performance.now();
 
-  const drawFx = (f: EarthFrame): void => {
+  const drawFx = (f: EarthFrame, now: number): void => {
     if (!fx) return;
     const { w, h } = size;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -206,7 +208,7 @@ const earthScene: SceneController = ({ el, mode }) => {
     // The drive breathes, a little.
     const breath = reduce ? 1 : 0.85 + 0.15 * Math.sin(clock * 1.7);
     drawShip(fx, w / 2 + s.x * h, h / 2 - s.y * h, s.r * h, f.light.x, f.light.y, {
-      spin: ((clock / RING_TURN_S) % 1) * Math.PI * 2,
+      spin: ringPhase(now, reduce),
       tilt: s.tilt,
       roll: s.roll,
       drive: { rgb: [240, 200, 140], glow: 0.85 * breath },
@@ -239,7 +241,7 @@ const earthScene: SceneController = ({ el, mode }) => {
       control.frame(raw, false);
       // Only with a frame of this renderer under it: after a rebuild, until the map is back up,
       // the still from before stays alone, and its ship with it (the last fx frame).
-      drawFx(f);
+      drawFx(f, now);
     }
   };
 
@@ -311,6 +313,10 @@ const earthScene: SceneController = ({ el, mode }) => {
     },
     onProgress(progress) {
       p = progress;
+      // Leaving, the ringed planet's ship (the same one, the same ring phase) is up behind this
+      // picture through the dissolve: this one gives way so the two never show together. On the
+      // canvas's style, as the last frame stays on it once the ringed planet has the context.
+      fxCanvas.style.opacity = String(1 - smooth(0.92, 0.97, p));
       const l = lineAt(p);
       if (l !== line) {
         line = l;

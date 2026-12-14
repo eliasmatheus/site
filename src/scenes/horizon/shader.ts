@@ -680,6 +680,10 @@ vec3 saturn(vec2 uv){
     // Light through the thin upper atmosphere, strongest looking towards the star.
     float rim = pow(1.0 - max(dot(n, -rd), 0.0), 5.0);
     col += vec3(1.0, 0.88, 0.7) * rim * (0.2 + 1.6 * pow(max(dot(rd, L), 0.0), 2.0)) * smoothstep(-0.05, 0.35, dot(n, L));
+    // With the Sun just behind the limb (06, ten o'clock), the haze there lights up: one cream
+    // edge on the dark globe, fading round the limb as it turns away from the Sun.
+    float edge = pow(1.0 - max(dot(n, -rd), 0.0), 8.0) * pow(max(dot(rd, L), 0.0), 300.0);
+    col += vec3(1.0, 0.9, 0.76) * edge * 3.0 * (1.0 - uSExp.z);
   } else {
     // The star, where nothing covers it.
     float sd = max(dot(rd, L), 0.0);
