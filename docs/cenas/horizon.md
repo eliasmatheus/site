@@ -35,7 +35,7 @@ Abrir a jornada com algo de tirar o fôlego e que mostre o tom do site: um burac
 - Shader de fragmento em WebGL1, sem three.js: integra o raio de luz em volta do buraco (passos adaptativos), disco com textura polar em riscos, brilho Doppler.
 - Resolução e número de passos caem sozinhos se o aparelho não aguentar.
 - Antes do shader, sem WebGL e sem JS: gradientes CSS. Na abertura, um wormhole parado (esfera com núcleo de galáxia e borda clara); depois do túnel, o buraco negro parado (sombra, anel quente e disco achatado). O texto aparece por cima desde a primeira pintura.
-- Reduced motion: disco quase parado, sem tremor nem clarão, sem gás caindo.
+- Reduced motion: disco quase parado, sem tremor nem clarão, sem gás caindo. O túnel fica parado (14/12/2026, revisão das PRs #123 e #125): o relógio dele deixa de correr com o tempo e passa a ser função só da posição do scroll (`stillClock` em `clock.ts`). Cada parada mostra um quadro fixo, o mesmo na ida e na volta, e trocar de parada troca o quadro, sem animação contínua. Antes o túnel corria a 0,3 da velocidade e mudava de 24 a 36% dos pixels em meio segundo parado.
 
 ## Mobile
 
@@ -113,7 +113,7 @@ Quadros de referência: 11 (o buraco negro) e 12 (o disco visto de cima), no pac
 - **Reduced motion:** as nuvens quase param; os cortes de parada em parada continuam.
 - **`beats.ts` e `frame.ts`:** as paradas ficam em `beats.ts`, que o registro de cenas importa e por isso vai junto no script do palco, carregado também na landing. A câmera e os efeitos (`horizonFrame`, instrumentos, falas) foram para `frame.ts`, que só a cena carrega. Com isso o script da landing caiu de 8,5 KB para 7,9 KB (gzip); antes desta separação, a câmera nova do Ato II somava 0,2 KB a ele.
 
-Coberto por `beats.test.ts` (a estrela é um ponto, o brilho fora de foco, o foco no lugar da estrela, a câmera só se aproxima, a órbita rente e acelerando, o que cada parada mostra) e por `tests/e2e/horizon.spec.ts` (sem WebGL, a imagem parada certa atrás do texto em cada momento). O que o teste não prova: os 50 fps num celular médio. No simulador a GPU é a do Mac; a sensação de verdade fica para um iPhone real.
+Coberto por `beats.test.ts` (a estrela é um ponto, o brilho fora de foco, o foco no lugar da estrela, a câmera só se aproxima, a órbita rente e acelerando, o que cada parada mostra) e por `tests/e2e/horizon.spec.ts` (sem WebGL, a imagem parada certa atrás do texto em cada momento; com reduced motion, o túnel parado em `TUNNEL_END` e, com os relógios congelados pelo gancho `frozenClock` do build de teste, cada parada da cena é um quadro só). Os relógios do shader têm teste próprio em `clock.test.ts`. O que o teste não prova: os 50 fps num celular médio. No simulador a GPU é a do Mac; a sensação de verdade fica para um iPhone real.
 
 ## Ajustes do Elias na PR #103 (08/12/2026)
 
