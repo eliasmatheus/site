@@ -299,12 +299,13 @@ function drawCompact(
   ctx.ellipse(0, 0, r, ry, 0, t - Math.PI / 3, t + Math.PI / 3);
   ctx.stroke();
   // Where two opposite spokes meet the rim, a brighter point each: the turn reads even when the
-  // spokes are gone.
+  // spokes are gone. They keep most of their light in the planet's shadow (the rest of the rim
+  // dims to 0.45), or the turn is the first thing lost there.
   const a = spin + Math.PI / 4;
-  ctx.fillStyle = cream(0.9);
+  ctx.fillStyle = `rgba(235,220,195,${(0.9 * (0.85 + 0.15 * lit)).toFixed(3)})`;
   for (const k of [0, Math.PI]) {
     ctx.beginPath();
-    ctx.arc(Math.cos(a + k) * r, Math.sin(a + k) * ry, 0.9, 0, Math.PI * 2);
+    ctx.arc(Math.cos(a + k) * r, Math.sin(a + k) * ry, 1 - 0.1 * lit, 0, Math.PI * 2);
     ctx.fill();
   }
   // The hub, and a short block at the stern before the drive.
