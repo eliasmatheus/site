@@ -12,17 +12,22 @@
  * after the departure, so its beats and framings did not have to change.
  */
 
-/** The film starts in the dark: the stars come up while the camera is already moving. */
+/**
+ * The first stop is already lit (a rim of the planet against the Sun from the first paint); the
+ * first gesture opens the exposure the rest of the way by DAWN_END.
+ */
 export const DAWN_END = 0.03;
-/** The first line is on from the start; over the landing it waits for the dark (CSS). */
+/** The first line is on from the start; coming from the landing it waits for the stage (CSS). */
 export const TITLE_AT = 0;
 /** The film's frame holds for a moment once the planet is up, then the slow pan starts. */
 export const PAN_FROM = DAWN_END + 0.012;
 /**
- * The first line leaves as the pan starts: the crescent then swings into the middle, behind
- * it, and the planet's takes read better whole and without the same line over each of them.
+ * The first line rides only the first stop: it fades out over the first gesture (from
+ * TITLE_FADES to TITLE_LEAVES, tied to the progress, not to a clock), while the planet opens up.
+ * The planet's takes then read whole, with no line over any of them (#109).
  */
-export const TITLE_LEAVES = PAN_FROM;
+export const TITLE_FADES = 0.012;
+export const TITLE_LEAVES = 0.036;
 /** The ringed planet against the light: the camera pans until it sits in the middle. */
 export const PAN_END = 0.1;
 /** Then it zooms in, the rings level out and we fly under them, past the planet. */

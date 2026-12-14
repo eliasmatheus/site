@@ -61,7 +61,7 @@ export interface HorizonFrame extends Framing {
   near: number;
   /** How fast the clouds rush under the camera, 0 to 1. */
   rush: number;
-  /** The stars coming up out of the dark, 0 to 1. */
+  /** The exposure: 0.68 at the first stop, opening to 1 with the first gesture. */
   dawn: number;
   /** The ringed planet: 1 in view, 0 gone. */
   planet: number;
@@ -193,7 +193,8 @@ export function horizonFrame(p: number, aspect: number): HorizonFrame {
     lens: smooth(DEPARTURE_END, atQ(GLOW_Q), p),
     near: smooth(ARRIVE_END + 0.02, ORBIT_Q - 0.02, q) * (1 - smooth(0.9, 1, q)),
     rush: smooth(ARRIVE_END, DIVE_START, q),
-    dawn: smooth(0, DAWN_END, p),
+    // Lit from the first paint (a rim against the Sun), the exposure opening with the first move.
+    dawn: 0.68 + 0.32 * smooth(0, DAWN_END, p),
     // No fade in: the planet comes into view because we fly towards it.
     planet: 1 - smooth(PLANET_END - 0.01, PLANET_END + 0.01, p),
     // The film's frame holds for a moment once it is up, then the slow pan.
@@ -251,7 +252,7 @@ const BEAT_RANGES_Q: readonly (readonly [number, number])[] = [
   [0.86, 1.01],
 ];
 export const BEAT_RANGES: readonly (readonly [number, number])[] = [
-  // The first line leaves as the pan starts, before the crescent swings in behind it.
+  // The first line rides the first stop only and is gone before the pan (beats.ts).
   [TITLE_AT, TITLE_LEAVES],
   ...BEAT_RANGES_Q.map(([a, b]) => [atQ(a), atQ(b)] as const),
 ];
