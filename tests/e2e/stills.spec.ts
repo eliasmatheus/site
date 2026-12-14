@@ -30,6 +30,10 @@ test.describe('the stills, as saved @stills', () => {
 
   test('every stop without a GPU', async ({ page, browserName, isMobile }) => {
     test.skip(browserName !== 'chromium', 'one browser: Chromium');
+    test.skip(
+      process.platform !== 'linux',
+      'the pictures are made on Linux: scripts/stills-update.sh',
+    );
     await softwareGpu(page);
     await fixedQuality(page);
     // Small pictures: they are kept in the repo.
