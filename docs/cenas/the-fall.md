@@ -23,7 +23,7 @@ Tudo sai de `tesseractPose` em `src/scenes/passage/pose.ts`, pelo segundo da pas
 
 - x = z = 0 o tempo todo, eixo local −Y desde E. Altura por cúbica monotônica: 30 em E, 21 na costura, 12 em F, a boca (y = 0) em 9,02 s, perto de −130 em 10,95 s, freio nos últimos 120 ms até −150 em 11,14 s.
 - O giro: o roll vai de 16° em E a 8° em F e completa cerca de meia volta até 10,42 s, parando no ângulo em que o alto da tela aponta para a diagonal. Daí o olhar sobe por quaternion (slerp, sem inverter) até a vista de navegação em 11,48 s.
-- O balanço: depois do freio, um rebote de até 0,6 unidade e 2,6° de roll em 11,4 s, um retorno menor em sentido contrário e nada em G (`swayAt`).
+- O balanço: depois do freio, um rebote de exatamente 0,6 unidade e 2,6° de roll no pico, em 11,4 s, um retorno menor em sentido contrário (cerca de um quarto) e nada em G (`swayAt`). A oscilação amortecida é normalizada pelo pico real, achado numericamente (revisão do Astra: antes passava para 0,652 e 2,826°).
 - Campo de visão por cúbica monotônica: 64/84 em E, 68/88 na costura, 72/92 em F, 82/102 em 10,95 s, 84/104 em G. Sem passada extra de lente na queda: a lente grande-angular (barril) entra no primeiro deslize depois de G.
 - V (fluxo) alonga os rastros das vigas e E (exposição) é o ganho antes do tone mapping, as mesmas curvas da Horizon. A luz mostrada segue a curva pelo tempo real, com as rampas da tabela na volta.
 - A navegação existente (curso antigo, paralaxe do ponteiro, velocidade abrindo o campo) só volta a partir de G, entrando aos poucos no primeiro deslize. `aim` em `view.ts` não tem mais tombo: a queda livre é da passagem.
@@ -51,14 +51,14 @@ O desenho (`world.ts`), sem luzes nem texturas na malha, um draw instanciado por
 - **Vigas**: carvão e marrons em faixas ao longo do comprimento, creme numa faixa ou outra, bordas claras, rastros de luz quente que crescem com V. A luz das memórias continua vazando nelas.
 - **Nós**: blocos escuros com moldura clara e fileiras de estantes acesas.
 - **Salas**: madeira iluminada pela luminária, lombadas de livros na estante, a luminária acesa.
-- **O domo**: um só vertex shader dobra a malha sobre a esfera fora de um raio plano (`flat`), que cresce de 0 em E até cobrir tudo em F. A curvatura some de dentro para fora e os quatro nós em volta do vão ficam onde estão. Até a boca ficar plana, a malha só aparece dentro da esfera (`clip`), sem atravessar a casca.
-- **A esfera** (D): raio 60, topo na boca, casca carvão com costuras discretas, fenda marfim (cheia de luz enquanto é fina; larga, abre para a malha) e um brilho que passa da borda ao longo do plano da fenda. Estrelas em volta, que somem ao entrar.
+- **O domo**: um só vertex shader dobra a malha sobre a esfera fora de um raio plano (`flat`), que cresce de 0 em E até cobrir tudo em F. A curvatura some de dentro para fora e os quatro nós em volta do vão ficam onde estão. Até a boca ficar plana, a malha só aparece dentro da esfera (`clip`), sem atravessar a casca. Assim que a casca some, a boca perto do eixo (18 unidades, antes da dobra, `keep`) não é cortada: os quatro nós em volta do vão aparecem inteiros desde E, e só a malha distante continua recortada.
+- **A esfera** (D): raio 60, topo na boca, três raios longe no largo e 3,6 no retrato (a três raios ela passava da largura de um celular de 390 px), casca carvão com costuras discretas, fenda marfim (cheia de luz enquanto é fina; larga, abre para a malha) e um brilho que passa da borda ao longo do plano da fenda. Estrelas em volta, que somem ao entrar.
 - **As botas**: pernas e botas simples presas à câmera, em E, saindo por baixo até a costura.
 - As memórias e a poeira ficam fora da esfera e só aparecem da boca para dentro.
 
 ## Degradação
 
-- **Sem GPU ou WebGL por software:** F e G usam os stills da passagem (`public/images/passage/f-…`, `g-…`); da primeira memória ao primeiro computador, os stills de antes (`public/images/the-fall/stop-1…5`, o antigo `stop-0`, do título no alto do poço, não é mais usado). Um de cada vez, só no formato atual, só depois de o visitante entrar na cena, o anterior até o decode, sem resposta atrasada. A tela retrô continua abrindo.
+- **Sem GPU ou WebGL por software:** F e G usam os stills da passagem (`public/images/passage/f-…`, `g-…`); da primeira memória ao primeiro computador, os stills de antes (`public/images/the-fall/stop-1…5`, o antigo `stop-0`, do título no alto do poço, não é mais usado). Um de cada vez, só no formato atual, só depois de o visitante entrar na cena, o anterior até o decode, sem resposta atrasada. Na costura, uma cópia da última imagem da Horizon (E, já decodificada) fica até F decodificar, então a tela nunca cai no degradê. A tela retrô continua abrindo.
 - **Movimento reduzido:** a engine corta entre as paradas; sem giro, balanço, poeira andando ou rastros.
 - **Celular, níveis de detalhe** (`PHONE` em `world.ts`): DPR 1,25, 480 pontos de poeira, 192 nós e 8 salas. A cada janela de 1 s medida, duas seguidas abaixo de 50 fps descem um nível: DPR 1, 240, 96 e 4; depois DPR 0,85, 120, 64 e 2, sem lente. O nível fica até o renderer ser liberado. No desktop a mesma regra, com números maiores (`DESKTOP`). Sem sombras dinâmicas; tudo compila no preto (`renderer.compile`).
 - Nada é carregado ou antecipado em `/`: o mundo só é pedido quando a jornada chega à passagem.

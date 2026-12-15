@@ -371,3 +371,11 @@ Plano do Astra em `reference/handoff/2026-12-14-prova-de-movimento/PLANO.md` (fo
 - As botas e as pernas são geometria simples (cápsulas) num cinza de traje; o quadro 15b é a referência de enquadramento, não de modelo.
 - O tremor de B→C é pequeno (até cerca de 3 px no pico de V) e some com reduced motion.
 
+### Revisão do Astra na #137, rodada 1 (15/12/2026)
+
+- **Sem clarão na troca C/D, nos dois sentidos.** O quadro branco vinha do `loseContext()` chamado no mesmo quadro em que o canvas saía da página: o Chromium compunha um quadro da página sem as camadas. Agora o gl slot tira o canvas da página e só perde o contexto dois quadros depois (`loseLater` em `src/scenes/gl-slot.ts`; o renderer do tesseract usa o mesmo caminho em vez de `forceContextLoss`). Durante a troca, o still do quadro que sai fica por cima e o canvas novo fica escondido até o renderer novo ter desenhado e o quadro estar na tela (dois quadros depois do primeiro desenho). Uma capa CSS opaca separada foi testada e descartada: ela própria aparecia como um quadro branco.
+- **"Eject" na troca real.** As falas da passagem seguem a imagem que está na tela (`passageCopy`), chamadas também pelo loop: na volta, "Eject" não aparece sobre a esfera enquanto a luz ainda cai, e a rampa de recuperação continua depois que a rolagem para.
+- **Movimento reduzido.** No corte de C para D, a parte 2D de C (spray, cabine, "Eject") fica no segundo em que saiu até D aparecer; nenhum quadro escuro. As falas não têm mais transição com reduced motion: saem com o corte, e B e "Eject" nunca aparecem juntos.
+- **Contraste de B.** No desktop a linha fica na moldura escura da cabine, embaixo do arco da janela, com um campo escuro sob o texto. No celular ela continua na sombra, com o mesmo campo.
+- **Merge com a #135 (wormhole).** Esta PR depende da #135. A descida até A segue a lente (1,3) e o fluxo dela e, no último passo, interpola até a lente responsiva de A e o fluxo V = 5 (`toA` em `frame.ts`). O ganho de antes da órbita é o da #135 (`gainAt`), desenhado como vem; da órbita em diante, o E da passagem com o limitador.
+
