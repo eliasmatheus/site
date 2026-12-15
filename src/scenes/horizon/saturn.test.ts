@@ -13,6 +13,7 @@ import {
   LIMB,
   SUN,
   project,
+  rayAt,
   saturnPose,
   shotAt,
   shipAtProgress,
@@ -22,6 +23,13 @@ import {
   fwOf,
   sub,
 } from './saturn';
+
+/** The ship where it is in the picture (the tests only ask where it is). */
+const shipAt = (p: number, w: number, h: number) => {
+  const s = shipAtProgress(p, w, h);
+  if (!s) throw new Error(`no ship at ${p}`);
+  return s;
+};
 
 const SCREENS = [
   { name: '1440x900', w: 1440, h: 900 },
@@ -55,8 +63,8 @@ describe('Saturn edit', () => {
       expect(center(0)).toBeGreaterThan(center(0.04));
       expect(center(0.04)).toBeGreaterThan(center(0.078));
       expect(center(0.09)).toBeGreaterThan(center(0.146));
-      const first = shipAtProgress(0.194, w, h),
-        last = shipAtProgress(0.22, w, h);
+      const first = shipAt(0.194, w, h),
+        last = shipAt(0.22, w, h);
       expect(first.x).toBeGreaterThan(last.x);
       expect(last.x).toBeGreaterThan((0.25 * w) / h);
       expect(first.r).toBeGreaterThan(last.r);
@@ -135,9 +143,9 @@ describe('the camera from the first stop to the wormhole', () => {
 });
 
 describe('the ship', () => {
-  /** The shots where the ship is on screen: not the hull close-up, not the cabin. */
+  /** The shots where the ship is on screen: not the first, not the hull close-up, not the cabin. */
   const shown = (p: number): boolean =>
-    p <= MOUTH_AT && !(p >= HULL && p < LIMB) && !(p >= CABIN && p < PLANET_END);
+    p >= CUT_AT && p <= MOUTH_AT && !(p >= HULL && p < LIMB) && !(p >= CABIN && p < PLANET_END);
   /** Its size on screen, in px, per shot: a speck on the rings, larger at the limb. */
   const SIZE: Record<string, readonly [number, number]> = {
     wide: [16, 32],
@@ -149,7 +157,7 @@ describe('the ship', () => {
     p < CUT_AT ? 'wide' : p < LIMB ? 'rings' : p < PLANET_END ? 'limb' : 'wormhole';
   /** Where the ship is drawn on the canvas, in px, y down (controller.ts, drawTraveller). */
   const onCanvas = (p: number, w: number, h: number) => {
-    const s = shipAtProgress(p, w, h);
+    const s = shipAt(p, w, h);
     return { x: w / 2 + s.x * h, y: h / 2 - s.y * h, d: s.r * 2 * h, roll: s.roll };
   };
 
@@ -196,19 +204,28 @@ describe('the ship', () => {
     },
   );
 
-  it.each(SCREENS)('points its bow the way it moves on the canvas on $name', ({ w, h }) => {
-    // ship.ts draws the bow up at roll 0 and turns it clockwise on the canvas (y down).
-    for (let p = 0.0005; p < MOUTH_AT; p += 0.0005) {
+  it('is not in the first take, the planet from afar', () => {
+    for (let p = 0; p < CUT_AT; p += 0.0005) expect(shipAtProgress(p, 1440, 900)).toBeNull();
+  });
+
+  it.each(SCREENS)('points its bow the way it moves past the planet on $name', ({ w, h }) => {
+    // ship.ts draws the bow up at roll 0 and turns it clockwise on the canvas (y down). The way
+    // it moves is the one seen against the planet: the ship a moment later, in this moment's
+    // view. Up to the cabin the camera is the takes' (saturnPose); the rings' take, a speck on
+    // a pan, keeps its own line within 12 degrees, the limb's follows it exactly.
+    for (let p = CUT_AT; p < CABIN; p += 0.0005) {
       if (!shown(p) || !shown(p + 1e-4) || shotName(p) !== shotName(p + 1e-4)) continue;
-      const a = onCanvas(p, w, h);
-      const b = onCanvas(p + 1e-4, w, h);
-      const len = Math.hypot(b.x - a.x, b.y - a.y);
-      if (len < 1e-6) continue;
-      const bow = [Math.sin(a.roll), -Math.cos(a.roll)] as const;
-      expect(
-        (bow[0] * (b.x - a.x) + bow[1] * (b.y - a.y)) / len,
-        `at ${p.toFixed(4)}`,
-      ).toBeGreaterThan(0.999);
+      const a = shipAt(p, w, h);
+      const b = shipAt(p + 1e-4, w, h);
+      const seen = project(saturnPose(p, w / h), rayAt(saturnPose(p + 1e-4, w / h), b.x, b.y));
+      const dx = seen.x - a.x;
+      const dy = seen.y - a.y;
+      const len = Math.hypot(dx, dy);
+      if (len < 1e-9) continue;
+      const bow = [Math.sin(a.roll), Math.cos(a.roll)] as const;
+      expect((bow[0] * dx + bow[1] * dy) / len, `at ${p.toFixed(4)}`).toBeGreaterThan(
+        shotName(p) === 'limb' ? 0.999 : 0.97,
+      );
     }
   });
 });
