@@ -33,11 +33,8 @@
 
 <style>
   .screen {
-    --gold: rgb(240 210 150);
-    --gold-deep: rgb(196 140 60);
-    --cream: rgb(244 236 222);
     background: #01090f;
-    color: var(--cream);
+    color: #f7f4ec;
     /* The plate is laid out against the screen's size (cqw, cqh), as the painting is. */
     container-type: size;
   }
@@ -88,12 +85,14 @@
    */
   .who {
     position: absolute;
-    left: max(3.6vw, 20px);
+    left: max(3vw, 20px);
     bottom: max(9vh, 56px);
     display: grid;
     justify-items: start;
     font-family: var(--font-sans);
     text-shadow: 0 1px 14px rgb(2 11 14 / 0.65);
+    /* Its own stacking context: the shade (::before) sits under the words, over the painting. */
+    isolation: isolate;
   }
 
   .who::before {
@@ -108,7 +107,7 @@
   #start-title {
     margin: 0;
     font-weight: 400;
-    font-size: clamp(2.2rem, 3.4vw, 3.5rem);
+    font-size: clamp(2rem, 2.8vw, 3rem);
     line-height: 1.05;
     letter-spacing: -0.01em;
     color: #f7f4ec;
@@ -171,12 +170,13 @@
    * The game begins: the words step aside for him as he turns to leave. They follow his walk
    * out: the scene's progress to the base (--p over BASE, src/start/stops.ts), so they play back
    * on the way up, or while he is behind it (his model still loading, then catching up), where he
-   * is shown (--walk, the controller). From the base on the picture is alone. Without JS there
-   * are all the words.
+   * is shown (--walk, the controller). They are gone at a tenth of it (0.31 s into the step),
+   * inside his pivot (0.4 s, src/start/walk.ts), before he walks across them. From the base on
+   * the picture is alone. Without JS there are all the words.
    */
   .who,
   .credit {
-    opacity: clamp(0, calc(1 - var(--walk, clamp(0, var(--p, 0) / 0.5, 1)) * 4), 1);
+    opacity: clamp(0, calc(1 - var(--walk, clamp(0, var(--p, 0) / 0.5, 1)) * 10), 1);
   }
 
   .screen[data-walked] .who,
@@ -232,7 +232,7 @@
   }
 
   .screen[data-launch]:not([data-caught]) {
-    background-color: rgb(5 7 13 / calc(1 - var(--gone)));
+    background-color: rgb(1 9 15 / calc(1 - var(--gone)));
   }
 
   /*
@@ -311,17 +311,18 @@
   /* Phone: the painting low, the words and the way in at the bottom. */
   @media (max-aspect-ratio: 4/5) {
     /*
-     * The painting sits low, 60% of the screen's height; the land slides left so the base
-     * shows beside him (its x, 1170, at 84% of the width), and he keeps the left (his left
-     * edge, 330, just past the screen's). Its top dissolves into the night above it, as the
-     * painting's does, over him too: the tree's crown would be cut flat at 40% otherwise.
+     * The painting sits low, 90% of the screen's height (main.ts, resize), his helmet near the
+     * top third; the land slides left so the base shows beside him (its x, 1170, at 92% of the
+     * width), and he keeps the left (his left edge, 330, at -12% of it: the backpack cut). Its top
+     * dissolves into the night above it, as the painting's does, over him too: the tree's crown
+     * would be cut flat otherwise.
      */
     .plate {
       background:
-        linear-gradient(#01090f, #02141d 40cqh, rgb(2 20 29 / 0) 51cqh),
-        url('/models/start/painting/traveller.webp') calc(-2cqw - 330 * 60cqh / 941) 100% / auto
-          60cqh no-repeat,
-        url('/models/start/painting/bg.webp') calc(84cqw - 1170 * 60cqh / 941) 100% / auto 60cqh
+        linear-gradient(#01090f, #02141d 10cqh, rgb(2 20 29 / 0) 21cqh),
+        url('/models/start/painting/traveller.webp') calc(-12cqw - 330 * 90cqh / 941) 100% / auto
+          90cqh no-repeat,
+        url('/models/start/painting/bg.webp') calc(92cqw - 1170 * 90cqh / 941) 100% / auto 90cqh
           no-repeat;
     }
 
@@ -330,6 +331,20 @@
       left: 24px;
       right: 24px;
       bottom: calc(max(14px, env(safe-area-inset-bottom)) + 26px);
+    }
+
+    /*
+     * Here the words sit over his legs, lit by the key: the ground darkens behind them, the whole
+     * width, down to the bottom of the screen (at least 4.5:1 for every line).
+     */
+    .who::before {
+      inset: -70% -24px calc(-1 * (max(14px, env(safe-area-inset-bottom)) + 26px)) -24px;
+      background: linear-gradient(
+        rgb(2 11 14 / 0),
+        rgb(2 11 14 / 0.62) 30%,
+        rgb(2 11 14 / 0.8) 55%,
+        rgb(2 11 14 / 0.88)
+      );
     }
 
     #start-title {
