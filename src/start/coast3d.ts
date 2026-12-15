@@ -244,7 +244,10 @@ void main() {
   vec2 uv = vec2((sp.x - uJet.x) / (uJet.z * 0.5) + 0.5, (sp.y - uJet.y) / max(uJet.z, 1.0));
   float inside = step(0.0, uv.x) * step(0.0, uv.y) * step(uv.x, 1.0) * step(uv.y, 1.0);
   vec2 px = clamp(vec2(256.0, 0.0) + uv * vec2(256.0, 512.0), vec2(264.0, 8.0), vec2(504.0, 504.0));
-  vec3 c = texture2D(uLight, vec2(px.x / 512.0, 1.0 - px.y / 1024.0)).rgb * inside * uJet.w;
+  // Read at a coarser mip: the cell is banded in the file, and the flame must not be.
+  vec3 c = textureLod(uLight, vec2(px.x / 512.0, 1.0 - px.y / 1024.0), 2.5).rgb * inside * uJet.w;
+  c += (h1(sp) - 0.5) / 128.0 * step(0.004, max(c.r, max(c.g, c.b)));
+  c = max(c, 0.0);
   gl_FragColor = vec4(c, 0.0);
 }`;
 
