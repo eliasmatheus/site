@@ -207,7 +207,7 @@ export interface ShipOnScreen {
 /**
  * Where the ship is at p, or null where it is not in the picture: the first take (the planet
  * from afar, "The long version starts far from here.") is the planet's alone. The hull and the
- * cabin are drawn on board (onboard.ts), so what this gives there is not used.
+ * cabin are drawn on board (hull.ts, onboard.ts), so what this gives there is not used.
  *
  * The ship flies along its spin axis, the drive behind (ship.ts, bowAlong). Each take moves it
  * on a straight line on screen; where the camera stands still that line is its way. At the limb
