@@ -260,6 +260,15 @@ vec3 hole(vec2 uv0){
   // How much gas the ray met before it passed the hole (on its way in): that gas is in front
   // of the photon ring and hides it; what it meets after is the lensed image behind.
   float front = 0.0; bool passed = false;
+  // How much of what the ray meets after its turn counts. The march gains a little energy at
+  // each step, so rays just inside the shadow's edge turn back out before they reach 1.6 and
+  // paint the disk's far side inside the shadow; where they stop turning, that image was cut
+  // off sharply, an arc across the streaks (review of #137). It fades out instead as the turn
+  // comes down to 1.6, where the ray is taken as fallen. It is 1 well before the shadow's edge
+  // (the turn is near 1.8 to 1.9 there), so nothing outside it changes; rays that fall
+  // without turning get none, and the shadow's center stays black.
+  float lens = falls ? 0.0 : 1.0;
+  vec3 prev = p;
   // A pixel's angle, and the path travelled: a pixel's width at the disk is about their product.
   float pix = uFov / uRes.y;
   float travelled = 0.0;
@@ -269,7 +278,14 @@ vec3 hole(vec2 uv0){
     if (r < 1.0 || (falls && r < 1.6)) { captured = true; break; }
     // Outward bound and past the disk (and its glow), nothing more to meet: what is left of
     // the bending is small.
-    if (!passed && dot(p, v) > 0.0) { passed = true; front = a; }
+    if (!passed && dot(p, v) > 0.0) {
+      passed = true; front = a;
+      // The turn's radius on the last step's segment, so it moves smoothly from pixel to pixel
+      // instead of by whole steps.
+      vec3 d = p - prev;
+      float turn = length(prev + d * clamp(-dot(prev, d) / max(dot(d, d), 1e-6), 0.0, 1.0));
+      lens = smoothstep(1.6, 1.75, turn);
+    }
     if (dot(p, v) > 0.0 && r > max(16.0, min(uDist + 10.0, 24.0))) break;
     float dt = r > 24.0 ? 0.12 * r : clamp(0.08 * r, 0.035, 1.6);
     // Diffuse glow: light scattered by gas just above and below the inner disk.
@@ -288,10 +304,12 @@ vec3 hole(vec2 uv0){
         // Seen edge on, a pixel spans much more of the radius.
         float fp = fa / max(abs(vn.y), 0.04);
         float al; vec3 dc = disk(hit, rr, v, cam, fp, fa, al);
-        col += dc * (1.0 - a); a += al * (1.0 - a);
+        float w = (passed ? lens : 1.0) * (1.0 - a);
+        col += dc * w; a += al * w;
       }
     }
     travelled += dt;
+    prev = p;
     p = pn;
     if (a > 0.98) break;
   }
@@ -299,18 +317,19 @@ vec3 hole(vec2 uv0){
   captured = captured || falls;
   vec3 bg = captured ? vec3(0.0) : skyDir(normalize(v));
   col += bg * (1.0 - a);
-  // Haze: warm-white glow with a cold blue edge, hugging the inner disk; none inside the
-  // shadow, which stays black.
-  col += (vec3(1.0, 0.86, 0.68) * 0.05 + vec3(0.25, 0.35, 0.5) * 0.02) * haze * (1.0 - 0.6 * a) * (captured ? 0.0 : 1.0);
+  // Haze: warm-white glow with a cold blue edge, hugging the inner disk. It goes with the
+  // lensed image: none where the ray falls, so the shadow's center stays black, and it fades
+  // where that image does instead of stopping at the shadow's edge.
+  col += (vec3(1.0, 0.86, 0.68) * 0.05 + vec3(0.25, 0.35, 0.5) * 0.02) * haze * (1.0 - 0.6 * a) * lens;
   // Photon ring: rays whose impact parameter sits just outside the critical one (3*sqrt(3)/2)
   // circle the hole before escaping and draw a thin, hot line on the shadow's edge.
   float b = sqrt(h2);
   // About a pixel wide whatever the distance, so it reads as a line against the glow.
   float rw = max(0.012, 1.2 * uDist * uFov / uRes.y);
-  float ring = exp(-pow((b - 2.6) / rw, 2.0)) + 0.3 * exp(-pow((b - 2.63) / (rw * 4.0), 2.0));
+  float ring = exp(-pow(abs(b - 2.6) / rw, 2.0)) + 0.3 * exp(-pow(abs(b - 2.63) / (rw * 4.0), 2.0));
   // A thin, hot line drawn on the shadow's edge, over the lensed glow that hugs it; the gas in
   // front of the hole hides it.
-  col += vec3(1.0, 0.88, 0.55) * ring * (captured ? 0.0 : 1.0) * 1.4 * (1.0 - front);
+  col += vec3(1.0, 0.88, 0.55) * ring * lens * 1.4 * (1.0 - front);
   return col;
 }
 `;
