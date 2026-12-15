@@ -411,9 +411,18 @@ const slerpV = (a: V3, b: V3, t: number): V3 => {
 };
 
 /** Seen from D: off to the side and a little above, the sphere three radii away. */
-const D_DIR: V3 = norm([0.18, 0.34, 1]);
-/** How far the slit sits across the screen at D: 69% of the width wide, the middle upright. */
-const slitAcross = (tall: boolean): number => (tall ? 0.5 : 0.69);
+export const D_DIR: V3 = norm([0.18, 0.34, 1]);
+/** D's view: its right and up, for the light and the leaks round the slit. */
+export const D_BASIS = (() => {
+  const fw = norm(scale(D_DIR, -1));
+  const right = norm(cross(fw, [0, 1, 0]));
+  const up = cross(right, fw);
+  return { fw, right, up };
+})();
+/** A cold light raking the shell from the upper right of D's view, a little from the front. */
+export const SHELL_LIGHT: V3 = norm(
+  add(add(scale(D_BASIS.right, 0.72), scale(D_BASIS.up, 0.62)), scale(D_BASIS.fw, -0.3)),
+);
 /** The slit's plane through the center, seen edge on from D, leaning about 20° to the right. */
 export const SLIT_NORMAL: V3 = (() => {
   const fw = norm(scale(D_DIR, -1));
@@ -517,15 +526,26 @@ export interface TesseractPose {
    * sphere. 0 all bent (E), large all flat (F on).
    */
   flat: number;
-  /** Nothing of the lattice shows beyond this distance from the sphere's center... */
-  clip: number;
   /**
-   * ...except within this radius of the axis (before the bend): once the shell is gone the
-   * mouth's layer and its four nodes show whole from E on, and only the far lattice is cut.
+   * How far under the shell the bent lattice sits (world units): inside it while the shell
+   * stands, so nothing pokes through, rising to the surface as the lips leave. No circular
+   * cut anywhere: the lattice is whole from D on, behind the shell.
    */
-  keep: number;
-  /** The shell's slit: half its width, in world units (the whole shell gone past RS * 2). */
+  sink: number;
+  /**
+   * The slit, half its width in world units: in the middle (where it faces D) and at its far
+   * ends. It opens in the middle first; the shell is gone once the ends pass RS * 2.
+   */
   slit: number;
+  slitEnds: number;
+  /** The dome's radius: the shell's (RS) while it stands, wider by E, so it runs off the view. */
+  bendR: number;
+  /** Past 0.8 rad the dome goes on along its tangent, once the shell is gone (0 to 1). */
+  skirt: number;
+  /** The first shelf's warm light inside the slit, 0 to 1: up as it opens, gone by F. */
+  shelf: number;
+  /** The three amber leaks out of the slit at D, 0 to 1. */
+  leaks: number;
   /** The stars round the sphere, 0 to 1 (gone once inside). */
   stars: number;
   /** The visitor's boots at the bottom of the view: 0 out of sight, 1 in place. */
@@ -535,21 +555,39 @@ export interface TesseractPose {
 }
 
 /**
- * Three radii away at D; upright, a little more, so the whole sphere fits a phone's width
- * (at three radii and 70° it would be about 426 px across a 390 px screen).
+ * At D the sphere spans 62% of the height on a wide screen and 74% of the width upright
+ * (review of #137): the distance follows from its projection through D's lens (54°, 70°).
  */
-const D_DIST = RS * 3;
-const D_DIST_TALL = RS * 3.6;
+const D_DIST = RS / Math.sin(Math.atan(0.62 * Math.tan(rad(54 / 2))));
+const D_DIST_TALL = RS / Math.sin(Math.atan(0.74 * Math.tan(rad(70 / 2)) * 0.462));
 /** Over the mouth at E: 30 units over the top. */
 const E_DIST = RS + 30;
+/** The slit opens with the camera still (8.5 to 9.5 on the plan's clock), then the approach. */
 const distCurve = (d: number): ((s: number) => number) =>
   monotone([
     [S.D, d],
-    [6.4, RS * 2.1],
+    [6.5, d * 0.94],
+    [7.0, RS * 1.9],
     [S.E, E_DIST],
   ]);
 const DIST_W = distCurve(D_DIST);
 const DIST_T = distCurve(D_DIST_TALL);
+/** Where the sphere's center sits at D: (69%, 47%) wide, (50%, 45%) upright. */
+const centerAt = (tall: boolean): readonly [number, number] => (tall ? [0.5, 0.45] : [0.69, 0.47]);
+/** The slit's half width in the middle: a thread at D, 12% of the diameter by 9.5 s. */
+const SLIT_MID = monotone([
+  [S.D, 0.25],
+  [6.5, RS * 0.12],
+  [7.0, RS * 0.9],
+  [7.35, RS * 2.4],
+]);
+/** ...and at its far ends, which follow later: the lips leave by the sides. */
+const SLIT_ENDS = monotone([
+  [S.D, 0.25],
+  [6.5, 0.6],
+  [7.0, RS * 0.35],
+  [7.4, RS * 2.4],
+]);
 
 /** Through the dark the camera does not move: it waits at D's place, the screen black. */
 export function tesseractPose(s0: number, aspect: number): TesseractPose {
@@ -562,15 +600,19 @@ export function tesseractPose(s0: number, aspect: number): TesseractPose {
   let pos: V3;
   let quat: Quat;
   if (s < S.E) {
-    const w = smooth(S.D, S.E, s);
+    // Still while the slit opens; then round the sphere to over its top, closing in.
+    const w = smooth(6.4, S.E, s);
     const dir = slerpV(D_DIR, [0, 1, 0], w);
     pos = add(CENTER, scale(dir, (tall ? DIST_T : DIST_W)(s)));
     const fw = norm(scale(D_DIR, -1));
     const toward = lookRotation(fw, [0, 1, 0]);
-    const tan = Math.tan(rad(54 / 2)) * Math.max(aspect, 0.4);
-    const off = Math.atan((slitAcross(tall) - 0.5) * 2 * tan);
-    const qD = mulQ(toward, axisAngle([0, 1, 0], off));
-    quat = slerp(qD, qE, smooth(S.D + 0.1, S.E, s));
+    const [cx, cy] = centerAt(tall);
+    const vt = Math.tan(rad((tall ? 70 : 54) / 2));
+    const off = Math.atan((cx - 0.5) * 2 * vt * Math.max(aspect, 0.4));
+    const pitch = Math.atan((cy - 0.5) * 2 * vt);
+    // Turn left and tip down so the center lands right of the middle and a little high.
+    const qD = mulQ(mulQ(toward, axisAngle([0, 1, 0], off)), axisAngle([1, 0, 0], pitch));
+    quat = slerp(qD, qE, smooth(6.4, S.E, s));
   } else {
     pos = [0, heightAt(s), 0];
     if (s <= LEVEL_FROM) quat = downView(spinAt(s));
@@ -587,10 +629,13 @@ export function tesseractPose(s0: number, aspect: number): TesseractPose {
     quat,
     fov,
     flat: s <= S.E ? 0 : Math.pow(clamp01((s - S.E) / (S.F - S.E)), 1.3) * 140,
-    // Inside the shell, never through it, while it stands.
-    clip: s <= S.E ? RS - 2.5 : RS - 2.5 + Math.pow(clamp01((s - S.E) / (S.F - S.E)), 2) * 400,
-    slit: 0.5 + Math.pow(smooth(5.9, 7.1, s), 2) * RS * 2.2,
-    keep: 0.5 + Math.pow(smooth(5.9, 7.1, s), 2) * RS * 2.2 >= RS * 2 ? 18 : 0,
+    sink: 2.5 * (1 - smooth(6.8, 7.4, s)),
+    bendR: RS + 70 * smooth(6.9, S.E, s),
+    skirt: smooth(7.1, S.E, s),
+    shelf: smooth(5.4, 6.2, s) * (1 - smooth(7.6, S.F, s)),
+    slit: SLIT_MID(s),
+    slitEnds: SLIT_ENDS(s),
+    leaks: 1 - smooth(6.0, 6.8, s),
     stars: 1 - smooth(8.3, 9.0, s),
     boots: smooth(6.7, 7.3, s) * (1 - smooth(7.65, 8.0, s)),
     memories: s > 8.9,

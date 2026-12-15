@@ -18,7 +18,6 @@
 import {
   AdditiveBlending,
   AmbientLight,
-  BackSide,
   BoxGeometry,
   BufferAttribute,
   BufferGeometry,
@@ -51,7 +50,15 @@ import { createMemories } from './memories';
 import { COMPUTER, MEMORY_T, memoryAt, pathAt } from './path';
 import { aim, createView } from './view';
 import { loseLater } from '../gl-slot';
-import { CENTER, RS, SLIT_NORMAL, type TesseractPose } from '../passage/pose';
+import {
+  CENTER,
+  D_BASIS,
+  D_DIR,
+  RS,
+  SHELL_LIGHT,
+  SLIT_NORMAL,
+  type TesseractPose,
+} from '../passage/pose';
 import { TEST_HOOKS } from '../../testing/hooks';
 
 export interface Frame {
@@ -115,28 +122,43 @@ const seeded = (seed: number): (() => number) => {
 };
 
 /** Lights the memories lend to the beams: four gaps and the first computer. */
-const SPILLS = 5;
+/** Lights the beams take: the four gaps, the first computer and the first shelf behind the slit. */
+const SPILLS = 6;
 
-/** The dome: bends a world point onto the sphere outside the flat radius (pose.ts). */
+/**
+ * The dome: bends a world point onto the sphere outside the flat radius (pose.ts), sunk a
+ * little under the shell while it stands (uSink). Past 0.8 rad from the top the lattice does
+ * not wrap round the sphere: it goes on along the tangent there, so at E it runs past the left,
+ * the right and the bottom of the view instead of closing into a globe, with no seam.
+ */
 const BEND = /* glsl */ `
 uniform float uFlat;
-uniform float uClip;
-uniform float uKeep;
+uniform float uSink;
+uniform float uBendR;
+uniform float uSkirt;
 const float RS = ${RS.toFixed(1)};
+const float TH0 = 0.8;
 vec3 bend(vec3 w) {
   float r = length(w.xz);
   float k = smoothstep(uFlat, uFlat + 24.0, r);
   if (k <= 0.0) return w;
-  float th = r / RS;
-  float rho = max(RS + w.y, 2.0);
+  // The dome's radius: the shell's while it stands, then wider, its top always at y = 0.
+  float R = uBendR;
+  float rho = max(R - uSink + w.y, 2.0);
   vec2 d = w.xz / max(r, 1e-4);
-  vec3 b = vec3(d.x * sin(th) * rho, -RS + cos(th) * rho, d.y * sin(th) * rho);
+  float th = r / R;
+  vec3 c = vec3(0.0, -R, 0.0);
+  vec3 b = c + vec3(d.x * sin(th), cos(th), d.y * sin(th)) * rho;
+  if (th > TH0 && uSkirt > 0.0) {
+    vec3 n0 = vec3(d.x * sin(TH0), cos(TH0), d.y * sin(TH0));
+    vec3 t0 = vec3(d.x * cos(TH0), -sin(TH0), d.y * cos(TH0));
+    b = mix(b, c + n0 * rho + t0 * (r - TH0 * R), uSkirt);
+  }
   return mix(w, b, k);
 }`;
 
-/** Only inside the sphere until the mouth is flat; the mouth near the axis is never cut. */
-const CLIP = /* glsl */ `
-  if (vAxis > uKeep && length(vWorld - vec3(0.0, -RS, 0.0)) > uClip) discard;`;
+/** No cut any more: the shell hides what is behind it (review of #137). */
+const CLIP = '';
 
 const VERTEX = /* glsl */ `
 ${BEND}
@@ -187,6 +209,8 @@ vec4 faceOf() {
   return vec4(face, lu, lv);
 }
 vec3 finish(vec3 col) {
+  // Each plane further back loses contrast, the slats under a pixel merging into the dark.
+  col = mix(col, vec3(0.012, 0.01, 0.008), smoothstep(40.0, 180.0, vDepth) * 0.55);
   col *= uGain;
   col *= exp(-vDepth * 0.016);
   return 1.0 - exp(-col * 1.6);
@@ -207,8 +231,6 @@ varying float vAxis;`;
 
 const BEAM = /* glsl */ `
 uniform float uFlat;
-uniform float uClip;
-uniform float uKeep;
 const float RS = ${RS.toFixed(1)};
 ${VARYINGS}
 uniform vec3 uLP[${SPILLS}];
@@ -246,7 +268,9 @@ void main() {
   col += tint * on * line * ends * (pow(sh, 6.0) * 2.0 + 0.1) * uGlow;
   // Light edges along the long sides.
   float edge = smoothstep(0.42, 0.5, abs(v / lv));
-  col += vec3(0.16, 0.13, 0.095) * edge;
+  // Bronze only on the edges that face the light; the others stay dark.
+  float facing = max(0.0, dot(vWN, normalize(vec3(0.35, 0.8, 0.45))));
+  col += mix(vec3(0.03, 0.025, 0.02), vec3(0.31, 0.15, 0.065), facing) * edge;
 
   // The memories' lights leak onto the beams around them.
   for (int i = 0; i < ${SPILLS}; i++) {
@@ -262,8 +286,6 @@ void main() {
 /** The node blocks: dark wood, light rims, rows of warm shelves. */
 const NODE = /* glsl */ `
 uniform float uFlat;
-uniform float uClip;
-uniform float uKeep;
 const float RS = ${RS.toFixed(1)};
 ${VARYINGS}
 ${FACE}
@@ -290,8 +312,6 @@ void main() {
 /** The rooms: wood lit by the lamp, a shelf of books, the lamp itself. */
 const ROOM_FRAG = /* glsl */ `
 uniform float uFlat;
-uniform float uClip;
-uniform float uKeep;
 const float RS = ${RS.toFixed(1)};
 ${VARYINGS}
 varying vec3 vTint;
@@ -327,8 +347,6 @@ void main() {
 
 const GLINT = /* glsl */ `
 uniform float uFlat;
-uniform float uClip;
-uniform float uKeep;
 const float RS = ${RS.toFixed(1)};
 ${VARYINGS}
 float h1(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
@@ -357,52 +375,82 @@ void main() {
 
 const SHELL = /* glsl */ `
 uniform vec3 uN;
+uniform vec3 uMid;
+uniform vec3 uLight;
 uniform float uSlit;
+uniform float uEnds;
 uniform float uGain;
+uniform float uInner;
 varying vec3 vW;
 varying vec3 vN;
 void main() {
   vec3 l = vW - vec3(${CENTER.join(', ')});
-  float e = abs(dot(l, uN)) - uSlit;
-  // A thin slit is all light; wider, it opens on the lattice inside.
+  float side = dot(l, uN);
+  // Along the slit: how far round from its middle (where it faces D). It opens there first,
+  // with a little irregularity that both shells share, so the lips keep one thickness.
+  vec3 inPlane = normalize(l - side * uN);
+  float ang = acos(clamp(dot(inPlane, uMid), -1.0, 1.0));
+  float hw = mix(uEnds, uSlit, exp(-ang * ang / 0.35));
+  hw *= 1.0 + 0.22 * sin(ang * 23.0 + 1.3) * sin(ang * 9.1 + 0.4);
+  float e = abs(side) - hw;
   if (e < 0.0) {
-    if (uSlit > 2.0) discard;
-    gl_FragColor = vec4(vec3(1.0, 0.94, 0.84) * min(1.0, uGain * 1.6), 1.0);
+    // A thread of light while it is thin, cut by the cross members; open, the lattice inside.
+    if (hw > 1.2 || uInner > 0.5) discard;
+    float bar = step(0.84, fract(ang * 15.0));
+    vec3 core = vec3(1.0, 0.8, 0.52) * 2.4 * (1.0 - bar) + vec3(0.02, 0.018, 0.016) * bar;
+    gl_FragColor = vec4(1.0 - exp(-core * min(1.0, uGain * 1.6) * 1.6), 1.0);
     #include <colorspace_fragment>
     return;
   }
+  vec3 n = normalize(vN);
+  vec3 v = normalize(cameraPosition - vW);
+  // Machined plates: faint seams, each with a lit and a shaded lip.
   vec3 q = normalize(l);
-  float seam = smoothstep(0.996, 1.0, cos(asin(q.y) * 7.0)) + smoothstep(0.996, 1.0, cos(atan(q.z, q.x) * 6.0));
-  vec3 col = vec3(0.0032, 0.0034, 0.0038) + vec3(0.003) * seam;
-  float fres = pow(1.0 - abs(dot(normalize(vN), normalize(cameraPosition - vW))), 3.0);
-  col += vec3(0.008, 0.009, 0.011) * fres;
-  col += vec3(1.0, 0.8, 0.56) * exp(-e / 7.0) * 0.06;
-  col += vec3(1.0, 0.95, 0.86) * exp(-e / 0.35) * 2.0;
-  if (!gl_FrontFacing) col = vec3(0.002, 0.0018, 0.0016) + vec3(1.0, 0.8, 0.55) * exp(-e / 4.0) * 0.15;
+  float u1 = fract(asin(q.y) * 7.0 / 3.14159 + 0.5);
+  float u2 = fract(atan(q.z, q.x) * 6.0 / 3.14159);
+  float seam = smoothstep(0.03, 0.0, min(u1, 1.0 - u1)) + smoothstep(0.025, 0.0, min(u2, 1.0 - u2));
+  float rise = smoothstep(0.0, 0.03, u1) - smoothstep(0.97, 1.0, u1);
+  // The lips: a chamfer near the cut turns towards it and catches the light from inside.
+  float lip = 1.0 - smoothstep(0.0, 1.1, e);
+  vec3 cut = -sign(side) * uN;
+  vec3 nn = normalize(mix(n, normalize(n * 0.35 + cut), lip * 0.8));
+  float diff = max(0.0, dot(nn, uLight));
+  float spec = pow(max(0.0, dot(nn, normalize(uLight + v))), 22.0);
+  vec3 base = vec3(0.0075, 0.0097, 0.0137) * (1.0 - 0.35 * seam) * (0.92 + 0.08 * rise);
+  vec3 col = base * (0.1 + 1.7 * diff * vec3(0.8, 0.9, 1.0)) + vec3(0.5, 0.62, 0.8) * spec * 0.035;
+  // The warm light of the first shelf, from inside, on the lips and the shell beside the cut.
+  col += vec3(1.0, 0.7, 0.4) * (exp(-e / 6.0) * 0.035 + lip * 0.5 * exp(-hw / 9.0));
+  if (!gl_FrontFacing || uInner > 0.5) {
+    // The shell's inner face and its thickness: dark, warm where the cut lets the light in.
+    col = vec3(0.004, 0.0038, 0.0036) + vec3(1.0, 0.72, 0.42) * exp(-e / 3.0) * 0.4;
+  }
   col *= uGain;
   gl_FragColor = vec4(1.0 - exp(-col * 1.6), 1.0);
   #include <colorspace_fragment>
 }`;
 
-/** The slit's light spilling past the sphere's edge. */
-const HALO = /* glsl */ `
-uniform vec3 uN;
-uniform float uSlit;
-uniform float uGain;
-varying vec3 vW;
-varying vec3 vN;
+/** The slit's amber leaks into the dark at D: three of different lengths, dust in them. */
+const LEAK_VERTEX = /* glsl */ `
+varying vec2 vUv;
 void main() {
-  // Along the view ray, its nearest point to the center: a glow just past the sphere's edge,
-  // and the slit's light fanning out along its plane.
-  vec3 c = vec3(${CENTER.join(', ')});
-  vec3 d = normalize(vW - cameraPosition);
-  vec3 near = cameraPosition + d * dot(c - cameraPosition, d);
-  float b = length(near - c);
-  float plane = abs(dot(near - c, uN));
-  float rim = b > ${RS.toFixed(1)} ? exp(-(b - ${RS.toFixed(1)}) / 5.0) : 0.0;
-  float fan = exp(-plane / 5.0) * exp(-max(0.0, b - ${RS.toFixed(1)}) / 30.0);
-  float a = (rim * 0.05 + fan * 0.22) * (1.0 - smoothstep(2.0, 20.0, uSlit));
-  gl_FragColor = vec4(vec3(1.0, 0.86, 0.66) * a * uGain, 1.0);
+  vUv = uv;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}`;
+const LEAK = /* glsl */ `
+uniform float uLeak;
+uniform float uGain;
+uniform float uSeed;
+varying vec2 vUv;
+float h1(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+void main() {
+  float along = vUv.x;
+  float across = (vUv.y - 0.5) * 2.0;
+  float spread = 0.25 + along * 0.75;
+  float beam = exp(-pow(across / spread, 2.0) * 3.0) * pow(1.0 - along, 1.6) * smoothstep(0.0, 0.04, along);
+  vec2 g = floor(vec2(along * 260.0, vUv.y * 60.0) + uSeed * 13.0);
+  float dust = step(0.985, h1(g)) * 2.5;
+  float a = beam * (0.16 + dust) * uLeak * uGain;
+  gl_FragColor = vec4(vec3(1.0, 0.66, 0.32) * a, 1.0);
   #include <colorspace_fragment>
 }`;
 
@@ -585,8 +633,9 @@ export function createWorld({ canvas, coarse, still }: Options): World | null {
     uGlow: { value: 1 },
     uGain: { value: 1 },
     uFlat: { value: 1e4 },
-    uClip: { value: 1e5 },
-    uKeep: { value: 0 },
+    uSink: { value: 0 },
+    uBendR: { value: RS },
+    uSkirt: { value: 0 },
     uLP: { value: Array.from({ length: SPILLS }, () => new Vector3(0, 1e4, 0)) },
     uLC: { value: Array.from({ length: SPILLS }, () => new Vector3()) },
   };
@@ -657,13 +706,18 @@ export function createWorld({ canvas, coarse, still }: Options): World | null {
   rooms.frustumCulled = false;
   scene.add(rooms);
 
-  // The sphere round it all, its slit, and the light that spills past its edge.
+  // The sphere round it all: a machined shell with a thickness (an outer and an inner face,
+  // cut by the same slit), lit cold from one side, and three amber leaks out of the slit.
   const shellUniforms = {
     uN: { value: new Vector3(...SLIT_NORMAL) },
-    uSlit: { value: 0.5 },
+    uMid: { value: new Vector3(...D_DIR) },
+    uLight: { value: new Vector3(...SHELL_LIGHT) },
+    uSlit: { value: 0.25 },
+    uEnds: { value: 0.25 },
     uGain: { value: 1 },
+    uInner: { value: 0 },
   };
-  const shellGeo = new SphereGeometry(RS, coarse ? 72 : 128, coarse ? 48 : 96);
+  const shellGeo = new SphereGeometry(RS, coarse ? 96 : 160, coarse ? 64 : 120);
   const shellMat = new ShaderMaterial({
     vertexShader: SHELL_VERTEX,
     fragmentShader: SHELL,
@@ -672,20 +726,60 @@ export function createWorld({ canvas, coarse, still }: Options): World | null {
   });
   const shell = new Mesh(shellGeo, shellMat);
   shell.position.set(...CENTER);
-  const haloGeo = new SphereGeometry(RS * 1.35, 48, 32);
-  const haloMat = new ShaderMaterial({
+  const innerGeo = new SphereGeometry(RS - 2.2, coarse ? 72 : 128, coarse ? 48 : 96);
+  const innerMat = new ShaderMaterial({
     vertexShader: SHELL_VERTEX,
-    fragmentShader: HALO,
-    uniforms: shellUniforms,
-    blending: AdditiveBlending,
-    depthWrite: false,
-    transparent: true,
-    side: BackSide,
+    fragmentShader: SHELL,
+    uniforms: { ...shellUniforms, uInner: { value: 1 } },
+    side: DoubleSide,
   });
-  const halo = new Mesh(haloGeo, haloMat);
-  halo.position.set(...CENTER);
-  scene.add(shell, halo);
-  disposables.push(shellGeo, shellMat, haloGeo, haloMat);
+  const inner = new Mesh(innerGeo, innerMat);
+  inner.position.set(...CENTER);
+  scene.add(shell, inner);
+  disposables.push(shellGeo, shellMat, innerGeo, innerMat);
+  // The leaks: from three points along the slit's front, out to the left of D's view, each
+  // a long flat beam facing the camera there.
+  const leakGeo = new PlaneGeometry(1, 1);
+  leakGeo.translate(0.5, 0, 0);
+  const leakUniforms = { uLeak: { value: 1 }, uGain: { value: 1 } };
+  const leaks = new Group();
+  const along = new Vector3(...SLIT_NORMAL).cross(new Vector3(...D_DIR)).normalize();
+  const toCam = new Vector3(...D_DIR);
+  const left = new Vector3(...D_BASIS.right).multiplyScalar(-1);
+  for (const [k, len, wide, tip] of [
+    [-0.22, 70, 9, 0.1],
+    [0.05, 120, 14, -0.04],
+    [0.3, 45, 6, 0.16],
+  ] as const) {
+    const start = new Vector3(...D_DIR)
+      .multiplyScalar(Math.cos(k))
+      .addScaledVector(along, Math.sin(k))
+      .multiplyScalar(RS)
+      .add(new Vector3(...CENTER));
+    const x = left
+      .clone()
+      .addScaledVector(new Vector3(...D_BASIS.up), tip)
+      .normalize();
+    const y = new Vector3().crossVectors(toCam, x).normalize();
+    const z = new Vector3().crossVectors(x, y).normalize();
+    const mat = new ShaderMaterial({
+      vertexShader: LEAK_VERTEX,
+      fragmentShader: LEAK,
+      uniforms: { ...leakUniforms, uSeed: { value: k * 7 } },
+      blending: AdditiveBlending,
+      depthWrite: false,
+      transparent: true,
+      side: DoubleSide,
+    });
+    const m = new Mesh(leakGeo, mat);
+    m.matrix.makeBasis(x.multiplyScalar(len), y.multiplyScalar(wide), z);
+    m.matrix.setPosition(start);
+    m.matrixAutoUpdate = false;
+    leaks.add(m);
+    disposables.push(mat);
+  }
+  disposables.push(leakGeo);
+  scene.add(leaks);
 
   // Stars round the sphere, outside the lattice, gone once inside.
   const rndStar = seeded(777);
@@ -753,6 +847,10 @@ export function createWorld({ canvas, coarse, still }: Options): World | null {
     },
   );
   disposables.push(memories);
+  // The first shelf, just inside the slit's middle: the warm light the slit lets out at D.
+  const shelfAt = new Vector3(...D_DIR).multiplyScalar(RS - 9).add(new Vector3(...CENTER));
+  uniforms.uLP.value[5]?.copy(shelfAt);
+  const shelfColor = new Vector3(1.0, 0.62, 0.3);
   memories.spills.forEach((sp, i) => {
     uniforms.uLP.value[i]?.copy(sp.position);
     uniforms.uLC.value[i]?.set(sp.color.r, sp.color.g, sp.color.b);
@@ -858,6 +956,7 @@ export function createWorld({ canvas, coarse, still }: Options): World | null {
       uniforms.uSpeed.value = still ? 0 : flow;
       uniforms.uGain.value = gain;
       shellUniforms.uGain.value = gain;
+      leakUniforms.uGain.value = gain;
       suitUniforms.uGain.value = gain;
       scene.background = dark.clone().multiplyScalar(Math.min(1, gain));
 
@@ -870,12 +969,17 @@ export function createWorld({ canvas, coarse, still }: Options): World | null {
         cam.fov = pose.fov;
         cam.updateProjectionMatrix();
         uniforms.uFlat.value = pose.flat;
-        uniforms.uClip.value = pose.clip;
-        uniforms.uKeep.value = pose.keep;
+        uniforms.uSink.value = pose.sink;
+        uniforms.uBendR.value = pose.bendR;
+        uniforms.uLC.value[5]?.copy(shelfColor).multiplyScalar(pose.shelf * 6);
+        uniforms.uSkirt.value = pose.skirt;
         shellUniforms.uSlit.value = pose.slit;
-        const whole = pose.slit < RS * 2;
+        shellUniforms.uEnds.value = pose.slitEnds;
+        const whole = pose.slitEnds < RS * 2;
         shell.visible = whole;
-        halo.visible = whole;
+        inner.visible = whole;
+        leakUniforms.uLeak.value = pose.leaks;
+        leaks.visible = pose.leaks > 0.01;
         stars.visible = pose.stars > 0.01;
         starMat.opacity = pose.stars * Math.min(1, gain * 1.3);
         boots.visible = pose.boots > 0.01;
@@ -884,9 +988,11 @@ export function createWorld({ canvas, coarse, still }: Options): World | null {
         dust.visible = pose.memories;
       } else {
         uniforms.uFlat.value = 1e4;
-        uniforms.uClip.value = 1e5;
+        uniforms.uSink.value = 0;
+        uniforms.uLC.value[5]?.set(0, 0, 0);
         shell.visible = false;
-        halo.visible = false;
+        inner.visible = false;
+        leaks.visible = false;
         stars.visible = false;
         boots.visible = false;
         memoryGroup.visible = true;
