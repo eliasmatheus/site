@@ -28,6 +28,7 @@ import {
 import {
   beatAt,
   horizonFrame,
+  pointLeft,
   instruments,
   type HorizonFrame,
   TITLE_FADES,
@@ -35,7 +36,14 @@ import {
 } from './frame';
 import { onboardLayer } from './onboard';
 import { createFlare } from './flare';
-import { departureFragment, HOLE_FRAGMENT, LAYER_SAMPLERS, UNIFORMS, VERTEX } from './shader';
+import {
+  departureFragment,
+  HOLE_FRAGMENT,
+  LAYER_SAMPLERS,
+  SKY_UNIT,
+  UNIFORMS,
+  VERTEX,
+} from './shader';
 import { loadTunnelLayers } from './layers';
 import { createFixedQuality, createQualityControl, FLOOR, type Quality } from './quality';
 import { TEST_HOOKS, testHooks } from '../../testing/hooks';
@@ -212,6 +220,40 @@ function saturnView(
   };
 }
 
+/**
+ * The turn from the black hole's frame to the planet's, for the catalogue's cube map
+ * (shader.ts, uSkyRot), column-major: the still sky's camera (shader.ts, FAR_FW, unrolled)
+ * looks where the planet's camera looked into the wormhole's mouth, with the same screen axes.
+ * So the far side seen through the glass is the planet's own sky, bent, and it keeps one
+ * orientation through the tunnel to the black hole and down to its orbit.
+ */
+const skyTurns = new Map<string, Float32Array>();
+function skyTurn(aspect: number): Float32Array {
+  const key = aspect.toFixed(2);
+  const known = skyTurns.get(key);
+  if (known) return known;
+  const fh = norm([-0.479, -0.055, 0.876]);
+  const rh = norm([fh[2], 0, -fh[0]]);
+  const uh: V3 = [
+    fh[1] * rh[2] - fh[2] * rh[1],
+    fh[2] * rh[0] - fh[0] * rh[2],
+    fh[0] * rh[1] - fh[1] * rh[0],
+  ];
+  const fs = wormDir(aspect);
+  const { rt: rs, up: us } = basis(fs, -0.07);
+  const m = new Float32Array(9);
+  for (let col = 0; col < 3; col++) {
+    for (let row = 0; row < 3; row++) {
+      m[col * 3 + row] =
+        (rs[row] ?? 0) * (rh[col] ?? 0) +
+        (us[row] ?? 0) * (uh[col] ?? 0) +
+        (fs[row] ?? 0) * (fh[col] ?? 0);
+    }
+  }
+  skyTurns.set(key, m);
+  return m;
+}
+
 /** Where the 2D parts of the departure sit, in screen units (fractions of the height). */
 export interface Layout {
   phone: boolean;
@@ -247,14 +289,22 @@ export function departureLayout(
     x: dot(w, saturn.rt) / Math.max(z, 1e-3) / saturn.fov,
     y: dot(w, saturn.up) / Math.max(z, 1e-3) / saturn.fov,
   };
+  const worm = shows
+    ? wormAt(seen, spot, mouth, f.approach, ease(f.beyond), f.enter)
+    : { x: 100, y: 100, r: 0 };
+  // One radial coordinate: the tunnel is drawn in the growing sphere's own frame, its rim at
+  // the same share of the sphere as at the mouth, and its far end anchored on the core seen
+  // through the glass, moving out to its own place as the border leaves the screen.
+  const through = f.enter < 1 && worm.r > 0;
+  const k = f.enter;
   return {
     phone,
     saturn,
-    worm: shows
-      ? wormAt(seen, spot, mouth, f.approach, ease(f.beyond), ease(f.enter))
-      : { x: 100, y: 100, r: 0 },
-    tunnel: { x: mouth.end[0], y: mouth.end[1] },
-    tube: { x: mouth.x, y: mouth.y, r: mouth.t },
+    worm,
+    tunnel: { x: mouth.end[0] * k, y: mouth.end[1] * k },
+    tube: through
+      ? { x: worm.x, y: worm.y, r: (worm.r * mouth.t) / mouth.r }
+      : { x: mouth.x, y: mouth.y, r: mouth.t },
     // The ship's window frame along the bottom: its top edge's height over the bottom, its
     // half width and center (fractions of the height).
     cockpit: phone ? [0.15, 0.16, 0] : [0.085, 0.5, -0.06],
@@ -263,6 +313,8 @@ export function departureLayout(
 
 interface Renderer {
   readonly gl: WebGLRenderingContext;
+  /** The picture's height in rendered pixels. */
+  height(): number;
   draw(
     f: HorizonFrame,
     time: number,
@@ -338,9 +390,11 @@ function buildRenderer(
   const programs = new Map<WebGLProgram, ReturnType<typeof locate>>([
     [departure, locate(departure)],
   ]);
-  // The painted layers sit on texture units 0 to 3 (layers.ts, in LAYER_SAMPLERS' order).
+  // The painted layers sit on texture units 0 to 2 (layers.ts, in LAYER_SAMPLERS' order), the
+  // catalogue's cube map on SKY_UNIT in both programs (a 2D and a cube sampler never share one).
   gl.useProgram(departure);
   LAYER_SAMPLERS.forEach((name, i) => gl.uniform1i(gl.getUniformLocation(departure, name), i));
+  gl.uniform1i(gl.getUniformLocation(departure, 'uSky'), SKY_UNIT);
   // Only once the visitor is on the journey (the renderer is built then), never on the landing.
   const layers = loadTunnelLayers(gl);
   /** Drawing with the painted layers: switched on only while the tunnel is off screen. */
@@ -353,6 +407,8 @@ function buildRenderer(
       return null;
     if (!gl.getProgramParameter(holeProgram, gl.LINK_STATUS)) return (hole = false);
     programs.set(holeProgram, locate(holeProgram));
+    gl.useProgram(holeProgram);
+    gl.uniform1i(gl.getUniformLocation(holeProgram, 'uSky'), SKY_UNIT);
     return (hole = holeProgram);
   };
   const quad = gl.createBuffer();
@@ -360,14 +416,20 @@ function buildRenderer(
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
   // The real sky (the catalogue loads on its own; procedural stars stand in until then).
   const starfield = createStarfield(gl, '/data/bright-stars.bin');
+  /** The catalogue in a cube map, for the bent skies; baked once, the first frame it can be. */
+  let sky: WebGLTexture | null = null;
+  let skyTried = false;
 
   const q = quality;
 
   return {
     gl,
+    height: () => canvas.height,
     dispose() {
       layers.dispose();
       painted = false;
+      if (sky) gl.deleteTexture(sky);
+      sky = null;
     },
     draw(f, time, clock, flow, lay, flash, tubeV, idle) {
       // The tunnel on screen: from the plunge until the calm has opened onto the still sky.
@@ -386,6 +448,11 @@ function buildRenderer(
       const program = ready || departure;
       const found = programs.get(program);
       if (!found) return false;
+      // Six small draws of points, once: then every bent sky shows the planet's own stars.
+      if (!skyTried && starfield?.ready()) {
+        skyTried = true;
+        sky = starfield.bake(q.scale < 0.7 ? 512 : 1024);
+      }
       const { u, loc } = found;
       gl.useProgram(program);
       gl.bindBuffer(gl.ARRAY_BUFFER, quad);
@@ -416,10 +483,12 @@ function buildRenderer(
       gl.uniform2f(u.uWormC, lay.worm.x, lay.worm.y);
       gl.uniform1f(u.uWormR, lay.worm.r);
       gl.uniform1f(u.uIn, f.inside);
+      gl.uniform1f(u.uCabin, f.cabin);
       gl.uniform1f(u.uPhone, Number(lay.phone));
       // Even far away the wormhole shows as a small bright point.
       gl.uniform1f(u.uReveal, 0.4 + 0.6 * f.reveal);
       gl.uniform1f(u.uDawn, f.dawn);
+      gl.uniform1f(u.uGain, f.gain);
       gl.uniform1f(u.uPlanet, f.planet);
       gl.uniform1f(u.uPan, f.pan);
       const sv = lay.saturn;
@@ -445,18 +514,28 @@ function buildRenderer(
       gl.uniform1f(u.uFlow, flow);
       gl.uniform1f(u.uLayers, painted && program === departure ? 1 : 0);
       gl.uniform1f(u.uTubeV, tubeV);
+      gl.uniform1f(u.uSkyOn, sky ? 1 : 0);
+      gl.uniformMatrix3fv(u.uSkyRot, false, skyTurn(css.w / Math.max(1, css.h)));
+      gl.activeTexture(gl.TEXTURE0 + SKY_UNIT);
+      gl.bindTexture(gl.TEXTURE_CUBE_MAP, sky);
+      gl.activeTexture(gl.TEXTURE0);
       if (painted && program === departure) layers.bind(0);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       gl.disableVertexAttribArray(loc);
-      if (catalog && program === departure) {
-        // The real sky stays up from the planet to the wormhole's mouth.
-        const gain = sv.exposure * f.dawn * f.warp * (1 - f.inside);
+      if (catalog && program === departure && f.enter < 1) {
+        // The real sky stays up round the sphere until its border leaves the screen; the
+        // sphere hides it locally (the lens pushes every star out past its rim), and the
+        // cockpit's frame rising at the bottom covers the rest.
+        const gain = sv.exposure * f.dawn * f.gain * f.warp;
         starfield?.draw(
           { cam: sv.pos, fw: sv.fw, rt: sv.rt, up: sv.up, fov: sv.fov },
           w / h,
           (w / Math.max(1, css.w)) * 1.25,
           gain,
           lay.worm,
+          true,
+          [...lay.cockpit, f.cabin],
+          h,
         );
       }
       return true;
@@ -624,6 +703,8 @@ const horizonScene: SceneController = ({ el, mode }) => {
     if (!reduce && f.turbulence > 0.3 && Math.random() < dt * 2.5) burst = 1;
     burst = Math.max(0, burst - dt * 4);
     const quake = reduce ? 0 : f.turbulence * 9 + Math.pow(f.fall, 2) * 18;
+    /** The picture grows just enough to hide its edge as it shakes, with the shake itself. */
+    const overscan = 1 + (quake * 1.1) / Math.max(1, Math.min(w, h));
     if (pointer.active && !reduce) {
       look.x += ((pointer.x / Math.max(1, w) - 0.5) * 2 - look.x) * 0.05;
       look.y += ((0.5 - pointer.y / Math.max(1, h)) * 2 - look.y) * 0.05;
@@ -631,10 +712,10 @@ const horizonScene: SceneController = ({ el, mode }) => {
     const lay = departureLayout(f, w / Math.max(1, h), look, operator, dt);
     if (shake) {
       shake.style.transform =
-        quake > 0.2
-          ? // Scaled up a little so the shaken picture never shows its edge (a dark strip
-            // under the header): quake is at most a few px either way.
-            `translate(${((Math.random() - 0.5) * quake).toFixed(1)}px, ${((Math.random() - 0.5) * quake).toFixed(1)}px) scale(1.03)`
+        quake > 0.01
+          ? // Scaled up with the shake so the shaken picture never shows its edge (a dark
+            // strip under the header), and never steps in or out.
+            `translate(${((Math.random() - 0.5) * quake).toFixed(2)}px, ${((Math.random() - 0.5) * quake).toFixed(2)}px) scale(${overscan.toFixed(4)})`
           : '';
     }
     if (vignette) vignette.style.opacity = String(f.fall * 0.9);
@@ -698,7 +779,7 @@ const horizonScene: SceneController = ({ el, mode }) => {
     // In the still sky the shader draws the star's thin streak alone (keyframe 10), the same
     // at the calm's end and at the next stop. The lens flare grows in as the camera closes in
     // on the star and fades as the point resolves into the disk and the shadow.
-    const star = f.star * (1 - f.focus) * f.lens;
+    const star = f.star * pointLeft(f, renderer.height()) * f.lens;
     if (star > 0.01) flare(fx, w / 2 + f.sx * h, h / 2 - f.sy * h, w, h, star, 0.5 * h);
   }
 
@@ -715,8 +796,10 @@ const horizonScene: SceneController = ({ el, mode }) => {
     if (drawn >= CABIN && drawn < PLANET_END)
       return onboard.draw(fx, w, h, 'bridge', 1 - smooth(0.233, PLANET_END, drawn));
     onboard.release();
-    const out = smooth(0, 0.32, f.enter);
-    const alpha = 1 - smooth(0.16, 0.32, f.enter);
+    // The ship sinks out of the bottom over the plunge's first gesture of progress, at the
+    // scroll's own pace (the bars go with it, see onProgress).
+    const out = f.aboard;
+    const alpha = 1 - smooth(0.7, 1, f.aboard);
     if (alpha <= 0.01) return;
     // Not in the first take: the planet from afar is the planet's alone.
     const s = shipAtProgress(Math.min(drawn, MOUTH_AT), w, h);
@@ -857,7 +940,9 @@ const horizonScene: SceneController = ({ el, mode }) => {
       // Act I is a film from the Earth departure on (keyframes 05b to 08): cinema bars from the
       // first stop, the same as the Earth's, until the plunge into the tunnel (09), first person.
       const f = horizonFrame(p, size.w / Math.max(1, size.h));
-      el.toggleAttribute('data-cutscene', !reduce && p <= MOUTH_AT);
+      el.toggleAttribute('data-cutscene', !reduce && f.aboard < 1);
+      // The bars slide away with the ship as the plunge starts, by the same progress.
+      el.style.setProperty('--bars-out', f.aboard.toFixed(4));
       hud?.toggleAttribute('data-on', f.fall > 0.02 && f.fall < 0.97);
       // Saturn's rings, the tunnel, and the black hole's disk from the way down on, are bright
       // or mid tones behind the header: it drops its difference blend for plain light text with
