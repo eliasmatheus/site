@@ -10,6 +10,7 @@
  * of the view (as a tangent) one screen height spans, the convention the Horizon's starfield
  * uses, so the same catalogue draws here.
  */
+import { bowAlong } from '../ship';
 import { ARRIVE, REST } from './beats';
 
 export type Vec3 = readonly [number, number, number];
@@ -84,11 +85,12 @@ interface Shot {
   roll: number;
   left: number;
   upward: number;
-  /** The ship at the first stop and at the rest: x, y and radius, in screen heights. */
+  /**
+   * The ship at the first stop and at the rest: x, y and radius, in screen heights. It flies
+   * from one to the other along its spine, the drive behind (earthFrame).
+   */
   ship0: readonly [number, number, number];
   ship1: readonly [number, number, number];
-  /** The ship's spine on screen: the drive points down this way (radians, canvas rotation). */
-  shipRoll: number;
   /** Where on the limb the warm glow sits, as an angle on screen from the disk's centre (°). */
   glowAt: number;
 }
@@ -108,7 +110,6 @@ export const WIDE: Shot = {
   upward: 10.1,
   ship0: [-0.2, 0.1, 0.022],
   ship1: [-0.33, 0.19, 0.018],
-  shipRoll: -1.45,
   glowAt: 72,
 };
 
@@ -129,12 +130,10 @@ export const TALL: Shot = {
   upward: 7.6,
   ship0: [-0.1, 0.08, 0.017],
   ship1: [0.01, 0.16, 0.014],
-  shipRoll: 1.57,
   glowAt: 58,
 };
 
-type Num =
-  'fov' | 'lat' | 'lon' | 'near' | 'far' | 'roll' | 'left' | 'upward' | 'shipRoll' | 'glowAt';
+type Num = 'fov' | 'lat' | 'lon' | 'near' | 'far' | 'roll' | 'left' | 'upward' | 'glowAt';
 export type ShotAt = (k: Num) => number;
 
 /** Between a phone held upright and a wide screen, the shot moves from one to the other. */
@@ -213,11 +212,17 @@ export function earthFrame(p: number, aspect: number): EarthFrame {
     add(add(scale(base.rt, Math.cos(ga)), scale(base.up, Math.sin(ga))), scale(base.fw, 0.15)),
   );
   const k = clamp01(u);
+  const x0 = shipFor(aspect, 'ship0', 0);
+  const y0 = shipFor(aspect, 'ship0', 1);
+  const x1 = shipFor(aspect, 'ship1', 0);
+  const y1 = shipFor(aspect, 'ship1', 1);
+  // The bow along the way out. The camera only backs away here (no turn), so the stars behind
+  // the ship hold still and its way on screen is the way it flies.
   const ship = {
-    x: mix(shipFor(aspect, 'ship0', 0), shipFor(aspect, 'ship1', 0), k),
-    y: mix(shipFor(aspect, 'ship0', 1), shipFor(aspect, 'ship1', 1), k),
+    x: mix(x0, x1, k),
+    y: mix(y0, y1, k),
     r: mix(shipFor(aspect, 'ship0', 2), shipFor(aspect, 'ship1', 2), k),
-    roll: shot('shipRoll'),
+    roll: bowAlong(x1 - x0, y1 - y0),
     tilt: 0.86,
   };
   return {

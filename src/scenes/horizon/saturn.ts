@@ -6,6 +6,7 @@
  * Screen units are fractions of the height from the middle of the picture, y up (as the shader
  * sees them).
  */
+import { bowAlong } from '../ship';
 import { MOUTH_AT, PLANET_END } from './beats';
 
 export type V3 = [number, number, number];
@@ -61,6 +62,13 @@ export const fwOf = (yaw: number, pitch: number): V3 => [
 ];
 const yawOf = (fw: V3): number => Math.atan2(fw[0], -fw[2]);
 const pitchOf = (fw: V3): number => Math.asin(clamp(fw[1], -1, 1));
+
+/** The direction (from the camera) through a screen point, the inverse of `project`. */
+export const rayAt = (c: Pose, x: number, y: number): V3 => {
+  const fw = fwOf(c.yaw, c.pitch);
+  const { rt, up } = basis(fw, c.roll);
+  return norm(add(fw, scale(add(scale(rt, x), scale(up, y)), c.fov)));
+};
 
 /** Where a direction (from the camera) lands on screen, and whether it is in front. */
 export const project = (c: Pose, d: V3): { x: number; y: number; z: number } => {
@@ -186,8 +194,27 @@ export const saturnGain = (p: number): V3 =>
         ? [0.1, 0.14, 1]
         : [0.6, 1.1, 1];
 
-// Projected motion resets on a cut. Within a take the bow follows its track.
-export function shipAtProgress(p: number, w: number, h: number) {
+/** The ship on screen (fractions of the height from the middle, y up), its size and pose. */
+export interface ShipOnScreen {
+  x: number;
+  y: number;
+  r: number;
+  roll: number;
+  tilt: number;
+  lit: number;
+}
+
+/**
+ * Where the ship is at p, or null where it is not in the picture: the first take (the planet
+ * from afar, "The long version starts far from here.") is the planet's alone. The hull and the
+ * cabin are drawn on board (onboard.ts), so what this gives there is not used.
+ *
+ * The ship flies along its spin axis, the drive behind (ship.ts, bowAlong). Each take moves it
+ * on a straight line on screen; where the camera stands still that line is its way. At the limb
+ * the camera pans, so the planet slides by too: the bow takes the pan out and follows the way
+ * the ship moves past the planet, or it would fly sideways.
+ */
+export function shipAtProgress(p: number, w: number, h: number): ShipOnScreen | null {
   const aspect = w / h;
   const phone = isPortrait(aspect);
   function track(t: number, x0: number, y0: number, x1: number, y1: number, d: number) {
@@ -197,32 +224,35 @@ export function shipAtProgress(p: number, w: number, h: number) {
       x: (x - 0.5) * aspect,
       y: 0.5 - y,
       r: d / 2 / h,
-      roll: Math.atan2((x1 - x0) * w, (y0 - y1) * h),
+      roll: bowAlong((x1 - x0) * w, (y0 - y1) * h),
       tilt: 0.84,
       lit: 1,
     };
   }
-  if (p < CUT_AT)
-    return track(
-      p / CUT_AT,
-      phone ? 0.38 : 0.74,
-      phone ? 0.395 : 0.48,
-      phone ? 0.16 : 0.42,
-      0.54,
-      phone ? 17 : 18,
-    );
+  if (p < CUT_AT) return null;
   if (p < LIMB) return track((p - CUT_AT) / (LIMB - CUT_AT), 0.51, 0.48, 0.58, 0.49, 6);
   if (p < PLANET_END) {
-    const t = span(p, LIMB, CABIN);
-    return {
-      ...track(
+    const limb = (t: number) =>
+      track(
         t,
         phone ? 0.91 : 0.89,
         0.58,
         phone ? 0.76 : 0.835,
         0.57,
         mix(phone ? 22 : 34, phone ? 15 : 20, t),
-      ),
+      );
+    const at = (t: number) => saturnPose(LIMB + (CABIN - LIMB) * t, aspect);
+    const t = span(p, LIMB, CABIN);
+    // A step along the take, and where the ship's direction then would be in this frame's view:
+    // its way past the planet, the camera's turn taken out.
+    const e = 1e-3;
+    const a = Math.min(t, 1 - e);
+    const here = limb(a);
+    const next = limb(a + e);
+    const seen = project(at(a), rayAt(at(a + e), next.x, next.y));
+    return {
+      ...limb(t),
+      roll: bowAlong(seen.x - here.x, seen.y - here.y),
       lit: 0.92,
     };
   }

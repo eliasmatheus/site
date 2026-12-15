@@ -312,6 +312,15 @@ Os dois primeiros planos retomam as lentes calibradas do Horizon anterior à #12
 
 Sem WebGL, a primeira imagem fica até a próxima decodificar. O navegador pede só o formato atual, conforme o visitante avança. Refaça as imagens da partida até o túnel com `scripts/horizon-stills.mjs` depois de mudar planos ou paradas. O teste de imagens compara todas as paradas de cada formato. Capturas e vídeos locais em `reference/journal/capturas/2026-12-14/saturno-refino/`.
 
+### A nave no próprio eixo e fora da abertura (15/12/2026, bugs do Elias)
+
+Capturas do Elias em `reference/journal/capturas/2026-12-15/bugs-elias/` (os arquivos a partir do 04 estão deslocados em um em relação às legendas do README: a abertura é o arquivo 06, os anéis "perfeitos" são o 07, o casco é o 08 e o 09, o voo fora do eixo é o 10 ao 12).
+
+- **Sem nave no primeiro plano.** "The long version starts far from here." é o planeta sozinho: `shipAtProgress` devolve `null` antes de `CUT_AT` e a nave só entra no corte para os anéis. Na ida a nave da Terra some no dissolve (0,92 a 0,97 do progresso dela) e nenhuma outra aparece; na volta ela some no corte. As imagens paradas da abertura (`first-frame-*`, `stop-1-*`, `stop-2-*`) foram refeitas sem ela; `stills.test.ts` deixou de procurar o motor em p = 0.
+- **A causa do voo fora do eixo.** A rotação seguia a tangente do caminho no canvas (a correção de 14/12, acima). No plano do limbo (0,194 a 0,22) a câmera faz uma panorâmica para a direita e para cima mais rápida que a nave: ela andava para a esquerda na tela, mas o planeta escorregava ainda mais, então contra o cenário ela ia para a direita e para cima, de ré, com o motor na frente. Na Terra era outra forma da mesma causa: a rotação era um ângulo fixo, escolhido à parte do trajeto.
+- **A regra agora.** A nave anda ao longo do próprio eixo de giro, com o motor atrás, e a rotação sempre sai do movimento (`bowAlong` em `ship.ts`). O movimento é o que o visitante vê contra o cenário: no limbo, a posição da nave um instante depois é levada para a vista deste instante (`rayAt` e `project` em `saturn.ts`), o que tira a panorâmica. A proa fica entre 73° e 70° no desktop e entre 46° e 35° no celular ao longo do plano, sem salto. Nos anéis (0,09 a 0,146) a câmera também gira, mas a nave já ia junto do cenário (2° de diferença no desktop, 11° no celular), por isso o plano ficou como estava, a pedido do Elias. O caminho até o wormhole também não mudou.
+- **Imagens.** `stop-8-*` e `stop-9-*` foram refeitas com a pose nova. Capturas e vídeos de ida e volta em `reference/journal/capturas/2026-12-15/nave-eixo/`.
+
 ## Wormhole, entrada e saída (15/12/2026, plano do Astra em `reference/handoff/2026-12-15-casco-e-wormhole/PLANO.md`)
 
 O Elias reportou que a entrada era abrupta (num quadro fora, no seguinte dentro) e que a saída pedia vários gestos até o buraco negro aparecer.

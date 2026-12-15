@@ -72,6 +72,7 @@ A nova narrativa é a direção. O que não fizer mais sentido do que já foi fe
 
 - [x] Saturno, corte do Elias (14/12/2026): cinco planos em onze paradas. A nave e os instrumentos são do site. Sem WebGL, cada parada até o túnel tem uma imagem própria. Veja o fim de `docs/cenas/horizon.md`.
 - [x] Prova de movimento (#32, #34 e #35, 15/12/2026, plano do Astra): da órbita sobre o disco (12) ao primeiro instante sem peso no tesseract (17), em sete paradas, uma por gesto, com pilotos B→C, C→D, D→E e F→G. Uma curva de fluxo e uma de exposição para os dois atos, preto só nos 300 ms entre 14 e 15, a esfera com a fenda, o domo sob as botas, a costura Horizon → The fall com o mesmo renderer (sem flash e sem frame perdido), a queda com meia volta, nivelamento, freio e balanço. Sem GPU, um WebP por parada; reduced motion corta entre as poses; níveis de detalhe no celular. Ver "Prova de movimento" em `docs/cenas/horizon.md` e `docs/cenas/the-fall.md` (v4). Falta medir num celular médio e num iPhone real. A primeira sala explorável é a #36.
+- [x] A nave no próprio eixo (15/12/2026, bugs do Elias): na partida da Terra e no limbo de Saturno a nave anda ao longo do eixo de giro, com o motor atrás, e a rotação sai do movimento visto contra o cenário (no limbo, descontando a panorâmica da câmera). A abertura de Saturno ("The long version starts far from here.") fica sem nave. Os anéis de perto, o casco e o wormhole não mudaram. Veja o fim de `docs/cenas/horizon.md`.
 
 ### Nova ordem proposta (revisão de direção de arte de 12/12/2026)
 
