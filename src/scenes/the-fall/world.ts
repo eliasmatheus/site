@@ -454,8 +454,6 @@ void main() {
   #include <colorspace_fragment>
 }`;
 
-
-
 type Draw = (g: CanvasRenderingContext2D, w: number, h: number) => void;
 
 /** Drawn at four times the design size, so text stays sharp up close. */
