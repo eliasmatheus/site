@@ -256,11 +256,19 @@ void main() {
   if (ext > 0.001) {
     // Read blurred (a coarse mip), and away from the Sun's own column, so it is a band, not a
     // pillar of light under the Sun.
-    // Higher above the coast's horizon, rows higher in the plateau's sky: a band that fades up.
-    float sunCol = exp(-pow((pc.x - 737.0) / 70.0, 2.0));
-    float row = 392.0 - (uHorizonY - screen.y) / uLand.z * 0.6;
-    vec3 skyRow = textureLod(uBg, tex(vec2(clamp(pc.x, 1.0, IMG.x - 1.0), row)), 5.5).rgb;
-    skyRow = mix(skyRow, textureLod(uBg, tex(vec2(clamp(pc.x + 260.0, 1.0, IMG.x - 1.0), row)), 5.5).rgb, sunCol);
+    // Two rows of its sky, read blurred (a coarse mip): the amber just over its horizon at the
+    // coast's horizon, fading up into the row above. Across the Sun's part of them, what lies on
+    // either side, blended, so it is a band and not a pillar of light.
+    float sunL = 477.0;
+    float sunR = 997.0;
+    float inSun = smoothstep(sunL - 60.0, sunL, pc.x) * (1.0 - smoothstep(sunR, sunR + 60.0, pc.x));
+    float across = clamp((pc.x - sunL) / (sunR - sunL), 0.0, 1.0);
+    float px = clamp(pc.x, 1.0, IMG.x - 1.0);
+    vec3 low = mix(textureLod(uBg, tex(vec2(px, 395.0)), 7.0).rgb,
+      mix(textureLod(uBg, tex(vec2(sunL, 395.0)), 7.0).rgb, textureLod(uBg, tex(vec2(sunR, 395.0)), 7.0).rgb, across), inSun);
+    vec3 high = mix(textureLod(uBg, tex(vec2(px, 300.0)), 7.0).rgb,
+      mix(textureLod(uBg, tex(vec2(sunL, 300.0)), 7.0).rgb, textureLod(uBg, tex(vec2(sunR, 300.0)), 7.0).rgb, across), inSun);
+    vec3 skyRow = mix(low, high, smoothstep(0.0, 1.0, (uHorizonY - screen.y) / (uLand.z * 160.0)));
     col = mix(col, skyRow, ext);
   }
 
@@ -274,11 +282,13 @@ void main() {
   // Mist breathing in the valley, drifting slowly to the left.
   float valley = smoothstep(560.0, 640.0, plateImg.y) * smoothstep(800.0, 690.0, plateImg.y) * m.b;
   float mist = fb(plateImg * vec2(0.006, 0.02) + vec2(uTime * 0.025, 0.0));
-  col = mix(col, vec3(0.78, 0.7, 0.72), valley * smoothstep(0.45, 0.85, mist) * 0.28);
+  // (none of it, nor the glints and the lights below, where its land gave way to its sky)
+  float keep = 1.0 - ext;
+  col = mix(col, vec3(0.78, 0.7, 0.72), valley * smoothstep(0.45, 0.85, mist) * 0.28 * keep);
 
   // The sea glints.
   float glint = smoothstep(0.93, 1.0, n2(plateImg * vec2(0.22, 1.1) + vec2(uTime * 0.5, uTime * 0.12)));
-  col += max(m.g, seaA) * glint * vec3(1.0, 0.85, 0.65) * 0.8;
+  col += max(m.g, seaA) * glint * vec3(1.0, 0.85, 0.65) * 0.8 * keep;
 
   // The base's lights: red beacons on the towers blink, the lamps glow.
   for (int i = 0; i < ${lights}; i++) {
@@ -286,7 +296,7 @@ void main() {
     float d = length(landImg - L.xy) / L.w;
     float on = L.z < 0.0 ? 0.55 : (sin(uTime * 2.4 + L.z * 6.283) > 0.2 ? 1.0 : 0.08);
     vec3 c = L.z < 0.0 ? vec3(1.0, 0.78, 0.45) : vec3(1.0, 0.22, 0.12);
-    col += c * on * (exp(-d * d * 0.35) * 0.9 + exp(-d * 0.35) * 0.12);
+    col += c * on * (exp(-d * d * 0.35) * 0.9 + exp(-d * 0.35) * 0.12) * keep;
   }
 
   // The Sun sets for good: as the dusk goes out its column of glow takes the sky beside it.
