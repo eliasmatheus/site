@@ -38,25 +38,27 @@ const NEXT_AFTER = 600;
  * carries nothing more for it, docs/arquitetura.md, performance):
  * - The plate (Start.astro) gets the painting's foreground, still, over the traveller: the tree,
  *   the grass and the rocks, where the painting draws them, so nothing pops in when it takes
- *   over (on a phone under the night that its top dissolves into).
+ *   over (on a phone under the night that its top dissolves into). It is asked for only once
+ *   the journey is on screen, and fades in when decoded: nothing more near the landing's door.
  * - The way on, once he stops at A to D (data-next, after 600 ms at rest there): a thin arrow and
  *   a word at the bottom centre, above the safe area, shown in 200 ms. The next gesture takes it
  *   away; coming back to a stop, it comes back. No button: the scroll is the way.
  */
 const LATE_CSS = `
-.screen[data-scene='start'] > .plate {
-  background:
-    url('/models/start/painting/fg.webp') center / calc(max(100cqw, 100cqh * 1672 / 941) * 1.03) auto no-repeat,
-    url('/models/start/painting/traveller.webp') center / calc(max(100cqw, 100cqh * 1672 / 941) * 1.03) auto no-repeat,
-    url('/models/start/painting/bg.webp') center / calc(max(100cqw, 100cqh * 1672 / 941) * 1.03) auto no-repeat;
+.start-fg {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+.screen[data-fg] .start-fg {
+  opacity: 1;
+  background: url('/models/start/painting/fg.webp') center / calc(max(100cqw, 100cqh * 1672 / 941) * 1.03) auto no-repeat;
 }
 @media (max-aspect-ratio: 4/5) {
-  .screen[data-scene='start'] > .plate {
-    background:
-      url('/models/start/painting/traveller.webp') calc(-2cqw - 330 * 60cqh / 941) 100% / auto 60cqh no-repeat,
-      linear-gradient(rgb(2 3 9), rgb(18 20 43) 40cqh, rgb(18 20 43 / 0) 55cqh),
-      url('/models/start/painting/fg.webp') calc(-2cqw - 330 * 60cqh / 941) 100% / auto 60cqh no-repeat,
-      url('/models/start/painting/bg.webp') calc(84cqw - 1170 * 60cqh / 941) 100% / auto 60cqh no-repeat;
+  .screen[data-fg] .start-fg {
+    background: url('/models/start/painting/fg.webp') calc(-2cqw - 330 * 60cqh / 941) 100% / auto 60cqh no-repeat;
+    mask-image: linear-gradient(transparent 40cqh, black 55cqh);
   }
 }
 .start-next {
@@ -109,7 +111,9 @@ const LATE_CSS = `
 }
 `;
 
-/** The scene's late style and its way on, added once. */
+const FG = '/models/start/painting/fg.webp';
+
+/** The scene's late style, the plate's foreground and its way on, added once. */
 function addLate(el: HTMLElement): void {
   if (!document.getElementById('start-late')) {
     const style = document.createElement('style');
@@ -118,6 +122,10 @@ function addLate(el: HTMLElement): void {
     document.head.append(style);
   }
   if (el.querySelector('.start-next')) return;
+  // Inside the plate: it goes with it (its opacity) and under the painting's canvas.
+  const fg = document.createElement('div');
+  fg.className = 'start-fg';
+  el.querySelector('.plate')?.append(fg);
   const next = document.createElement('p');
   next.className = 'start-next';
   next.setAttribute('aria-hidden', 'true');
@@ -136,6 +144,21 @@ function addLate(el: HTMLElement): void {
 
 const startScene: SceneController = ({ el }) => {
   addLate(el);
+  /** The plate's foreground, asked for once the journey is on screen (or the scene is shown). */
+  let fgAsked = false;
+  const askFg = (): void => {
+    if (fgAsked) return;
+    fgAsked = true;
+    const img = new Image();
+    img.onload = () => el.setAttribute('data-fg', '');
+    img.src = FG;
+  };
+  const onStage = (e: Event): void => {
+    if ((e as CustomEvent<boolean>).detail) askFg();
+  };
+  addEventListener('journey:stage', onStage);
+  // The journey on its own page is on screen from the start; below the landing, it waits.
+  if (location.pathname.startsWith('/journey')) askFg();
   const canvas = el.querySelector<HTMLCanvasElement>('[data-painted]');
   const slot = canvas ? createGlSlot(canvas) : null;
   let screen: StartScreen | null = null;
@@ -322,6 +345,7 @@ const startScene: SceneController = ({ el }) => {
       screen = null;
     },
     onProgress(p, offset) {
+      if (p > 0) askFg();
       progress = p;
       out = Math.max(0, offset);
       // Behind the scroll, he keeps his pace (and the words and the light keep his), unless
