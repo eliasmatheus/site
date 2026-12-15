@@ -20,6 +20,15 @@ const RING_REST = 0.6;
  */
 export const ringPhase = (now: number, reduce = false): number =>
   reduce ? RING_REST : 2 * Math.PI * ((now / RING_TURN_MS) % 1);
+
+/**
+ * The roll that puts the bow along a motion on screen (x right, y up, any one unit), the drive
+ * behind. The ship only ever moves along its own spin axis, so its roll comes from its motion,
+ * never on its own. The motion is the one the visitor sees against the scenery: when the camera
+ * turns, take its turn out first (saturn.ts), or the ship slides sideways past the planet.
+ */
+export const bowAlong = (dx: number, dy: number): number => Math.atan2(dx, dy);
+
 export interface ShipLook {
   /** How far the ring has turned (radians): the spokes go round with it. */
   spin?: number;
