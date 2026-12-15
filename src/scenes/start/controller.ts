@@ -217,7 +217,10 @@ const startScene: SceneController = ({ el }) => {
   let nextTimer = 0;
   const atStop = (): boolean => {
     const p = shown < 0 ? progress : shown;
-    return out <= 0 && START_STOPS.some((s) => s > 0 && Math.abs(p - s) < 1e-4);
+    // At a stop, and the picture there too: not held at the last stop while a step's layers
+    // load, nor playing on towards it (main.ts, arrived; it calls back when it gets there).
+    const drawn = !screen || screen.arrived();
+    return drawn && out <= 0 && START_STOPS.some((s) => s > 0 && Math.abs(p - s) < 1e-4);
   };
   const hideNext = (): void => {
     clearTimeout(nextTimer);
@@ -293,7 +296,7 @@ const startScene: SceneController = ({ el }) => {
       still();
       return;
     }
-    void module.then(({ mountStart }) => {
+    module.then(({ mountStart }) => {
       if (screen || !live) return;
       screen = mountStart(
         el,
@@ -309,6 +312,8 @@ const startScene: SceneController = ({ el }) => {
         // A machine too slow to draw it with the scroll (WebGL on the CPU without saying so):
         // the stills stand in, as without WebGL.
         still,
+        // The picture caught up with a stop after waiting for its layers: the way on may show.
+        () => waitNext(),
       );
       if (!screen) {
         still();
@@ -317,8 +322,24 @@ const startScene: SceneController = ({ el }) => {
       built = true;
       apply();
       if (!visible) screen.hide();
-    });
+    }, retryMain);
   };
+  /**
+   * Its code did not come (a dropped request): asked again a few times, then the stills. Before,
+   * one failed request left the plate up for good.
+   */
+  let mainTries = 0;
+  function retryMain(): void {
+    module = null;
+    if (++mainTries > 3) {
+      still();
+      return;
+    }
+    setTimeout(() => {
+      module ??= import('../../start/main');
+      mount();
+    }, 700 * mainTries);
+  }
   const schedule = (): void => {
     clearTimeout(timer);
     if (built) settle.wait(mount);
