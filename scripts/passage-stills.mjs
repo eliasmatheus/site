@@ -1,5 +1,5 @@
 // Renders the passage's stills for machines that draw WebGL on the CPU or not at all
-// (src/scenes/software-gl.ts): one picture per stop, A to G (docs/cenas/horizon.md and
+// (src/scenes/software-gl.ts): one picture per stop, A to G with B1 and B2 (docs/cenas/horizon.md and
 // docs/cenas/the-fall.md, "Prova de movimento"), wide (desktop) and tall (phone), into
 // public/images/passage/. They are frames of the real scenes, drawn on a GPU, with the copy and
 // the header hidden: the scenes put their own copy over them. Exits 1 over the byte budget.
@@ -14,7 +14,7 @@ import sharp from 'sharp';
 
 const BASE = process.argv[2] ?? 'http://localhost:4391';
 const OUT = new URL('../public/images/passage/', import.meta.url);
-const LETTERS = ['a', 'b', 'c', 'd', 'e', 'f', 'g'];
+const LETTERS = ['a', 'b', 'b1', 'b2', 'c', 'd', 'e', 'f', 'g'];
 /** Per file. */
 const MAX_BYTES = 160_000;
 const SHAPES = [
@@ -50,9 +50,9 @@ for (const { name, quality, ...shape } of SHAPES) {
   );
   const step = mode === 'fly' ? 1000 : mode === 'stack' ? 600 : 400;
   for (const [i, letter] of LETTERS.entries()) {
-    await page.evaluate((y) => window.scrollTo(0, y), f + (i - 5) * step);
+    await page.evaluate((y) => window.scrollTo(0, y), f + (i - 7) * step);
     // The renderer swap in the dark before D takes a moment; then the light settles.
-    await page.waitForTimeout(i === 3 ? 4500 : 3000);
+    await page.waitForTimeout(i === 5 ? 4500 : 3000);
     const png = await page.screenshot();
     const file = new URL(`${letter}-${name}.webp`, OUT);
     // The lattice is all fine detail: lower the quality until it fits the budget.
