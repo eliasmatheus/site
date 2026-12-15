@@ -41,7 +41,10 @@ for (const shape of SHAPES) {
     null,
     { timeout: 120_000 },
   );
-  await page.addStyleTag({ content: '[data-header], .rewind { visibility: hidden !important; }' });
+  await page.addStyleTag({
+    content:
+      '[data-header], .rewind, [data-scene="start"] .next { visibility: hidden !important; }',
+  });
   const step = await page.evaluate(() => {
     const mode = document.querySelector('[data-stage]')?.getAttribute('data-mode');
     return mode === 'stack' ? 600 : mode === 'fade' ? 400 : 1000;
