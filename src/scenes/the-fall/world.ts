@@ -22,7 +22,6 @@ import {
   BufferAttribute,
   BufferGeometry,
   CanvasTexture,
-  CapsuleGeometry,
   Color,
   DoubleSide,
   Group,
@@ -49,6 +48,7 @@ import { latticeFor, type Box } from './lattice';
 import { createMemories } from './memories';
 import { COMPUTER, MEMORY_T, memoryAt, pathAt } from './path';
 import { aim, createView } from './view';
+import { createLegs } from '../passage/legs';
 import { loseLater } from '../gl-slot';
 import {
   CENTER,
@@ -454,23 +454,7 @@ void main() {
   #include <colorspace_fragment>
 }`;
 
-/** The boots and the legs: a pale suit lit from above and in front, in the camera's own space. */
-const SUIT_VERTEX = /* glsl */ `
-varying vec3 vN;
-void main() {
-  vN = normalize(normalMatrix * normal);
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-}`;
-const SUIT = /* glsl */ `
-uniform float uGain;
-varying vec3 vN;
-void main() {
-  float l = 0.06 + 0.55 * pow(max(0.0, dot(vN, normalize(vec3(-0.35, 0.75, 0.55)))), 1.4)
-    + 0.08 * max(0.0, -vN.y);
-  vec3 col = vec3(0.42, 0.4, 0.37) * l * uGain;
-  gl_FragColor = vec4(1.0 - exp(-col * 1.5), 1.0);
-  #include <colorspace_fragment>
-}`;
+
 
 type Draw = (g: CanvasRenderingContext2D, w: number, h: number) => void;
 
@@ -804,32 +788,10 @@ export function createWorld({ canvas, coarse, still }: Options): World | null {
   scene.add(stars);
   disposables.push(starGeo, starMat);
 
-  // The visitor's legs and boots at the bottom of the view, in the camera's own space.
-  const suitUniforms = { uGain: { value: 1 } };
-  const suitMat = new ShaderMaterial({
-    vertexShader: SUIT_VERTEX,
-    fragmentShader: SUIT,
-    uniforms: suitUniforms,
-  });
-  const legGeo = new CapsuleGeometry(0.12, 1.5, 6, 14);
-  const bootGeo = new CapsuleGeometry(0.13, 0.26, 6, 14);
-  const boots = new Group();
-  for (const side of [-1, 1]) {
-    const hip = new Vector3(side * 0.24, -1.15, 0.2);
-    const ankle = new Vector3(side * 0.42, -0.86, -2.3);
-    const leg = new Mesh(legGeo, suitMat);
-    leg.position.copy(hip).lerp(ankle, 0.5);
-    leg.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), ankle.clone().sub(hip).normalize());
-    leg.scale.set(1.05, ankle.distanceTo(hip) / 1.8, 1.05);
-    const boot = new Mesh(bootGeo, suitMat);
-    boot.position.copy(ankle).add(new Vector3(0, 0.12, -0.08));
-    boot.rotation.set(0.35, side * 0.12, 0);
-    boot.scale.set(1.3, 1, 1.1);
-    boots.add(leg, boot);
-  }
-  boots.visible = false;
-  cam.add(boots);
-  disposables.push(suitMat, legGeo, bootGeo);
+  // The visitor's own legs at E (src/scenes/passage/legs.ts), loaded with the renderer.
+  const legs = createLegs();
+  disposables.push(legs);
+  let legsOn = false;
 
   // The memories: small 3D scenes beside the path, each with a light that leaks onto the beams.
   // They stand outside the sphere: they show from the mouth on.
@@ -957,7 +919,6 @@ export function createWorld({ canvas, coarse, still }: Options): World | null {
       uniforms.uGain.value = gain;
       shellUniforms.uGain.value = gain;
       leakUniforms.uGain.value = gain;
-      suitUniforms.uGain.value = gain;
       scene.background = dark.clone().multiplyScalar(Math.min(1, gain));
 
       const pose = frame.pose;
@@ -982,8 +943,7 @@ export function createWorld({ canvas, coarse, still }: Options): World | null {
         leaks.visible = pose.leaks > 0.01;
         stars.visible = pose.stars > 0.01;
         starMat.opacity = pose.stars * Math.min(1, gain * 1.3);
-        boots.visible = pose.boots > 0.01;
-        boots.position.y = -(1 - pose.boots) * 1.4;
+        legsOn = legs.update(cam, pose.legs, gain, w / h);
         memoryGroup.visible = pose.memories;
         dust.visible = pose.memories;
       } else {
@@ -994,7 +954,7 @@ export function createWorld({ canvas, coarse, still }: Options): World | null {
         inner.visible = false;
         leaks.visible = false;
         stars.visible = false;
-        boots.visible = false;
+        legsOn = false;
         memoryGroup.visible = true;
         dust.visible = true;
         const a = aim(cam, frame, w, h, still);
@@ -1006,6 +966,7 @@ export function createWorld({ canvas, coarse, still }: Options): World | null {
       if (lens < 0.01) {
         renderer.setRenderTarget(null);
         renderer.render(scene, cam);
+        if (legsOn) legs.render(renderer, cam);
         return;
       }
       const dpr = renderer.getPixelRatio();

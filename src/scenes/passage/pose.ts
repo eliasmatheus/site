@@ -550,6 +550,8 @@ export interface TesseractPose {
   stars: number;
   /** The visitor's boots at the bottom of the view: 0 out of sight, 1 in place. */
   boots: number;
+  /** The legs' pose at E (`legsAt`). */
+  legs: Legs;
   /** The memories down the course show from the mouth on (they stand outside the sphere). */
   memories: boolean;
 }
@@ -638,6 +640,49 @@ export function tesseractPose(s0: number, aspect: number): TesseractPose {
     leaks: 1 - smooth(6.0, 6.8, s),
     stars: 1 - smooth(8.3, 9.0, s),
     boots: smooth(6.7, 7.3, s) * (1 - smooth(7.65, 8.0, s)),
+    legs: legsAt(s),
     memories: s > 8.9,
   };
 }
+
+// ---------- the legs at E (review of #137) ----------
+
+export interface Legs {
+  /** In view: 0 out under the frame, 1 in place (hips first in the move, feet first seen). */
+  in: number;
+  /** Knee bends, degrees: the left one leads, the right one 120 ms behind. */
+  kneeL: number;
+  kneeR: number;
+  /** The feet turned out, degrees. */
+  splayL: number;
+  splayR: number;
+  /** One sideways sway of 3°, back 1°, settled by E, degrees. */
+  sway: number;
+}
+
+/**
+ * The legs on the older clock (s; the plan's T is s + 3): in from under the frame from 9.7 to
+ * 10.3, the knees bending as they come, the feet turning out, one sway that settles by E, then
+ * out under the frame as the gaze turns (10.65 to 11). A pose of the clock, no loop, no fade.
+ */
+export function legsAt(s: number): Legs {
+  const enter = smooth(6.7, 7.3, s);
+  const leave = smooth(7.65, 8.0, s);
+  const late = smooth(6.82, 7.42, s);
+  return {
+    in: enter * (1 - leave),
+    kneeL: 18 + 10 * enter,
+    kneeR: 12 + 7 * late,
+    splayL: 7 * enter,
+    splayR: 11 * late,
+    sway: SWAY_LEGS(s),
+  };
+}
+
+/** The legs' one sway: 3° out, 1° back, nothing at E. */
+const SWAY_LEGS = monotone([
+  [6.9, 0],
+  [7.15, 3],
+  [7.36, -1],
+  [S.E, 0],
+]);
