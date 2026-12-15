@@ -215,11 +215,15 @@ const startScene: SceneController = ({ el }) => {
    * shown, a word at the bottom says the next gesture goes on. Any gesture takes it away.
    */
   let nextTimer = 0;
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const atStop = (): boolean => {
-    const p = shown < 0 ? progress : shown;
-    // At a stop, and the picture there too: not held at the last stop while a step's layers
-    // load, nor playing on towards it (main.ts, arrived; it calls back when it gets there).
-    const drawn = !screen || screen.arrived();
+    // When the stills own the picture (no WebGL, a layer that never came, reduced motion, or
+    // the painting more than a step behind), the visible still is the scroll's stop. Only the
+    // live painting has to arrive first: not held at the last stop while a step's layers load,
+    // nor playing on towards it (main.ts, arrived; it calls back when it gets there).
+    const stills = stillForGood || reduced || !el.hasAttribute('data-caught');
+    const p = stills ? progress : shown < 0 ? progress : shown;
+    const drawn = stills || !screen || screen.arrived();
     return drawn && out <= 0 && START_STOPS.some((s) => s > 0 && Math.abs(p - s) < 1e-4);
   };
   const hideNext = (): void => {
