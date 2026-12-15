@@ -68,6 +68,13 @@ export function exchange(a: GlSlot, b: GlSlot): void {
   setters.get(b)?.(ca);
 }
 
+/** Lose a context once the page has shown two frames without its canvas. */
+export const loseLater = (gl: WebGLRenderingContext | WebGL2RenderingContext): void => {
+  const lose = (): void => void gl.getExtension('WEBGL_lose_context')?.loseContext();
+  if (typeof requestAnimationFrame === 'undefined') return lose();
+  requestAnimationFrame(() => requestAnimationFrame(lose));
+};
+
 export function createGlSlot(first: HTMLCanvasElement): GlSlot {
   let canvas = first;
   let still: HTMLCanvasElement | null = null;
@@ -108,10 +115,13 @@ export function createGlSlot(first: HTMLCanvasElement): GlSlot {
     },
     free(drew, gl) {
       if (drew) freeze();
-      gl?.getExtension('WEBGL_lose_context')?.loseContext();
       const fresh = canvas.cloneNode(false) as HTMLCanvasElement;
       canvas.replaceWith(fresh);
       canvas = fresh;
+      // Off the page first, and the context goes two frames later: lost in the same frame,
+      // Chromium composited one frame of the whole page without its layers (a white sheet,
+      // review of #137). The canvas is already gone from the page by then.
+      if (gl) loseLater(gl);
     },
     drawn() {
       still?.remove();

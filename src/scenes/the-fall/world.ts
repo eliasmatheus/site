@@ -50,6 +50,7 @@ import { latticeFor, type Box } from './lattice';
 import { createMemories } from './memories';
 import { COMPUTER, MEMORY_T, memoryAt, pathAt } from './path';
 import { aim, createView } from './view';
+import { loseLater } from '../gl-slot';
 import { CENTER, RS, SLIT_NORMAL, type TesseractPose } from '../passage/pose';
 import { TEST_HOOKS } from '../../testing/hooks';
 
@@ -120,6 +121,7 @@ const SPILLS = 5;
 const BEND = /* glsl */ `
 uniform float uFlat;
 uniform float uClip;
+uniform float uKeep;
 const float RS = ${RS.toFixed(1)};
 vec3 bend(vec3 w) {
   float r = length(w.xz);
@@ -132,9 +134,9 @@ vec3 bend(vec3 w) {
   return mix(w, b, k);
 }`;
 
-/** Only inside the sphere until the mouth is flat. */
+/** Only inside the sphere until the mouth is flat; the mouth near the axis is never cut. */
 const CLIP = /* glsl */ `
-  if (length(vWorld - vec3(0.0, -RS, 0.0)) > uClip) discard;`;
+  if (vAxis > uKeep && length(vWorld - vec3(0.0, -RS, 0.0)) > uClip) discard;`;
 
 const VERTEX = /* glsl */ `
 ${BEND}
@@ -145,6 +147,7 @@ varying vec3 vScale;
 varying float vDepth;
 varying vec3 vWorld;
 varying vec3 vWN;
+varying float vAxis;
 #ifdef ROOM
 attribute vec3 aTint;
 attribute float aKind;
@@ -152,7 +155,9 @@ varying vec3 vTint;
 varying float vKind;
 #endif
 void main() {
-  vec3 w = bend((modelMatrix * instanceMatrix * vec4(position, 1.0)).xyz);
+  vec3 w0 = (modelMatrix * instanceMatrix * vec4(position, 1.0)).xyz;
+  vAxis = length(w0.xz);
+  vec3 w = bend(w0);
   vWorld = w;
   vWN = normalize(mat3(modelMatrix) * normal);
   vec3 sc = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
@@ -197,11 +202,13 @@ varying vec3 vSeed;
 varying vec3 vScale;
 varying float vDepth;
 varying vec3 vWorld;
-varying vec3 vWN;`;
+varying vec3 vWN;
+varying float vAxis;`;
 
 const BEAM = /* glsl */ `
 uniform float uFlat;
 uniform float uClip;
+uniform float uKeep;
 const float RS = ${RS.toFixed(1)};
 ${VARYINGS}
 uniform vec3 uLP[${SPILLS}];
@@ -256,6 +263,7 @@ void main() {
 const NODE = /* glsl */ `
 uniform float uFlat;
 uniform float uClip;
+uniform float uKeep;
 const float RS = ${RS.toFixed(1)};
 ${VARYINGS}
 ${FACE}
@@ -283,6 +291,7 @@ void main() {
 const ROOM_FRAG = /* glsl */ `
 uniform float uFlat;
 uniform float uClip;
+uniform float uKeep;
 const float RS = ${RS.toFixed(1)};
 ${VARYINGS}
 varying vec3 vTint;
@@ -319,6 +328,7 @@ void main() {
 const GLINT = /* glsl */ `
 uniform float uFlat;
 uniform float uClip;
+uniform float uKeep;
 const float RS = ${RS.toFixed(1)};
 ${VARYINGS}
 float h1(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
@@ -576,6 +586,7 @@ export function createWorld({ canvas, coarse, still }: Options): World | null {
     uGain: { value: 1 },
     uFlat: { value: 1e4 },
     uClip: { value: 1e5 },
+    uKeep: { value: 0 },
     uLP: { value: Array.from({ length: SPILLS }, () => new Vector3(0, 1e4, 0)) },
     uLC: { value: Array.from({ length: SPILLS }, () => new Vector3()) },
   };
@@ -860,6 +871,7 @@ export function createWorld({ canvas, coarse, still }: Options): World | null {
         cam.updateProjectionMatrix();
         uniforms.uFlat.value = pose.flat;
         uniforms.uClip.value = pose.clip;
+        uniforms.uKeep.value = pose.keep;
         shellUniforms.uSlit.value = pose.slit;
         const whole = pose.slit < RS * 2;
         shell.visible = whole;
@@ -904,8 +916,9 @@ export function createWorld({ canvas, coarse, still }: Options): World | null {
     dispose() {
       disposables.forEach((d) => d.dispose());
       renderer.dispose();
-      // Give the context back now, not whenever the browser collects the canvas.
-      renderer.forceContextLoss();
+      // Give the context back soon, not whenever the browser collects the canvas: two frames
+      // on, once the page no longer shows it (src/scenes/gl-slot.ts, loseLater).
+      loseLater(renderer.getContext());
     },
   };
 }

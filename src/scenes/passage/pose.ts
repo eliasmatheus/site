@@ -294,14 +294,24 @@ const heightAt = monotone([
   [S.G, -SHAFT],
 ]);
 
-/** The sway after the brake: up to 1 at 11.4 s, a smaller one the other way, nothing at G. */
+const swayRaw = (s: number): number => {
+  const t = s - 11.14;
+  return Math.sin((2 * Math.PI * t) / 1.04) * Math.exp(-t / 0.4) * (1 - smooth(12.2, S.G, s));
+};
+/**
+ * The damped swing peaks before its quarter period: normalize by the true peak, found once,
+ * so the rebound reaches its limits (0.6 units, 2.6°) and never passes them.
+ */
+const SWAY_PEAK = (() => {
+  let m = 0;
+  for (let s = 11.14; s < S.G; s += 0.0005) m = Math.max(m, swayRaw(s));
+  return m;
+})();
+
+/** The sway after the brake: up to 1 near 11.4 s, a smaller one the other way, nothing at G. */
 export function swayAt(s: number): number {
   if (s <= 11.14 || s >= S.G) return 0;
-  const t = s - 11.14;
-  const peak = Math.exp(-0.26 / 0.4);
-  return (
-    (Math.sin((2 * Math.PI * t) / 1.04) * Math.exp(-t / 0.4) * (1 - smooth(12.2, S.G, s))) / peak
-  );
+  return swayRaw(s) / SWAY_PEAK;
 }
 
 /** Fields of view (vertical, degrees), wide and upright. */
@@ -332,8 +342,13 @@ export interface TesseractPose {
    * sphere. 0 all bent (E), large all flat (F on).
    */
   flat: number;
-  /** Nothing of the lattice shows beyond this distance from the sphere's center. */
+  /** Nothing of the lattice shows beyond this distance from the sphere's center... */
   clip: number;
+  /**
+   * ...except within this radius of the axis (before the bend): once the shell is gone the
+   * mouth's layer and its four nodes show whole from E on, and only the far lattice is cut.
+   */
+  keep: number;
   /** The shell's slit: half its width, in world units (the whole shell gone past RS * 2). */
   slit: number;
   /** The stars round the sphere, 0 to 1 (gone once inside). */
@@ -344,14 +359,22 @@ export interface TesseractPose {
   memories: boolean;
 }
 
+/**
+ * Three radii away at D; upright, a little more, so the whole sphere fits a phone's width
+ * (at three radii and 70° it would be about 426 px across a 390 px screen).
+ */
 const D_DIST = RS * 3;
+const D_DIST_TALL = RS * 3.6;
 /** Over the mouth at E: 30 units over the top. */
 const E_DIST = RS + 30;
-const distAt = monotone([
-  [S.D, D_DIST],
-  [6.4, RS * 2.1],
-  [S.E, E_DIST],
-]);
+const distCurve = (d: number): ((s: number) => number) =>
+  monotone([
+    [S.D, d],
+    [6.4, RS * 2.1],
+    [S.E, E_DIST],
+  ]);
+const DIST_W = distCurve(D_DIST);
+const DIST_T = distCurve(D_DIST_TALL);
 
 /** Through the dark the camera does not move: it waits at D's place, the screen black. */
 export function tesseractPose(s0: number, aspect: number): TesseractPose {
@@ -366,7 +389,7 @@ export function tesseractPose(s0: number, aspect: number): TesseractPose {
   if (s < S.E) {
     const w = smooth(S.D, S.E, s);
     const dir = slerpV(D_DIR, [0, 1, 0], w);
-    pos = add(CENTER, scale(dir, distAt(s)));
+    pos = add(CENTER, scale(dir, (tall ? DIST_T : DIST_W)(s)));
     const fw = norm(scale(D_DIR, -1));
     const toward = lookRotation(fw, [0, 1, 0]);
     const tan = Math.tan(rad(54 / 2)) * Math.max(aspect, 0.4);
@@ -392,6 +415,7 @@ export function tesseractPose(s0: number, aspect: number): TesseractPose {
     // Inside the shell, never through it, while it stands.
     clip: s <= S.E ? RS - 2.5 : RS - 2.5 + Math.pow(clamp01((s - S.E) / (S.F - S.E)), 2) * 400,
     slit: 0.5 + Math.pow(smooth(5.9, 7.1, s), 2) * RS * 2.2,
+    keep: 0.5 + Math.pow(smooth(5.9, 7.1, s), 2) * RS * 2.2 >= RS * 2 ? 18 : 0,
     stars: 1 - smooth(8.3, 9.0, s),
     boots: smooth(6.7, 7.3, s) * (1 - smooth(7.65, 8.0, s)),
     memories: s > 8.9,

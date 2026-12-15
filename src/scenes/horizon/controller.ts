@@ -35,7 +35,7 @@ import {
   TITLE_LEAVES,
 } from './frame';
 import { softwareGl } from '../software-gl';
-import { cabinAt, HOLE_UNTIL, isTall, sprayAt, tesseractPose } from '../passage/pose';
+import { cabinAt, holeFraming, HOLE_UNTIL, isTall, sprayAt, tesseractPose } from '../passage/pose';
 import { drawCabin } from '../passage/cabin';
 import { createSpray } from '../passage/spray';
 import { chaseExposure, DARK, flowAt, SWAP_DOWN, SWAP_UP } from '../passage/timing';
@@ -618,6 +618,32 @@ const horizonScene: SceneController = ({ el, mode }) => {
   let world: World | null = null;
   let worldLast: Frame | null = null;
   let building = false;
+  /**
+   * A swap under way: the old picture's still (an opaque copy of its last frame, gl-slot.ts)
+   * stays over the canvas until the new renderer has drawn a whole frame and the browser has
+   * shown it, two frames later, not on its first draw. (A separate CSS cover over the canvas
+   * was tried: in Chromium it was composited for a frame as a white sheet.) Going down,
+   * the outgoing picture's 2D part (C's spray, the cabin, "Eject") is held at the second it
+   * left, so a cut (reduced motion) shows C whole until D is ready, never a dark frame.
+   */
+  let covering = false;
+  let holding: { s: number; gain: number } | null = null;
+  const setCover = (on: boolean): void => {
+    covering = on;
+    el.toggleAttribute('data-covered', on);
+  };
+  /** The new renderer drew: two frames on (it is on screen), the cover and the still go. */
+  const uncover = (): void => {
+    if (!covering) return;
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        if (!covering) return;
+        slot.drawn();
+        setCover(false);
+        holding = null;
+      }),
+    );
+  };
   /** No GPU, or no WebGL at all: the passage's stills stand in (public/images/passage/). */
   const passageStills = (): boolean => failed || softwareGl();
   const LETTERS = ['a', 'b', 'c', 'd', 'e'] as const;
@@ -725,6 +751,30 @@ const horizonScene: SceneController = ({ el, mode }) => {
   /** The last second drawn: a jump far from it (a cut, an anchor) sets the light at once. */
   let lastS = -1;
 
+  /** The last second (and light) the ray marcher's part of the passage was drawn at. */
+  let lastHoleS = -1;
+  let lastHoleGain = 0;
+
+  /**
+   * The passage's lines, by the picture actually on screen: "Eject" never over the sphere
+   * (a rewind waiting for the dark to swap back), and held with C's picture while D builds.
+   * Called by the loop too, so a swap after the scroll has stopped still updates them.
+   */
+  function passageCopy(sec: number): void {
+    const shownAt = tess ? (holding ? holding.s : -2) : sec;
+    const [noReturn, pastLine, ejectAlpha] =
+      shownAt === -2 ? ([0, 0, 0] as const) : passageLines(shownAt);
+    if (sec >= 0 || shownAt >= 0) {
+      beats[2]?.style.setProperty('--line-alpha', noReturn.toFixed(3));
+      beats[3]?.toggleAttribute('data-on', pastLine > 0.001);
+      beats[3]?.style.setProperty('--line-alpha', pastLine.toFixed(3));
+    }
+    if (eject) {
+      eject.style.opacity = ejectAlpha.toFixed(3);
+      eject.toggleAttribute('data-on', ejectAlpha > 0.001);
+    }
+  }
+
   /** The ray marcher or the tesseract, by the passage's second, swapped only in the dark. */
   const wantTess = (s: number): boolean => (tess ? s > SWAP_UP : s >= SWAP_DOWN);
 
@@ -812,7 +862,8 @@ const horizonScene: SceneController = ({ el, mode }) => {
       };
       world.draw(worldLast);
       if (!el.hasAttribute('data-ready')) el.setAttribute('data-ready', '');
-      slot.drawn();
+      if (covering) uncover();
+      else slot.drawn();
     } else if (renderer && !tess && !(f.s >= 0 && passageStills())) {
       // (Without a GPU the passage is its stills: nothing is marched under them.)
       const r = renderer;
@@ -832,7 +883,8 @@ const horizonScene: SceneController = ({ el, mode }) => {
         shownGain,
       ] as const;
       if (r.draw(...args)) {
-        if (!redraw) slot.drawn();
+        if (covering) uncover();
+        else if (!redraw) slot.drawn();
         redraw = () => r.draw(...args);
         if (!el.hasAttribute('data-ready')) el.setAttribute('data-ready', '');
         if (noWebgl) noWebgl.hidden = true;
@@ -846,10 +898,14 @@ const horizonScene: SceneController = ({ el, mode }) => {
       }
     }
     drawFx(f, w, h, lay, now, dt);
+    passageCopy(f.s);
   };
 
   /** Into the tesseract (going down) or back to the ray marcher (going up), in the dark. */
   function swap(toTess: boolean): void {
+    // The outgoing picture stays whole under an opaque cover until the new one has drawn.
+    holding = toTess ? { s: lastHoleS, gain: lastHoleGain } : null;
+    setCover(true);
     tess = toTess;
     el.toggleAttribute('data-tesseract', toTess);
     if (toTess) {
@@ -914,14 +970,22 @@ const horizonScene: SceneController = ({ el, mode }) => {
     }
     fx.setTransform(dpr, 0, 0, dpr, 0, 0);
     fx.clearRect(0, 0, w, h);
-    // The passage, A to the dark: the spray of the ejection and the cabin round the view.
+    // The passage, A to the dark: the spray of the ejection and the cabin round the view. A
+    // swap down holds them at the second they left until D has drawn.
     if (f.s >= 0) {
       if (passageStills()) return;
       const tall = isTall(w / Math.max(1, h));
-      if (!tess) {
-        const fov = 2 * Math.atan(f.fov / 2);
-        spray.draw(fx, w, h, sprayAt(f.s), shownGain, flowAt(f.s) / 10, fov, dt);
-        drawCabin(fx, w, h, cabinAt(f.s, shownGain), tall);
+      const hs = !tess ? f.s : holding ? holding.s : -1;
+      const hg = !tess ? shownGain : holding ? holding.gain : 0;
+      if (hs >= 0) {
+        if (!tess) {
+          lastHoleS = f.s;
+          lastHoleGain = shownGain;
+        }
+        const fov =
+          2 * Math.atan(holeFraming(Math.min(hs, HOLE_UNTIL), w / Math.max(1, h)).fov / 2);
+        spray.draw(fx, w, h, sprayAt(hs), hg, tess ? 0 : flowAt(hs) / 10, fov, tess ? 0 : dt);
+        drawCabin(fx, w, h, cabinAt(hs, hg), tall);
       }
       return;
     }
@@ -1144,17 +1208,12 @@ const horizonScene: SceneController = ({ el, mode }) => {
       const f = horizonFrame(p, size.w / Math.max(1, size.h), offset);
       // The passage's lines ride its clock: the point of no return leaves by 0.25 s, the line
       // past it shows on the way to B and leaves by 1.18 s, "Eject" from 2.65 s to 3.32 s.
-      const [noReturn, pastLine, ejectAlpha] = passageLines(f.s);
-      beats[2]?.style.setProperty('--line-alpha', noReturn.toFixed(3));
-      beats[3]?.toggleAttribute('data-on', pastLine > 0.001);
-      beats[3]?.style.setProperty('--line-alpha', pastLine.toFixed(3));
-      if (eject) {
-        eject.style.opacity = ejectAlpha.toFixed(3);
-        eject.toggleAttribute('data-on', ejectAlpha > 0.001);
-      }
+      passageCopy(f.s);
       // From the dark before D on the layer is see-through, whether or not this scene drew the
       // tesseract: at the seam The fall may be the one drawing it (a link straight to it).
       el.toggleAttribute('data-tesseract', tess || f.s >= SWAP_DOWN);
+      // See-through only in the flight to The fall, where the picture moves to its layer.
+      el.toggleAttribute('data-seam', offset > 0);
       if (f.s >= 0) {
         // Before the passage's first stop the descent decides; from it on, the clock.
         if (live && !tess && !renderer && !world) start();

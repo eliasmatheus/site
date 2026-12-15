@@ -272,11 +272,11 @@ const high = new Set([3]);
   }
 
   /*
-   * From the dark before the sphere the tesseract's renderer draws here, and at the seam it
-   * moves to The fall's layer (src/scenes/passage/session.ts): the layer must not cover it
-   * then, so it is see-through and its stills are gone.
+   * From the dark before the sphere the tesseract's renderer draws here; in the flight to The
+   * fall it moves to that layer (src/scenes/passage/session.ts), so only then is this layer
+   * see-through. Its stills are gone from the dark on.
    */
-  .horizon[data-tesseract] {
+  .horizon[data-seam] {
     background: transparent;
   }
 
@@ -436,7 +436,20 @@ const high = new Set([3]);
     transform: translateY(calc(-50% + 12px));
   }
 
-  /* Over the shadow; where the gas reaches into it, a dark halo keeps every letter. */
+  /* Over the shadow; where the gas reaches into it, a dark field under the whole line and a
+     halo round each letter keep it readable on any of the disk's light. */
+  .beat[data-beat='3'] {
+    isolation: isolate;
+  }
+
+  .beat[data-beat='3']::before {
+    position: absolute;
+    inset: -12vh -8vw;
+    z-index: -1;
+    background: radial-gradient(closest-side, rgb(0 0 0 / 0.78), rgb(0 0 0 / 0.5) 60%, transparent);
+    content: '';
+  }
+
   .beat[data-beat='3'] h2 {
     text-shadow:
       0 0 14px rgb(0 0 0 / 0.95),
@@ -626,18 +639,13 @@ const high = new Set([3]);
     }
   }
 
+  /* Reduced motion cuts from stop to stop: a line leaves with the cut, never over the next. */
   @media (prefers-reduced-motion: reduce) {
-    .beat {
+    .beat,
+    .beat[data-on],
+    .beat[data-beat='0']:not([data-on]) {
       transform: none;
-      transition:
-        opacity 0.3s ease,
-        visibility 0s linear 0.3s;
-    }
-
-    .beat[data-on] {
-      transition:
-        opacity 0.3s ease,
-        visibility 0s;
+      transition: none;
     }
   }
 </style>
