@@ -711,7 +711,7 @@ function lean(pass: Pass, L: V3): Pass {
   const ax: [V3, V3, V3] = [...pass.ax];
   const face = scale(ax[2], -1);
   const side = sub(L, scale(face, dot(L, face)));
-  const want = norm(add(face, scale(side, 0.9)));
+  const want = norm(add(face, scale(side, 0.6)));
   const k = cross(face, want);
   const s = Math.hypot(...k);
   if (s < 1e-6) return pass;
