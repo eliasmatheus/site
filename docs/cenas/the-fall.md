@@ -88,7 +88,7 @@ Os tempos abaixo estão no relógio do plano (T), com B1 e B2; o código desta c
 
 ### As pernas
 
-- **De onde vêm.** A metade de baixo do viajante da Start ("Astronaut" de Jungle Jim, CC BY 4.0, modificado), recortada no Blender por `scripts/passage-legs.py`: as faces com peso médio dos ossos de perna acima de 0,5, soldadas, com o corte sob o quadril fechado, decimadas pela metade, sem coordenadas de textura (os materiais da perna são cores lisas) e com o rig Mixamo. São cerca de 10 200 triângulos e 344 KiB em `public/models/passage/legs.glb`, pedido só em /journey, quando o renderer do tesseract é criado (a partir de C). A atribuição continua a da Start.
+- **De onde vêm.** A metade de baixo do viajante da Start ("Astronaut" de Jungle Jim, CC BY 4.0, modificado), recortada no Blender por `scripts/passage-legs.py`: as faces com peso médio dos ossos de perna acima de 0,5, soldadas, com o corte sob o quadril fechado, decimadas pela metade, sem coordenadas de textura (os materiais da perna são cores lisas) e com o rig Mixamo. São cerca de 9 100 triângulos e 341,6 KiB em `public/models/passage/legs.glb` (rodada 4 da conformidade), pedido só em /journey, quando o renderer do tesseract é criado (a partir de C). A atribuição continua a da Start.
 - **Como aparecem** (`src/scenes/passage/legs.ts`). Numa cena própria, desenhada sobre a malha com a profundidade limpa, com luz quente lateral, um preenchimento frio fraco e as rugosidades do plano (tecido 0,85, esmalte 0,43, borracha 0,75, fita 0,90, ferragens 0,32). O modelo fica preso à câmera, com o quadril fora do quadro e as coxas cortadas pela base. As articulações giram em torno dos eixos do corpo (convertidos para o espaço de cada osso), porque os eixos locais do rig não coincidem com o eixo do joelho.
 - **Onde.** O enquadramento foi ajustado na imagem desenhada: em E as pontas ficam em (38%, 60%) e (57%, 55%) no largo e (31%, 69%) e (66%, 61%) no retrato (alvo do plano: (40%, 60%) e (61%, 56%); (33%, 67%) e (68%, 63%)), com as joelheiras no terço inferior e o eixo do vão livre entre elas.
 - **Movimento por T** (`legsAt` em `pose.ts`): entram por baixo de 9,7 a 10,3 s, quadril primeiro e botas primeiro no quadro; o joelho esquerdo dobra de 18 a 28° e o direito de 12 a 19° com 120 ms de atraso; as pontas abrem 7° e 11°; um balanço lateral de 3° volta 1° e assenta em E; de 10,65 a 11 s saem por baixo. Sem loop e sem fade.
@@ -98,6 +98,14 @@ Os tempos abaixo estão no relógio do plano (T), com B1 e B2; o código desta c
 - O joelho deste rig responde aos ângulos do plano escalados (cerca de 3,4 vezes no largo e 3,3 no retrato) para as pontas e os joelhos chegarem às posições pedidas; a forma do movimento (18→28°, 12→19°, atraso de 120 ms) é a do plano. O quadril acompanha parte da dobra.
 - Não há oclusão assada nas dobras nem mapas novos: as pernas usam os materiais lisos do modelo. A geometria da Start residente não é reaproveitada; o legs.glb é pequeno e só é pedido a partir de C.
 - As proporções da perna são as do modelo da Start; não foram esticadas.
+
+### Conformidade do Astra na rodada 4 (15/12/2026)
+
+- **Nada atravessa as placas fechadas.** Enquanto a casca existe, um fragmento da malha além da face interna da casca só fica onde a fresta já abriu (a mesma meia-largura em volta do mesmo meio que o shader da casca usa). O volume fica sob as placas até a borda delas passar, e a malha só sai pela abertura.
+- **Vazamentos em leque**, cada um com ângulo, comprimento e largura próprios, com menos poeira; as travessas do fio têm passos irregulares, algumas finas, algumas ausentes.
+- **A primeira sala** de verdade (piso, paredes, estante, mesa, luminária) fica logo dentro do casco, atrás do meio da fresta, mais iluminada que as da malha, e a luz âmbar dela vaza para as vigas em volta até F.
+- **Em F menos linhas iguais:** menos faixas acesas nas vigas e mais fracas, fios de luz mais fracos, estantes dos nós mais acesas: os nós guiam o olhar.
+- **Pernas.** A decimação no Blender não colapsa vértices na borda entre materiais (a lasca na faixa laranja vinha daí); o arquivo ficou com cerca de 9 100 triângulos e 341,6 KiB. Um preenchimento suave vindo do olho e um contorno quente de trás dão volume às joelheiras escuras, a borracha ficou um pouco mais clara, o tecido ganhou uma trama fina e as dobras escurecem por um termo de cavidade. O enquadramento foi refeito com a exigência de cada bota ficar livre do próprio joelho na tela (no retrato a esquerda ficava atrás dele): pontas em (39%, 60%) e (58%, 55%) no largo, (31%, 67%) e (64%, 62%) no retrato.
 
 ## O que continua de antes
 

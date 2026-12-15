@@ -440,3 +440,9 @@ O Elias pediu mais quadros entre o disco rasante e o preto ("essa entrada deve s
 
 - As marcas de área da sombra foram calibradas no desenho, não analiticamente; a tolerância de 5 pontos é respeitada em todas, mas em 4,55 s o retrato fica em 91% (3 pontos abaixo).
 - O ray marcher já desvia as estrelas e o disco pela lente; não há um campo de estrelas extra nem um efeito separado para "levar os últimos pontos aos cantos".
+
+### Conformidade do Astra na rodada 4 (15/12/2026)
+
+- **Sem círculo cortando as faixas do disco em B1.** A borda vinha da mancha de nuvens próximas da câmera (`uNear`), um círculo de raio 8 em volta dela no plano do disco. Apagar a mancha só mostrava o círculo no meio do caminho; agora ela se alarga com a queda (`uNear` acima de 1 multiplica o raio, até seis vezes em B1), e a borda fica sempre fora do quadro.
+- **A borda externa do disco fecha durante a queda** (`uOuter`, de 14 para 6,5 raios em B1 e 5 em B2), o que abre céu escuro dos lados a partir de B2. Antes disso a câmera está dentro do próprio disco e quase toda direção ainda vê gás ou a imagem dobrada dele: seguir duas estrelas sumindo, como no wormhole, continua difícil entre B e B1.
+- **/journey isolado.** Cinco rodadas do Lighthouse mobile em cada build, sem nada mais rodando na máquina: main (ec248cf) 78 de mediana, TBT de 111 a 171 ms; esta branch 78 de mediana, TBT de 110 a 148 ms. As tarefas longas da entrada são as mesmas nos dois (o controller da Start, o `main` dela e trabalho não atribuído); a queda de 73 para 69 da rodada anterior veio de medições feitas com outras tarefas na máquina.
