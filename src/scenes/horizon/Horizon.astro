@@ -456,6 +456,27 @@ const high = new Set([3]);
       0 0 32px rgb(0 0 0 / 0.8);
   }
 
+  /* On a wide screen the line sits on the cabin's dark ledge, under the window's arc: the
+     shadow up top is too small for it there, and the gas around it is bright. */
+  @media (min-aspect-ratio: 4 / 5) {
+    .beat.high[data-beat='3'] {
+      top: auto;
+      right: 22vw;
+      bottom: calc(env(safe-area-inset-bottom, 0px) + 1.6vh);
+      left: 22vw;
+      max-width: none;
+      text-align: center;
+    }
+
+    .beat[data-beat='3'] h2 {
+      font-size: clamp(26px, 2.9vw, 42px);
+    }
+
+    .beat[data-beat='3']::before {
+      inset: -2vh -4vw;
+    }
+  }
+
   /* The passage's lines ride its clock (--line-alpha, frame.ts `passageLines`). */
   .beat[data-beat='2'][data-on],
   .beat[data-beat='3'][data-on] {
