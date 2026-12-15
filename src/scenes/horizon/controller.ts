@@ -729,7 +729,8 @@ const horizonScene: SceneController = ({ el, mode }) => {
       world.draw(worldLast);
       if (!el.hasAttribute('data-ready')) el.setAttribute('data-ready', '');
       slot.drawn();
-    } else if (renderer && !tess) {
+    } else if (renderer && !tess && !(f.s >= 0 && passageStills())) {
+      // (Without a GPU the passage is its stills: nothing is marched under them.)
       const r = renderer;
       // The wall runs as the procedural one does (0.44 of depth per unit of clock, pi of depth
       // to a texture height), and the scroll through the tunnel moves it too, so scrubbing
