@@ -718,7 +718,9 @@ const horizonScene: SceneController = ({ el, mode }) => {
     const out = smooth(0, 0.32, f.enter);
     const alpha = 1 - smooth(0.16, 0.32, f.enter);
     if (alpha <= 0.01) return;
+    // Not in the first take: the planet from afar is the planet's alone.
     const s = shipAtProgress(Math.min(drawn, MOUTH_AT), w, h);
+    if (!s) return;
     const x = w / 2 + s.x * h;
     const y = h / 2 - s.y * h;
     fx.save();
