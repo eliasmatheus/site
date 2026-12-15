@@ -10,14 +10,25 @@
 // Both draw the far-off light and its sky the same way, so the swap is invisible.
 // WebGL1 fragment shaders, no libraries.
 
+import { SKY_ENCODE } from './starfield';
+
 export const VERTEX = 'attribute vec2 p; void main(){ gl_Position = vec4(p, 0.0, 1.0); }';
 
 const COMMON = `
 precision highp float;
+const float SKY_GAIN = ${((1 / SKY_ENCODE) * 1.6).toFixed(3)};
 uniform vec2 uRes; uniform float uTime; uniform float uClock;
 uniform float uDist, uTilt, uYaw, uRoll, uFov, uWarp, uSteps;
 uniform vec2 uShift;
 uniform float uStar, uFocus;
+// The exposure before the tone mapping (frame.ts, gain).
+uniform float uGain;
+// The planet's own catalogue (starfield.ts, bake), once in a cube map, and the turn from the
+// black hole's frame to the planet's: the sky through the wormhole, past it and round the hole
+// is the one the planet's camera saw. uSkyOn 0 until the map is baked.
+uniform samplerCube uSky;
+uniform mat3 uSkyRot;
+uniform float uSkyOn;
 
 float hash(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float noise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
@@ -49,6 +60,13 @@ vec3 holeRay(vec3 cam, vec2 uv){
   return normalize(fw + uFov * (uv.x * rt + uv.y * up));
 }
 
+// What is left of the far-off point (frame.ts, pointLeft): none once the shadow's radius on
+// screen reaches 1.5 rendered pixels, so the point never shines through it.
+float pointLeft(){
+  float px = 2.6 / (uDist * uFov) * uRes.y;
+  return (1.0 - uFocus) * (1.0 - smoothstep(0.5, 1.5, px));
+}
+
 // The hole from very far: all its light in one point, a star like the others, only brighter,
 // with a warm halo (the lens's own glow). It stays a point; as the camera closes in, the
 // ray-marched hole takes its place (uFocus), the lens bending the sky round it first.
@@ -58,7 +76,7 @@ vec3 farLight(vec2 uv){
   float twinkle = 1.0 + 0.08 * sin(uTime * 2.3);
   vec3 c = vec3(1.0, 0.92, 0.8) * exp(-r * r / (2.0 * px * px * 1.4)) * 5.0;
   c += vec3(1.0, 0.86, 0.66) * (exp(-r / 0.012) * 0.35 + exp(-r / 0.05) * 0.06);
-  return c * twinkle * uStar * (1.0 - uFocus);
+  return c * twinkle * uStar * pointLeft();
 }
 
 // The still sky's camera, where we come out of the wormhole and first see the star (frame.ts,
@@ -99,10 +117,17 @@ vec3 fineSky(vec3 d){
   return vec3(0.66, 0.76, 0.88) * step(0.9, h) * max(0.0, 1.0 - dot(f, f) * 8.0) * (0.12 + 0.2 * fract(h * 37.0));
 }
 
-// The sky past the wormhole, by direction, so the black hole's lens can bend it: fine stars, a
-// few small galaxies, keyframe 10's nebula. Both programs draw it the same way.
+// The planet's catalogue in a direction (starfield.ts encodes it at SKY_ENCODE). One star is a
+// texel or two of the map: it is brought up to read as the points the planet's sky draws.
+vec3 catalogue(vec3 d){
+  return textureCube(uSky, uSkyRot * d).rgb * SKY_GAIN;
+}
+
+// The sky past the wormhole, by direction, so the black hole's lens can bend it: the planet's
+// own stars, fine unresolved ones, a few small galaxies, keyframe 10's nebula. Both programs
+// draw it the same way.
 vec3 skyDir(vec3 d){
-  vec3 c = stars(d) * 0.9 + fineSky(d);
+  vec3 c = (uSkyOn > 0.5 ? catalogue(d) : stars(d) * 0.9) + fineSky(d);
   c += nebula(d);
   // Small galaxies: one cell in 25 of a 12-per-unit grid holds a soft warm blob.
   vec3 cell = floor(d * 12.0), f = fract(d * 12.0) - 0.5;
@@ -116,7 +141,7 @@ vec3 starStreak(vec2 uv0){
   vec2 s = uv0 - uShift;
   float line = exp(-abs(s.y) * 880.0 - abs(s.x) * 8.0);
   float glow = exp(-length(s) * 96.0);
-  return (vec3(0.53, 0.73, 0.93) * line * 0.64 + vec3(1.0, 0.9, 0.67) * glow * 0.35) * uStar * (1.0 - uFocus);
+  return (vec3(0.53, 0.73, 0.93) * line * 0.64 + vec3(1.0, 0.9, 0.67) * glow * 0.35) * uStar * pointLeft();
 }
 
 // The sky past the wormhole as the camera sees it, unbent.
@@ -285,7 +310,7 @@ vec3 hole(vec2 uv0){
 `;
 
 const DEPARTURE = `
-uniform vec2 uWormC; uniform float uWormR, uIn, uReveal, uPhone;
+uniform vec2 uWormC; uniform float uWormR, uIn, uCabin, uReveal, uPhone;
 uniform vec3 uSExp;
 uniform float uDawn, uPlanet, uPan, uCalm, uStill, uFlash, uSFov, uStarExp, uDetail;
 uniform vec2 uTunC; uniform vec3 uCock;
@@ -304,12 +329,14 @@ vec3 stars2(vec2 q, float sc){
 
 vec3 cockpit(vec2 uv, vec3 c, float on){
   // The ship's window along the bottom (uCock: its top edge over the bottom, its half width,
-  // its center): a dark frame catching a little of the tunnel, a thin lit edge.
-  float edge = -0.5 + uCock.x - max(0.0, abs(uv.x - uCock.z) - uCock.y) * 0.9;
+  // its center): a dark frame catching a little of the tunnel, a thin lit edge. It rises from
+  // under the bottom edge (on, 0 to 1), it does not fade in.
+  if (on <= 0.0) return c;
+  float edge = -0.5 + (uCock.x + 0.01) * on - 0.01 - max(0.0, abs(uv.x - uCock.z) - uCock.y) * 0.9;
   float px = 1.0 / uRes.y;
   float below = smoothstep(edge + px, edge - px, uv.y);
   float lip = exp(-pow((uv.y - edge) / (1.5 * px), 2.0)) * 0.4 + exp(-pow((uv.y - edge + 0.012) / (1.2 * px), 2.0)) * 0.15;
-  float glassOn = on;
+  float glassOn = 1.0;
   c = mix(c, vec3(0.01, 0.013, 0.022) + c * 0.06, below * glassOn) + vec3(0.55, 0.62, 0.72) * lip * glassOn;
   return c;
 }
@@ -732,14 +759,21 @@ vec3 departure(vec2 uv){
   vec3 col;
   if (r < 1.0) {
     col = vec3(0.0);
-    if (uIn < 0.999) {
+    // The opening onto the tunnel spreads from the core out (uIn, the plunge's one radial
+    // coordinate), its edge soft over a third of the sphere: inside it the tunnel, drawn in the
+    // sphere's own frame (uTube), outside it the glass and the far side. Past the border it is
+    // all tunnel.
+    float edgeR = -0.25 + 1.6 * uIn;
+    float open = uIn >= 0.999 ? 1.0 : 1.0 - smoothstep(edgeR - 0.35, edgeR, r);
+    if (open < 0.999) {
       float a = atan(d.y, d.x);
       vec2 n = vec2(cos(a), sin(a));
-      col = farSide(n, r) * (1.0 - uIn);
+      vec3 glass = farSide(n, r);
       // The glass catches the light: a faint reflection across its upper left.
-      col += vec3(0.55, 0.6, 0.68) * 0.06 * smoothstep(0.55, 0.92, r) * pow(max(0.0, dot(n, vec2(-0.6, 0.8))), 3.0);
+      glass += vec3(0.55, 0.6, 0.68) * 0.06 * smoothstep(0.55, 0.92, r) * pow(max(0.0, dot(n, vec2(-0.6, 0.8))), 3.0);
+      col = glass * (1.0 - open);
     }
-    if (uIn > 0.001) col += tubeView(uv) * uIn;
+    if (open > 0.001) col += tubeView(uv) * open;
   } else {
     // Outside: the planet's sky, dimmed in a dark ring hugging the sphere (what would be
     // there is bent away), with its stars drawn into short arcs close to the rim. It stays as
@@ -787,7 +821,7 @@ vec3 departure(vec2 uv){
     col += vec3(0.95, 0.93, 1.0) * (exp(-length(d) * 420.0) * 2.2 + exp(-length(d) * 60.0) * 0.12) * far;
   }
   // The ship's window frame over the whole view, from the plunge until the calm opens.
-  return cockpit(uv, col, uIn * (1.0 - uCalm));
+  return cockpit(uv, col, uCabin);
 }
 `;
 
@@ -809,17 +843,16 @@ void main(){
   vec2 uv0 = (gl_FragCoord.xy - 0.5 * uRes) / uRes.y;
   vec3 col = departure(uv0) * uDawn;
   if (uStar > 0.0) col += farLight(holeUv(uv0)) + starStreak(uv0);
-  gl_FragColor = vec4(tone(col), 1.0);
+  gl_FragColor = vec4(tone(col * uGain), 1.0);
 }`;
 
 /** The black hole, ray marched from the star onwards: the lens, the disk, the skim. */
 export const HOLE_FRAGMENT = `${COMMON}${DISK}${TONE}
-uniform float uGain;
 void main(){
   vec2 uv0 = (gl_FragCoord.xy - 0.5 * uRes) / uRes.y;
-  // uGain: the passage's exposure (src/scenes/passage/timing.ts), linear, before the tone.
-  vec3 col = (hole(uv0) + farLight(holeUv(uv0)) + starStreak(uv0)) * uGain;
-  gl_FragColor = vec4(tone(col), 1.0);
+  // uGain: E, linear, before the tone (the plunge's and, from the orbit on, the passage's).
+  vec3 col = hole(uv0) + farLight(holeUv(uv0)) + starStreak(uv0);
+  gl_FragColor = vec4(tone(col * uGain), 1.0);
 }`;
 
 export const UNIFORMS = [
@@ -864,7 +897,14 @@ export const UNIFORMS = [
   'uTubeV',
   'uTube',
   'uGain',
+  'uCabin',
+  'uSky',
+  'uSkyRot',
+  'uSkyOn',
 ] as const;
+
+/** The catalogue's cube map sits on this texture unit, past the painted layers. */
+export const SKY_UNIT = 3;
 
 /** The painted layers' samplers, on texture units 0 to 2 in this order (layers.ts). */
 export const LAYER_SAMPLERS = ['uWall', 'uStreaks', 'uGlow'] as const;

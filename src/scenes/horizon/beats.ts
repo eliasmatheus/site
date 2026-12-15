@@ -23,7 +23,10 @@ export const WORM_SMALL = 0.285;
 export const TUNNEL_END = 0.42;
 /** The calm: speed falls away, the center opens. */
 export const CALM_END = 0.46;
-/** A still sky; then the black hole. */
+/**
+ * Where the departure's timeline hands over to the black hole's (atQ). Not a stop any more: out
+ * of the tunnel, the first gesture already closes in on the star (handoff of 15/12/2026).
+ */
 export const DEPARTURE_END = 0.5;
 
 /** The black hole's own timeline (q). */
@@ -62,8 +65,8 @@ export const PASSAGE_AT: readonly number[] = [0, 1, 2, 3, 4].map(
 
 /**
  * The scene's stops, one gesture each (src/engine/pacing.ts). Through the departure: the first
- * frame, the pan, each take, the way to the wormhole, its mouth, the tunnel, the calm, the still
- * sky with a star in it. Then the black hole, on its own timeline: the star turned glow, Elias
+ * frame, the pan, each take, the way to the wormhole, its mouth, the tunnel, the calm with a
+ * star in its still sky. Then the black hole, on its own timeline: the star turned glow, Elias
  * at the first sharp view, two steps down to the orbit over the disk. From there the passage:
  * its point of no return (A), past the line (B), the ejection (C), the sphere (D) and the fall
  * onto the tesseract (E). The next gesture is the seam into The fall.
@@ -88,7 +91,6 @@ export const HORIZON_STOPS: readonly number[] = [
   MOUTH_AT,
   TUNNEL_END,
   CALM_END,
-  DEPARTURE_END,
   atQ(GLOW_Q),
   atQ(ARRIVE_END),
   ...DESCENT_Q.map(atQ),

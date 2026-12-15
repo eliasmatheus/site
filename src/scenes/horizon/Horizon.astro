@@ -194,7 +194,8 @@ const high = new Set([3]);
   /*
    * Cinema bars while the camera is a film camera (the cutscenes at the planet, carried on from
    * the Earth departure at the same size, src/scenes/earth/Earth.astro), cropping to
-   * about 2.39:1; they slide away when the view becomes the visitor's own, first person.
+   * about 2.39:1; they slide away when the view becomes the visitor's own, first person: by
+   * the scroll's own progress at the plunge (--bars-out, controller.ts), with the ship.
    */
   .bars {
     position: absolute;
@@ -211,7 +212,6 @@ const high = new Set([3]);
     right: 0;
     height: max(0px, calc((100% - 100vw / 2.39) / 2));
     background: #000;
-    transition: transform 1.1s cubic-bezier(0.6, 0, 0.2, 1);
   }
 
   .bars::before {
@@ -235,9 +235,12 @@ const high = new Set([3]);
 
   /* Only with JS: the markup opens with data-cutscene for the controller, and a page without
      JS is a plain section with the still planet, no bars cutting it. */
-  :global(html.js) .horizon[data-cutscene] .bars::before,
+  :global(html.js) .horizon[data-cutscene] .bars::before {
+    transform: translateY(calc(var(--bars-out, 0) * -100%));
+  }
+
   :global(html.js) .horizon[data-cutscene] .bars::after {
-    transform: none;
+    transform: translateY(calc(var(--bars-out, 0) * 100%));
   }
 
   /* Once the shader draws, it replaces both. */
