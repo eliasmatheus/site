@@ -47,6 +47,13 @@ interface Painting {
   heroTop: number;
   /** Separate sea layers (water without foam, foam, a flow map), aligned with the plate. */
   sea?: boolean;
+  /** How bright the base's lights are (1 the dusk's). */
+  glow?: number;
+  /**
+   * A night painting (the coastal night): no sunset veil, a cold mist, the sea's random glints
+   * nearly gone.
+   */
+  night?: boolean;
 }
 
 const PAINTINGS: Record<string, Painting> = {
@@ -119,22 +126,26 @@ const PAINTINGS: Record<string, Painting> = {
   '4': {
     dir: '/models/start/painting',
     sea: true,
+    // The coastal night (Astra, 15/12/2026): the six towers' beacons, the lamps, the ships.
     lights: [
-      [979, 630, 0.1, 1],
-      [1081, 576, 0.3, 1],
-      [1108, 562, 0.8, 1],
-      [1249, 562, 0.5, 1],
-      [1270, 581, 0.0, 1],
-      [1356, 642, 0.7, 1],
-      [1134, 640, 0.45, 0.7],
-      [1212, 642, 0.9, 0.7],
-      [1026, 646, -1, 0.6],
-      [1321, 655, -1, 0.6],
-      [946, 664, -1, 0.5],
-      [1378, 460, -1, 0.35],
-      [1590, 483, -1, 0.35],
-      [1497, 440, -1, 0.3],
+      [981, 634, 0.1, 1],
+      [1080, 578, 0.3, 1],
+      [1108, 565, 0.8, 1],
+      [1249, 568, 0.5, 1],
+      [1270, 582, 0.0, 1],
+      [1358, 644, 0.7, 1],
+      [1134, 667, -1, 0.7],
+      [1211, 664, -1, 0.7],
+      [1026, 649, -1, 0.6],
+      [1321, 659, -1, 0.6],
+      [946, 665, -1, 0.5],
+      [1377, 459, -1, 0.35],
+      [1589, 483, -1, 0.35],
+      [1498, 440, -1, 0.3],
     ],
+    // The base stays small at night: its lights at 40% of the dusk's.
+    glow: 0.4,
+    night: true,
     baseX: 1170,
     heroLeft: 330,
     heroX: 640,
@@ -163,7 +174,7 @@ const HERO_3D = !P.dir.endsWith('/painted') && params.get('hero') !== 'paint';
 /** Only the traveller, the painting's pixel for pixel (see the query above). */
 const SILHOUETTE = params.has('silhouette');
 
-const FRAGMENT = (lights: number): string => `
+const FRAGMENT = (lights: number, night = false, glow = 1): string => `
 precision highp float;
 uniform sampler2D uBg, uMasks, uStars, uWater, uFoam, uFlow;
 uniform float uSea;
@@ -214,7 +225,7 @@ void main() {
   }
   float band = (1.0 - m.b) * smoothstep(150.0, 260.0, pc.y) * smoothstep(420.0, 330.0, pc.y);
   float veil = smoothstep(0.52, 0.8, fb(pc * vec2(0.0035, 0.011) + vec2(uTime * 0.02, 0.0)));
-  col += band * veil * (0.06 + 0.12 * col) * vec3(1.0, 0.75, 0.55);
+  col += band * veil * (0.06 + 0.12 * col) * vec3(1.0, 0.75, 0.55) * ${night ? '0.0' : '1.0'};
 
   // The sea moves.
   float seaA = 0.0;
@@ -229,7 +240,7 @@ void main() {
     if (seaA > 0.01) {
       vec2 flow = (fl.rg - 0.5) * 2.0;
       float far = smoothstep(425.0, 560.0, pc.y);
-      float ships = min(min(length(pc - vec2(1378.0, 460.0)), length(pc - vec2(1590.0, 483.0))), length(pc - vec2(1497.0, 440.0)));
+      float ships = min(min(length(pc - vec2(1377.0, 459.0)), length(pc - vec2(1589.0, 483.0))), length(pc - vec2(1498.0, 440.0)));
       vec2 d = flow * (4.0 + 14.0 * far) * smoothstep(14.0, 40.0, ships);
       float p0 = fract(uTime * 0.11);
       float p1 = fract(uTime * 0.11 + 0.5);
@@ -280,7 +291,7 @@ void main() {
   }
   // A tall screen: the painting's top dissolves into a night that goes on above it.
   float night = uTopFade * smoothstep(uTopFade * 240.0, 0.0, plateImg.y);
-  vec3 nightCol = mix(vec3(0.07, 0.08, 0.17), vec3(0.008, 0.012, 0.035),
+  vec3 nightCol = mix(${night ? 'vec3(0.008, 0.078, 0.114)' : 'vec3(0.07, 0.08, 0.17)'}, ${night ? 'vec3(0.004, 0.035, 0.059)' : 'vec3(0.008, 0.012, 0.035)'},
     smoothstep(0.0, 1.0, -plateImg.y / (IMG.y * 0.7)));
   col = mix(col, nightCol, night);
   float starMask = max(max(m.r, night), (1.0 - uDusk) * (1.0 - m.b * (1.0 - ext)));
@@ -290,11 +301,11 @@ void main() {
   float mist = fb(plateImg * vec2(0.006, 0.02) + vec2(uTime * 0.025, 0.0));
   // (none of it, nor the glints and the lights below, where its land gave way to its sky)
   float keep = 1.0 - ext;
-  col = mix(col, vec3(0.78, 0.7, 0.72), valley * smoothstep(0.45, 0.85, mist) * 0.28 * keep);
+  col = mix(col, ${night ? 'vec3(0.08, 0.2, 0.23)' : 'vec3(0.78, 0.7, 0.72)'}, valley * smoothstep(0.45, 0.85, mist) * ${night ? '0.1' : '0.28'} * keep);
 
   // The sea glints.
   float glint = smoothstep(0.93, 1.0, n2(plateImg * vec2(0.22, 1.1) + vec2(uTime * 0.5, uTime * 0.12)));
-  col += max(m.g, seaA) * glint * vec3(1.0, 0.85, 0.65) * 0.8 * keep;
+  col += max(m.g, seaA) * glint * vec3(1.0, 0.85, 0.65) * ${night ? '0.12' : '0.8'} * keep;
 
   // The base's lights: red beacons on the towers blink, the lamps glow.
   for (int i = 0; i < ${lights}; i++) {
@@ -302,7 +313,7 @@ void main() {
     float d = length(landImg - L.xy) / L.w;
     float on = L.z < 0.0 ? 0.55 : (sin(uTime * 2.4 + L.z * 6.283) > 0.2 ? 1.0 : 0.08);
     vec3 c = L.z < 0.0 ? vec3(1.0, 0.78, 0.45) : vec3(1.0, 0.22, 0.12);
-    col += c * on * (exp(-d * d * 0.35) * 0.9 + exp(-d * 0.35) * 0.12) * keep;
+    col += c * on * (exp(-d * d * 0.35) * 0.9 + exp(-d * 0.35) * 0.12) * ${glow.toFixed(2)} * keep;
   }
 
   // The Sun sets for good: as the dusk goes out its column of glow takes the sky beside it.
@@ -534,7 +545,7 @@ function start(
     uLights: { value: lights },
     uHero3D: { value: hero3D.target.texture },
     uUse3D: { value: HERO_3D ? 1 : 0 },
-    uHeroExp: { value: num('hexp', 0.78) },
+    uHeroExp: { value: num('hexp', NIGHT.exposure) },
     uPaint: { value: num('hpaint', 1) },
     uOnlyHero: { value: SILHOUETTE ? 1 : 0 },
     uHeroRes: { value: hero3D.size },
@@ -550,7 +561,7 @@ function start(
     new THREE.PlaneGeometry(2, 2),
     new THREE.ShaderMaterial({
       vertexShader: 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }',
-      fragmentShader: FRAGMENT(P.lights.length),
+      fragmentShader: FRAGMENT(P.lights.length, P.night, P.glow),
       uniforms,
       depthTest: false,
       depthWrite: false,
@@ -1189,6 +1200,87 @@ function texturesOf(scenes: THREE.Object3D[]): THREE.Texture[] {
 }
 
 /**
+ * The coastal night's light on the traveller (Astra, 15/12/2026). Colours in sRGB hex; `at` is
+ * where a light comes from, metres from his chest (x right, y up, z towards the camera).
+ */
+const NIGHT = {
+  sky: { color: 0x9c8fb8, ground: 0x3c2a1a, intensity: 0.35 },
+  key: { color: 0xffa864, intensity: 9, at: [6, 1.2, -10] as const },
+  fill: { color: 0x8f9cd6, intensity: 0.62 },
+  bounce: { color: 0xc98a52, intensity: 0.5 },
+  rim: { color: 0xffc48a, intensity: 6, at: [6, 2.5, -3] as const },
+  /** The environment (the night painting) on the suit and in the visor, and the hero's exposure. */
+  env: 0.14,
+  exposure: 0.65,
+  /** The base's lights in the visor: colour (#FFE1A0 core), strength and how tight the spot is. */
+  glint: { color: [1, 0.88, 0.63] as const, strength: 1.2, power: 2000 },
+};
+
+/** Where the base is from his eyes: the painting's base, as the hero camera sees it (view space). */
+const BASE_DIR = ((): THREE.Vector3 => {
+  const t = Math.tan((30 * Math.PI) / 360);
+  return new THREE.Vector3(
+    ((2 * 1170) / IW - 1) * t * (IW / IH),
+    (1 - (2 * BASE_Y) / IH) * t,
+    -1,
+  ).normalize();
+})();
+
+/**
+ * The base's lights as a small spot in his visor: a tight reflection, on the visor only, of a
+ * light where the base is (no light on the rest of him, no pass). Its strength follows where his
+ * head looks: full while the visor turns towards the base, gone once he looks to his left.
+ */
+function visorGlint() {
+  const uGlint = { value: 0 };
+  const uGlintDir = { value: BASE_DIR.clone() };
+  const fwd = new THREE.Vector3();
+  const q = new THREE.Quaternion();
+  return {
+    on(m: THREE.MeshStandardMaterial): void {
+      const before = m.onBeforeCompile;
+      m.onBeforeCompile = (shader, r) => {
+        before.call(m, shader, r);
+        shader.uniforms['uGlint'] = uGlint;
+        shader.uniforms['uGlintDir'] = uGlintDir;
+        const [cr, cg, cb] = NIGHT.glint.color;
+        shader.fragmentShader = shader.fragmentShader
+          .replace(
+            '#include <common>',
+            '#include <common>\nuniform float uGlint;\nuniform vec3 uGlintDir;',
+          )
+          .replace(
+            '#include <opaque_fragment>',
+            `{
+  vec3 rv = reflect(normalize(-vViewPosition), normalize(normal));
+  float g = pow(max(dot(rv, uGlintDir), 0.0), ${NIGHT.glint.power.toFixed(1)});
+  outgoingLight += vec3(${cr.toFixed(3)}, ${cg.toFixed(3)}, ${cb.toFixed(3)}) * g * uGlint;
+}
+#include <opaque_fragment>`,
+          );
+      };
+      m.needsUpdate = true;
+    },
+    /** From the head's (or chest's) facing: its forward axis, against the way to the base. */
+    aim(head: THREE.Object3D): void {
+      head.getWorldQuaternion(q);
+      // The Mixamo bones look down their z axis.
+      fwd.set(0, 0, 1).applyQuaternion(q);
+      fwd.y = 0;
+      fwd.normalize();
+      // To the camera's right is the base; his left is the screen's left (x < 0).
+      const toBase = fwd.x;
+      uGlint.value = num('glint', NIGHT.glint.strength) * smoothstep(-0.15, 0.35, toBase);
+    },
+  };
+}
+
+const smoothstep = (a: number, b: number, x: number): number => {
+  const k = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return k * k * (3 - 2 * k);
+};
+
+/**
  * The traveller in 3D ("Astronaut" by Jungle Jim, CC BY 4.0, rigged in Blender), helmet closed,
  * rendered in the painting's own frame so it moves with the front layer. Lit like the painting:
  * the Sun setting behind him and a little to the right (a warm rim), the dusk sky in front (a
@@ -1247,11 +1339,13 @@ function createHero3D(renderer: THREE.WebGLRenderer) {
   let spin = 0;
   const euler = new THREE.Euler();
 
-  const sun = new THREE.DirectionalLight(0xffa864, num('sun', 11));
-  const fill = new THREE.DirectionalLight(0x8f9cd6, num('fill', 0.35));
-  const bounce = new THREE.DirectionalLight(0xc98a52, 0.5);
-  // A grazing light from behind on the Sun's side: the bright edge that cuts him out of the sky.
-  const rim = new THREE.DirectionalLight(0xffc48a, num('rim', 9));
+  // The coastal night (Astra, 15/12/2026): a cool sky all round and a cold fill, enough for the
+  // suit to keep its weave and volume; an amber key low behind him on the base's side; a warm rim
+  // that cuts him out of the night. The brightest light is kept for the ignition.
+  const sun = new THREE.DirectionalLight(NIGHT.key.color, num('sun', NIGHT.key.intensity));
+  const fill = new THREE.DirectionalLight(NIGHT.fill.color, num('fill', NIGHT.fill.intensity));
+  const bounce = new THREE.DirectionalLight(NIGHT.bounce.color, NIGHT.bounce.intensity);
+  const rim = new THREE.DirectionalLight(NIGHT.rim.color, num('rim', NIGHT.rim.intensity));
   scene.add(sun, sun.target, fill, fill.target, bounce, bounce.target, rim, rim.target);
   for (const l of [sun, rim]) {
     l.castShadow = true;
@@ -1264,7 +1358,11 @@ function createHero3D(renderer: THREE.WebGLRenderer) {
     c.near = 1;
     c.far = 30;
   }
-  scene.add(new THREE.HemisphereLight(0x9c8fb8, 0x3c2a1a, num('hemi', 0.25)));
+  scene.add(
+    new THREE.HemisphereLight(NIGHT.sky.color, NIGHT.sky.ground, num('hemi', NIGHT.sky.intensity)),
+  );
+  /** The base in his visor: how much of it there is, by where his head looks (0 to 1). */
+  const glint = visorGlint();
 
   /**
    * The walk's clip, set by the distance walked (the clip covers STRIDE m/s), so his feet never
@@ -1345,6 +1443,7 @@ function createHero3D(renderer: THREE.WebGLRenderer) {
               const m = o.material as THREE.MeshStandardMaterial;
               if (m.name.includes('lamps')) m.emissiveIntensity = 0.15;
               if (/Suit|Shell|Harness|Rubber/.test(m.name)) worn(m);
+              if (m.name.includes('Visor')) glint.on(m);
             }
             // What turns towards the visitor: the head, or in the Mixamo suit (whose helmet is fixed to
             // the torso, as a real one is) the upper chest.
@@ -1396,21 +1495,35 @@ function createHero3D(renderer: THREE.WebGLRenderer) {
           // bone no clip moves does not keep turning.
           for (const b of bones.values())
             restPose.set(b, [b.position.clone(), b.quaternion.clone()]);
-          // Light from the painting's Sun: behind him, a little right, low; the fill from the
-          // camera's side, high on the left; a warm bounce from the rock under him.
+          // The key from the base's side, behind him, a little right, low; the fill from the
+          // camera's side, high on the left; a warm bounce from the rock under him; the rim.
           const at = new THREE.Vector3(x, feet * dt + h * 0.6, -d);
-          sun.position.copy(at).add(new THREE.Vector3(num('sunx', 3), num('suny', 1.6), -10));
+          sun.position
+            .copy(at)
+            .add(
+              new THREE.Vector3(
+                num('sunx', NIGHT.key.at[0]),
+                num('suny', NIGHT.key.at[1]),
+                NIGHT.key.at[2],
+              ),
+            );
           sun.target.position.copy(at);
           fill.position.copy(at).add(new THREE.Vector3(-5, 4, 6));
           fill.target.position.copy(at);
           bounce.position.copy(at).add(new THREE.Vector3(1, -6, 3));
           bounce.target.position.copy(at);
-          rim.position.copy(at).add(new THREE.Vector3(6, 2.5, -3));
+          rim.position.copy(at).add(new THREE.Vector3(...NIGHT.rim.at));
           rim.target.position.copy(at);
-          // The ground he stands on: a ledge that ends a few metres behind him.
+          // The ground he stands on: a ledge that ends a few metres behind him. Earth and
+          // stones only: the plants are the painted foreground's (front.ts).
           ground = createLedge(
             new THREE.Vector3(x, feet * dt, -d),
-            new THREE.Vector3(num('sunx', 3), num('suny', 1.6), -10),
+            new THREE.Vector3(
+              num('sunx', NIGHT.key.at[0]),
+              num('suny', NIGHT.key.at[1]),
+              NIGHT.key.at[2],
+            ),
+            false,
           );
           // The painting as the world around him, for the visor and the sheen of the suit.
           const withEnv = (): void => {
@@ -1438,7 +1551,7 @@ function createHero3D(renderer: THREE.WebGLRenderer) {
                 ground.scene.environment = scene.environment;
                 ground.scene.environmentIntensity = 0.12;
               }
-              scene.environmentIntensity = num('env', 0.25);
+              scene.environmentIntensity = num('env', NIGHT.env);
               pmrem.dispose();
               done();
             });
@@ -1515,6 +1628,9 @@ function createHero3D(renderer: THREE.WebGLRenderer) {
       // that holds, his legs reaching for the planted feet.
       if (model3 && pose && walkP > 0)
         turnOnFeet(model3, bones, pose, num('ry', 0.85) + spin, homeX, homeZ);
+      // The base in the visor, from where his head looks: it slides as he turns, and goes once
+      // he looks to his left, away from it.
+      if (head) glint.aim(head as THREE.Object3D);
       renderer.setRenderTarget(target);
       renderer.setClearColor(0x000000, 0);
       renderer.clear();
