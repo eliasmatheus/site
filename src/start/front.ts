@@ -26,6 +26,10 @@ uniform vec4 uPathP;
 uniform vec2 uPathSize;
 uniform float uBush, uFgA, uLaunchOn;
 uniform vec2 uFgShift; // the plateau's foreground moves with the painting as the lens tilts
+// The clearing of the old terrain (main.ts, the plateau's shader): the same front, the same band.
+uniform vec4 uLand;
+uniform vec2 uClear;
+uniform float uSkyOnly, uHorizonY;
 uniform vec4 uHeroT;   // his feet at A (x, y) and now (z, w)
 uniform vec2 uHeroK;   // his scale against A, his opacity
 const vec2 IMG = vec2(${iw}.0, ${ih}.0);
@@ -129,6 +133,11 @@ void main() {
     if (inside(at)) {
       vec4 f = texture2D(uFg, tex(at));
       f *= 1.0 - uTopFade * smoothstep(240.0, 0.0, fgImg.y);
+      // Down the path it goes with the old terrain behind it, under the same mist: its keyed
+      // blocks have straight edges that only matched the plateau, never shown against the mist.
+      float junction = uLand.y + 400.0 * uLand.z;
+      float clearAt = uClear.x - max(0.0, uHorizonY - junction) - 2.0 * uClear.y;
+      f *= 1.0 - uSkyOnly * smoothstep(clearAt - uClear.y * 1.5, clearAt + uClear.y * 0.5, screen.y);
       f *= uFgA;
       acc = over(acc, f);
       heroOut *= 1.0 - f.a;
