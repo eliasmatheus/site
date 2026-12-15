@@ -631,6 +631,8 @@ const horizonScene: SceneController = ({ el, mode }) => {
   const setCover = (on: boolean): void => {
     covering = on;
     el.toggleAttribute('data-covered', on);
+    // The new canvas stays out of sight until its picture is on screen, whatever the still.
+    slot.canvas.style.visibility = on ? 'hidden' : '';
   };
   /** The new renderer drew: two frames on (it is on screen), the cover and the still go. */
   const uncover = (): void => {
@@ -903,9 +905,9 @@ const horizonScene: SceneController = ({ el, mode }) => {
 
   /** Into the tesseract (going down) or back to the ray marcher (going up), in the dark. */
   function swap(toTess: boolean): void {
-    // The outgoing picture stays whole under an opaque cover until the new one has drawn.
+    // The outgoing picture stays whole (its still, and C's 2D part held) until the new one
+    // has drawn and is on screen; the new canvas stays out of sight until then.
     holding = toTess ? { s: lastHoleS, gain: lastHoleGain } : null;
-    setCover(true);
     tess = toTess;
     el.toggleAttribute('data-tesseract', toTess);
     if (toTess) {
@@ -917,9 +919,11 @@ const horizonScene: SceneController = ({ el, mode }) => {
         renderer = null;
         redraw = null;
       }
+      setCover(true);
       buildWorld();
     } else {
       dropWorld();
+      setCover(true);
       start();
     }
   }

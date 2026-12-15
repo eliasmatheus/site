@@ -28,8 +28,8 @@ export interface Stills {
  */
 /**
  * The last picture shown by any scene's stills: across the seam from the Horizon to The fall
- * it is carried over (the element itself, already decoded) and stays until the next one is
- * ready, so the picture never drops to the bare gradient in between.
+ * a copy of it (same address, already decoded, so it paints at once) stands in until the next
+ * one is ready, so the picture never drops to the bare gradient in between.
  */
 let lastShown: HTMLImageElement | null = null;
 
@@ -67,28 +67,28 @@ export function createStills(
   return {
     show(i, shape) {
       const key = `${i}-${shape}`;
-      // Already on (or on its way), and still here: a picture carried off by another scene is not.
-      if (key === wanted && (!shown || shown.parentElement === host)) return;
+      if (key === wanted) return;
       const decoded = load(key, src(i, shape));
       // Failed a moment ago: the last picture stays, and a later call asks again.
       if (!decoded) return;
       wanted = key;
-      // Nothing of ours on yet: carry over the last picture any scene showed.
+      // Nothing of ours on yet: a copy of the last picture any scene showed stands in.
       if (!shown && lastShown && lastShown.parentElement !== host) {
-        host.append(lastShown);
-        lastShown.setAttribute('data-on', '');
-        shown = lastShown;
+        const copy = lastShown.cloneNode() as HTMLImageElement;
+        copy.setAttribute('data-on', '');
+        host.append(copy);
+        shown = copy;
       }
       decoded.then(
         (img) => {
           // The visitor moved on (or turned the screen) while it loaded.
           if (wanted !== key) return;
-          if (img.parentElement !== host) host.append(img);
+          if (!img.isConnected) host.append(img);
           img.setAttribute('data-on', '');
           if (shown && shown !== img) {
             shown.removeAttribute('data-on');
-            // A carried picture goes back to nowhere once ours is on.
-            if (shown.parentElement === host && !owned.has(shown)) shown.remove();
+            // The stand-in goes once ours is on.
+            if (!owned.has(shown)) shown.remove();
           }
           shown = img;
           lastShown = img;

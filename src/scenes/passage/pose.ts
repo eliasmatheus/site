@@ -294,9 +294,14 @@ const heightAt = monotone([
   [S.G, -SHAFT],
 ]);
 
+/**
+ * A damped swing that peaks at 11.4 s (the table's rebound): with a decay of 0.5 s its
+ * angular speed solves tan(0.26 w) = 0.5 w, about 4.4 per second.
+ */
+const SWAY_W = 4.401;
 const swayRaw = (s: number): number => {
   const t = s - 11.14;
-  return Math.sin((2 * Math.PI * t) / 1.04) * Math.exp(-t / 0.4) * (1 - smooth(12.2, S.G, s));
+  return Math.sin(SWAY_W * t) * Math.exp(-t / 0.5) * (1 - smooth(12.2, S.G, s));
 };
 /**
  * The damped swing peaks before its quarter period: normalize by the true peak, found once,
