@@ -1063,6 +1063,9 @@ const horizonScene: SceneController = ({ el, mode }) => {
         eject.style.opacity = ejectAlpha.toFixed(3);
         eject.toggleAttribute('data-on', ejectAlpha > 0.001);
       }
+      // From the dark before D on the layer is see-through, whether or not this scene drew the
+      // tesseract: at the seam The fall may be the one drawing it (a link straight to it).
+      el.toggleAttribute('data-tesseract', tess || f.s >= SWAP_DOWN);
       if (f.s >= 0) {
         // Before the passage's first stop the descent decides; from it on, the clock.
         if (live && !tess && !renderer && !world) start();
