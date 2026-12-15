@@ -236,8 +236,16 @@ const startScene: SceneController = ({ el }) => {
     }, NEXT_AFTER);
   };
   const GESTURES = ['wheel', 'touchstart', 'keydown', 'pointerdown'] as const;
+  /**
+   * A gesture hides it. One that leaves the scene where it was (a tap or a click on the picture,
+   * Shift, a key that does not scroll) brings it back: if the stop has not changed a moment later,
+   * the way on shows again. A gesture that moves on changes the progress first (apply).
+   */
+  let rearm = 0;
   const onGesture = (): void => {
     if (el.hasAttribute('data-next') || nextTimer) hideNext();
+    clearTimeout(rearm);
+    rearm = window.setTimeout(waitNext, 400);
   };
   /**
    * The walk as shown: his pose, and with it the words stepping aside and the dark (--walk
@@ -386,6 +394,7 @@ const startScene: SceneController = ({ el }) => {
     },
     onHide() {
       for (const g of GESTURES) removeEventListener(g, onGesture);
+      clearTimeout(rearm);
       hideNext();
       // The visitor left the scene before he caught up: no walk is played for no one later.
       if (visible && shown >= 0) release();
