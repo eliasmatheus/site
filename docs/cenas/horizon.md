@@ -11,8 +11,8 @@ Abrir a jornada com algo de tirar o fôlego e que mostre o tom do site: um burac
 1. **Saturno e o wormhole** (atualizado em 13/12/2026, ver "Saturno devolve a escala à viagem" no fim): a cena abre em Saturno contra a luz, já aceso, com a nave da Terra. "The long version starts far from here." só fica na primeira parada. A câmera passa pelo anel, por baixo dele e segue até um ponto que vira a esfera do wormhole. O buraco negro não aparece aqui: o que vem depois é surpresa. A esfera enche a tela e a câmera entra num túnel azul-escuro com faíscas quentes.
 2. **Parada brusca:** tranco e clarão, longe do buraco negro.
 3. **Chegada ao hoje:** a câmera se aproxima até o enquadramento Off-axis e aparece "Meet Elias.".
-4. "Every story has a point of no return." A câmera começa a descer.
-5. **Queda em primeira pessoa:** tremor crescente, vinheta vermelha, instrumentos (distância, dilatação do tempo, integridade do casco) e alertas ("Tidal stress rising", "Hull integrity critical", "Navigation offline", "Signal lost"). "Past this line, there is only forward." Clarão e corte para The fall.
+4. "Every story has a point of no return." A câmera desce até a órbita sobre o disco (quadro 12).
+5. **A passagem** (desde 15/12/2026, ver "Prova de movimento" no fim): da órbita (A) à queda sobre o tesseract (E), cinco paradas com pilotos. Os instrumentos, os alertas, a vinheta vermelha e o clarão saíram. O voo depois de E é a costura com The fall, sem corte.
 
 ## Visual
 
@@ -311,3 +311,53 @@ Na cabine a câmera fica parada de `CABIN` (0.224) até `FLY_OUT` (0.23), e a pa
 Os dois primeiros planos retomam as lentes calibradas do Horizon anterior à #127. No celular o enquadramento é vertical e sem barras. No desktop as barras continuam desde a Terra. O plano do casco mostra em detalhe o anel de quatro braços da partida, desenhado em Canvas 2D. A cabine é um painel próprio com sinal, órbita e atitude. Não há ator, interior de filme nem áudio. A última virada usa o céu de catálogo da própria cena.
 
 Sem WebGL, a primeira imagem fica até a próxima decodificar. O navegador pede só o formato atual, conforme o visitante avança. Refaça as imagens da partida até o túnel com `scripts/horizon-stills.mjs` depois de mudar planos ou paradas. O teste de imagens compara todas as paradas de cada formato. Capturas e vídeos locais em `reference/journal/capturas/2026-12-14/saturno-refino/`.
+
+## Prova de movimento (15/12/2026, #32, #34 e #35)
+
+Plano do Astra em `reference/handoff/2026-12-14-prova-de-movimento/PLANO.md` (fora do repositório, com os animatics 1440x900 e 390x844), aprovado pelo Elias. Da órbita sobre o disco (quadro 12) ao primeiro instante em zero G dentro do tesseract (quadro 17), em sete paradas, uma por gesto. A a E fecham a Horizon; F e G abrem The fall (`docs/cenas/the-fall.md`).
+
+### As paradas e o relógio
+
+- `src/scenes/passage/stops.ts` guarda as paradas no tempo do plano (segundos com gestos seguidos): A 0, B 1, C 3, D 5,5, E 7,5, F 8,5, G 12,5. A Horizon ganhou `PASSAGE_AT` (A é a antiga parada da órbita, `atQ(ORBIT_Q)`; E é o fim da cena, progresso 1) e saíram as paradas do mergulho, do alerta e da última fala.
+- A→B é um beat de 1 s. B→C (2 s), C→D (2,5 s) e D→E (2 s) são pilotos (`HORIZON_AUTOPILOTS` em `beats.ts`, junto com o do túnel). Os pontos do meio não recebem parada.
+- `src/scenes/passage/timing.ts` traduz o progresso da cena (e o deslocamento do voo, `offset`) para segundos. A engine suaviza cada deslize e cada piloto (smoothstep a partir do repouso), então o progresso é "dessuavizado" entre duas paradas: os 300 ms de preto são 300 ms de relógio, não de scroll.
+- Uma curva só de fluxo (V, de 0 a 10) e uma de exposição (E, ganho linear antes do tone mapping) cobrem os dois atos, por cúbica monotônica (`curve.ts`, Fritsch e Carlson, sem passar dos extremos), com os pontos da tabela.
+- A luz mostrada segue a curva pelo tempo real (`chaseExposure`): na ida acompanha cada rampa; na volta (o rewind dura um beat, mais curto que o piloto) escurece e clareia no máximo no ritmo das rampas da tabela espelhadas. Uma inversão rápida não pisca: o próximo pulso espera a luz assentar.
+
+### O que cada trecho desenha
+
+- **A a C, o ray marcher de sempre.** `holeFraming` em `src/scenes/passage/pose.ts` dá o enquadramento do buraco por segundo: A herda a pose da órbita (com os campos de visão de referência 62/78), B rente ao disco com o olhar 14° para baixo e roll de 6° (68/84), o mergulho a 35° em 1,35 s e o exterior fechando em 1,96 s. O shader do buraco recebeu `uGain` (E). Depois de 2,04 s ele só limpa a tela de preto.
+- **A cabine** (`cabin.ts`, 2D sobre o shader): o arco inferior da janela panorâmica, os pilares laterais a partir de B, os colchetes vermelhos de instrumento em B e só um filete deles no exterior preto. A silhueta segura a escala no preto de 2 s e a cabine cai no escuro antes de D.
+- **O spray de C** (`spray.ts`, 2D): névoa âmbar em faixa subindo da esquerda para a direita e brasas passando pela lente, mais rápidas com V. Parado, só a névoa deriva. 480 pontos e 64 brasas no celular, 1400 e 160 no desktop. "Eject" fica no arco da janela de 2,65 s a 3,32 s.
+- **O preto de 300 ms** entre 3,98 s e 4,28 s é onde a Horizon troca o ray marcher pelo renderer do tesseract (`SWAP_DOWN` 4,18 s na ida, `SWAP_UP` 4,08 s na volta, os dois dentro do preto). A troca só acontece com a luz apagada: num rewind rápido a luz cai primeiro e só então troca. Num corte (âncora, barra de rolagem, reduced motion) troca na hora.
+- **D e E, o renderer do tesseract** (`src/scenes/the-fall/world.ts`, o mesmo de The fall): a esfera carvão com a fenda marfim a 69% da largura no desktop e no meio no celular, três raios longe; a fenda abre, a casca some e a malha aparece dobrada como um domo sob as botas do visitante (E, 30 unidades sobre a boca, olhar para baixo, roll de 16°). Detalhes em `docs/cenas/the-fall.md`.
+
+### A costura E → F
+
+- O voo de E para F é uma costura (`seam: true` em The fall, `src/engine/layers.ts`): as duas camadas ficam em tela cheia, paradas e inteiras o voo todo, sem cartão, flash ou fade. O clarão do palco não é mais usado por nenhuma cena.
+- Os dois lados leem o mesmo segundo do voo (`seamS`) e avaliam a mesma pose (`tesseractPose`), projeção, ganho, semente e os mesmos quatro nós em volta do vão. Mais que isso: é o mesmo renderer. Quando a engine passa o contexto WebGL para The fall, a Horizon estaciona o renderer e The fall o adota, com canvas e tudo (`src/scenes/passage/session.ts`, `exchange` em `src/scenes/gl-slot.ts`: os dois canvas trocam de lugar no DOM e de atributos, e o contexto vivo vai junto). Nada é reconstruído, então o último quadro fica na tela até o primeiro desenho seguinte e nenhum quadro se perde. Na volta, o caminho é o inverso. Um renderer estacionado que ninguém adota (um salto para longe) é liberado do jeito de sempre, com o still.
+- Da troca no preto em diante a camada da Horizon fica transparente (`data-tesseract`), pela posição da passagem e não pelo renderer: num link direto para `#the-fall`, quem desenha a costura é The fall.
+
+### Textos
+
+"Every story has a point of no return." em A, sai até 0,25 s. "Past this line, there is only forward." aparece no caminho para B, na sombra, e sai até 1,18 s. "Eject" de 2,65 s a 3,32 s. As três vêm do relógio da passagem (`passageLines` em `frame.ts`). Os kickers dessas falas saíram. Nenhum aviso nem fala fora dessas.
+
+### Degradação
+
+- **Sem GPU ou WebGL por software:** um WebP por letra e forma (`public/images/passage/<letra>-<wide|tall>.webp`, gerados por `scripts/passage-stills.mjs` a partir da própria cena numa GPU, até 160 KB cada), carregado só quando o visitante chega à passagem e só no formato atual, mantendo o anterior até o decode e descartando resposta atrasada (`createStills`, agora com nomes por chave). Texto no DOM por cima. Nada é marchado embaixo dos stills.
+- **Movimento reduzido:** a engine corta entre as sete poses; C mostra "Eject" e o spray parado; sem voo, giro, tremor, fagulhas, flash, apagão ou balanço.
+- **Celular:** ver os níveis de detalhe em `docs/cenas/the-fall.md`.
+
+### Medidas (15/12/2026)
+
+- Gravações de ida, volta e segunda ida em 1440×900 (roda na ida, teclado na volta e na segunda ida) e 390×844 (swipe), com GPU, sem GPU e com reduced motion, em `reference/journal/capturas/2026-12-15/prova-de-movimento/` (fora do repositório), com o log de scrollY, texto ativo e fps a cada 100 ms. Os pilotos duram o previsto, 54 a 60 fps no Chromium com GPU do Mac (com a máquina carregada). O preto (luma abaixo de 16,9) aparece só em C→D, por 0,28 s, nas duas idas; na volta a luz limitada não deixa preto. Sem quadro perdido na costura; os únicos intervalos entre quadros acima de 40 ms (50 a 100 ms) caem no preto, na troca do renderer. A malha (cerca de 0,2 s de CPU) é calculada com a página parada numa parada da passagem (`onRest`), nunca dentro de um piloto.
+- Lighthouse mobile da landing (`/`, mediana de 5): 100 antes e depois, LCP 904 → 903 ms, TBT 0, CLS 0,007, 142,2 → 142,0 KB. Nada da passagem carrega em `/`.
+- Simulador iOS (iPhone 17, Safari): F → G, a volta até C passando pela costura e pelo preto e a segunda ida até G, com swipes sintéticos.
+
+### Diferenças do plano
+
+- O preto de 1,96 s a 2,04 s fica um pouco mais longo que a tabela à vista (a rampa de E cai desde 1,35 s); o exterior é preto, mas a silhueta da cabine e o filete continuam.
+- Na volta a engine encurta os pilotos para um beat por parada; a luz preserva as rampas da tabela espelhadas e, por isso, chega depois da câmera.
+- As botas e as pernas são geometria simples (cápsulas) num cinza de traje; o quadro 15b é a referência de enquadramento, não de modelo.
+- O tremor de B→C é pequeno (até cerca de 3 px no pico de V) e some com reduced motion.
+
