@@ -74,6 +74,7 @@ A nova narrativa é a direção. O que não fizer mais sentido do que já foi fe
 
 - [x] Saturno, corte do Elias (14/12/2026): cinco planos em onze paradas. A nave e os instrumentos são do site. Sem WebGL, cada parada até o túnel tem uma imagem própria. Veja o fim de `docs/cenas/horizon.md`.
 - [x] A nave no próprio eixo (15/12/2026, bugs do Elias): na partida da Terra e no limbo de Saturno a nave anda ao longo do eixo de giro, com o motor atrás, e a rotação sai do movimento visto contra o cenário (no limbo, descontando a panorâmica da câmera). A abertura de Saturno ("The long version starts far from here.") fica sem nave. Os anéis de perto, o casco e o wormhole não mudaram. Veja o fim de `docs/cenas/horizon.md`.
+- [x] O casco como malha (15/12/2026, plano do Astra): o close do casco em Saturno virou uma malha no WebGL da cena, com a porta de lábios chanfrados e poço em sombra, painéis variados, alumínio marfim rugoso, oclusão de contato e o sol baixo da 08. Dois módulos rente à lente escondem os cortes para o casco e para o limbo. Os anéis de perto não mudaram. Veja o fim de `docs/cenas/horizon.md`.
 
 ### Nova ordem proposta (revisão de direção de arte de 12/12/2026)
 

@@ -1,5 +1,4 @@
-// The four spokes and central docking collar of the same ring seen from Earth.
-// In this reverse angle a spoke passes under the lens and out of Saturn's shadow.
+// The cabin, seen on board after the limb (the hull close-up is a mesh now, hull.ts).
 type Context = CanvasRenderingContext2D;
 function metal(c: Context, x: number, y: number, w: number, h: number, colors: string[]) {
   const g = c.createLinearGradient(x, y, x + w, y + h);
@@ -8,106 +7,6 @@ function metal(c: Context, x: number, y: number, w: number, h: number, colors: s
 }
 const alloy = ['#243239', '#909b95', '#e2dcca', '#697776', '#172427'];
 const graphite = ['#060d11', '#415257', '#132125', '#040909'];
-export function drawHull(c: Context, w: number, h: number, t: number) {
-  c.save();
-  c.translate(w * (0.62 - 0.24 * t), h * (0.44 - 0.14 * t));
-  const k = Math.min(w * 1.6, h) / 565;
-  c.scale(k, k);
-  c.rotate(0.55 - 0.28 * t);
-  // The foreshortened wheel and the seams between its pressurised modules.
-  c.save();
-  c.scale(1, 0.72);
-  c.strokeStyle = metal(c, -650, 0, 1300, 0, alloy);
-  c.lineWidth = 125;
-  c.beginPath();
-  c.arc(0, 0, 625, 0, 2 * Math.PI);
-  c.stroke();
-  for (let i = 0; i < 96; i++) {
-    c.rotate(Math.PI / 48);
-    c.fillStyle = '#132124';
-    c.fillRect(559, 0, 132, i % 4 ? 2 : 10);
-    c.fillRect(589, 6, 44, 11);
-  }
-  for (let i = 0; i < 4; i++) {
-    c.rotate(Math.PI / 2);
-    c.fillStyle = metal(c, -62, 0, 124, 0, graphite);
-    c.fillRect(-62, 0, 124, 561);
-    for (let j = 0; j < 14; j++) {
-      c.fillStyle = metal(c, -55, 0, 110, 0, alloy);
-      c.fillRect(-55, j * 40, 110, 38);
-      c.fillStyle = '#263639';
-      c.fillRect(-38, j * 40 + 6, 21, 26);
-      c.fillStyle = '#a6aaa2';
-      c.fillRect(10, j * 40 + 5, 36, 2);
-    }
-  }
-  c.restore();
-  // Raised access plates, cable races and cooling fins on the near spoke.
-  c.transform(1, 0, -0.16, 1, 0, 0);
-  c.fillStyle = metal(c, -155, 0, 310, 0, graphite);
-  c.fillRect(-155, 30, 310, 730);
-  for (let side = -1; side <= 1; side++) {
-    const x = side * 98 - 46;
-    for (let j = 0; j < 9; j++) {
-      const y = 96 + 78 * j;
-      c.fillStyle = metal(c, x, y, 90, 32, alloy);
-      c.fillRect(x, y, 93, 76);
-      c.fillStyle = '#243234';
-      c.fillRect(x + 9, y + 7, 67, 58);
-      c.fillStyle = (j + side) % 3 === 1 ? '#344245' : '#949d96';
-      c.fillRect(x + 10, y + 8, 65, 56);
-      for (let n = 0; n < 9; n++) {
-        c.fillStyle = (j + side) % 3 === 1 ? '#071417' : '#6d7e7a';
-        c.fillRect(x + 15, y + 11 + n * 5.6, 52, 2);
-      }
-      // Clips, fasteners and disconnected runs of foil break up the panel grid.
-      for (let f = 0; f < 6; f++) {
-        c.fillStyle = f % 2 ? '#0b1619' : '#ede3cd';
-        c.fillRect(x + 4, y + 4 + f * 12, 2, 3);
-        c.fillRect(x + 77, y + 4 + f * 12, 4, 2);
-      }
-      if ((j + side) % 3 !== 1) {
-        c.fillStyle = metal(c, x, y, 74, 18, ['#fff4d5', '#cecaba', '#818a85']);
-        c.fillRect(x + 10, y + 8, 65, 53);
-        c.fillStyle = '#354345';
-        c.fillRect(x + 17, y + 38, 27, 16);
-        c.fillStyle = '#8a9088';
-        c.fillRect(x + 20, y + 42, 20, 9);
-        for (let z = 0; z < 4; z++) c.fillRect(x + 52, y + 14 + z * 4, 18, 2);
-      }
-      c.fillStyle = '#d8ceac';
-      c.fillRect(x + 81, y + 8, 3, 18);
-    }
-    c.fillStyle = metal(c, x - 7, 0, 9, 0, alloy);
-    c.fillRect(x - 7, 34, 9, 700);
-  }
-  // The spine shadows the near spoke and projects beyond its bearings.
-  c.fillStyle = metal(c, -138, 80, 200, 185, ['#04090c', '#00090cd9', '#08131700']);
-  c.fillRect(-155, 34, 310, 490);
-  c.scale(1, 0.82);
-  for (let i = 0; i < 8; i++) {
-    c.fillStyle = metal(c, -145, 20, 220, -110, i === 6 ? alloy : graphite);
-    c.beginPath();
-    c.arc(-i * 12, i * 10, 124 - i * 8, 0, Math.PI * 2);
-    c.fill();
-  }
-  c.translate(-84, 70);
-  for (let i = 0; i < 24; i++) {
-    c.rotate(Math.PI / 12);
-    c.fillStyle = '#a9aca2';
-    c.fillRect(58, -3, 20, 6);
-  }
-  c.fillStyle = '#020709';
-  c.beginPath();
-  c.arc(0, 0, 54, 0, Math.PI * 2);
-  c.fill();
-  c.restore();
-  const light = c.createLinearGradient(0, h * (1.65 - 2 * t), 0, h * (2.05 - 2 * t));
-  light.addColorStop(0, 'rgba(1,9,12,.8)');
-  light.addColorStop(1, 'rgba(3,13,16,.05)');
-  c.fillStyle = light;
-  c.fillRect(0, 0, w, h);
-}
 
 // Three instruments on the bridge: signal, orbital track and attitude.
 export function bridge(c: Context, w: number, h: number, alpha: number) {
@@ -218,8 +117,8 @@ export function bridge(c: Context, w: number, h: number, alpha: number) {
 }
 
 /**
- * The hull and the bridge depend only on the progress and the canvas size, and both are costly
- * to paint (hundreds of gradients, a blurred glow on the scopes). The layer paints the shot into
+ * The bridge depends only on the progress and the canvas size, and it is costly to paint
+ * (hundreds of gradients, a blurred glow on the scopes). The layer paints the shot into
  * a canvas of its own once per progress and size, and every other frame only copies it, so a
  * stop at rest costs one drawImage. Compositing is associative, so the copy matches painting
  * straight onto the target.
@@ -228,13 +127,13 @@ export function onboardLayer() {
   let canvas: HTMLCanvasElement | null = null;
   let key = '';
   return {
-    draw(target: Context, w: number, h: number, shot: 'hull' | 'bridge', t: number): void {
+    draw(target: Context, w: number, h: number, t: number): void {
       canvas ??= document.createElement('canvas');
       const c = canvas.getContext('2d');
-      const paint = shot === 'hull' ? drawHull : bridge;
+      const paint = bridge;
       if (!c) return paint(target, w, h, t);
       const { width, height } = target.canvas;
-      const next = `${shot} ${t} ${width} ${height}`;
+      const next = `${t} ${width} ${height}`;
       if (next !== key) {
         key = next;
         if (canvas.width !== width || canvas.height !== height) {
@@ -250,7 +149,7 @@ export function onboardLayer() {
       target.drawImage(canvas, 0, 0);
       target.restore();
     },
-    /** Gives the memory back once neither shot is on screen. */
+    /** Gives the memory back once the bridge is off screen. */
     release(): void {
       if (!canvas) return;
       canvas.width = canvas.height = 0;
