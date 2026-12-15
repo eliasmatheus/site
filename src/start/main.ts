@@ -251,15 +251,16 @@ void main() {
 
   // Behind the coast its land, above the coast's horizon, gives way to its own sky: the row just
   // over its horizon (the dusk's amber band) carried down. Below that line the coast covers it.
-  float ext = uSkyOnly * m.b * step(screen.y, uHorizonY);
+  // (its land, and its sea with the Sun's path on it: whatever lies below its own horizon)
+  float ext = uSkyOnly * max(m.b, smoothstep(396.0, 410.0, pc.y)) * step(screen.y, uHorizonY);
   if (ext > 0.001) {
     // Read blurred (a coarse mip), and away from the Sun's own column, so it is a band, not a
     // pillar of light under the Sun.
     // Higher above the coast's horizon, rows higher in the plateau's sky: a band that fades up.
     float sunCol = exp(-pow((pc.x - 737.0) / 70.0, 2.0));
     float row = 392.0 - (uHorizonY - screen.y) / uLand.z * 0.6;
-    vec3 skyRow = textureLod(uBg, tex(vec2(clamp(pc.x, 1.0, IMG.x - 1.0), row)), 3.5).rgb;
-    skyRow = mix(skyRow, textureLod(uBg, tex(vec2(clamp(pc.x + 260.0, 1.0, IMG.x - 1.0), row)), 3.5).rgb, sunCol);
+    vec3 skyRow = textureLod(uBg, tex(vec2(clamp(pc.x, 1.0, IMG.x - 1.0), row)), 5.5).rgb;
+    skyRow = mix(skyRow, textureLod(uBg, tex(vec2(clamp(pc.x + 260.0, 1.0, IMG.x - 1.0), row)), 5.5).rgb, sunCol);
     col = mix(col, skyRow, ext);
   }
 
@@ -286,6 +287,13 @@ void main() {
     float on = L.z < 0.0 ? 0.55 : (sin(uTime * 2.4 + L.z * 6.283) > 0.2 ? 1.0 : 0.08);
     vec3 c = L.z < 0.0 ? vec3(1.0, 0.78, 0.45) : vec3(1.0, 0.22, 0.12);
     col += c * on * (exp(-d * d * 0.35) * 0.9 + exp(-d * 0.35) * 0.12);
+  }
+
+  // The Sun sets for good: as the dusk goes out its column of glow takes the sky beside it.
+  float sunGone = (1.0 - uDusk) * (1.0 - m.b) * exp(-pow((pc.x - 737.0) / 85.0, 2.0)) * smoothstep(180.0, 360.0, pc.y);
+  if (sunGone > 0.001) {
+    vec3 beside = texture2D(uBg, tex(clamp(pc + vec2(230.0, 0.0), vec2(1.0), IMG - 1.0))).rgb;
+    col = mix(col, beside, sunGone);
   }
 
   // From the dusk to the night: the sunset's clouds lose their light, the blue deepens.

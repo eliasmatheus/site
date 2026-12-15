@@ -382,7 +382,9 @@ export function launchFrame(
   // the plateau's painted base was: one base at a time.
   const reveal = smooth(0.1, 0.9, d);
   const horizon = coast.y + sh.horizon * coast.s;
-  const front = mix(h * 1.04, horizon - h * 0.03, reveal);
+  // Past the horizon the front goes on to the top: the hills above it, the towers and the
+  // rocket come in with the rest of the coast, as the plateau's painted base goes.
+  const front = mix(h * 1.04, -h * 0.12, reveal);
   const mist = reveal > 0 && reveal < 1 ? Math.sin(Math.PI * reveal) : 0;
   const padIn = d > 0 ? 1 : 0;
   // The plateau keeps its base on the coast's (the same point on the screen from A to C), and
