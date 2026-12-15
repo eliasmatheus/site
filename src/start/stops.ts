@@ -21,6 +21,6 @@ export const START_STOPS = [0, BASE, LIFT] as const;
 
 /** How long each step plays by itself (ms): out of the frame and the cut, then lift-off. */
 export const START_AUTOPILOT = [
-  { from: 0, to: BASE, ms: 1950 },
+  { from: 0, to: BASE, ms: 1600 },
   { from: BASE, to: LIFT, ms: 3000 },
 ] as const;
