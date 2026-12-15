@@ -433,6 +433,13 @@ const high = new Set([3]);
     transform: translateY(calc(-50% + 12px));
   }
 
+  /* Over the shadow; where the gas reaches into it, a dark halo keeps every letter. */
+  .beat[data-beat='3'] h2 {
+    text-shadow:
+      0 0 14px rgb(0 0 0 / 0.95),
+      0 0 32px rgb(0 0 0 / 0.8);
+  }
+
   /* The passage's lines ride its clock (--line-alpha, frame.ts `passageLines`). */
   .beat[data-beat='2'][data-on],
   .beat[data-beat='3'][data-on] {
@@ -573,8 +580,8 @@ const high = new Set([3]);
        of the window's pillars. */
     .beat.high {
       top: calc(env(safe-area-inset-top, 0px) + 18vh);
-      right: max(28px, env(safe-area-inset-right, 0px));
-      left: max(28px, env(safe-area-inset-left, 0px));
+      right: max(32px, env(safe-area-inset-right, 0px));
+      left: max(56px, env(safe-area-inset-left, 0px));
     }
 
     /* On a phone the still black hole sits above the copy, centered, and the star with it. */

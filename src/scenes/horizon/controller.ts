@@ -1017,6 +1017,9 @@ const horizonScene: SceneController = ({ el, mode }) => {
     },
     onRest() {
       settle.rest();
+      // At rest on a stop of the passage, never inside a glide: the lattice, once.
+      if (horizonS() >= 0 && !passageStills())
+        void worldModule().then((m) => window.setTimeout(() => m.warm(coarse), 50));
     },
     onFree() {
       live = false;
@@ -1070,8 +1073,9 @@ const horizonScene: SceneController = ({ el, mode }) => {
         // Before the passage's first stop the descent decides; from it on, the clock.
         if (live && !tess && !renderer && !world) start();
         showPassageView();
-        // Coming close to the dark: three.js and the lattice, ready before they are needed.
-        if (!passageStills()) void worldModule().then((m) => m.warm(coarse));
+        // Coming close to the dark: three.js, ready before it is needed (the lattice waits for
+        // a stop, onRest: building it takes a fifth of a second).
+        if (!passageStills()) void worldModule();
       } else if (el.hasAttribute('data-passage-still')) showPassageView();
       if (hint) hint.style.opacity = p < 0.02 ? '1' : '0';
       // Which still stands behind the text without the shader: the ringed planet, the star,
