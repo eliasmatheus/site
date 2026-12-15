@@ -28,11 +28,20 @@ import {
 import {
   beatAt,
   horizonFrame,
-  instruments,
+  passageLines,
   type HorizonFrame,
   TITLE_FADES,
   TITLE_LEAVES,
 } from './frame';
+import { softwareGl } from '../software-gl';
+import { cabinAt, HOLE_UNTIL, isTall, sprayAt, tesseractPose } from '../passage/pose';
+import { drawCabin } from '../passage/cabin';
+import { createSpray } from '../passage/spray';
+import { chaseExposure, flowAt, SWAP_DOWN, SWAP_UP } from '../passage/timing';
+import { adopt, park, worldModule } from '../passage/session';
+import { S } from '../passage/stops';
+import { createStills } from '../the-fall/stills';
+import type { Frame, World } from '../the-fall/world';
 import { onboardLayer } from './onboard';
 import { createFlare } from './flare';
 import { departureFragment, HOLE_FRAGMENT, LAYER_SAMPLERS, UNIFORMS, VERTEX } from './shader';
@@ -274,6 +283,8 @@ interface Renderer {
     tubeV: number,
     /** The page is at rest at a stop: work that would stall a frame can happen now. */
     idle: boolean,
+    /** The passage's exposure, shown (eased by real time). */
+    gain: number,
   ): boolean;
   /** Let go of what the context holds beyond the programs (the painted layers). */
   dispose(): void;
@@ -369,7 +380,7 @@ function buildRenderer(
       layers.dispose();
       painted = false;
     },
-    draw(f, time, clock, flow, lay, flash, tubeV, idle) {
+    draw(f, time, clock, flow, lay, flash, tubeV, idle, gain) {
       // The tunnel on screen: from the plunge until the calm has opened onto the still sky.
       const tunnelSeen = f.warp > 0.999 && f.inside > 0 && f.calm < 1;
       if (!tunnelSeen) {
@@ -384,6 +395,13 @@ function buildRenderer(
       // in focus. Say so, and the scene shows its stills instead.
       if (ready === false && f.focus > 0) return false;
       const program = ready || departure;
+      // Past the line the outside is shut: black, nothing to march.
+      if (f.s > HOLE_UNTIL || (f.s >= 0 && gain <= 0.0005)) {
+        gl.viewport(0, 0, canvas.width, canvas.height);
+        gl.clearColor(0, 0, 0, 1);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        return true;
+      }
       const found = programs.get(program);
       if (!found) return false;
       const { u, loc } = found;
@@ -445,6 +463,7 @@ function buildRenderer(
       gl.uniform1f(u.uFlow, flow);
       gl.uniform1f(u.uLayers, painted && program === departure ? 1 : 0);
       gl.uniform1f(u.uTubeV, tubeV);
+      gl.uniform1f(u.uGain, gain);
       if (painted && program === departure) layers.bind(0);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       gl.disableVertexAttribArray(loc);
@@ -472,15 +491,10 @@ const horizonScene: SceneController = ({ el, mode }) => {
   const glCanvas = q<HTMLCanvasElement>('[data-gl]');
   const fxCanvas = q<HTMLCanvasElement>('[data-fx]');
   const shake = q<HTMLElement>('[data-shake]');
-  const vignette = q<HTMLElement>('[data-vignette]');
-  const hud = q<HTMLElement>('[data-hud]');
   const hint = q<HTMLElement>('[data-hint]');
-  const dist = q<HTMLElement>('[data-dist]');
-  const time = q<HTMLElement>('[data-time]');
-  const hull = q<HTMLElement>('[data-hull]');
-  const hullRow = q<HTMLElement>('[data-hull-row]');
-  const hullBar = q<HTMLElement>('[data-hull-bar]');
   const beats = [...el.querySelectorAll<HTMLElement>('[data-beat]')];
+  const eject = q<HTMLElement>('[data-eject]');
+  const passageViews = q<HTMLElement>('[data-passage-views]');
   /** The scene's size in CSS px, kept by the resize observer so frames never read layout. */
   const size = { w: el.clientWidth, h: el.clientHeight };
   new ResizeObserver((entries) => {
@@ -489,9 +503,9 @@ const horizonScene: SceneController = ({ el, mode }) => {
       size.w = box.width;
       size.h = box.height;
       if (failed) updateStill();
+      showPassageView();
     }
   }).observe(el);
-  const alerts = [...el.querySelectorAll<HTMLElement>('[data-alert]')];
   const bright = (on: boolean): void => brightView('horizon', on);
   if (!glCanvas || !fxCanvas) return {};
 
@@ -500,8 +514,12 @@ const horizonScene: SceneController = ({ el, mode }) => {
   const fx = fxCanvas.getContext('2d');
   const slot = createGlSlot(glCanvas);
   const flare = createFlare();
+  // The ejection's spray: the plan's phone limits, about three times that on a desktop.
+  const spray = createSpray(coarse ? 480 : 1400, coarse ? 64 : 160, reduce);
 
   let p = 0;
+  /** How far the flight out past the last stop has gone (0 to 1): the seam. */
+  let offset = 0;
   /** How long the picture has held still (s): at rest at a stop once it passes IDLE_S. */
   let held = 0;
   /** The progress the last frame drew, and how fast it moves (progress per second). */
@@ -510,17 +528,50 @@ const horizonScene: SceneController = ({ el, mode }) => {
   const onboard = onboardLayer();
   let speed = 0;
   let beat = 0;
-  let alertsUp = -1;
   let renderer: Renderer | null = null;
   /** The renderer could not be built (no WebGL): the loop still runs the 2D effects. */
   let failed = false;
+  /** The passage's exposure as shown: it follows the curve, at most so fast in real time. */
+  let shownGain = 1;
+
+  // ---------- the tesseract's renderer, from the dark before D on ----------
+  /** Drawing with the tesseract (from the dark between C and D to the seam). */
+  let tess = false;
+  let world: World | null = null;
+  let worldLast: Frame | null = null;
+  let building = false;
+  /** No GPU, or no WebGL at all: the passage's stills stand in (public/images/passage/). */
+  const passageStills = (): boolean => failed || softwareGl();
+  const LETTERS = ['a', 'b', 'c', 'd', 'e'] as const;
+  const pictures = passageViews
+    ? createStills(
+        passageViews,
+        () => showPassageView(),
+        (letter, shape) => `/images/passage/${letter}-${shape}.webp`,
+      )
+    : null;
+  /** The passage's still for the nearest of its stops, A to E, only once the visitor is there. */
+  function showPassageView(): void {
+    const s = horizonS();
+    const on = s >= 0 && passageStills();
+    el.toggleAttribute('data-passage-still', on);
+    if (!on || !pictures) return;
+    const at = [S.A, S.B, S.C, S.D, S.E];
+    let best = 0;
+    at.forEach((t, i) => {
+      if (Math.abs(t - s) < Math.abs((at[best] ?? 0) - s)) best = i;
+    });
+    pictures.show(LETTERS[best] ?? 'a', isTall(size.w / Math.max(1, size.h)) ? 'tall' : 'wide');
+  }
+  const horizonS = (): number => horizonFrame(p, size.w / Math.max(1, size.h), offset).s;
+
   // Decode before swapping. The previous picture covers a slow connection or a failed
   // request. Never fetch these on a working GPU or while the landing is dormant.
   const planet = q<HTMLElement>('.still.planet');
   let pending = '';
   function updateStill() {
     if (!planet || !failed) return;
-    if (noWebgl) noWebgl.hidden = p < CALM_END;
+    if (noWebgl) noWebgl.hidden = p < CALM_END || horizonS() >= 0;
     if (p >= CALM_END) return;
     const shape = isPortrait(size.w / size.h) ? 'tall' : 'wide';
     const index = HORIZON_STOPS.findIndex(
@@ -593,6 +644,11 @@ const horizonScene: SceneController = ({ el, mode }) => {
   let burst = 0;
   const look = { x: 0, y: 0 };
   const operator: Operator = { fw: [0, 0, -1], fov: 0.2, ready: false, shot: 0 };
+  /** The last second drawn: a jump far from it (a cut, an anchor) sets the light at once. */
+  let lastS = -1;
+
+  /** The ray marcher or the tesseract, by the passage's second, swapped only in the dark. */
+  const wantTess = (s: number): boolean => (tess ? s > SWAP_UP : s >= SWAP_DOWN);
 
   const frame = (now: number): void => {
     raf = requestAnimationFrame(frame);
@@ -611,24 +667,31 @@ const horizonScene: SceneController = ({ el, mode }) => {
     const idle = held > IDLE_S;
     speed += (moved - speed) * Math.min(1, dt * 8);
     drawn = shown;
-    const f = horizonFrame(shown, w / Math.max(1, h));
+    const aspect = w / Math.max(1, h);
+    const f = horizonFrame(shown, aspect, offset);
+    // The light follows the curve by real time: turning back fast, it never jumps.
+    shownGain = chaseExposure(shownGain, f.gain, dt, reduce || Math.abs(f.s - lastS) > 1.2);
+    lastS = f.s;
     // Moving fast through the wormhole, the sparks rush faster; in the calm they slow away to
     // nothing, and the still sky does not move at all.
     const rush = (1 + f.turbulence * 2) * (1 - f.calm * 0.9) * (1 - f.still);
-    // Skimming the disk the clouds rush past, faster and faster towards the dive. With reduced
-    // motion the tunnel stands still at each stop (clock.ts).
+    // Skimming the disk the clouds rush past at the passage's flow. With reduced motion the
+    // tunnel stands still at each stop (clock.ts).
     clocks = advanceClocks(clocks, { dt, reduce, shown, speed, rush, dive: f.rush, frozen });
     const { clock, disk: diskTime, flow } = clocks;
 
-    // In the tunnel the view shakes and bright parts of the universe flash past.
+    // In the tunnel the view shakes and bright parts of the universe flash past; past the
+    // line, a little at the fastest of the dive.
     if (!reduce && f.turbulence > 0.3 && Math.random() < dt * 2.5) burst = 1;
     burst = Math.max(0, burst - dt * 4);
-    const quake = reduce ? 0 : f.turbulence * 9 + Math.pow(f.fall, 2) * 18;
+    const v = f.s >= 0 ? flowAt(f.s) : 0;
+    const dive = f.s > 0.8 && f.s < 3.4 ? Math.max(0, v - 7) * 1.2 : 0;
+    const quake = reduce ? 0 : f.turbulence * 9 + dive;
     if (pointer.active && !reduce) {
       look.x += ((pointer.x / Math.max(1, w) - 0.5) * 2 - look.x) * 0.05;
       look.y += ((0.5 - pointer.y / Math.max(1, h)) * 2 - look.y) * 0.05;
     }
-    const lay = departureLayout(f, w / Math.max(1, h), look, operator, dt);
+    const lay = departureLayout(f, aspect, look, operator, dt);
     if (shake) {
       shake.style.transform =
         quake > 0.2
@@ -637,15 +700,45 @@ const horizonScene: SceneController = ({ el, mode }) => {
             `translate(${((Math.random() - 0.5) * quake).toFixed(1)}px, ${((Math.random() - 0.5) * quake).toFixed(1)}px) scale(1.03)`
           : '';
     }
-    if (vignette) vignette.style.opacity = String(f.fall * 0.9);
 
-    if (renderer) {
+    if (live && !passageStills()) {
+      const t = f.s >= 0 && wantTess(f.s);
+      if (t !== tess) swap(t);
+    }
+    if (world && tess) {
+      // D, E and the seam: the tesseract's renderer, the same pose The fall draws there.
+      worldLast = {
+        fall: 0,
+        through: 0,
+        lookX: 0,
+        lookY: 0,
+        speed: 0,
+        now,
+        pose: tesseractPose(f.s, aspect),
+        gain: shownGain,
+        flow: flowAt(f.s) / 10,
+        lens: 0,
+      };
+      world.draw(worldLast);
+      if (!el.hasAttribute('data-ready')) el.setAttribute('data-ready', '');
+      slot.drawn();
+    } else if (renderer && !tess) {
       const r = renderer;
       // The wall runs as the procedural one does (0.44 of depth per unit of clock, pi of depth
       // to a texture height), and the scroll through the tunnel moves it too, so scrubbing
       // back and forth reads as moving through it.
       const tubeV = (clock * 0.44) / Math.PI + (shown - MOUTH_AT) * 20;
-      const args = [f, diskTime, clock, flow, lay, burst * f.turbulence, tubeV, idle] as const;
+      const args = [
+        f,
+        diskTime,
+        clock,
+        flow,
+        lay,
+        burst * f.turbulence,
+        tubeV,
+        idle,
+        shownGain,
+      ] as const;
       if (r.draw(...args)) {
         if (!redraw) slot.drawn();
         redraw = () => r.draw(...args);
@@ -660,10 +753,67 @@ const horizonScene: SceneController = ({ el, mode }) => {
         if (noWebgl) noWebgl.hidden = false;
       }
     }
-    drawFx(f, w, h, lay, now);
+    drawFx(f, w, h, lay, now, dt);
   };
 
-  function drawFx(f: HorizonFrame, w: number, h: number, lay: Layout, now: number): void {
+  /** Into the tesseract (going down) or back to the ray marcher (going up), in the dark. */
+  function swap(toTess: boolean): void {
+    tess = toTess;
+    el.toggleAttribute('data-tesseract', toTess);
+    if (toTess) {
+      if (renderer) {
+        // The screen is black here: the still that covers the build is that black.
+        redraw?.();
+        renderer.dispose();
+        slot.free(redraw !== null, renderer.gl);
+        renderer = null;
+        redraw = null;
+      }
+      buildWorld();
+    } else {
+      dropWorld();
+      start();
+    }
+  }
+
+  function buildWorld(): void {
+    if (world || building || !live) return;
+    building = true;
+    void worldModule()
+      .then(({ createWorld }) => {
+        building = false;
+        if (!live || !tess || world) return;
+        world = createWorld({ canvas: slot.canvas, coarse, still: reduce });
+        if (!world) throw new Error('no webgl');
+        control.pause();
+        run();
+      })
+      .catch(() => {
+        building = false;
+        failed = true;
+        updateStill();
+        showPassageView();
+      });
+  }
+
+  /** Let the tesseract's renderer go here, its last frame left as a still. */
+  function dropWorld(): void {
+    if (!world) return;
+    if (worldLast) world.draw(worldLast);
+    slot.free(worldLast !== null);
+    world.dispose();
+    world = null;
+    worldLast = null;
+  }
+
+  function drawFx(
+    f: HorizonFrame,
+    w: number,
+    h: number,
+    lay: Layout,
+    now: number,
+    dt: number,
+  ): void {
     if (!fx || !fxCanvas) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     if (fxCanvas.width !== Math.round(w * dpr) || fxCanvas.height !== Math.round(h * dpr)) {
@@ -672,6 +822,17 @@ const horizonScene: SceneController = ({ el, mode }) => {
     }
     fx.setTransform(dpr, 0, 0, dpr, 0, 0);
     fx.clearRect(0, 0, w, h);
+    // The passage, A to the dark: the spray of the ejection and the cabin round the view.
+    if (f.s >= 0) {
+      if (passageStills()) return;
+      const tall = isTall(w / Math.max(1, h));
+      if (!tess) {
+        const fov = 2 * Math.atan(f.fov / 2);
+        spray.draw(fx, w, h, sprayAt(f.s), shownGain, flowAt(f.s) / 10, fov, dt);
+        drawCabin(fx, w, h, cabinAt(f.s, shownGain), tall);
+      }
+      return;
+    }
     if (!renderer) return;
     // In the planet's sky (up to the wormhole's mouth) the flare belongs to the Sun; the
     // camera's moves carry it across the lens.
@@ -743,7 +904,7 @@ const horizonScene: SceneController = ({ el, mode }) => {
   }
 
   const run = (): void => {
-    if (!raf && visible && (renderer || failed)) {
+    if (!raf && visible && (renderer || failed || world || tess)) {
       last = performance.now();
       raf = requestAnimationFrame(frame);
     }
@@ -763,6 +924,19 @@ const horizonScene: SceneController = ({ el, mode }) => {
   let interacted = navigator.userActivation?.hasBeenActive === true;
   const start = (): void => {
     if (renderer || failed || !interacted || !visible || !live) return;
+    // From the dark before D on, the tesseract's renderer draws, not the ray marcher.
+    const s = horizonS();
+    if (s >= 0 && (tess || s >= SWAP_DOWN)) {
+      if (passageStills()) {
+        showPassageView();
+        return;
+      }
+      tess = true;
+      el.toggleAttribute('data-tesseract', true);
+      buildWorld();
+      run();
+      return;
+    }
     renderer = createRenderer(slot.canvas, quality, size);
     redraw = null;
     // Building stalls a frame or two; that is not the device being slow.
@@ -775,6 +949,7 @@ const horizonScene: SceneController = ({ el, mode }) => {
       // phone right after another scene let go of its context). A fresh canvas for it.
       failed = true;
       updateStill();
+      showPassageView();
       slot.free(false);
     }
     run();
@@ -783,6 +958,24 @@ const horizonScene: SceneController = ({ el, mode }) => {
   const free = (): void => {
     stop();
     onboard.release();
+    if (world) {
+      // The seam: The fall takes this very renderer (src/scenes/passage/session.ts). Not
+      // taken, it goes the usual way.
+      const w = world;
+      const lastFrame = worldLast;
+      world = null;
+      worldLast = null;
+      park({
+        world: w,
+        slot,
+        release: () => {
+          if (lastFrame) w.draw(lastFrame);
+          slot.free(lastFrame !== null);
+          w.dispose();
+        },
+      });
+      return;
+    }
     if (!renderer) return;
     redraw?.();
     renderer.dispose();
@@ -802,6 +995,15 @@ const horizonScene: SceneController = ({ el, mode }) => {
     onBuild() {
       live = true;
       failed = false;
+      // Coming back up from The fall: its renderer comes back with the context.
+      const taken = adopt(slot);
+      if (taken) {
+        world = taken;
+        tess = true;
+        el.toggleAttribute('data-tesseract', true);
+        run();
+        return;
+      }
       if (built) settle.wait(start);
       else start();
     },
@@ -827,8 +1029,9 @@ const horizonScene: SceneController = ({ el, mode }) => {
       stop();
       bright(false);
     },
-    onProgress(progress) {
+    onProgress(progress, d) {
       p = progress;
+      offset = Math.max(0, d);
       if (failed) updateStill();
       if (!interacted && p > 1e-4) onFirstSign();
       // The first line fades with the first gesture itself, tied to the progress (#109).
@@ -841,6 +1044,24 @@ const horizonScene: SceneController = ({ el, mode }) => {
         beat = b;
         beats.forEach((node, i) => node.toggleAttribute('data-on', i === b));
       }
+      const f = horizonFrame(p, size.w / Math.max(1, size.h), offset);
+      // The passage's lines ride its clock: the point of no return leaves by 0.25 s, the line
+      // past it shows on the way to B and leaves by 1.18 s, "Eject" from 2.65 s to 3.32 s.
+      const [noReturn, pastLine, ejectAlpha] = passageLines(f.s);
+      beats[2]?.style.setProperty('--line-alpha', noReturn.toFixed(3));
+      beats[3]?.toggleAttribute('data-on', pastLine > 0.001);
+      beats[3]?.style.setProperty('--line-alpha', pastLine.toFixed(3));
+      if (eject) {
+        eject.style.opacity = ejectAlpha.toFixed(3);
+        eject.toggleAttribute('data-on', ejectAlpha > 0.001);
+      }
+      if (f.s >= 0) {
+        // Before the passage's first stop the descent decides; from it on, the clock.
+        if (live && !tess && !renderer && !world) start();
+        showPassageView();
+        // Coming close to the dark: three.js and the lattice, ready before they are needed.
+        if (!passageStills()) void worldModule().then((m) => m.warm(coarse));
+      } else if (el.hasAttribute('data-passage-still')) showPassageView();
       if (hint) hint.style.opacity = p < 0.02 ? '1' : '0';
       // Which still stands behind the text without the shader: the ringed planet, the star,
       // the black hole, the disk from above.
@@ -854,9 +1075,7 @@ const horizonScene: SceneController = ({ el, mode }) => {
               : 'disk';
       // Act I is a film from the Earth departure on (keyframes 05b to 08): cinema bars from the
       // first stop, the same as the Earth's, until the plunge into the tunnel (09), first person.
-      const f = horizonFrame(p, size.w / Math.max(1, size.h));
       el.toggleAttribute('data-cutscene', !reduce && p <= MOUTH_AT);
-      hud?.toggleAttribute('data-on', f.fall > 0.02 && f.fall < 0.97);
       // Saturn's rings, the tunnel, and the black hole's disk from the way down on, are bright
       // or mid tones behind the header: it drops its difference blend for plain light text with
       // a shadow and a dark base under its controls (Header.astro). It switches on as the
@@ -868,20 +1087,6 @@ const horizonScene: SceneController = ({ el, mode }) => {
           (f.inside > 0.2 && f.calm < 0.9) ||
           p >= DISK_BEHIND_HEADER,
       );
-      const ins = instruments(f);
-      // Before the fall no alert is up: a cut back from the fall (reduced motion, an anchor)
-      // clears them too.
-      if (f.fall > 0) {
-        if (dist) dist.textContent = `${ins.distance.toFixed(2)} rs`;
-        if (time) time.textContent = `×${ins.dilation.toFixed(3)}`;
-        if (hull) hull.textContent = `${ins.hull}%`;
-        if (hullBar) hullBar.style.transform = `scaleX(${ins.hull / 100})`;
-        hullRow?.toggleAttribute('data-bad', ins.hull < 50);
-      }
-      if (ins.alerts !== alertsUp) {
-        alertsUp = ins.alerts;
-        alerts.forEach((a, i) => a.toggleAttribute('data-on', i < ins.alerts));
-      }
     },
   };
 };

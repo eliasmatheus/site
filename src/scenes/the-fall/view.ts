@@ -57,7 +57,9 @@ export function aim(
   still: boolean,
 ): Aim {
   const p = pathAt(fall);
-  const nav = smooth(FREE - 0.05, FREE + 0.06, fall);
+  // The free fall is the passage's now (src/scenes/passage/pose.ts): from its end, at FREE,
+  // the camera is levelled and navigating.
+  const nav = fall >= FREE - 1e-6 ? 1 : smooth(FREE - 0.05, FREE + 0.06, fall);
   const ahead = { x: NAV_DIR.x, z: NAV_DIR.z };
   const side = { x: Math.SQRT1_2, z: -Math.SQRT1_2 };
   // Through the end: on into the first computer's screen.

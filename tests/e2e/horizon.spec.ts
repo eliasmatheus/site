@@ -12,13 +12,16 @@ import {
   DEPARTURE_END,
   GLOW_Q,
   HORIZON_STOPS,
-  LAST_LINE,
+  PASSAGE_AT,
   MOUTH_AT,
   ORBIT_Q,
   PLANET_END,
   TUNNEL_END,
 } from '../../src/scenes/horizon/beats';
 import { fixedQuality, framesPass, pixelsOff, stays } from './stage';
+
+/** The last line now rides B, the passage's second stop. */
+const LAST_LINE = PASSAGE_AT[1] ?? 1;
 
 /** What was set off by the last move (a fade of the copy) has ended, or 3 s have passed. */
 const settled = (page: Page) =>

@@ -21,7 +21,6 @@ import { theFall } from '../../content/the-fall';
   <div class="intro" data-intro>
     <div>
       <h2 id="fall-title">{theFall.title}</h2>
-      <p>{theFall.kicker}</p>
     </div>
   </div>
 
@@ -132,13 +131,16 @@ import { theFall } from '../../content/the-fall';
     text-wrap: balance;
   }
 
-  .intro p {
-    margin: 18px 0 0;
-    font-family: var(--font-mono);
-    font-size: 11px;
-    letter-spacing: 2px;
-    text-transform: uppercase;
-    color: #e8a65a;
+  /* Afloat at G, the title over a shadow, never over bright beams. */
+  .intro::before {
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(ellipse 46% 26% at center, rgb(7 6 10 / 0.62), transparent 75%);
+    content: '';
+  }
+
+  .intro > div {
+    position: relative;
   }
 
   .glimpse {

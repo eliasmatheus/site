@@ -1,15 +1,16 @@
 /**
  * Horizon camera and effects at a point of the scene's progress (beats.ts holds the stops):
- * the departure, the star that turns out to be a black hole, the orbit over its disk, the
- * fall and the instruments. Pure functions, no DOM. Only the scene loads this module.
+ * the departure, the star that turns out to be a black hole, the orbit over its disk and, from
+ * there, the passage's first stops (src/scenes/passage): past the line, the dive and the dark.
+ * Pure functions, no DOM. Only the scene loads this module.
  */
+import { flowAt, exposureAt, horizonS } from '../passage/timing';
+import { holeFraming, HOLE_UNTIL, isTall } from '../passage/pose';
 import {
   ARRIVE_END,
   atQ,
   CALM_END,
   DEPARTURE_END,
-  DIVE_START,
-  FALL_START,
   GLOW_Q,
   MOUTH_AT,
   ORBIT_Q,
@@ -104,8 +105,10 @@ export interface HorizonFrame extends Framing {
   calm: number;
   /** A still sky, 1 at the end of the departure. */
   still: number;
-  /** 0 before the fall, 1 at the end. */
-  fall: number;
+  /** The passage's second (src/scenes/passage/timing.ts), -1 before its first stop (A). */
+  s: number;
+  /** The exposure's gain before tone mapping: 1 in orbit, 0 black (the passage's E). */
+  gain: number;
 }
 
 // The Off-axis view; then down over the disk, skimming it ever faster along the orbit (yaw is
@@ -120,16 +123,8 @@ const ORBIT: Framing = {
   sy: 0.2,
   fov: 1.3,
 };
-const SKIM: Framing = {
-  dist: 6.4,
-  tilt: 0.12,
-  yaw: 2.1,
-  roll: -0.22,
-  sx: -0.08,
-  sy: 0.22,
-  fov: 1.45,
-};
-const DIVE: Framing = { dist: 2.4, tilt: 0.02, yaw: 2.7, roll: -0.05, sx: 0, sy: 0, fov: 1.25 };
+/** The orbit's lens, the passage's reference: 62° wide, 78° upright (pose.ts, A). */
+const orbitFov = (aspect: number): number => holeFraming(0, aspect).fov;
 /**
  * How far the star is when it first shows (the whole disk under a pixel) and at the next stop
  * (a few pixels: the lens has started to bend the stars round it), in radii.
@@ -158,17 +153,21 @@ export const smooth = (a: number, b: number, v: number): number => {
   return t * t * (3 - 2 * t);
 };
 
-/** Camera and effects at progress p, for a screen of the given width over height. */
-export function horizonFrame(p: number, aspect: number): HorizonFrame {
-  const q = qAt(p);
+/**
+ * Camera and effects at progress p, for a screen of the given width over height. `offset` is
+ * how far past the last stop the flight out has gone (0 to 1): the seam, drawn by the
+ * tesseract's renderer.
+ */
+export function horizonFrame(p: number, aspect: number, offset = 0): HorizonFrame {
+  // The black hole's own timeline ends at the orbit: past it, the passage's clock runs.
+  const q = Math.min(qAt(p), ORBIT_Q);
+  const s = horizonS(p, offset);
   // Linear: the way down is three gestures, and the engine's glide eases each one.
   const orbit = clamp((q - ARRIVE_END) / (ORBIT_Q - ARRIVE_END), 0, 1);
-  // Skimming speeds up: the camera covers more of the orbit each moment.
-  const skim = Math.pow(clamp((q - ORBIT_Q) / (DIVE_START - ORBIT_Q), 0, 1), 1.6);
-  const dive = smooth(DIVE_START, 1, q);
+  const pass = s >= 0 ? holeFraming(Math.min(s, HOLE_UNTIL), aspect) : null;
   const at = (key: keyof Framing): number => {
-    if (dive > 0) return mix(SKIM[key], DIVE[key], Math.pow(dive, 1.3));
-    if (skim > 0) return mix(ORBIT[key], SKIM[key], skim);
+    if (pass) return pass[key];
+    if (key === 'fov') return mix(OFF.fov, orbitFov(aspect), orbit);
     return mix(OFF[key], ORBIT[key], orbit);
   };
   // The star is so far that it is a point; as it closes in the lens shows round it, then the
@@ -188,8 +187,10 @@ export function horizonFrame(p: number, aspect: number): HorizonFrame {
       : 1;
   // On narrow screens the hole moves less off-center and the camera stays a bit farther.
   const narrow = Math.min(1, aspect / 1.2);
+  // The flow V (0 to 10) rushes the disk's clouds past: 5 at the orbit, as before it.
+  const flow = s >= 0 ? flowAt(s) / 7.5 : smooth(ARRIVE_END, ORBIT_Q, q) * 0.67;
   return {
-    dist: (far || at('dist')) * (aspect < 0.8 ? 1.2 : 1),
+    dist: (far || at('dist')) * (isTall(aspect) ? 1.2 : 1),
     tilt: at('tilt'),
     yaw: at('yaw'),
     roll: at('roll'),
@@ -203,8 +204,8 @@ export function horizonFrame(p: number, aspect: number): HorizonFrame {
     star: smooth(TUNNEL_END + 0.01, CALM_END, p),
     focus,
     lens: smooth(DEPARTURE_END, atQ(GLOW_Q), p),
-    near: smooth(ARRIVE_END + 0.02, ORBIT_Q - 0.02, q) * (1 - smooth(0.9, 1, q)),
-    rush: smooth(ARRIVE_END, DIVE_START, q),
+    near: smooth(ARRIVE_END + 0.02, ORBIT_Q - 0.02, q),
+    rush: flow,
     // Lit from the first paint (a rim against the Sun), the exposure opening with the first move.
     dawn: 0.68 + 0.32 * smooth(0, DAWN_END, p),
     // No fade in: the planet comes into view because we fly towards it.
@@ -226,31 +227,8 @@ export function horizonFrame(p: number, aspect: number): HorizonFrame {
       (1 - smooth(TUNNEL_END - 0.02, TUNNEL_END, p)),
     calm: smooth(TUNNEL_END, CALM_END, p),
     still: smooth(CALM_END, DEPARTURE_END - 0.02, p),
-    fall: smooth(FALL_START, 1, q),
-  };
-}
-
-export interface Instruments {
-  /** Distance in Schwarzschild radii. */
-  distance: number;
-  /** How fast a clock here runs compared with one far away. */
-  dilation: number;
-  /** Hull integrity, 0 to 100. */
-  hull: number;
-  /** How many alerts are up. */
-  alerts: number;
-}
-
-/** When each alert shows, as a fraction of the fall. */
-export const ALERT_AT = [0.1, 0.35, 0.55, 0.75] as const;
-
-export function instruments(f: HorizonFrame): Instruments {
-  const distance = (f.dist / 1.73) * 1.6;
-  return {
-    distance,
-    dilation: Math.sqrt(Math.max(0.0001, 1 - 1 / Math.max(1.0001, distance))),
-    hull: Math.max(0, Math.round(100 - f.fall * 96)),
-    alerts: ALERT_AT.filter((at) => f.fall >= at).length,
+    s,
+    gain: s >= 0 ? exposureAt(s) : 1,
   };
 }
 
@@ -259,14 +237,27 @@ export function instruments(f: HorizonFrame): Instruments {
 // timeline (q).
 const BEAT_RANGES_Q: readonly (readonly [number, number])[] = [
   [0.33, 0.43],
-  [0.43, 0.7],
-  [0.86, 1.01],
+  [0.43, 1.01],
 ];
 export const BEAT_RANGES: readonly (readonly [number, number])[] = [
   // The first line rides the first stop only and is gone before the pan (beats.ts).
   [TITLE_AT, TITLE_LEAVES],
   ...BEAT_RANGES_Q.map(([a, b]) => [atQ(a), atQ(b)] as const),
 ];
+
+/**
+ * The passage's lines in its seconds (stops.ts): the point of no return on A, gone by 0.25 s;
+ * past the line on B, in on the way there and gone by 1.18 s; "Eject" on the window's arc,
+ * 2.65 s to 3.32 s. Each is an opacity, tied to the clock, not a toggle.
+ */
+export function passageLines(s: number): [noReturn: number, pastLine: number, eject: number] {
+  if (s < 0) return [1, 0, 0];
+  return [
+    1 - smooth(0.05, 0.25, s),
+    smooth(0.45, 0.8, s) * (1 - smooth(1.0, 1.18, s)),
+    smooth(2.62, 2.72, s) * (1 - smooth(3.22, 3.32, s)),
+  ];
+}
 
 export function beatAt(p: number): number {
   return BEAT_RANGES.findIndex(([from, to]) => p >= from && p < to);

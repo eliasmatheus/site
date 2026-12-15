@@ -18,14 +18,19 @@ export const RETRY_MS = 2000;
 
 export interface Stills {
   /** Show the view of stop i in this cut, once it is ready. */
-  show(i: number, shape: Shape): void;
+  show(i: number | string, shape: Shape): void;
 }
 
 /**
  * `again` is called once a failed picture may be asked for again: the scene shows its view
- * anew, whether or not the visitor scrolled meanwhile.
+ * anew, whether or not the visitor scrolled meanwhile. `src` names a picture by its key (the
+ * passage's letters live in public/images/passage/).
  */
-export function createStills(host: HTMLElement, again: () => void): Stills {
+export function createStills(
+  host: HTMLElement,
+  again: () => void,
+  src: (i: number | string, shape: Shape) => string = (i, shape) => stillSrc(Number(i), shape),
+): Stills {
   const now = (): number => performance.now();
   const ready = new Map<string, Promise<HTMLImageElement>>();
   const failed = new Map<string, number>();
@@ -53,7 +58,7 @@ export function createStills(host: HTMLElement, again: () => void): Stills {
     show(i, shape) {
       const key = `${i}-${shape}`;
       if (key === wanted) return;
-      const decoded = load(key, stillSrc(i, shape));
+      const decoded = load(key, src(i, shape));
       // Failed a moment ago: the last picture stays, and a later call asks again.
       if (!decoded) return;
       wanted = key;

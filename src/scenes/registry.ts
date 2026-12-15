@@ -8,8 +8,8 @@
 import type { SceneHooks } from '../engine/engine';
 import type { ScenePlacement } from '../engine/timeline';
 import { EARTH_STOPS } from './earth/beats';
-import { HORIZON_AUTOPILOT, HORIZON_STOPS } from './horizon/beats';
-import { FALL_STOPS } from './the-fall/beats';
+import { HORIZON_AUTOPILOTS, HORIZON_STOPS } from './horizon/beats';
+import { FALL_AUTOPILOT, FALL_STOPS } from './the-fall/beats';
 import { START_AUTOPILOT, START_STOPS } from '../start/stops';
 
 export interface SceneContext {
@@ -68,11 +68,12 @@ export const SCENES: readonly SceneEntry[] = [
     id: 'horizon',
     label: 'Horizon',
     // The departure (ringed planet, wormhole, tunnel, calm, still sky), then the black hole:
-    // arrival and the fall. One stop per take, so each one plays.
+    // arrival, the orbit over the disk and the passage's first five stops (A to E: past the
+    // line, the ejection, the sphere, onto the tesseract). One stop per take, so each one plays.
     stops: HORIZON_STOPS,
     // Past the wormhole's mouth there is no way but on: the tunnel and the calm play by
-    // themselves (docs/arquitetura.md, "Ritmo").
-    autopilot: [HORIZON_AUTOPILOT],
+    // themselves (docs/arquitetura.md, "Ritmo"). So do B to C, C to D and D to E.
+    autopilot: HORIZON_AUTOPILOTS,
     x: 0,
     y: 0,
     gl: true,
@@ -81,12 +82,14 @@ export const SCENES: readonly SceneEntry[] = [
   {
     id: 'the-fall',
     label: 'The fall',
-    // Down the tesseract past four moments, to the first computer and its save file. One stop
+    // Over the mouth (F), the fall to the first moment afloat (G, a pilot of its own), then
+    // down the tesseract past four moments, to the first computer and its save file. One stop
     // per memory.
     stops: FALL_STOPS,
-    // Out of the black hole's flash, full screen: one white over the whole stage, never a
-    // card of the next scene flying in from depth.
-    flash: true,
+    autopilot: [FALL_AUTOPILOT],
+    // From the Horizon's last stop, a seam: both scenes draw the same picture, one renderer
+    // handed over, never a card or a flash.
+    seam: true,
     x: 0,
     y: 0,
     gl: true,

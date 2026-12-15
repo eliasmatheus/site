@@ -11,6 +11,7 @@
  * The black hole part keeps its own timeline (`q`, 0.2 to 1) and is mapped onto the progress
  * after the departure, so its beats and framings did not have to change.
  */
+import { pilotMs, S } from '../passage/stops';
 
 /** Out of the cabin, facing the wormhole. */
 export const PLANET_END = 0.25;
@@ -44,28 +45,28 @@ export const DESCENT_Q = [
   ARRIVE_END + (ORBIT_Q - ARRIVE_END) / 3,
   ARRIVE_END + ((ORBIT_Q - ARRIVE_END) * 2) / 3,
 ] as const;
-/** Faster and faster over the disk; then it lets go and the dive towards the hole starts. */
-export const DIVE_START = 0.6;
-/** Instruments, shaking and alerts. */
-export const FALL_START = 0.7;
 
 /** Scene progress where the black hole timeline reaches q. */
 export const atQ = (q: number): number =>
   DEPARTURE_END + ((q - Q_START) / (1 - Q_START)) * (1 - DEPARTURE_END);
 
 /**
- * The last line, every alert up. The next gesture is the flight into The fall, a cut through
- * the stage's white flash (ScenePlacement.flash in src/scenes/registry.ts).
+ * The passage (src/scenes/passage/stops.ts): from the orbit over the disk (A, keyframe 12),
+ * one gesture past the line (B, 13), the spray of the ejection (C, 14), the sphere and its slit
+ * (D, 15) and the fall onto the tesseract (E, 15b), the scene's last stop. The flight from E is
+ * the seam into The fall: both scenes draw the same picture there.
  */
-export const LAST_LINE = atQ(0.91);
+export const PASSAGE_AT: readonly number[] = [0, 1, 2, 3, 4].map(
+  (k) => atQ(ORBIT_Q) + ((1 - atQ(ORBIT_Q)) * k) / 4,
+);
 
 /**
  * The scene's stops, one gesture each (src/engine/pacing.ts). Through the departure: the first
  * frame, the pan, each take, the way to the wormhole, its mouth, the tunnel, the calm, the still
  * sky with a star in it. Then the black hole, on its own timeline: the star turned glow, Elias
- * at the first sharp view, the orbit over the disk and its point of no return, the skim at
- * full speed, the first alert, the last line with every alert up. The next gesture is the
- * flash and the fall into the next scene.
+ * at the first sharp view, two steps down to the orbit over the disk. From there the passage:
+ * its point of no return (A), past the line (B), the ejection (C), the sphere (D) and the fall
+ * onto the tesseract (E). The next gesture is the seam into The fall.
  */
 export const HORIZON_STOPS: readonly number[] = [
   0,
@@ -91,10 +92,7 @@ export const HORIZON_STOPS: readonly number[] = [
   atQ(GLOW_Q),
   atQ(ARRIVE_END),
   ...DESCENT_Q.map(atQ),
-  atQ(ORBIT_Q),
-  atQ(DIVE_START),
-  atQ(0.8),
-  LAST_LINE,
+  ...PASSAGE_AT,
 ];
 
 /**
@@ -104,3 +102,25 @@ export const HORIZON_STOPS: readonly number[] = [
  * rewinds to the mouth.
  */
 export const HORIZON_AUTOPILOT = { from: MOUTH_AT, to: CALM_END, ms: 5000 } as const;
+
+const pilot = (a: number, b: number) =>
+  ({
+    from: PASSAGE_AT[a] ?? 1,
+    to: PASSAGE_AT[b] ?? 1,
+    ms: pilotMs(PASSAGE_S[a] ?? 0, PASSAGE_S[b] ?? 0),
+  }) as const;
+
+/** The passage's stops in the plan's seconds, A to E. */
+export const PASSAGE_S: readonly number[] = [S.A, S.B, S.C, S.D, S.E];
+
+/**
+ * Past the line there is only forward: B to C (the dive and the ejection), C to D (the dark
+ * and the sphere) and D to E (onto the tesseract) each play by themselves, one gesture each.
+ * A step up rewinds to where the pilot set off; Work, an anchor, Home or End let go at once.
+ */
+export const HORIZON_AUTOPILOTS = [
+  HORIZON_AUTOPILOT,
+  pilot(1, 2),
+  pilot(2, 3),
+  pilot(3, 4),
+] as const;

@@ -814,9 +814,11 @@ void main(){
 
 /** The black hole, ray marched from the star onwards: the lens, the disk, the skim. */
 export const HOLE_FRAGMENT = `${COMMON}${DISK}${TONE}
+uniform float uGain;
 void main(){
   vec2 uv0 = (gl_FragCoord.xy - 0.5 * uRes) / uRes.y;
-  vec3 col = hole(uv0) + farLight(holeUv(uv0)) + starStreak(uv0);
+  // uGain: the passage's exposure (src/scenes/passage/timing.ts), linear, before the tone.
+  vec3 col = (hole(uv0) + farLight(holeUv(uv0)) + starStreak(uv0)) * uGain;
   gl_FragColor = vec4(tone(col), 1.0);
 }`;
 
@@ -861,6 +863,7 @@ export const UNIFORMS = [
   'uLayers',
   'uTubeV',
   'uTube',
+  'uGain',
 ] as const;
 
 /** The painted layers' samplers, on texture units 0 to 2 in this order (layers.ts). */

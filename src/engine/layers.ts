@@ -99,6 +99,19 @@ export function layerStyle(tl: Timeline, f: number, j: number, mode: StageMode):
     }
   }
 
+  // A seam (ScenePlacement.seam): both full screen, still and whole; the two scenes draw the
+  // same picture, and it is the picture that moves from one layer to the other.
+  if (along >= REST_EPSILON && (j === a || j === a + 1) && tl.scenes[a + 1]?.seam === true) {
+    return {
+      visible: true,
+      opacity: 1,
+      transform: 'none',
+      filter: 'none',
+      radius: 0,
+      interactive: nearest(distance),
+    };
+  }
+
   // A cut through white (ScenePlacement.flash): both full screen and still, the scene before
   // in front until the middle of the flight, where the flash is all white, then gone.
   if (along >= REST_EPSILON && (j === a || j === a + 1) && flashFlight(tl, a, mode)) {

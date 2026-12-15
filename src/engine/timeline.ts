@@ -50,6 +50,13 @@ export interface ScenePlacement {
    * flash, only the crossfade (src/engine/layers.ts, `flashAt`).
    */
   flash?: boolean;
+  /**
+   * The flight into this scene is a seam: the two scenes draw the same picture there (one
+   * renderer handed from one to the other, src/scenes/passage/session.ts), so both layers stay
+   * full screen, still and whole the whole way, in every staging mode, the one before on top
+   * until its picture moves under it. No card, no flash, no fade.
+   */
+  seam?: boolean;
 }
 
 export interface Autopilot {

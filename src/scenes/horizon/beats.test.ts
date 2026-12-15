@@ -5,23 +5,18 @@ import {
   CALM_END,
   DEPARTURE_END,
   DESCENT_Q,
-  DIVE_START as DIVE_Q,
-  FALL_START as FALL_Q,
   GLOW_Q,
   HORIZON_STOPS,
-  LAST_LINE,
   MOUTH_AT,
   ORBIT_Q,
   PLANET_END,
   TUNNEL_END,
 } from './beats';
 import {
-  ALERT_AT,
   beatAt,
   ENTER_END,
   ENTER_FROM,
   horizonFrame,
-  instruments,
   SKY_SWAP,
   DAWN_END,
   TITLE_AT,
@@ -32,8 +27,6 @@ import {
 const ARRIVE_END = atQ(ARRIVE_Q);
 const GLOW = atQ(GLOW_Q);
 const ORBIT = atQ(ORBIT_Q);
-const DIVE_START = atQ(DIVE_Q);
-const FALL_START = atQ(FALL_Q);
 
 describe('the departure', () => {
   it('is already lit at the first stop, and opens up with the first gesture', () => {
@@ -160,69 +153,14 @@ describe('act II: a star that turns out to be a black hole', () => {
       last = d;
     }
   });
-
-  it('skims the disk from just above, faster and faster, before the dive', () => {
-    const orbit = horizonFrame(ORBIT, 1.6);
-    expect(orbit.near).toBe(1);
-    // Just above the disk: the camera's height is a small share of its distance.
-    expect(orbit.dist * Math.sin(orbit.tilt)).toBeLessThan(1.5);
-    expect(orbit.dist).toBeLessThan(8);
-    expect(horizonFrame(ARRIVE_END, 1.6).near).toBe(0);
-    expect(horizonFrame(DIVE_START, 1.6).rush).toBe(1);
-    // Along the orbit the camera moves more in the second half of the skim than in the first.
-    const mid = (ORBIT + DIVE_START) / 2;
-    const yaw = (p: number) => horizonFrame(p, 1.6).yaw;
-    expect(yaw(DIVE_START) - yaw(mid)).toBeGreaterThan(yaw(mid) - yaw(ORBIT));
-  });
 });
 
 describe('horizonFrame', () => {
-  it('arrives at the Off-axis view, then dives to the center', () => {
-    const off = horizonFrame(ARRIVE_END, 1.6);
-    expect(off.dist).toBeCloseTo(15);
-    expect(off.sx).toBeGreaterThan(0.2);
-    const end = horizonFrame(1, 1.6);
-    expect(end.dist).toBeCloseTo(2.4);
-    expect(end.sx).toBeCloseTo(0);
-  });
-
-  it('only gets closer once the dive starts', () => {
-    let last = Infinity;
-    for (let p = ARRIVE_END; p <= 1; p += 0.01) {
-      const d = horizonFrame(p, 1.6).dist;
-      expect(d).toBeLessThanOrEqual(last + 1e-9);
-      last = d;
-    }
-  });
-
   it('keeps the hole on screen on a phone: less shift, a farther camera', () => {
     const desk = horizonFrame(ARRIVE_END, 1.6);
     const phone = horizonFrame(ARRIVE_END, 390 / 844);
     expect(phone.sx).toBeLessThan(desk.sx);
     expect(phone.dist).toBeGreaterThan(desk.dist);
-  });
-
-  it('falls only after FALL_START', () => {
-    expect(horizonFrame(FALL_START, 1.6).fall).toBe(0);
-    expect(horizonFrame(1, 1.6).fall).toBe(1);
-  });
-});
-
-describe('instruments', () => {
-  it('lose the hull and raise every alert by the end of the fall', () => {
-    const start = instruments(horizonFrame(FALL_START, 1.6));
-    expect(start.hull).toBe(100);
-    expect(start.alerts).toBe(0);
-    const end = instruments(horizonFrame(1, 1.6));
-    expect(end.hull).toBeLessThan(10);
-    expect(end.alerts).toBe(ALERT_AT.length);
-  });
-
-  it('slow time down near the hole', () => {
-    const far = instruments(horizonFrame(ARRIVE_END, 1.6));
-    const near = instruments(horizonFrame(1, 1.6));
-    expect(near.dilation).toBeLessThan(far.dilation);
-    expect(near.dilation).toBeGreaterThan(0);
   });
 });
 
@@ -251,20 +189,6 @@ describe('beatAt', () => {
 });
 
 describe('stops', () => {
-  it('rest on each black hole beat: the glow, Elias, two steps down, the orbit, the skim, an alert, the last line', () => {
-    expect(HORIZON_STOPS).toContain(DEPARTURE_END);
-    const hole = HORIZON_STOPS.filter((p) => p > DEPARTURE_END);
-    expect(hole.map((p) => beatAt(p))).toEqual([-1, 1, 1, 2, 2, 2, -1, 3]);
-    expect(hole.slice(1).map((p) => horizonFrame(p, 1.6).focus)).toEqual([1, 1, 1, 1, 1, 1, 1]);
-    expect(hole.map((p) => Math.round(horizonFrame(p, 1.6).near))).toEqual([
-      0, 0, 0, 1, 1, 1, 1, 1,
-    ]);
-    expect(hole.map((p) => instruments(horizonFrame(p, 1.6)).alerts)).toEqual([
-      0, 0, 0, 0, 0, 0, 1, 4,
-    ]);
-    expect(LAST_LINE).toBeLessThan(1);
-  });
-
   it('takes the way down from "Meet Elias." to the disk in three even gestures', () => {
     const down = [ARRIVE_END, ...DESCENT_Q.map(atQ), ORBIT].map((p) => horizonFrame(p, 1.6));
     const steps = down.slice(1).map((f, i) => (down[i]?.dist ?? 0) - f.dist);
