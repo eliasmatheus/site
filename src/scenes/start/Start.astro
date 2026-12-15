@@ -71,6 +71,12 @@ import '@fontsource-variable/fraunces';
     </div>
   </section>
 
+  <p class="next" aria-hidden="true">
+    <span class="arrow"></span>
+    <span class="wheel">Scroll to continue</span>
+    <span class="touch">Swipe up to continue</span>
+  </p>
+
   <p class="credit">
     Traveller: <a href="https://skfb.ly/pPBUM">"Astronaut" by Jungle Jim</a>,
     <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, modified.
@@ -303,6 +309,74 @@ import '@fontsource-variable/fraunces';
   .work:hover,
   .work:focus-visible {
     color: var(--gold);
+  }
+
+  /*
+   * The way on, once he stops at A to D (the controller sets data-next after 600 ms at rest
+   * there): a thin arrow and a word at the bottom centre, above the safe area. The next gesture
+   * takes it away; coming back to a stop, it comes back. No button: the scroll is the way.
+   */
+  .next {
+    position: absolute;
+    left: 50%;
+    bottom: calc(max(14px, env(safe-area-inset-bottom)) + 22px);
+    margin: 0;
+    display: grid;
+    justify-items: center;
+    gap: 0.45rem;
+    transform: translateX(-50%);
+    font-family: 'Cinzel Variable', Georgia, serif;
+    font-size: 0.74rem;
+    letter-spacing: 0.24em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    color: rgb(244 236 222 / 0.9);
+    text-shadow: 0 1px 12px rgb(0 0 0 / 0.85);
+    opacity: 0;
+    visibility: hidden;
+    transition:
+      opacity 0.2s ease,
+      visibility 0s linear 0.2s;
+    pointer-events: none;
+  }
+
+  .screen[data-next] .next {
+    opacity: 1;
+    visibility: visible;
+    transition: opacity 0.2s ease;
+  }
+
+  .arrow {
+    width: 1px;
+    height: 22px;
+    background: linear-gradient(rgb(240 210 150 / 0), var(--gold));
+    position: relative;
+  }
+
+  .arrow::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    bottom: 0;
+    width: 7px;
+    height: 7px;
+    border-right: 1px solid var(--gold);
+    border-bottom: 1px solid var(--gold);
+    transform: translate(-50%, 0) rotate(45deg);
+  }
+
+  .touch {
+    display: none;
+  }
+
+  @media (hover: none) and (pointer: coarse) {
+    .wheel {
+      display: none;
+    }
+
+    .touch {
+      display: inline;
+    }
   }
 
   /* The model's licence asks for a credit: small, out of the way. */

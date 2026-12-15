@@ -25,11 +25,13 @@ import { createSettle } from '../settle';
 import { softwareGl } from '../software-gl';
 import { HANDOFF_MS, catchUp } from '../../start/walk';
 import { emberAt, launchFrame, stillNozzle } from '../../start/launch';
-import { EDGE, LIFT } from '../../start/stops';
+import { EDGE, LIFT, START_STOPS } from '../../start/stops';
 import { driveAt } from '../earth/frame';
 
 /** How long the scene waits, owning the context, before it builds the painting (ms). */
 const SETTLE = 1200;
+/** How long he stands at a stop, A to D, before the way on shows (ms). */
+const NEXT_AFTER = 600;
 
 const startScene: SceneController = ({ el }) => {
   const canvas = el.querySelector<HTMLCanvasElement>('[data-painted]');
@@ -84,6 +86,32 @@ const startScene: SceneController = ({ el }) => {
   let raf = 0;
   let handoff = 0;
   /**
+   * The way on (Start.astro, .next): after he has stood still at A, B, C or D for a moment, as
+   * shown, a word at the bottom says the next gesture goes on. Any gesture takes it away.
+   */
+  let nextTimer = 0;
+  const atStop = (): boolean => {
+    const p = shown < 0 ? progress : shown;
+    return out <= 0 && START_STOPS.some((s) => s > 0 && Math.abs(p - s) < 1e-4);
+  };
+  const hideNext = (): void => {
+    clearTimeout(nextTimer);
+    nextTimer = 0;
+    el.removeAttribute('data-next');
+  };
+  const waitNext = (): void => {
+    hideNext();
+    if (!visible || !atStop()) return;
+    nextTimer = window.setTimeout(() => {
+      nextTimer = 0;
+      if (visible && atStop()) el.setAttribute('data-next', '');
+    }, NEXT_AFTER);
+  };
+  const GESTURES = ['wheel', 'touchstart', 'keydown', 'pointerdown'] as const;
+  const onGesture = (): void => {
+    if (el.hasAttribute('data-next') || nextTimer) hideNext();
+  };
+  /**
    * The walk as shown: his pose, and with it the words stepping aside and the dark (--walk
    * over the scroll's --p in Start.astro), so he never turns in the dark or after the words.
    */
@@ -101,6 +129,7 @@ const startScene: SceneController = ({ el }) => {
     if (shown < 0) el.style.removeProperty('--walk');
     else el.style.setProperty('--walk', walk.toFixed(4));
     placeEmber();
+    waitNext();
   };
   /** He is with the scroll from now on: no walk played later. */
   const release = (): void => {
@@ -202,8 +231,12 @@ const startScene: SceneController = ({ el }) => {
     onShow() {
       visible = true;
       screen?.show();
+      for (const g of GESTURES) addEventListener(g, onGesture, { passive: true });
+      waitNext();
     },
     onHide() {
+      for (const g of GESTURES) removeEventListener(g, onGesture);
+      hideNext();
       // The visitor left the scene before he caught up: no walk is played for no one later.
       if (visible && shown >= 0) release();
       visible = false;
