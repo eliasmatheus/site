@@ -128,7 +128,8 @@ const theFallScene: SceneController = ({ el, mode }) => {
     const w = canvas?.clientWidth ?? 1;
     const h = canvas?.clientHeight ?? 1;
     const target = sec < S.G ? exposureAt(sec) : exposureAt(S.G);
-    shownGain = chaseExposure(shownGain, target, dt, still || Math.abs(sec - lastS) > 1.2);
+    const jump = still || Math.abs(sec - lastS) > 1.2;
+    shownGain = chaseExposure(shownGain, target, dt, jump, sec < lastS);
     lastS = sec;
     const after = (p - G_AT) / (1 - G_AT);
     last =

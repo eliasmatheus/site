@@ -98,14 +98,33 @@ export const SWAP_DOWN = 4.18;
 export const SWAP_UP = 4.08;
 
 /**
- * Turning back fast, the light may not jump: how far the shown exposure may move per second
- * of real time towards the curve's value. A new pulse waits for it to settle.
+ * The light never jumps: the shown exposure follows the curve at most so fast in real time.
+ * Played forward it keeps up with every ramp of the table. Going back (a rewind lasts one beat,
+ * shorter than the pilot it undoes) it is held to the table's own ramps mirrored: it dims no
+ * faster than the light came back after the dark before D (0.55 in 1.12 s) and comes up no
+ * faster than it went down into it (1 in 0.66 s). Turning back and forth fast, a new pulse
+ * waits for the last one to settle.
  */
-export const EXPOSURE_RATE = 2.4;
+export const EXPOSURE_RATE = { forward: 2.6, backFall: 0.5, backRise: 1.5 } as const;
 
 /** The shown exposure, eased towards the curve by real time (dt in s). */
-export function chaseExposure(shown: number, target: number, dt: number, cut: boolean): number {
+export function chaseExposure(
+  shown: number,
+  target: number,
+  dt: number,
+  cut: boolean,
+  backward = false,
+): number {
   if (cut) return target;
-  const step = EXPOSURE_RATE * dt;
+  const up = target > shown;
+  const rate = backward
+    ? up
+      ? EXPOSURE_RATE.backRise
+      : EXPOSURE_RATE.backFall
+    : EXPOSURE_RATE.forward;
+  const step = rate * dt;
   return shown + Math.max(-step, Math.min(step, target - shown));
 }
+
+/** The swap happens in the dark only: the light shown must be all but gone. */
+export const DARK = 0.02;

@@ -37,7 +37,7 @@ import { softwareGl } from '../software-gl';
 import { cabinAt, HOLE_UNTIL, isTall, sprayAt, tesseractPose } from '../passage/pose';
 import { drawCabin } from '../passage/cabin';
 import { createSpray } from '../passage/spray';
-import { chaseExposure, flowAt, SWAP_DOWN, SWAP_UP } from '../passage/timing';
+import { chaseExposure, DARK, flowAt, SWAP_DOWN, SWAP_UP } from '../passage/timing';
 import { adopt, park, worldModule } from '../passage/session';
 import { S } from '../passage/stops';
 import { createStills } from '../the-fall/stills';
@@ -670,7 +670,13 @@ const horizonScene: SceneController = ({ el, mode }) => {
     const aspect = w / Math.max(1, h);
     const f = horizonFrame(shown, aspect, offset);
     // The light follows the curve by real time: turning back fast, it never jumps.
-    shownGain = chaseExposure(shownGain, f.gain, dt, reduce || Math.abs(f.s - lastS) > 1.2);
+    const jump = reduce || Math.abs(f.s - lastS) > 1.2;
+    // The ray marcher and the tesseract swap only in the dark. A rewind faster than the light
+    // takes the light down first (no new pulse until it has settled), then swaps; a cut (an
+    // anchor, the scroll bar, reduced motion) swaps at once.
+    const want = f.s >= 0 && wantTess(f.s);
+    const pending = live && !passageStills() && want !== tess;
+    shownGain = chaseExposure(shownGain, pending ? 0 : f.gain, dt, jump, f.s < lastS);
     lastS = f.s;
     // Moving fast through the wormhole, the sparks rush faster; in the calm they slow away to
     // nothing, and the still sky does not move at all.
@@ -701,12 +707,13 @@ const horizonScene: SceneController = ({ el, mode }) => {
           : '';
     }
 
-    if (live && !passageStills()) {
-      const t = f.s >= 0 && wantTess(f.s);
-      if (t !== tess) swap(t);
+    if (pending && (jump || shownGain < DARK)) {
+      swap(want);
+      if (jump) shownGain = f.gain;
     }
     if (world && tess) {
-      // D, E and the seam: the tesseract's renderer, the same pose The fall draws there.
+      // D, E and the seam: the tesseract's renderer, the same pose The fall draws there. A
+      // rewind faster than the light holds D's sphere, dimming, until the dark lets it swap.
       worldLast = {
         fall: 0,
         through: 0,

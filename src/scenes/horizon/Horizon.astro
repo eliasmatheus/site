@@ -569,11 +569,12 @@ const high = new Set([3]);
   }
 
   @media (max-width: 640px) {
-    /* On a phone the line past the line sits high in the shadow, above the bright gas. */
+    /* On a phone the line past the line sits high in the shadow, above the bright gas, clear
+       of the window's pillars. */
     .beat.high {
       top: calc(env(safe-area-inset-top, 0px) + 18vh);
-      right: max(16px, env(safe-area-inset-right, 0px));
-      left: max(16px, env(safe-area-inset-left, 0px));
+      right: max(28px, env(safe-area-inset-right, 0px));
+      left: max(28px, env(safe-area-inset-left, 0px));
     }
 
     /* On a phone the still black hole sits above the copy, centered, and the star with it. */

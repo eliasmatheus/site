@@ -49,7 +49,7 @@ export function drawCabin(
   // Side pillars past the line: dark posts leaning in from the bottom corners.
   if (c.pillars > 0.01) {
     g.globalAlpha = alpha * c.pillars;
-    const pw = tall ? w * 0.05 : w * 0.035;
+    const pw = tall ? w * 0.028 : w * 0.035;
     for (const s of [-1, 1]) {
       const x0 = s < 0 ? 0 : w;
       g.beginPath();

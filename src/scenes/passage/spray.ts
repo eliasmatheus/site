@@ -67,10 +67,14 @@ export function createSpray(fog: number, embers: number, still: boolean): SprayL
   return {
     draw(g, w, h, spray, gain, flow, fov, dt) {
       const k = spray.amount * gain;
+      // Fewer motes on a phone, each a little denser, so the bank reads the same.
+      const dense = Math.sqrt(1400 / Math.max(1, fog));
       if (k <= 0.01) return;
       const speed = still ? 0 : 1.5 + flow * 9;
       clock += still ? 0 : dt;
       const f = h / (2 * Math.tan(fov / 2));
+      // Upright, the bank is drawn in to the narrower view.
+      const across = Math.min(1, w / h / 1.2);
       // The bank's sweep: it climbs across the view as C plays.
       const lift = (spray.sweep - 0.5) * 1.1;
       g.save();
@@ -80,13 +84,13 @@ export function createSpray(fog: number, embers: number, still: boolean): SprayL
           m.z -= dt * speed;
           if (m.z < 1) m.z += DEPTH;
         }
-        const x = m.x * 9 + Math.sin(clock * 0.3 + m.tone * 9) * 0.3;
+        const x = m.x * 9 * across + Math.sin(clock * 0.3 + m.tone * 9) * 0.3;
         const y = (m.y + lift) * 9;
         const sx = w / 2 + (x / m.z) * f;
         const sy = h / 2 - (y / m.z) * f;
         const r = (m.size * f) / m.z;
         if (sx < -r || sx > w + r || sy < -r || sy > h + r) continue;
-        g.globalAlpha = Math.min(1, 0.07 * k * (0.5 + m.tone) * Math.min(1, m.z / 3));
+        g.globalAlpha = Math.min(1, 0.07 * dense * k * (0.5 + m.tone) * Math.min(1, m.z / 3));
         g.drawImage(sprite, sx - r, sy - r, r * 2, r * 2);
       }
       // Embers: bright points with streaks behind them, longer the faster the flow.
@@ -97,7 +101,7 @@ export function createSpray(fog: number, embers: number, still: boolean): SprayL
           m.z -= dt * speed * 1.6;
           if (m.z < 0.6) m.z += DEPTH;
         }
-        const x = m.x * 9;
+        const x = m.x * 9 * across;
         const y = (m.y + lift) * 9;
         const sx = w / 2 + (x / m.z) * f;
         const sy = h / 2 - (y / m.z) * f;

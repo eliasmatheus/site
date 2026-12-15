@@ -305,8 +305,8 @@ void main() {
     float rf = fract(q.y * 6.0);
     float spine = floor(q.x * (14.0 + row));
     float bh = h1(vec3(row, spine, 4.0));
-    vec3 book = bh < 0.3 ? vec3(0.42, 0.14, 0.1) : bh < 0.55 ? vec3(0.78, 0.68, 0.5)
-      : bh < 0.75 ? vec3(0.25, 0.3, 0.18) : vec3(0.14, 0.17, 0.26);
+    vec3 book = bh < 0.3 ? vec3(0.36, 0.17, 0.11) : bh < 0.55 ? vec3(0.7, 0.6, 0.45)
+      : bh < 0.75 ? vec3(0.3, 0.26, 0.17) : vec3(0.2, 0.15, 0.12);
     float tall = step(rf, 0.72 + 0.18 * bh) * step(0.1, rf);
     col = mix(vTint * vTint * 0.2, book * book * 0.6, tall);
   }
@@ -706,12 +706,12 @@ export function createWorld({ canvas, coarse, still }: Options): World | null {
     fragmentShader: SUIT,
     uniforms: suitUniforms,
   });
-  const legGeo = new CapsuleGeometry(0.16, 1.5, 6, 14);
-  const bootGeo = new CapsuleGeometry(0.17, 0.32, 6, 14);
+  const legGeo = new CapsuleGeometry(0.12, 1.5, 6, 14);
+  const bootGeo = new CapsuleGeometry(0.13, 0.26, 6, 14);
   const boots = new Group();
   for (const side of [-1, 1]) {
-    const hip = new Vector3(side * 0.24, -1.05, 0.3);
-    const ankle = new Vector3(side * 0.38, -0.72, -1.9);
+    const hip = new Vector3(side * 0.24, -1.15, 0.2);
+    const ankle = new Vector3(side * 0.42, -0.86, -2.3);
     const leg = new Mesh(legGeo, suitMat);
     leg.position.copy(hip).lerp(ankle, 0.5);
     leg.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), ankle.clone().sub(hip).normalize());
