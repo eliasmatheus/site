@@ -544,6 +544,7 @@ interface Marks {
   roll: readonly number[];
   sun: readonly number[];
   gain: readonly number[];
+  fill: readonly number[];
 }
 const WIDE: Marks = {
   x: [0.5, 0.48, 0.35, 0.3],
@@ -554,6 +555,7 @@ const WIDE: Marks = {
   roll: [0.1, 0.08, 0.0, -0.02],
   sun: [1.45, 1.6, 2.95, 3.1],
   gain: [0.72, 0.78, 1, 1],
+  fill: [1, 1, 0, 0],
 };
 const TALL: Marks = {
   x: [0.52, 0.52, 0.44, 0.41],
@@ -564,6 +566,7 @@ const TALL: Marks = {
   roll: [-0.12, -0.14, -0.2, -0.22],
   sun: [1.45, 1.6, 2.95, 3.1],
   gain: [0.72, 0.78, 1, 1],
+  fill: [1, 1, 0, 0],
 };
 
 /** The lens: vertical field of view (radians), 48° wide and 62° upright. */
@@ -612,6 +615,11 @@ export interface HullShot {
   planet: V3;
   /** Exposure before the tone mapping. */
   gain: number;
+  /**
+   * The backlit mark's fill, 0 to 1: a soft light from the camera's side that keeps the faces in
+   * shadow (the near joint, its bevels) apart from the black sky. Gone by the lit mark.
+   */
+  fill: number;
 }
 
 /** A camera's right and up for a forward direction, upright to `ref`, turned by a roll. */
@@ -674,6 +682,7 @@ export function hullShot(p: number, aspect: number): HullShot {
     light: toShip(lit, lowSun),
     planet: toShip(lit, norm(scale(pos, -1))),
     gain: at(m.gain),
+    fill: at(m.fill),
   };
 }
 

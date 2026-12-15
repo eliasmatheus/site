@@ -29,7 +29,7 @@ void main(){
 const FRAGMENT = (derivatives: boolean): string => `${
   derivatives ? '#extension GL_OES_standard_derivatives : enable\n#define DERIVATIVES 1\n' : ''
 }precision highp float;
-uniform vec3 uCam, uLight, uPlanet; uniform float uGain;
+uniform vec3 uCam, uLight, uPlanet; uniform float uGain, uFill;
 varying vec3 vPos, vNrm, vTan; varying vec4 vUv, vAo; varying float vMat;
 
 float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -142,6 +142,17 @@ void main(){
   col += albedo * vec3(0.9, 0.58, 0.3) * 0.09 * (0.5 + 0.5 * dot(n, P)) * ao;
   col += albedo * 0.015 * ao;
 
+  // In the backlit mark, a soft fill from the camera's side and above the ring: the faces in
+  // shadow lift off the sky, and the joints' outer bevels catch a thin line. The contact seams
+  // keep their shadow (ao), the well stays dark, and by the lit mark it is gone (uFill).
+  if (uFill > 0.0 && mat != 4) {
+    vec3 Fd = normalize(V + vec3(0.0, 0.0, 0.6));
+    float wrap = max(dot(n, Fd) * 0.7 + 0.3, 0.0);
+    col += albedo * vec3(0.8, 0.76, 0.7) * 0.22 * wrap * ao * uFill;
+    float edge = (1.0 - smoothstep(0.0, 0.05, e)) * max(dot(bevel, Fd), 0.0);
+    col += vec3(0.62, 0.6, 0.56) * edge * (mat == 1 ? 0.22 : 0.08) * uFill;
+  }
+
   gl_FragColor = vec4(tone(col * uGain), 1.0);
 }`;
 
@@ -195,6 +206,7 @@ export function createHullRenderer(
     light: u('uLight'),
     planet: u('uPlanet'),
     gain: u('uGain'),
+    fill: u('uFill'),
   };
   const upload = (data: Float32Array): { buf: WebGLBuffer | null; count: number } => {
     const buf = gl.createBuffer();
@@ -232,6 +244,7 @@ export function createHullRenderer(
       gl.uniform3f(uni.light, ...shot.light);
       gl.uniform3f(uni.planet, ...shot.planet);
       gl.uniform1f(uni.gain, shot.gain);
+      gl.uniform1f(uni.fill, shot.fill);
       if (withShip) {
         gl.uniform3f(uni.off, 0, 0, 0);
         gl.uniformMatrix3fv(uni.rot, false, IDENTITY);
