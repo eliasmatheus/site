@@ -43,7 +43,7 @@ for (const shape of SHAPES) {
   );
   await page.addStyleTag({
     content:
-      '[data-header], .rewind, [data-scene="start"] .start-next { visibility: hidden !important; }',
+      '[data-header], .rewind, [data-scene="start"] .start-next, astro-dev-toolbar { visibility: hidden !important; }',
   });
   const step = await page.evaluate(() => {
     const mode = document.querySelector('[data-stage]')?.getAttribute('data-mode');
