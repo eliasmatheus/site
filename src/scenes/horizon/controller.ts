@@ -606,6 +606,9 @@ const horizonScene: SceneController = ({ el, mode }) => {
   const onboard = onboardLayer();
   let speed = 0;
   let beat = 0;
+  /** A line waiting for the one before it to fade out. */
+  let lineWait = 0;
+  const LINE_FADE_MS = 700;
   let renderer: Renderer | null = null;
   /** The renderer could not be built (no WebGL): the loop still runs the 2D effects. */
   let failed = false;
@@ -843,9 +846,12 @@ const horizonScene: SceneController = ({ el, mode }) => {
           : '';
     }
 
-    if (pending && (jump || shownGain < DARK)) {
+    // Before A the tesseract has no picture to give: a jump back there (from The fall, say,
+    // with the renderer adopted at the seam) goes back to the ray marcher at once, as a cut.
+    const before = f.s < 0;
+    if (pending && (jump || before || shownGain < DARK)) {
       swap(want);
-      if (jump) shownGain = f.gain;
+      if (jump || before) shownGain = f.gain;
     }
     if (world && tess) {
       // D, E and the seam: the tesseract's renderer, the same pose The fall draws there. A
@@ -1208,8 +1214,19 @@ const horizonScene: SceneController = ({ el, mode }) => {
       );
       const b = beatAt(p);
       if (b !== beat) {
+        const from = beat;
         beat = b;
-        beats.forEach((node, i) => node.toggleAttribute('data-on', i === b));
+        beats.forEach((node, i) => {
+          if (i !== b) node.removeAttribute('data-on');
+        });
+        // One line at a time: the next one waits for the last one's fade out (0.7 s, the CSS
+        // transition). With reduced motion there is no fade, so no wait.
+        clearTimeout(lineWait);
+        const show = (): void => {
+          beats[b]?.toggleAttribute('data-on', beat === b);
+        };
+        if (from >= 0 && b >= 0 && !reduce) lineWait = window.setTimeout(show, LINE_FADE_MS);
+        else show();
       }
       const f = horizonFrame(p, size.w / Math.max(1, size.h), offset);
       // The passage's lines ride its clock: the point of no return leaves by 0.25 s, the line

@@ -388,3 +388,8 @@ Plano do Astra em `reference/handoff/2026-12-14-prova-de-movimento/PLANO.md` (fo
 - **Contraste de B.** No desktop a linha fica na moldura escura da cabine, embaixo do arco da janela, com um campo escuro sob o texto. No celular ela continua na sombra, com o mesmo campo.
 - **Merge com a #135 (wormhole).** Esta PR depende da #135. A descida até A segue a lente (1,3) e o fluxo dela e, no último passo, interpola até a lente responsiva de A e o fluxo V = 5 (`toA` em `frame.ts`). O ganho de antes da órbita é o da #135 (`gainAt`), desenhado como vem; da órbita em diante, o E da passagem com o limitador.
 
+### Revisão do Astra na #137, rodada 2 (15/12/2026)
+
+- **Salto de volta de The fall para antes de A.** Num link direto para `#the-fall` a Horizon adota o renderer do tesseract na volta e nunca tinha desenhado antes, então um salto para a boca do wormhole não contava como corte e a troca esperava a luz cair, que antes de A não cai: a esfera de D ficava na tela até A. Agora, antes de A, a troca de volta para o ray marcher é sempre um corte.
+- **Uma fala de cada vez na descida.** "Every story has a point of no return." esperava a fala anterior só pelo progresso e entrava opaca enquanto "Meet Elias." ainda saía (0,7 s de fade). Agora a fala nova espera o fim do fade da que sai (`LINE_FADE_MS`); com reduced motion não há fade nem espera.
+
