@@ -111,9 +111,17 @@ const length = createTimeline(SCENES, MODE_CONFIG.fly).length;
           onNear() {
             // Network only, no layout: the still is cached before the stage shows the scene.
             for (const src of scene.preload ?? []) new Image().src = src;
-            void load().then((m) =>
-              engine.register(scene.id, m.default({ el, mode: engine.mode() })),
-            );
+            // A dropped request (a reset connection, a flaky link) is asked again a few times:
+            // before, one failure left the scene without its controller for good.
+            const get = (tries: number): void => {
+              load().then(
+                (m) => engine.register(scene.id, m.default({ el, mode: engine.mode() })),
+                () => {
+                  if (tries > 1) setTimeout(() => get(tries - 1), 800);
+                },
+              );
+            };
+            get(4);
           },
         });
       });
