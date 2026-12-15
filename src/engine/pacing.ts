@@ -116,6 +116,8 @@ export interface AutopilotSpan {
   from: number;
   to: number;
   ms: number;
+  /** Rewound at its own pace, not in one beat (timeline.ts, `Autopilot.back`). */
+  back?: boolean;
 }
 
 /**
@@ -394,6 +396,20 @@ export function createPacer(
    * `start` is where the page is when the caller just moved it (px): iOS may not report a
    * scroll written during momentum yet, and the glide must not take that for the visitor's.
    */
+  /** How long going back from `at` to `target` (stop units) takes inside such spans (ms). */
+  const backPace = (st: Stops, at: number, target: number): number => {
+    let ms = 0;
+    for (const a of autopilots()) {
+      if (!a.back) continue;
+      const from = stopIndex(st, a.from);
+      const to = stopIndex(st, a.to);
+      const lo = Math.max(from, target);
+      const hi = Math.min(to, at);
+      if (hi > lo) ms += ((hi - lo) / (to - from || 1)) * a.ms;
+    }
+    return Math.round(ms);
+  };
+
   const glideTo = (to: number, fling = 0, auto?: AutopilotSpan, start?: number): void => {
     if (auto) tookAuto = true;
     const st = stops();
@@ -412,7 +428,9 @@ export function createPacer(
       return;
     }
     const last = glide?.last ?? performance.now();
-    const ms = auto ? autopilotMs(st, auto, at) : glideMs(target - at);
+    // Back up through a span that rewinds at its own pace: the share of it left to undo.
+    const pace = !auto && target < at ? backPace(st, at, target) : 0;
+    const ms = auto ? autopilotMs(st, auto, at) : Math.max(glideMs(target - at), pace);
     glide = { from: at, speed, to: target, ms, t: 0, last, auto };
     aim = to;
     tell();

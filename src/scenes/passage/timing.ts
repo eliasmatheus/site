@@ -7,7 +7,7 @@
  * progress is eased back out: the black lasts 300 ms of the clock, not of the scroll.
  */
 import { monotone } from './curve';
-import { S } from './stops';
+import { S, SHIFT, SHIFT_FROM, T } from './stops';
 import { PASSAGE_AT, PASSAGE_S } from '../horizon/beats';
 import { G_AT, unsmooth } from '../the-fall/beats';
 
@@ -17,14 +17,32 @@ const clamp01 = (v: number): number => Math.min(1, Math.max(0, v));
 const between = (a: number, b: number, u: number): number => a + (b - a) * unsmooth(clamp01(u));
 
 /**
- * The flight from E to F (offset 0 to 1 past E): both scenes read the same second from it,
- * the Horizon leaving and The fall arriving.
+ * The older clock (S) at a moment of the plan's clock (T): the same up to B, three seconds
+ * behind from the last ray on, and between them the older two seconds of the dive stretched
+ * over the new five (only the cabin reads it there).
+ */
+export function legacy(t: number): number {
+  if (t <= T.B) return t;
+  if (t >= SHIFT_FROM) return t - SHIFT;
+  return T.B + ((t - T.B) * (SHIFT_FROM - SHIFT - T.B)) / (SHIFT_FROM - T.B);
+}
+
+/** The plan's clock at a moment of the older one (the inverse of `legacy`). */
+export function planT(s: number): number {
+  if (s <= T.B) return s;
+  if (s >= SHIFT_FROM - SHIFT) return s + SHIFT;
+  return T.B + ((s - T.B) * (SHIFT_FROM - T.B)) / (SHIFT_FROM - SHIFT - T.B);
+}
+
+/**
+ * The flight from E to F (offset 0 to 1 past E), on the older clock: both scenes read the same
+ * second from it, the Horizon leaving and The fall arriving.
  */
 export const seamS = (along: number): number => between(S.E, S.F, along);
 
-/** The Horizon's progress (and its offset past the last stop) in seconds; -1 before A. */
-export function horizonS(p: number, offset = 0): number {
-  if (offset > 0) return seamS(offset);
+/** The Horizon's progress (and its offset past the last stop) on the plan's clock; -1 before A. */
+export function horizonT(p: number, offset = 0): number {
+  if (offset > 0) return seamS(offset) + SHIFT;
   const first = PASSAGE_AT[0] ?? 1;
   if (p < first) return -1;
   for (let i = 0; i < PASSAGE_AT.length - 1; i++) {
@@ -32,10 +50,16 @@ export function horizonS(p: number, offset = 0): number {
     const b = PASSAGE_AT[i + 1] ?? 1;
     if (p <= b) return between(PASSAGE_S[i] ?? 0, PASSAGE_S[i + 1] ?? 0, (p - a) / (b - a));
   }
-  return S.E;
+  return T.E;
 }
 
-/** The fall's progress (and its offset before the first stop) in seconds; G from G_AT on. */
+/** The same on the older clock (S), for the curves written in it; -1 before A. */
+export function horizonS(p: number, offset = 0): number {
+  const t = horizonT(p, offset);
+  return t < 0 ? -1 : legacy(t);
+}
+
+/** The fall's progress (and its offset before the first stop) on the older clock; G from G_AT. */
 export function fallS(p: number, offset = 0): number {
   if (offset < 0) return seamS(1 + offset);
   if (p >= G_AT) return S.G;
@@ -44,49 +68,58 @@ export function fallS(p: number, offset = 0): number {
 
 /**
  * V: how fast the world seems to rush past, 0 to 10 (10 the fastest pass of the near beams),
- * not how far the camera goes.
+ * not how far the camera goes. On the plan's clock (T).
  */
 export const flowAt = monotone([
-  [S.A, 5],
-  [S.B, 7],
-  [1.35, 9],
-  [1.96, 8],
-  [2.04, 8],
-  [S.C, 9],
-  [3.98, 0],
-  [4.28, 0],
-  [S.D, 1],
-  [S.E, 3],
-  [8, 4],
-  [S.F, 6],
-  [9.02, 8],
-  [10.95, 10],
-  [11.14, 0],
-  [11.4, 1],
-  [S.G, 0],
+  [T.A, 5],
+  [T.B, 7],
+  [1.6, 7.5],
+  [T.B1, 8],
+  [3.1, 9],
+  [T.B2, 9],
+  [4.55, 9],
+  [4.96, 8],
+  [5.04, 8],
+  [T.C, 9],
+  [6.98, 0],
+  [7.28, 0],
+  [T.D, 1],
+  [T.E, 3],
+  [11, 4],
+  [T.F, 6],
+  [12.02, 8],
+  [13.95, 10],
+  [14.14, 0],
+  [14.4, 1],
+  [T.G, 0],
 ]);
 
-/** E: the linear gain before tone mapping, 1 in orbit; 0 is black. */
+/** E: the linear gain before tone mapping, 1 in orbit; 0 is black. On the plan's clock (T). */
 export const exposureAt = monotone([
-  [S.A, 1],
-  [S.B, 1.1],
-  [1.35, 1.24],
-  [1.96, 0],
-  [2.04, 0],
-  [S.C, 1],
-  [3.32, 1],
-  [3.98, 0],
-  [4.28, 0],
-  [5.4, 0.55],
-  [S.D, 0.55],
-  [S.E, 0.74],
-  [8, 0.79],
-  [S.F, 0.84],
-  [9.02, 0.88],
-  [10.95, 0.96],
-  [11.14, 0.93],
-  [11.4, 0.91],
-  [S.G, 0.9],
+  [T.A, 1],
+  [T.B, 1.1],
+  [1.6, 1.14],
+  [T.B1, 1.08],
+  [3.1, 1.02],
+  [T.B2, 0.86],
+  [4.55, 0.6],
+  [4.96, 0],
+  [5.04, 0],
+  [5.4, 0.4],
+  [T.C, 1],
+  [6.32, 1],
+  [6.98, 0],
+  [7.28, 0],
+  [8.4, 0.55],
+  [T.D, 0.55],
+  [T.E, 0.74],
+  [11, 0.79],
+  [T.F, 0.84],
+  [12.02, 0.88],
+  [13.95, 0.96],
+  [14.14, 0.93],
+  [14.4, 0.91],
+  [T.G, 0.9],
 ]);
 
 /**

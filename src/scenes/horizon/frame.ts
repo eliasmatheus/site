@@ -4,8 +4,9 @@
  * there, the passage's first stops (src/scenes/passage): past the line, the dive and the dark.
  * Pure functions, no DOM. Only the scene loads this module.
  */
-import { flowAt, exposureAt, horizonS } from '../passage/timing';
-import { holeFraming, HOLE_UNTIL, isTall } from '../passage/pose';
+import { flowAt, exposureAt, horizonT, legacy } from '../passage/timing';
+import { holeFraming, isTall, LAST_RAY } from '../passage/pose';
+import { T } from '../passage/stops';
 import {
   ARRIVE_END,
   atQ,
@@ -123,8 +124,10 @@ export interface HorizonFrame extends Framing {
   calm: number;
   /** A still sky, 1 at the end of the departure. */
   still: number;
-  /** The passage's second (src/scenes/passage/timing.ts), -1 before its first stop (A). */
+  /** The passage's second on the older clock (src/scenes/passage/timing.ts), -1 before A. */
   s: number;
+  /** The same moment on the plan's clock (T, with B1 and B2), -1 before A. */
+  t: number;
 }
 
 // The Off-axis view; then down over the disk, skimming it ever faster along the orbit (yaw is
@@ -198,10 +201,14 @@ export const smooth = (a: number, b: number, v: number): number => {
 export function horizonFrame(p: number, aspect: number, offset = 0): HorizonFrame {
   // The black hole's own timeline ends at the orbit: past it, the passage's clock runs.
   const q = Math.min(qAt(p), ORBIT_Q);
-  const s = horizonS(p, offset);
+  // The passage on the plan's clock (t) and on the older one (s) its later curves use.
+  const t = horizonT(p, offset);
+  const s = t < 0 ? -1 : legacy(t);
   // Linear: the way down is three gestures, and the engine's glide eases each one.
   const orbit = clamp((q - ARRIVE_END) / (ORBIT_Q - ARRIVE_END), 0, 1);
-  const pass = s >= 0 ? holeFraming(Math.min(s, HOLE_UNTIL), aspect) : null;
+  const pass = t >= 0 ? holeFraming(Math.min(t, LAST_RAY), aspect) : null;
+  // Past B the fall's framing is already the screen's: no adjustment on top.
+  const screen = t > T.B;
   const at = (key: keyof Framing): number => {
     if (pass) return pass[key];
     // The lens as before (#135) down to the orbit, eased into A's responsive lens (62° wide,
@@ -227,15 +234,15 @@ export function horizonFrame(p: number, aspect: number, offset = 0): HorizonFram
   // reach the passage's flow at A, so the stop and the pilot after it start from the same.
   const toA = smooth(atQ(DESCENT_Q[1] ?? ORBIT_Q), atQ(ORBIT_Q), p);
   const flow =
-    s >= 0 ? flowAt(s) / 7.5 : mix(smooth(ARRIVE_END, DIVE_RUSH, q), flowAt(0) / 7.5, toA);
+    t >= 0 ? flowAt(t) / 7.5 : mix(smooth(ARRIVE_END, DIVE_RUSH, q), flowAt(0) / 7.5, toA);
   return {
-    dist: (far || at('dist')) * (isTall(aspect) ? 1.2 : 1),
+    dist: (far || at('dist')) * (isTall(aspect) && !screen ? 1.2 : 1),
     tilt: at('tilt'),
     yaw: at('yaw'),
     roll: at('roll'),
-    sx: at('sx') * narrow,
+    sx: at('sx') * (screen ? 1 : narrow),
     // Upright, the hole sits lower so the orbit's view of it is not cut off at the top.
-    sy: at('sy') * (aspect < 0.8 ? 0.6 : 1),
+    sy: at('sy') * (aspect < 0.8 && !screen ? 0.6 : 1),
     fov: at('fov'),
     warp: p < SKY_SWAP ? 1 : 0,
     // It shows as the tunnel opens onto the still sky (keyframe 10), full by the calm's end,
@@ -247,7 +254,7 @@ export function horizonFrame(p: number, aspect: number, offset = 0): HorizonFram
     rush: flow,
     // Lit from the first paint (a rim against the Sun), the exposure opening with the first move.
     dawn: 0.68 + 0.32 * smooth(0, DAWN_END, p),
-    gain: s >= 0 ? exposureAt(s) : gainAt(p),
+    gain: t >= 0 ? exposureAt(t) : gainAt(p),
     // No fade in: the planet comes into view because we fly towards it.
     planet: 1 - smooth(PLANET_END - 0.01, PLANET_END + 0.01, p),
     // The film's frame holds for a moment once it is up, then the slow pan.
@@ -269,6 +276,7 @@ export function horizonFrame(p: number, aspect: number, offset = 0): HorizonFram
     calm: smooth(TUNNEL_END, CALM_END, p),
     still: smooth(CALM_END, STILL_AT, p),
     s,
+    t,
   };
 }
 
@@ -298,16 +306,16 @@ export const BEAT_RANGES: readonly (readonly [number, number])[] = [
 ];
 
 /**
- * The passage's lines in its seconds (stops.ts): the point of no return on A, gone by 0.25 s;
- * past the line on B, in on the way there and gone by 1.18 s; "Eject" on the window's arc,
- * 2.65 s to 3.32 s. Each is an opacity, tied to the clock, not a toggle.
+ * The passage's lines on the plan's clock (T, stops.ts): the point of no return on A, gone by
+ * 0.25 s; past the line on B, in on the way there and gone by 1.18 s; "Eject" on the window's
+ * arc, 5.65 s to 6.32 s. Each is an opacity, tied to the clock, not a toggle.
  */
-export function passageLines(s: number): [noReturn: number, pastLine: number, eject: number] {
-  if (s < 0) return [1, 0, 0];
+export function passageLines(t: number): [noReturn: number, pastLine: number, eject: number] {
+  if (t < 0) return [1, 0, 0];
   return [
-    1 - smooth(0.05, 0.25, s),
-    smooth(0.45, 0.8, s) * (1 - smooth(1.0, 1.18, s)),
-    smooth(2.62, 2.72, s) * (1 - smooth(3.22, 3.32, s)),
+    1 - smooth(0.05, 0.25, t),
+    smooth(0.45, 0.8, t) * (1 - smooth(1.0, 1.18, t)),
+    smooth(5.62, 5.72, t) * (1 - smooth(6.22, 6.32, t)),
   ];
 }
 

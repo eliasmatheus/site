@@ -35,12 +35,21 @@ import {
   TITLE_LEAVES,
 } from './frame';
 import { softwareGl } from '../software-gl';
-import { cabinAt, holeFraming, HOLE_UNTIL, isTall, sprayAt, tesseractPose } from '../passage/pose';
+import {
+  cabinAt,
+  holeFraming,
+  HOLE_UNTIL,
+  isTall,
+  LAST_RAY,
+  shadowCover,
+  sprayAt,
+  tesseractPose,
+} from '../passage/pose';
 import { drawCabin } from '../passage/cabin';
 import { createSpray } from '../passage/spray';
-import { chaseExposure, DARK, flowAt, SWAP_DOWN, SWAP_UP } from '../passage/timing';
+import { chaseExposure, DARK, flowAt, planT, SWAP_DOWN, SWAP_UP } from '../passage/timing';
 import { adopt, park, worldModule } from '../passage/session';
-import { S } from '../passage/stops';
+import { T } from '../passage/stops';
 import { createStills } from '../the-fall/stills';
 import type { Frame, World } from '../the-fall/world';
 import { onboardLayer } from './onboard';
@@ -651,7 +660,7 @@ const horizonScene: SceneController = ({ el, mode }) => {
   };
   /** No GPU, or no WebGL at all: the passage's stills stand in (public/images/passage/). */
   const passageStills = (): boolean => failed || softwareGl();
-  const LETTERS = ['a', 'b', 'c', 'd', 'e'] as const;
+  const LETTERS = ['a', 'b', 'b1', 'b2', 'c', 'd', 'e'] as const;
   const pictures = passageViews
     ? createStills(
         passageViews,
@@ -665,7 +674,7 @@ const horizonScene: SceneController = ({ el, mode }) => {
     const on = s >= 0 && passageStills();
     el.toggleAttribute('data-passage-still', on);
     if (!on || !pictures) return;
-    const at = [S.A, S.B, S.C, S.D, S.E];
+    const at = [T.A, T.B, T.B1, T.B2, T.C, T.D, T.E];
     let best = 0;
     at.forEach((t, i) => {
       if (Math.abs(t - s) < Math.abs((at[best] ?? 0) - s)) best = i;
@@ -766,7 +775,7 @@ const horizonScene: SceneController = ({ el, mode }) => {
    * Called by the loop too, so a swap after the scroll has stopped still updates them.
    */
   function passageCopy(sec: number): void {
-    const shownAt = tess ? (holding ? holding.s : -2) : sec;
+    const shownAt = tess ? (holding ? planT(holding.s) : -2) : sec;
     const [noReturn, pastLine, ejectAlpha] =
       shownAt === -2 ? ([0, 0, 0] as const) : passageLines(shownAt);
     if (sec >= 0 || shownAt >= 0) {
@@ -827,7 +836,7 @@ const horizonScene: SceneController = ({ el, mode }) => {
     // line, a little at the fastest of the dive.
     if (!reduce && f.turbulence > 0.3 && Math.random() < dt * 2.5) burst = 1;
     burst = Math.max(0, burst - dt * 4);
-    const v = f.s >= 0 ? flowAt(f.s) : 0;
+    const v = f.t >= 0 ? flowAt(f.t) : 0;
     const dive = f.s > 0.8 && f.s < 3.4 ? Math.max(0, v - 7) * 1.2 : 0;
     const quake = reduce ? 0 : f.turbulence * 9 + dive;
     /** The picture grows just enough to hide its edge as it shakes, with the shake itself. */
@@ -865,7 +874,7 @@ const horizonScene: SceneController = ({ el, mode }) => {
         now,
         pose: tesseractPose(f.s, aspect),
         gain: shownGain,
-        flow: flowAt(f.s) / 10,
+        flow: flowAt(f.t) / 10,
         lens: 0,
       };
       world.draw(worldLast);
@@ -906,7 +915,7 @@ const horizonScene: SceneController = ({ el, mode }) => {
       }
     }
     drawFx(f, w, h, lay, now, dt);
-    passageCopy(f.s);
+    passageCopy(f.t);
   };
 
   /** Into the tesseract (going down) or back to the ray marcher (going up), in the dark. */
@@ -993,9 +1002,11 @@ const horizonScene: SceneController = ({ el, mode }) => {
           lastHoleGain = shownGain;
         }
         const fov =
-          2 * Math.atan(holeFraming(Math.min(hs, HOLE_UNTIL), w / Math.max(1, h)).fov / 2);
-        spray.draw(fx, w, h, sprayAt(hs), hg, tess ? 0 : flowAt(hs) / 10, fov, tess ? 0 : dt);
-        drawCabin(fx, w, h, cabinAt(hs, hg), tall);
+          2 * Math.atan(holeFraming(Math.min(planT(hs), LAST_RAY), w / Math.max(1, h)).fov / 2);
+        const ht = planT(hs);
+        spray.draw(fx, w, h, sprayAt(hs), hg, tess ? 0 : flowAt(ht) / 10, fov, tess ? 0 : dt);
+        // The window's reflection dims as the shadow takes the light out of the view.
+        drawCabin(fx, w, h, cabinAt(hs, hg, shadowCover(ht)), tall);
       }
       return;
     }
@@ -1231,7 +1242,7 @@ const horizonScene: SceneController = ({ el, mode }) => {
       const f = horizonFrame(p, size.w / Math.max(1, size.h), offset);
       // The passage's lines ride its clock: the point of no return leaves by 0.25 s, the line
       // past it shows on the way to B and leaves by 1.18 s, "Eject" from 2.65 s to 3.32 s.
-      passageCopy(f.s);
+      passageCopy(f.t);
       // From the dark before D on the layer is see-through, whether or not this scene drew the
       // tesseract: at the seam The fall may be the one drawing it (a link straight to it).
       el.toggleAttribute('data-tesseract', tess || f.s >= SWAP_DOWN);

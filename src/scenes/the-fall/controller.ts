@@ -26,7 +26,7 @@ import type { Frame, World } from './world';
 import { adopt, park, worldModule } from '../passage/session';
 import { chaseExposure, exposureAt, fallS, flowAt } from '../passage/timing';
 import { smooth, tesseractPose } from '../passage/pose';
-import { S } from '../passage/stops';
+import { S, SHIFT } from '../passage/stops';
 
 const SIGNS = ['scroll', 'pointerdown', 'pointermove', 'wheel', 'touchstart', 'keydown'] as const;
 
@@ -127,7 +127,7 @@ const theFallScene: SceneController = ({ el, mode }) => {
     const sec = fallS(p, offset);
     const w = canvas?.clientWidth ?? 1;
     const h = canvas?.clientHeight ?? 1;
-    const target = sec < S.G ? exposureAt(sec) : exposureAt(S.G);
+    const target = exposureAt(Math.min(sec, S.G) + SHIFT);
     const jump = still || Math.abs(sec - lastS) > 1.2;
     shownGain = chaseExposure(shownGain, target, dt, jump, sec < lastS);
     lastS = sec;
@@ -143,7 +143,7 @@ const theFallScene: SceneController = ({ el, mode }) => {
             now,
             pose: tesseractPose(sec, w / Math.max(1, h)),
             gain: shownGain,
-            flow: flowAt(sec) / 10,
+            flow: flowAt(sec + SHIFT) / 10,
             lens: 0,
           }
         : {

@@ -5,7 +5,8 @@
  */
 export type Key = readonly [x: number, y: number];
 
-export function monotone(keys: readonly Key[]): (x: number) => number {
+/** `flat`: the curve starts and ends at rest (a zero slope at its first and last key). */
+export function monotone(keys: readonly Key[], flat = false): (x: number) => number {
   const n = keys.length;
   const xs = keys.map((k) => k[0]);
   const ys = keys.map((k) => k[1]);
@@ -17,8 +18,8 @@ export function monotone(keys: readonly Key[]): (x: number) => number {
     d.push(h > 0 ? ((ys[i + 1] ?? 0) - (ys[i] ?? 0)) / h : 0);
   }
   const m: number[] = new Array<number>(n).fill(0);
-  m[0] = d[0] ?? 0;
-  m[n - 1] = d[n - 2] ?? 0;
+  m[0] = flat ? 0 : (d[0] ?? 0);
+  m[n - 1] = flat ? 0 : (d[n - 2] ?? 0);
   for (let i = 1; i < n - 1; i++) {
     const a = d[i - 1] ?? 0;
     const b = d[i] ?? 0;

@@ -11,7 +11,7 @@
  * The black hole part keeps its own timeline (`q`, 0.2 to 1) and is mapped onto the progress
  * after the departure, so its beats and framings did not have to change.
  */
-import { pilotMs, S } from '../passage/stops';
+import { pilotMs, T } from '../passage/stops';
 
 /** Out of the cabin, facing the wormhole. */
 export const PLANET_END = 0.25;
@@ -55,13 +55,21 @@ export const atQ = (q: number): number =>
 
 /**
  * The passage (src/scenes/passage/stops.ts): from the orbit over the disk (A, keyframe 12),
- * one gesture past the line (B, 13), the spray of the ejection (C, 14), the sphere and its slit
- * (D, 15) and the fall onto the tesseract (E, 15b), the scene's last stop. The flight from E is
- * the seam into The fall: both scenes draw the same picture there.
+ * one gesture past the line (B, 13), two more into the hole's shadow (B1, B2), the spray of
+ * the ejection (C, 14), the sphere and its slit (D, 15) and the fall onto the tesseract (E,
+ * 15b), the scene's last stop. B to C is split in three equal steps of progress. The flight
+ * from E is the seam into The fall: both scenes draw the same picture there.
  */
-export const PASSAGE_AT: readonly number[] = [0, 1, 2, 3, 4].map(
-  (k) => atQ(ORBIT_Q) + ((1 - atQ(ORBIT_Q)) * k) / 4,
-);
+const step = (k: number): number => atQ(ORBIT_Q) + ((1 - atQ(ORBIT_Q)) * k) / 4;
+export const PASSAGE_AT: readonly number[] = [
+  step(0),
+  step(1),
+  step(1 + 1 / 3),
+  step(1 + 2 / 3),
+  step(2),
+  step(3),
+  step(4),
+];
 
 /**
  * The scene's stops, one gesture each (src/engine/pacing.ts). Through the departure: the first
@@ -105,24 +113,29 @@ export const HORIZON_STOPS: readonly number[] = [
  */
 export const HORIZON_AUTOPILOT = { from: MOUTH_AT, to: CALM_END, ms: 5000 } as const;
 
-const pilot = (a: number, b: number) =>
+const pilot = (a: number, b: number, back = false) =>
   ({
     from: PASSAGE_AT[a] ?? 1,
     to: PASSAGE_AT[b] ?? 1,
     ms: pilotMs(PASSAGE_S[a] ?? 0, PASSAGE_S[b] ?? 0),
+    ...(back ? { back } : {}),
   }) as const;
 
-/** The passage's stops in the plan's seconds, A to E. */
-export const PASSAGE_S: readonly number[] = [S.A, S.B, S.C, S.D, S.E];
+/** The passage's stops on the plan's clock (T), A to E. */
+export const PASSAGE_S: readonly number[] = [T.A, T.B, T.B1, T.B2, T.C, T.D, T.E];
 
 /**
- * Past the line there is only forward: B to C (the dive and the ejection), C to D (the dark
- * and the sphere) and D to E (onto the tesseract) each play by themselves, one gesture each.
- * A step up rewinds to where the pilot set off; Work, an anchor, Home or End let go at once.
+ * Past the line there is only forward: B to B1 (1.4 s), B1 to B2 (1.6 s) and B2 to C (2 s)
+ * into the hole and out in the spray, C to D (the dark and the sphere, 2.5 s) and D to E (onto
+ * the tesseract, 2 s) each play by themselves, one gesture each. A step up rewinds to where
+ * the pilot set off; Work, an anchor, Home or End let go at once.
  */
 export const HORIZON_AUTOPILOTS = [
   HORIZON_AUTOPILOT,
-  pilot(1, 2),
-  pilot(2, 3),
-  pilot(3, 4),
+  // The fall into the hole goes back up the same curve, at its own pace.
+  pilot(1, 2, true),
+  pilot(2, 3, true),
+  pilot(3, 4, true),
+  pilot(4, 5),
+  pilot(5, 6),
 ] as const;

@@ -66,6 +66,11 @@ export interface Autopilot {
   to: number;
   /** How long it plays (ms). */
   ms: number;
+  /**
+   * Going back up through it takes its own pace too, from where the page is to `from`,
+   * instead of one beat (the fall into the hole, review of #137). Off by default.
+   */
+  back?: boolean;
 }
 
 export interface TimelineConfig {
@@ -260,6 +265,7 @@ export function autopilotSpans(tl: Timeline): AutopilotSpan[] {
       from: ((tl.first[j] ?? 0) + s.stops.indexOf(a.from)) * tl.config.step,
       to: ((tl.first[j] ?? 0) + s.stops.indexOf(a.to)) * tl.config.step,
       ms: a.ms,
+      ...(a.back ? { back: true } : {}),
     })),
   );
 }
