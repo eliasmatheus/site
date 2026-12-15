@@ -53,6 +53,17 @@ import { T } from '../passage/stops';
 import { createStills } from '../the-fall/stills';
 import type { Frame, World } from '../the-fall/world';
 import { onboardLayer } from './onboard';
+import {
+  hullShot,
+  hullShows,
+  onHull,
+  passAt,
+  passCover,
+  passInShip,
+  toShip,
+  toWorld,
+} from './hull';
+import { createHullRenderer } from './hull-gl';
 import { createFlare } from './flare';
 import {
   departureFragment,
@@ -74,8 +85,6 @@ import {
   CUT_AT,
   dot,
   lowSun,
-  HULL,
-  LIMB,
   CABIN,
   FLAT,
   FLY_OUT,
@@ -174,7 +183,19 @@ function saturnView(
   let wantFov: number;
   let roll: number;
   let gain = saturnGain(p);
-  if (!flying) {
+  if (onHull(p)) {
+    // On the ring (hull.ts): the sky turns with the camera riding the ship.
+    const shot = hullShot(p, aspect);
+    const fw = toWorld(shot.frame, shot.fw);
+    const rt = toWorld(shot.frame, shot.rt);
+    const b0 = basis(fw, 0);
+    pos = saturnPose(p, aspect).pos;
+    want = fw;
+    roll = Math.atan2(dot(rt, b0.up), dot(rt, b0.rt));
+    wantFov = shot.fov;
+    // The planet and its rings far behind the hull: a faint band, exposed for the lit metal.
+    gain = [0.3 * shot.gain, 0.45 * shot.gain, 1];
+  } else if (!flying) {
     const key = saturnPose(p, aspect);
     pos = key.pos;
     want = fwOf(key.yaw, key.pitch);
@@ -219,10 +240,10 @@ function saturnView(
   const sunY = dot(sun, up) / Math.max(depth, 1e-3) / fov;
   const inFrame =
     depth > 0.05 && Math.abs(sunX) < aspect / 2 + 0.05 && Math.abs(sunY) < 0.55 ? seen : 0;
-  const exposure = Math.max(
-    0.025,
-    Math.min(1, Math.max(0, 1 - (looming - 0.05) * 3.2)) * (1 - 0.95 * inFrame),
-  );
+  // Exposed for the lit hull, only the brightest stars register between the spokes.
+  const exposure =
+    Math.max(0.025, Math.min(1, Math.max(0, 1 - (looming - 0.05) * 3.2)) * (1 - 0.95 * inFrame)) *
+    (onHull(p) ? 0.25 : 1);
   return {
     exposure,
     detail: Math.min(1, Math.max(0, (4.6 - dist) / 1.5)),
@@ -436,6 +457,8 @@ function buildRenderer(
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
   // The real sky (the catalogue loads on its own; procedural stars stand in until then).
   const starfield = createStarfield(gl, '/data/bright-stars.bin');
+  // The hull close-up's mesh (hull.ts), built with the rest so no gesture waits on it.
+  const hull = createHullRenderer(gl, derivatives);
   /** The catalogue in a cube map, for the bent skies; baked once, the first frame it can be. */
   let sky: WebGLTexture | null = null;
   let skyTried = false;
@@ -447,6 +470,7 @@ function buildRenderer(
     height: () => canvas.height,
     dispose() {
       layers.dispose();
+      hull?.dispose();
       painted = false;
       if (sky) gl.deleteTexture(sky);
       sky = null;
@@ -565,6 +589,25 @@ function buildRenderer(
           h,
         );
       }
+      const p = f.flight * PLANET_END;
+      if (hull && program === departure && hullShows(p)) {
+        const aspect = css.w / Math.max(1, css.h);
+        const shot = hullShot(p, aspect);
+        // On the ship, the lens is the sky's (with the pointer's small turn); a module passing
+        // before or after only needs its own camera.
+        if (onHull(p)) {
+          shot.fw = toShip(shot.frame, sv.fw);
+          shot.rt = toShip(shot.frame, sv.rt);
+          shot.up = toShip(shot.frame, sv.up);
+        }
+        const pass = passAt(p, aspect);
+        hull.draw({
+          shot,
+          aspect,
+          ship: onHull(p),
+          pass: pass && passInShip(pass, shot),
+        });
+      }
       return true;
     },
   };
@@ -611,7 +654,7 @@ const horizonScene: SceneController = ({ el, mode }) => {
   let held = 0;
   /** The progress the last frame drew, and how fast it moves (progress per second). */
   let drawn = 0;
-  /** The hull and the bridge, painted once per progress and size (onboard.ts). */
+  /** The bridge, painted once per progress and size (onboard.ts). */
   const onboard = onboardLayer();
   let speed = 0;
   let beat = 0;
@@ -1048,10 +1091,10 @@ const horizonScene: SceneController = ({ el, mode }) => {
    */
   function drawTraveller(f: HorizonFrame, w: number, h: number, lay: Layout, now: number): void {
     if (!fx) return;
-    if (drawn >= HULL && drawn < LIMB)
-      return onboard.draw(fx, w, h, 'hull', (drawn - HULL) / (LIMB - HULL));
+    // On the ring, the ship is the picture (hull.ts): no ship far off.
+    if (onHull(drawn)) return;
     if (drawn >= CABIN && drawn < PLANET_END)
-      return onboard.draw(fx, w, h, 'bridge', 1 - smooth(0.233, PLANET_END, drawn));
+      return onboard.draw(fx, w, h, 1 - smooth(0.233, PLANET_END, drawn));
     onboard.release();
     // The ship sinks out of the bottom over the plunge's first gesture of progress, at the
     // scroll's own pace (the bars go with it, see onProgress).
@@ -1063,8 +1106,11 @@ const horizonScene: SceneController = ({ el, mode }) => {
     if (!s) return;
     const x = w / 2 + s.x * h;
     const y = h / 2 - s.y * h;
+    // A module passing the lens hides it, like the sky behind it.
+    const seen = 1 - passCover(drawn, w / Math.max(1, h), s.x, s.y, s.r * 2);
+    if (seen <= 0.01) return;
     fx.save();
-    fx.globalAlpha = alpha;
+    fx.globalAlpha = alpha * seen;
     drawShip(
       fx,
       x,
