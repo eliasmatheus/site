@@ -139,49 +139,51 @@ export function createLedge(feet: THREE.Vector3, lightFrom: THREE.Vector3, grass
   if (grassOn) growGrass();
 
   // Boulders (Poly Haven, CC0; decimated, small textures), sunk deep: only their backs show
-  // through the earth and grass.
-  void new GLTFLoader().loadAsync('/models/start/rocks.glb').then((gltf) => {
-    const get = (name: string): THREE.Object3D => {
-      const o = gltf.scene.getObjectByName(name);
-      if (!o) throw new Error(`rocks.glb: no ${name}`);
-      o.removeFromParent();
-      o.position.set(0, 0, 0);
-      return o;
-    };
-    const a = get('namaqualand_boulder_02');
-    const b = get('rock_boulder_dry');
-    const r = get('namaqualand_rocks_01');
-    // [model, x, z (behind him), width, how much shows above the ground, turn]
-    const rocks: [THREE.Object3D, number, number, number, number, number][] = [
-      // (none right of him, past the lip of the painted grass: it would stand on nothing)
-      [a, -1.9, 2.0, 1.3, 0.22, 3.1],
-      [r, -0.4, 1.4, 1.6, 0.1, 0.4],
-      [b, 3.4, 2.7, 1.5, 0.28, 0.9],
-      [a, -3.8, 2.6, 1.6, 0.25, 2.4],
-    ];
-    for (const [src, x, z, w, show, turn] of rocks) {
-      const rock = src.clone();
-      rock.rotation.y = turn;
-      rock.updateMatrixWorld(true);
-      const box = new THREE.Box3().setFromObject(rock);
-      rock.scale.setScalar(w / Math.max(box.max.x - box.min.x, box.max.z - box.min.z));
-      rock.updateMatrixWorld(true);
-      box.setFromObject(rock);
-      const at = toWorld(x, ground(x, z) + show, z);
-      rock.position.set(
-        at.x - (box.min.x + box.max.x) / 2,
-        at.y - box.max.y,
-        at.z - (box.min.z + box.max.z) / 2,
-      );
-      rock.traverse((o) => {
-        if (!(o instanceof THREE.Mesh)) return;
-        const mat = (o.material as THREE.MeshStandardMaterial).clone();
-        mat.color.setRGB(0.22, 0.22, 0.21);
-        o.material = mat;
-      });
-      scene.add(rock);
-    }
-  });
+  // through the earth and grass. Not on the short ground without grass (the Start's plateau):
+  // they would all lie past its lip, out of sight, and the file is not fetched.
+  if (grassOn)
+    void new GLTFLoader().loadAsync('/models/start/rocks.glb').then((gltf) => {
+      const get = (name: string): THREE.Object3D => {
+        const o = gltf.scene.getObjectByName(name);
+        if (!o) throw new Error(`rocks.glb: no ${name}`);
+        o.removeFromParent();
+        o.position.set(0, 0, 0);
+        return o;
+      };
+      const a = get('namaqualand_boulder_02');
+      const b = get('rock_boulder_dry');
+      const r = get('namaqualand_rocks_01');
+      // [model, x, z (behind him), width, how much shows above the ground, turn]
+      const rocks: [THREE.Object3D, number, number, number, number, number][] = [
+        // (none right of him, past the lip of the painted grass: it would stand on nothing)
+        [a, -1.9, 2.0, 1.3, 0.22, 3.1],
+        [r, -0.4, 1.4, 1.6, 0.1, 0.4],
+        [b, 3.4, 2.7, 1.5, 0.28, 0.9],
+        [a, -3.8, 2.6, 1.6, 0.25, 2.4],
+      ];
+      for (const [src, x, z, w, show, turn] of rocks) {
+        const rock = src.clone();
+        rock.rotation.y = turn;
+        rock.updateMatrixWorld(true);
+        const box = new THREE.Box3().setFromObject(rock);
+        rock.scale.setScalar(w / Math.max(box.max.x - box.min.x, box.max.z - box.min.z));
+        rock.updateMatrixWorld(true);
+        box.setFromObject(rock);
+        const at = toWorld(x, ground(x, z) + show, z);
+        rock.position.set(
+          at.x - (box.min.x + box.max.x) / 2,
+          at.y - box.max.y,
+          at.z - (box.min.z + box.max.z) / 2,
+        );
+        rock.traverse((o) => {
+          if (!(o instanceof THREE.Mesh)) return;
+          const mat = (o.material as THREE.MeshStandardMaterial).clone();
+          mat.color.setRGB(0.22, 0.22, 0.21);
+          o.material = mat;
+        });
+        scene.add(rock);
+      }
+    });
 
   let faded = 1;
   return {
