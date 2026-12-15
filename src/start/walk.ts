@@ -1,39 +1,30 @@
 /**
- * The traveller's walk to the lip of the plateau (the Start's first step, 0 to A in stops.ts),
- * as a pose for each point of it, 0 to 1. Pure, no three.js: src/start/main.ts applies it.
- * Past the lip he walks on down the path, in the front pass (launch.ts).
+ * The character picked (Elias, 15/12/2026): from the select screen he turns to his left and
+ * walks out of the frame, a short beat that says the game is starting, then the picture cuts to
+ * the launch (launch.ts). The Start's first step, 0 to BASE in stops.ts, as a pose for each
+ * point of it, 0 to 1. Pure, no three.js: src/start/main.ts applies it.
  *
- * His forward is +z: a turn of `ry` radians faces him along (sin ry, cos ry). He turns the way a
- * body turns (Astra, 15/12/2026): he looks at the base first, his shoulders follow 120 ms later,
- * he shifts his weight and takes two short pivot steps, each with one foot planted on the ground
- * while the other swings round (main.ts solves his hips and legs for those feet). The turn takes
- * 1.2 s; then he walks 1.9 m straight ahead in 2 s, easing in and out. The same progress on the
- * way up plays it back.
+ * His forward is +z: a turn of `ry` radians faces him along (sin ry, cos ry). The camera looks
+ * down -z, so the screen's left is -x. He turns the way a body turns: he looks first, his
+ * shoulders follow, his weight shifts and he takes two short pivot steps, one foot planted each
+ * time (main.ts solves his hips and legs for those feet). Then he walks on to the left, his
+ * walking clip sampled by the distance, so his feet never slide. The same progress on the way up
+ * plays it back: he walks back in and turns to face us.
  */
 
-import { EDGE } from './stops';
+import { BASE } from './stops';
 
-/** The painting's frame (px) and the hero camera's lens. */
-const IW = 1672;
-const IH = 941;
-const FOV = Math.PI / 6;
-/** The launch tower's x in the painting (px). It is far off: he heads along the camera's ray. */
-const TOWER_X = 1168;
-
-/** His heading to the tower (radians, as a turn about y). */
-export const TOWER = Math.atan2((2 * TOWER_X) / IW - 1, -1 / (Math.tan(FOV / 2) * (IW / IH)));
-/** The step's length (s): the turn, then the walk (its autopilot, stops.ts, is the sum). */
-export const TURN_S = 1.2;
-export const STRIDE_S = 2;
-const ALL_S = TURN_S + STRIDE_S;
-/** Share of the walk's time spent turning. */
-export const WALK_TURN = TURN_S / ALL_S;
-/** How far he walks (m): to just short of the ledge's lip, about 2.9 m off (ledge.ts). */
-export const WALK_M = 1.9;
-/** How long he takes to get going and to come to a stop (s). */
-const RAMP_S = 0.3;
+/** His heading out of the frame: the screen's left. */
+export const HEADING = -Math.PI / 2;
+/** The step's clock (s): the turn, the cut to the launch, the whole step (its autopilot). */
+export const TURN_S = 0.4;
+export const CUT_S = 1.7;
+export const ALL_S = 1.95;
+/** His walking speed (m/s) and how long he takes to get to it (s). */
+const SPEED = 2.7;
+const RAMP_S = 0.15;
 /** How high a swinging foot is lifted (m). */
-const LIFT_M = 0.07;
+const LIFT_M = 0.06;
 
 const clamp01 = (x: number): number => Math.min(1, Math.max(0, x));
 const smoothIn = (a: number, b: number, x: number): number => {
@@ -50,22 +41,6 @@ export const stepTime = (f: number): number => {
   const k = clamp01(f);
   return 0.5 - Math.sin(Math.asin(1 - 2 * k) / 3);
 };
-
-/**
- * Distance covered (0 to 1 of the whole) after `t` of `total` seconds, at a constant speed
- * between a ramp up and a ramp down of `ramp` seconds each; and the speed against the top one.
- */
-export function rampedRun(t: number, total: number, ramp: number): { at: number; speed: number } {
-  const r = Math.min(ramp, total / 2);
-  const top = 1 / (total - r);
-  const x = Math.min(total, Math.max(0, t));
-  if (x < r) return { at: (top * x * x) / (2 * r), speed: x / r };
-  if (x > total - r) {
-    const left = total - x;
-    return { at: 1 - (top * left * left) / (2 * r), speed: left / r };
-  }
-  return { at: top * (x - r / 2), speed: 1 };
-}
 
 /** Where his feet stand in his own frame (m, x to his left, z ahead), on his spot. */
 export interface Stance {
@@ -90,7 +65,7 @@ export interface WalkPose {
   dz: number;
   /** Distance walked (m), for the clip's time. */
   dist: number;
-  /** How far he has turned to the tower, 0 to 1. */
+  /** How far he has turned, 0 to 1. */
   turned: number;
   /** Weight of the walking clip over the idle one, 0 to 1. */
   stride: number;
@@ -105,8 +80,8 @@ export interface WalkPose {
 
 /** Each pivot step's span of the turn (s) and the share of the turn it takes. */
 const STEPS = [
-  { from: 0.22, to: 0.66, share: 0.55 },
-  { from: 0.7, to: 1.14, share: 1 },
+  { from: 0.06, to: 0.24, share: 0.55 },
+  { from: 0.25, to: 0.43, share: 1 },
 ] as const;
 
 const rot = (ry: number, p: readonly [number, number]): [number, number] => [
@@ -116,7 +91,7 @@ const rot = (ry: number, p: readonly [number, number]): [number, number] => [
 
 /** His pose at `p` (0 on his spot, 1 at the lip), standing turned `rest` radians at first. */
 export function walkPose(p: number, rest: number, stance: Stance = STANCE): WalkPose {
-  const turnBy = Math.atan2(Math.sin(TOWER - rest), Math.cos(TOWER - rest));
+  const turnBy = Math.atan2(Math.sin(HEADING - rest), Math.cos(HEADING - rest));
   const t = stepTime(p) * ALL_S;
   // The foot on the outside of the turn holds first; the inner one opens the way.
   const firstHold: 'left' | 'right' = turnBy > 0 ? 'right' : 'left';
@@ -169,16 +144,16 @@ export function walkPose(p: number, rest: number, stance: Stance = STANCE): Walk
     }
   });
 
-  // Then the walk, straight ahead, getting going and coming to a stop.
-  const run = rampedRun(t - TURN_S, STRIDE_S, RAMP_S);
-  const dist = t > TURN_S ? WALK_M * run.at : 0;
-  const walking = t > TURN_S ? run.speed : 0;
+  // Then the walk to the left, getting going and on out of the frame.
+  const x = Math.max(0, t - TURN_S);
+  const dist = x < RAMP_S ? (SPEED * x * x) / (2 * RAMP_S) : SPEED * (x - RAMP_S / 2);
+  const walking = Math.min(1, x / RAMP_S);
   // His legs leave the planted feet to the clip as he gets going.
   const hold = 1 - smoothIn(TURN_S, TURN_S + RAMP_S, t);
 
   // His weight goes over the foot that holds before each step, and back between them.
   const lean = (from: number, to: number): number =>
-    smoothIn(from - 0.16, from, t) * (1 - smoothIn(to - 0.1, to + 0.06, t));
+    smoothIn(from - 0.06, from, t) * (1 - smoothIn(to - 0.04, to + 0.03, t));
   const side = (k: 'left' | 'right'): number => (k === 'left' ? 1 : -1);
   const first = STEPS[0];
   const second = STEPS[1];
@@ -187,29 +162,29 @@ export function walkPose(p: number, rest: number, stance: Stance = STANCE): Walk
 
   return {
     ry,
-    dx: d[0] + Math.sin(TOWER) * dist,
-    dz: d[1] + Math.cos(TOWER) * dist,
+    dx: d[0] + Math.sin(HEADING) * dist,
+    dz: d[1] + Math.cos(HEADING) * dist,
     dist,
     turned: Math.min(1, Math.abs((ry - rest) / (turnBy || 1))),
     stride: walking,
-    look: smoothIn(0, 0.62, t),
-    chest: smoothIn(0.12, 0.74, t),
+    look: smoothIn(0, 0.22, t),
+    chest: smoothIn(0.045, 0.28, t),
     weight,
     feet: { ...feet, hold: p > 0 ? hold : 0 },
   };
 }
 
-/** How long his whole walk takes when he catches up with the scroll (ms): the autopilot's. */
-export const CATCH_UP_MS = 3200;
+/** How long the step takes when he catches up with the scroll (ms): the autopilot's. */
+export const CATCH_UP_MS = ALL_S * 1000;
 
 /**
  * Where the scene is shown after `ms` more of catching up, from `shown` towards the scroll's
  * `target` (both the scene's progress): his walk at the autopilot's pace, never past the
- * scroll. Past the lip nothing more is played late: he is where the scroll is.
+ * scroll. Past the base nothing more is played late: the picture is where the scroll is.
  */
 export function catchUp(shown: number, target: number, ms: number): number {
-  const next = shown + (Math.max(0, ms) / CATCH_UP_MS) * EDGE;
-  return next >= EDGE ? target : Math.min(target, next);
+  const next = shown + (Math.max(0, ms) / CATCH_UP_MS) * BASE;
+  return next >= BASE ? target : Math.min(target, next);
 }
 
 /**
