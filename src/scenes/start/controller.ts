@@ -33,7 +33,109 @@ const SETTLE = 1200;
 /** How long he stands at a stop, A to D, before the way on shows (ms). */
 const NEXT_AFTER = 600;
 
+/**
+ * What the scene adds once its code is here, not in the landing's HTML and CSS (the landing
+ * carries nothing more for it, docs/arquitetura.md, performance):
+ * - The plate (Start.astro) gets the painting's foreground, still, over the traveller: the tree,
+ *   the grass and the rocks, where the painting draws them, so nothing pops in when it takes
+ *   over (on a phone under the night that its top dissolves into).
+ * - The way on, once he stops at A to D (data-next, after 600 ms at rest there): a thin arrow and
+ *   a word at the bottom centre, above the safe area, shown in 200 ms. The next gesture takes it
+ *   away; coming back to a stop, it comes back. No button: the scroll is the way.
+ */
+const LATE_CSS = `
+.screen[data-scene='start'] > .plate {
+  background:
+    url('/models/start/painting/fg.webp') center / calc(max(100cqw, 100cqh * 1672 / 941) * 1.03) auto no-repeat,
+    url('/models/start/painting/traveller.webp') center / calc(max(100cqw, 100cqh * 1672 / 941) * 1.03) auto no-repeat,
+    url('/models/start/painting/bg.webp') center / calc(max(100cqw, 100cqh * 1672 / 941) * 1.03) auto no-repeat;
+}
+@media (max-aspect-ratio: 4/5) {
+  .screen[data-scene='start'] > .plate {
+    background:
+      url('/models/start/painting/traveller.webp') calc(-2cqw - 330 * 60cqh / 941) 100% / auto 60cqh no-repeat,
+      linear-gradient(rgb(2 3 9), rgb(18 20 43) 40cqh, rgb(18 20 43 / 0) 55cqh),
+      url('/models/start/painting/fg.webp') calc(-2cqw - 330 * 60cqh / 941) 100% / auto 60cqh no-repeat,
+      url('/models/start/painting/bg.webp') calc(84cqw - 1170 * 60cqh / 941) 100% / auto 60cqh no-repeat;
+  }
+}
+.start-next {
+  position: absolute;
+  left: 50%;
+  bottom: calc(max(14px, env(safe-area-inset-bottom)) + 22px);
+  margin: 0;
+  display: grid;
+  justify-items: center;
+  gap: 0.45rem;
+  transform: translateX(-50%);
+  font-family: 'Cinzel Variable', Georgia, serif;
+  font-size: 0.74rem;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: rgb(244 236 222 / 0.9);
+  text-shadow: 0 1px 12px rgb(0 0 0 / 0.85);
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.2s ease, visibility 0s linear 0.2s;
+  pointer-events: none;
+}
+.screen[data-next] > .start-next {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 0.2s ease;
+}
+.start-next .arrow {
+  position: relative;
+  width: 1px;
+  height: 22px;
+  background: linear-gradient(rgb(240 210 150 / 0), rgb(240 210 150));
+}
+.start-next .arrow::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: 7px;
+  height: 7px;
+  border-right: 1px solid rgb(240 210 150);
+  border-bottom: 1px solid rgb(240 210 150);
+  transform: translate(-50%, 0) rotate(45deg);
+}
+.start-next .touch { display: none; }
+@media (hover: none) and (pointer: coarse) {
+  .start-next .wheel { display: none; }
+  .start-next .touch { display: inline; }
+}
+`;
+
+/** The scene's late style and its way on, added once. */
+function addLate(el: HTMLElement): void {
+  if (!document.getElementById('start-late')) {
+    const style = document.createElement('style');
+    style.id = 'start-late';
+    style.textContent = LATE_CSS;
+    document.head.append(style);
+  }
+  if (el.querySelector('.start-next')) return;
+  const next = document.createElement('p');
+  next.className = 'start-next';
+  next.setAttribute('aria-hidden', 'true');
+  for (const [cls, text] of [
+    ['arrow', ''],
+    ['wheel', 'Scroll to continue'],
+    ['touch', 'Swipe up to continue'],
+  ] as const) {
+    const span = document.createElement('span');
+    span.className = cls;
+    span.textContent = text;
+    next.append(span);
+  }
+  el.append(next);
+}
+
 const startScene: SceneController = ({ el }) => {
+  addLate(el);
   const canvas = el.querySelector<HTMLCanvasElement>('[data-painted]');
   const slot = canvas ? createGlSlot(canvas) : null;
   let screen: StartScreen | null = null;
@@ -86,7 +188,7 @@ const startScene: SceneController = ({ el }) => {
   let raf = 0;
   let handoff = 0;
   /**
-   * The way on (Start.astro, .next): after he has stood still at A, B, C or D for a moment, as
+   * The way on (LATE_CSS, .start-next): after he has stood still at A, B, C or D for a moment, as
    * shown, a word at the bottom says the next gesture goes on. Any gesture takes it away.
    */
   let nextTimer = 0;
