@@ -180,3 +180,19 @@ Direção em `reference/handoff/2026-12-15-start-igloo/` (`YSURIA.md`, "Revisão
 - **Landing.** Build de produção, cache frio, cinco pares alternados de Lighthouse mobile em `/`, main `ec248cf` contra esta branch: score 100 e 100, LCP 906 e 908 ms (medianas), CLS 0 e 0, TBT 0 e 0, 142.130 e 141.314 B, 9 e 9 requisições, as mesmas URLs.
 
 O que difere da direção: o enquadramento do celular continua o de antes (pintura em 60% da altura, capacete perto da metade da tela), porque aumentar o viajante alongaria a saída; o desktop também mantém a posição atual, como o Astra pediu para testar primeiro. A base da costa depois do corte é a do lançamento (torres vermelhas e brancas, bandeira), não a da pintura da seleção.
+
+### Conformidade da #140, rodada 1 (15/12/2026, Gemini no lugar do Astra)
+
+Relatório em `reference/journal/capturas/2026-12-15/start-noite/gemini/REVISAO.md`; gravações novas em `start-noite/r2/`.
+
+- **B1, contraste no celular.** A sombra atrás do texto ficava atrás do canvas (o `::before` com `z-index: -1` caía no contexto do palco); agora `.who` tem `isolation: isolate`. No celular a pintura ocupa 90% da altura (`ph`), com o viajante cortado na mochila (`hx` −12%) e a base a 92% da largura (`bx`): o capacete fica perto de 35% da altura. Atrás do texto, o chão escurece em toda a largura até o fim da tela. Pior pixel atrás de cada linha: de 8,7:1 a 12,5:1 no celular (com WebGL e na placa sem GPU), de 7,2:1 a 13:1 no desktop e em 960 × 900.
+- **B2, o texto na saída.** Some em um décimo do passo (0,31 s), dentro do pivô de 0,4 s; os links saem junto (`data-walked` a partir de 0,1).
+- **D1, a base no visor.** O ponto quente embaixo no vidro é o reflexo da luz de rebote. Ela e o reflexo da pintura no visor (35%, só no vidro) seguem a direção da cabeça: o ponto anda quando ele vira e apaga quando ele olha para a esquerda. O brilho por shader da rodada anterior saiu (quase não aparecia).
+- **D2.** "Scroll to continue" tem uma sombra local: 5,3:1 sobre a espuma no desktop, 12:1 no celular.
+- **D3.** Uma pintura noturna não passa mais pela transição antiga do poente para o índigo: o céu petróleo continua atrás da costa depois do corte. Os stills foram refeitos; a compensação da brasa nos de decolagem (19 px no largo, 10 no alto) está agora no `start-stills.mjs`.
+- **D4.** Os pretos do viajante sobem para o petróleo da noite (`front.ts`), não para o malva do poente.
+- **D5.** Nome menor (até 3 rem) e mais à esquerda (3vw). Em 960 × 900 ele ainda passa sobre a perna, sobre a sombra.
+- **O1 a O3.** `rocks.glb` não é mais baixado no chão curto; o fundo residual e as variáveis de dourado saíram.
+- **Landing:** cinco pares alternados contra a main, medianas iguais (score 100, LCP 905 ms, CLS 0,0072, TBT 0), 141.314 contra 142.130 B, as mesmas 9 requisições.
+
+A placa de espera (`traveller.webp`) ainda tem os pretos do render do Astra; a diferença para o 3D aparece só na troca.
