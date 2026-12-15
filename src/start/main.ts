@@ -12,11 +12,19 @@ import * as THREE from 'three';
 import { createSky, equatorialToLocal, framedSky } from '../lab/earth/sky';
 import { createSkyLife } from '../lab/earth/skylife';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { HANDOFF_MS, walkPose } from './walk';
+import { HANDOFF_MS, HEADING, STANCE, walkPose, type Stance, type WalkPose } from './walk';
 import { createLedge } from './ledge';
 import { FRONT, HERO_EXT } from './front';
-import { launchFrame, shotFor, type DriveAt, type LaunchFrame, type Screen } from './launch';
-import { BOARD, EDGE, LIFT } from './stops';
+import {
+  holdFor,
+  launchFrame,
+  shotFor,
+  type DriveAt,
+  type LaunchFrame,
+  type Screen,
+} from './launch';
+import { createCoast3D, loadVolume } from './coast3d';
+import { BASE, LIFT, START_AUTOPILOT } from './stops';
 
 /** The painting's size, in its own pixels. */
 const IW = 1672;
@@ -164,6 +172,9 @@ uniform vec4 uLand;   // offset x, offset y, scale, depth (device px, y down)
 uniform vec2 uPar;    // parallax, device px at depth 1
 uniform float uTime, uPx, uTopFade;
 uniform vec4 uLights[${lights}];
+// Behind the coast (launch.ts): its land above the coast's horizon (px, y down) gives way to its
+// own sky, and the dusk dims to the night (1 the dusk, 0 the night).
+uniform float uSkyOnly, uDusk, uHorizonY;
 const vec2 IMG = vec2(${IW}.0, ${IH}.0);
 
 float h1(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -245,21 +256,45 @@ void main() {
     col = mix(col, sea, m.g);
   }
 
+  // Behind the base its land, above the coast's horizon, gives way to its own sky (its land,
+  // and its sea with the Sun's path on it: whatever lies below its own horizon): the row just
+  // over its horizon, sharp where it meets the clouds and more and more blurred down to the
+  // coast's horizon. Below that line the coast covers it.
+  float junction = uLand.y + 400.0 * uLand.z;
+  float lead = max(0.0, uHorizonY - junction);
+  float below = max(m.b, smoothstep(396.0, 410.0, pc.y)) * step(screen.y, uHorizonY);
+  float ext = uSkyOnly * below;
+  if (ext > 0.001) {
+    float t = clamp((screen.y - junction) / max(lead, 1.0), 0.0, 1.0);
+    float lod = 0.5 + 6.5 * t;
+    // Across the Sun's part, blurred, what lies on either side: a band, not a pillar of light.
+    float sunL = 477.0;
+    float sunR = 997.0;
+    float inSun = smoothstep(sunL - 60.0, sunL, pc.x) * (1.0 - smoothstep(sunR, sunR + 60.0, pc.x));
+    float across = clamp((pc.x - sunL) / (sunR - sunL), 0.0, 1.0);
+    float px = clamp(pc.x, 1.0, IMG.x - 1.0);
+    vec3 row = textureLod(uBg, tex(vec2(px, 398.0)), lod).rgb;
+    vec3 sides = mix(textureLod(uBg, tex(vec2(sunL, 398.0)), lod).rgb, textureLod(uBg, tex(vec2(sunR, 398.0)), lod).rgb, across);
+    vec3 skyRow = mix(row, sides, inSun * smoothstep(0.0, 0.3, t));
+    col = mix(col, skyRow, ext);
+  }
   // A tall screen: the painting's top dissolves into a night that goes on above it.
   float night = uTopFade * smoothstep(uTopFade * 240.0, 0.0, plateImg.y);
   vec3 nightCol = mix(vec3(0.07, 0.08, 0.17), vec3(0.008, 0.012, 0.035),
     smoothstep(0.0, 1.0, -plateImg.y / (IMG.y * 0.7)));
   col = mix(col, nightCol, night);
-  float starMask = max(m.r, night);
+  float starMask = max(max(m.r, night), (1.0 - uDusk) * (1.0 - m.b * (1.0 - ext)));
 
   // Mist breathing in the valley, drifting slowly to the left.
   float valley = smoothstep(560.0, 640.0, plateImg.y) * smoothstep(800.0, 690.0, plateImg.y) * m.b;
   float mist = fb(plateImg * vec2(0.006, 0.02) + vec2(uTime * 0.025, 0.0));
-  col = mix(col, vec3(0.78, 0.7, 0.72), valley * smoothstep(0.45, 0.85, mist) * 0.28);
+  // (none of it, nor the glints and the lights below, where its land gave way to its sky)
+  float keep = 1.0 - ext;
+  col = mix(col, vec3(0.78, 0.7, 0.72), valley * smoothstep(0.45, 0.85, mist) * 0.28 * keep);
 
   // The sea glints.
   float glint = smoothstep(0.93, 1.0, n2(plateImg * vec2(0.22, 1.1) + vec2(uTime * 0.5, uTime * 0.12)));
-  col += max(m.g, seaA) * glint * vec3(1.0, 0.85, 0.65) * 0.8;
+  col += max(m.g, seaA) * glint * vec3(1.0, 0.85, 0.65) * 0.8 * keep;
 
   // The base's lights: red beacons on the towers blink, the lamps glow.
   for (int i = 0; i < ${lights}; i++) {
@@ -267,8 +302,19 @@ void main() {
     float d = length(landImg - L.xy) / L.w;
     float on = L.z < 0.0 ? 0.55 : (sin(uTime * 2.4 + L.z * 6.283) > 0.2 ? 1.0 : 0.08);
     vec3 c = L.z < 0.0 ? vec3(1.0, 0.78, 0.45) : vec3(1.0, 0.22, 0.12);
-    col += c * on * (exp(-d * d * 0.35) * 0.9 + exp(-d * 0.35) * 0.12);
+    col += c * on * (exp(-d * d * 0.35) * 0.9 + exp(-d * 0.35) * 0.12) * keep;
   }
+
+  // The Sun sets for good: as the dusk goes out its column of glow takes the sky beside it.
+  float sunGone = (1.0 - uDusk) * (1.0 - m.b) * exp(-pow((pc.x - 737.0) / 85.0, 2.0)) * smoothstep(180.0, 360.0, pc.y);
+  if (sunGone > 0.001) {
+    vec3 beside = texture2D(uBg, tex(clamp(pc + vec2(230.0, 0.0), vec2(1.0), IMG - 1.0))).rgb;
+    col = mix(col, beside, sunGone);
+  }
+
+  // From the dusk to the night: the sunset's clouds lose their light, the blue deepens.
+  float lumD = dot(col, vec3(0.299, 0.587, 0.114));
+  col = mix(vec3(0.012, 0.022, 0.06) + lumD * vec3(0.2, 0.28, 0.52), col, uDusk);
 
   // The real sky: stars, meteors and satellites, where the painted sky is dark.
   vec3 stars = texture2D(uStars, gl_FragCoord.xy / uRes).rgb;
@@ -276,10 +322,28 @@ void main() {
   float tw = 0.65 + 0.7 * n2(gl_FragCoord.xy * 0.35 + vec2(uTime * 2.3, uTime * 1.7));
   col += pow(clamp(stars, 0.0, 1.0), vec3(1.0 / 2.2)) * starMask * tw;
 
-  // Finish: a soft vignette and a fine grain.
+  // The vignette, the grain and the colour are the finish's, once, over everything (FINISH).
+  gl_FragColor = vec4(col, 1.0);
+}`;
+
+/**
+ * The finish, once, after everything is composed (Astra, 15/12/2026): one colour correction (the
+ * coast warmed towards the dusk at B), a soft vignette and one fine grain.
+ */
+const FINISH = `
+precision highp float;
+uniform sampler2D uTex;
+uniform vec2 uRes;
+uniform float uTime, uDip;
+float h1(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+void main() {
+  vec3 col = texture2D(uTex, gl_FragCoord.xy / uRes).rgb;
+  float l = dot(col, vec3(0.299, 0.587, 0.114));
   vec2 c = gl_FragCoord.xy / uRes - 0.5;
   col *= mix(1.0, 0.7, smoothstep(0.3, 0.85, length(c * vec2(uRes.x / uRes.y, 1.0)) / max(uRes.x / uRes.y, 1.0) * 1.3));
   col += (h1(gl_FragCoord.xy + fract(uTime * 7.0)) - 0.5) * 0.03;
+  // The dip to black at the cut to the launch.
+  col *= 1.0 - uDip;
   gl_FragColor = vec4(col, 1.0);
 }`;
 
@@ -301,6 +365,11 @@ export interface StartScreen {
    * picture holds the last one it can draw.
    */
   at(p: number, out: number): void;
+  /**
+   * The picture shows the progress last set: not held back for want of layers, nor still playing
+   * on towards it after they came (`onArrive` in mountStart says when it gets there).
+   */
+  arrived(): boolean;
 }
 
 /**
@@ -313,11 +382,12 @@ export function mountStart(
   drive: DriveAt,
   onFirstFrame?: () => void,
   onSlow?: () => void,
+  onArrive?: () => void,
 ): StartScreen | null {
   const canvas = root.querySelector<HTMLCanvasElement>('[data-painted]');
   if (!canvas) return null;
   try {
-    return start(root, canvas, drive, onFirstFrame, onSlow);
+    return start(root, canvas, drive, onFirstFrame, onSlow, onArrive);
   } catch {
     canvas.remove();
     return null;
@@ -330,6 +400,7 @@ function start(
   drive: DriveAt,
   onFirstFrame?: () => void,
   onSlow?: () => void,
+  onArrive?: () => void,
 ): StartScreen {
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
   // Every listener goes with the screen when it is torn down.
@@ -362,7 +433,13 @@ function start(
   const skyCamera = new THREE.PerspectiveCamera(50, 1, 0.5, 9000);
   skyCamera.position.set(0, 0, 0);
   skyCamera.lookAt(new THREE.Vector3(0, Math.tan(0.35), -1));
+  /** Its heading at the first frame: the lens tilting down to the coast turns it from there. */
+  const skyRest = skyCamera.quaternion.clone();
+  const skyTurn = new THREE.Quaternion();
+  const skyEuler = new THREE.Euler(0, 0, 0, 'YXZ');
   const skyTarget = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });
+  /** The plateau, the coast and the front, composed here; then the finish puts it on screen. */
+  const composed = new THREE.WebGLRenderTarget(1, 1);
 
   // Turn the real Milky Way onto the painted one: its core up and right of centre, the band
   // climbing to the upper right.
@@ -384,10 +461,49 @@ function start(
 
   const hero3D = createHero3D(renderer);
 
-  const loader = new THREE.TextureLoader();
+  /**
+   * An image into `t`, tried again twice when the network drops it (a reset connection, a
+   * flaky mobile link): before, one failed request left the scene on its waiting plate for
+   * good. Past that the stills take over (onSlow), as without WebGL.
+   */
+  const images = new THREE.ImageLoader();
+  /**
+   * The stills took over for good (a layer that never came, or too slow a machine): from then on
+   * this mount draws nothing and never marks the scene caught again, or it would hide the stills
+   * while the canvas stays hidden under data-still, a black screen.
+   */
+  let gaveUp = false;
+  const handOver = (): void => {
+    if (gaveUp || disposed) return;
+    gaveUp = true;
+    cancelAnimationFrame(raf);
+    raf = 0;
+    onSlow?.();
+  };
+  const giveUp = (): void => {
+    handOver();
+  };
+  const loadInto = (t: THREE.Texture, url: string, done: () => void, tries = 3): void => {
+    images.load(
+      url,
+      (img) => {
+        if (disposed) return;
+        t.image = img;
+        t.needsUpdate = true;
+        done();
+      },
+      undefined,
+      () => {
+        if (disposed) return;
+        if (tries > 1) setTimeout(() => loadInto(t, url, done, tries - 1), 700);
+        else giveUp();
+      },
+    );
+  };
   let pending = (HERO_3D ? 5 : 4) + (P.sea ? 3 : 0);
   const load = (name: string, alpha: boolean, ext = 'webp'): THREE.Texture => {
-    const t = loader.load(`${P.dir}/${name}.${ext}`, () => {
+    const t = new THREE.Texture();
+    loadInto(t, `${P.dir}/${name}.${ext}`, () => {
       pending--;
     });
     t.colorSpace = THREE.NoColorSpace;
@@ -423,29 +539,12 @@ function start(
     uOnlyHero: { value: SILHOUETTE ? 1 : 0 },
     uHeroRes: { value: hero3D.size },
     uFeet: { value: new THREE.Vector2(P.heroX, IH) },
-    // The launch (src/start/front.ts), off until the visitor walks past the lip.
-    uCoast: { value: new THREE.Texture() },
-    uPath: { value: new THREE.Texture() },
-    uPad: { value: new THREE.Texture() },
-    uRocket: { value: new THREE.Texture() },
-    uLight: { value: new THREE.Texture() },
-    uSteamB: { value: new THREE.Texture() },
-    uSteamF: { value: new THREE.Texture() },
-    uCoastP: { value: new THREE.Vector4() },
-    uPathP: { value: new THREE.Vector4() },
-    uPadP: { value: new THREE.Vector4() },
-    uCoastSize: { value: new THREE.Vector2(1, 1) },
-    uPathSize: { value: new THREE.Vector2(1, 1) },
-    uWarm: { value: 0 },
-    uBush: { value: -1 },
+    // The path (src/start/front.ts), off until the visitor walks past the lip.
+    // The plateau behind the coast.
+    uSkyOnly: { value: 0 },
+    uDusk: { value: 1 },
+    uHorizonY: { value: 0 },
     uFgA: { value: 1 },
-    uFgShift: { value: new THREE.Vector2() },
-    uLaunchOn: { value: 0 },
-    uHeroT: { value: new THREE.Vector4() },
-    uHeroK: { value: new THREE.Vector2(1, 1) },
-    uRocketP: { value: new THREE.Vector4() },
-    uIgn: { value: new THREE.Vector4() },
-    uRefl: { value: new THREE.Vector2() },
   };
   const quad = new THREE.Mesh(
     new THREE.PlaneGeometry(2, 2),
@@ -478,12 +577,36 @@ function start(
   frontQuad.frustumCulled = false;
   const frontScene = new THREE.Scene();
   frontScene.add(frontQuad);
+  const finishU = {
+    uTex: { value: composed.texture },
+    uRes: uniforms.uRes,
+    uTime: uniforms.uTime,
+    uDip: { value: 0 },
+  };
+  const finishQuad = new THREE.Mesh(
+    new THREE.PlaneGeometry(2, 2),
+    new THREE.ShaderMaterial({
+      vertexShader: 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }',
+      fragmentShader: FINISH,
+      uniforms: finishU,
+      depthTest: false,
+      depthWrite: false,
+    }),
+  );
+  finishQuad.frustumCulled = false;
+  const finishScene = new THREE.Scene();
+  finishScene.add(finishQuad);
+  /** The coast and its launch, through the traveller's lens (src/start/coast3d.ts). */
+  const coast3d = createCoast3D();
 
-  // The launch's layers (Astra's, 14/12/2026): only the shape of screen at hand, and only once
-  // the visitor has walked to the lip; the path and the coast first, then the ignition.
+  // The launch's layers (Astra's, 14/12/2026 and 15/12/2026): only the shape of screen at hand,
+  // and only once the visitor has walked to the lip; the coast, the path, the pad and the rocket
+  // first, then the ignition (the light atlas and the steam's noise volume). One that fails to
+  // load hands the scene to the stills.
   const launch = { asked: false, shape: '', path: false, fire: false };
   const launchTex = (name: string, onLoad: () => void): THREE.Texture => {
-    const t = loader.load(`/models/start/launch/${name}.webp`, () => {
+    const t = new THREE.Texture();
+    loadInto(t, `/models/start/launch/${name}.webp`, () => {
       // Upload it now, while the picture still holds the last step it can draw.
       renderer.initTexture(t);
       onLoad();
@@ -491,11 +614,9 @@ function start(
     t.colorSpace = THREE.NoColorSpace;
     t.premultiplyAlpha = true;
     t.anisotropy = 4;
-    // The light atlas: soft gradients side by side, read without mips so no cell bleeds.
-    if (name === 'light') {
-      t.generateMipmaps = false;
-      t.minFilter = THREE.LinearFilter;
-    }
+    // The light atlas (the jet): soft gradients side by side, read eight texels inside its
+    // cell (coast3d.ts), so the first mips do not bleed and the jet does not alias.
+
     return t;
   };
   const askLaunch = (): void => {
@@ -504,32 +625,48 @@ function start(
     launch.asked = true;
     launch.shape = shape;
     launch.path = launch.fire = false;
-    const first = [`coast-${shape}`, `path-${shape}`, 'pad', 'rocket'];
+    const first = [`coast-${shape}`, 'pad', 'rocket'];
     let left = first.length;
-    const [coast, path, pad, rocket] = first.map((n) =>
+    const [coast, pad, rocket] = first.map((n) =>
       launchTex(n, () => {
-        if (--left > 0 || launch.shape !== shape) return;
-        uniforms.uCoast.value = coast as THREE.Texture;
-        uniforms.uPath.value = path as THREE.Texture;
-        uniforms.uPad.value = pad as THREE.Texture;
-        uniforms.uRocket.value = rocket as THREE.Texture;
+        if (--left > 0 || launch.shape !== shape || disposed) return;
+        const base = {
+          coast: coast as THREE.Texture,
+          pad: pad as THREE.Texture,
+          rocket: rocket as THREE.Texture,
+        };
+        coast3d.setTextures(base);
         launch.path = true;
         dirty = true;
         kick();
-        let more = 3;
-        const fire = ['light', 'steam-back', 'steam-front'].map((n) =>
-          launchTex(n, () => {
-            if (--more > 0 || launch.shape !== shape) return;
-            [uniforms.uLight.value, uniforms.uSteamB.value, uniforms.uSteamF.value] = fire as [
-              THREE.Texture,
-              THREE.Texture,
-              THREE.Texture,
-            ];
-            launch.fire = true;
-            dirty = true;
-            kick();
-          }),
-        );
+        let light: THREE.Texture | null = null;
+        let vapor: THREE.Data3DTexture | null = null;
+        const both = (): void => {
+          if (!light || !vapor || launch.shape !== shape || disposed) return;
+          coast3d.setTextures({ ...base, light, vapor });
+          launch.fire = true;
+          dirty = true;
+          kick();
+        };
+        const atlas = launchTex('light', () => {
+          light = atlas;
+          both();
+        });
+        const volume = (tries: number): void => {
+          loadVolume('/models/start/launch/vapor-32.webp').then(
+            (v) => {
+              if (disposed) return;
+              renderer.initTexture(v);
+              vapor = v;
+              both();
+            },
+            () => {
+              if (tries > 1) setTimeout(() => volume(tries - 1), 700);
+              else giveUp();
+            },
+          );
+        };
+        volume(3);
       }),
     );
   };
@@ -540,9 +677,18 @@ function start(
   let dirty = false;
   /** The last frame drew the step asked for, not a step it held for want of its layers. */
   let caught = false;
+  /**
+   * The progress the picture shows. A step whose layers are still loading holds where it can
+   * draw; once they come, it plays on from there at the step's own pace, never all at once.
+   */
+  let shownP = 0;
+  let lag = false;
+  let lastStep = 0;
+  /** The picture showed the progress last set, at the last frame. */
+  let arrivedAt = true;
   let tallShape = false;
   /** The screen as launch.ts reads it, in device px, set on each resize. */
-  const geom: Screen = { w: 1, h: 1, hero: { feet: [0, 0], h: 1 }, base: [0, 0], below: 0 };
+  const geom: Screen = { w: 1, h: 1, base: [0, 0], below: 0 };
   const landBase = new THREE.Vector4();
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 
@@ -555,6 +701,7 @@ function start(
     const W = w * pixelRatio;
     const H = h * pixelRatio;
     skyTarget.setSize(W, H);
+    composed.setSize(W, H);
     uniforms.uRes.value.set(W, H);
     skyCamera.aspect = w / h;
     skyCamera.updateProjectionMatrix();
@@ -587,9 +734,7 @@ function start(
     geom.h = H;
     geom.base = [l.x + P.baseX * l.z, l.y + BASE_Y * l.z];
     geom.below = l.y + IH * l.z - H;
-    const sh = shotFor(w / h);
-    uniforms.uCoastSize.value.set(sh.coast.w, sh.coast.h);
-    uniforms.uPathSize.value.set(sh.path.w, sh.path.h);
+    coast3d.setSize(W, H, tall);
     if (tall !== tallShape) {
       tallShape = tall;
       // Another shape of screen (a tablet turned): its own layers, once they are wanted.
@@ -728,7 +873,7 @@ function start(
       .add(still || reduced ? new THREE.Vector2() : drift)
       .multiplyScalar(reach * parallax * k * (reduced ? 0 : 1));
     uniforms.uTime.value = reduced ? 4 : t;
-    const f = compose();
+    const f = compose(now);
     skyLife.update(reduced ? 4 : t, skyCamera);
     sky.follow(skyCamera);
     if (HERO_3D) {
@@ -736,63 +881,118 @@ function start(
       hero3D.setSpin(turn.angle);
       hero3D.render(reduced ? 4 : t, eased, k);
     }
-    // The plateau, while any of it shows: once the coast covers it, only the front pass draws.
-    const plateau = !SILHOUETTE && !(uniforms.uLaunchOn.value > 0.5 && f.coast.a >= 0.999);
-    if (plateau) {
-      renderer.setRenderTarget(skyTarget);
-      renderer.setClearColor(0x000000, 1);
+    if (SILHOUETTE) {
+      // Only the traveller, on a clear canvas.
+      renderer.setRenderTarget(null);
+      renderer.setClearColor(0x000000, 0);
       renderer.clear();
-      renderer.render(skyScene, skyCamera);
+      renderer.autoClear = false;
+      renderer.render(frontScene, camera);
+      renderer.autoClear = true;
+      return;
+    }
+    // The plateau, always (its sky stays behind the coast until the flight out); then either him
+    // and the leaves or, after the cut, the launch through the traveller's lens; then the
+    // finish, once, over all of it.
+    renderer.setRenderTarget(skyTarget);
+    renderer.setClearColor(0x000000, 1);
+    renderer.clear();
+    renderer.render(skyScene, skyCamera);
+    renderer.setRenderTarget(composed);
+    renderer.render(scene, camera);
+    // After the cut the launch, before it him and the plateau's foreground: never both.
+    if (launchOn)
+      coast3d.draw(renderer, composed, f, shotFor(geom.w / geom.h), uniforms.uFlow.value);
+    else {
+      renderer.setRenderTarget(composed);
+      renderer.autoClear = false;
+      renderer.render(frontScene, camera);
+      renderer.autoClear = true;
     }
     renderer.setRenderTarget(null);
-    renderer.setClearColor(0x000000, SILHOUETTE ? 0 : 1);
-    if (plateau) renderer.render(scene, camera);
-    else renderer.clear();
-    renderer.autoClear = false;
-    renderer.render(frontScene, camera);
-    renderer.autoClear = true;
+    renderer.render(finishScene, camera);
+  };
+  /** Each step's pace when the picture plays on after waiting for its layers (per ms). */
+  const paceAt = (p: number): number => {
+    const step = START_AUTOPILOT.find((a) => p < a.to - 1e-6) ?? START_AUTOPILOT[1];
+    return (step.to - step.from) / step.ms;
   };
   /**
-   * The launch at the progress as set (launch.ts), into the uniforms. Until a step's layers are
-   * decoded the picture holds the last step it can draw (the lip, then boarding).
+   * The progress the picture shows, `now`: with the scroll when every layer is there; held on
+   * the last step it can draw while the next one's layers load, and then playing on from that
+   * point at the step's own pace (no catching up in one frame). More than a step behind, the
+   * stills cover it (data-caught off) and it goes straight to the scroll once it can.
    */
-  const compose = (): LaunchFrame => {
+  const showAt = (now: number, cap: number): number => {
+    const dt = lastStep ? Math.min(100, now - lastStep) : 0;
+    lastStep = now;
+    const tgt = Math.min(progress, cap);
+    if (progress <= shownP + 1e-6) {
+      shownP = progress;
+      lag = false;
+    } else if (lag) {
+      if (progress - shownP > BASE + 1e-6) {
+        shownP = tgt;
+        lag = progress > cap;
+      } else if (shownP < tgt) shownP = Math.min(tgt, shownP + dt * paceAt(shownP));
+      if (shownP >= progress - 1e-6) {
+        shownP = progress;
+        lag = false;
+      }
+    } else if (progress > cap) {
+      lag = drawn && caught && progress - cap <= BASE + 1e-6;
+      shownP = cap;
+    } else shownP = progress;
+    caught = progress - shownP <= (lag ? BASE + 1e-6 : 1e-6);
+    const there = !lag && Math.abs(shownP - progress) < 1e-6;
+    const came = there && !arrivedAt;
+    arrivedAt = there;
+    if (came) onArrive?.();
+    return shownP;
+  };
+  /** The launch is on the screen (past the cut), as last composed. */
+  let launchOn = false;
+  /**
+   * The picture at the progress as set (launch.ts), into the uniforms. Until a step's layers are
+   * decoded the picture holds the last point it can draw: him gone, just before the cut, then
+   * the base without its flame.
+   */
+  const compose = (now: number): LaunchFrame => {
     // With reduced motion the stills stand for each stop (Start.astro): no layers to fetch.
     if (progress > 0 && !SILHOUETTE && !reduced) askLaunch();
-    const cap = !launch.path ? EDGE : !launch.fire ? BOARD : LIFT;
-    caught = progress <= cap;
-    const p = Math.min(progress, cap);
+    const cap = !launch.path ? holdFor(shotFor(geom.w / geom.h)) : !launch.fire ? BASE : LIFT;
+    const p = showAt(now, cap);
     const out = p >= LIFT ? outward : 0;
-    const a = hero3D.anchor();
-    const fr = uniforms.uFront.value;
-    geom.hero = {
-      feet: [fr.x + a.feet[0] * fr.z, fr.y + a.feet[1] * fr.z],
-      h: Math.max(1, a.h * fr.z),
-    };
     const sh = shotFor(geom.w / geom.h);
     const f = launchFrame(p, out, geom, drive, sh);
-    hero3D.setLaunch(f.walk, f.further, f.stride, f.ledge);
-    const on = launch.path && p > EDGE ? 1 : 0;
-    uniforms.uLaunchOn.value = on;
+    hero3D.setLaunch(f.walk, f.ledge);
+    launchOn = launch.path && f.on;
+    const on = launchOn ? 1 : 0;
+    // Behind the base, the plateau's sky: its base on the coast's.
+    const k = on ? f.plate.k : 1;
+    const [bx, by] = geom.base;
+    const dx = on ? f.plate.dx : 0;
+    const dy = on ? f.plate.dy : 0;
     uniforms.uLand.value.set(
-      landBase.x + f.plate.dx,
-      landBase.y + f.plate.dy,
-      landBase.z,
+      landBase.x + dx + (bx - landBase.x) * (1 - k),
+      landBase.y + dy + (by - landBase.y) * (1 - k),
+      landBase.z * k,
       landBase.w,
     );
-    uniforms.uFgShift.value.set(f.plate.dx, f.plate.dy);
+    // The real stars are the same sky: turned and closed on with the painting.
+    const fSky = geom.h / 2 / Math.tan((25 * Math.PI) / 180);
+    skyEuler.set(Math.atan(dy / fSky), Math.atan(dx / fSky), 0);
+    skyCamera.quaternion.copy(skyRest).multiply(skyTurn.setFromEuler(skyEuler));
+    const fov = (2 * Math.atan(Math.tan((25 * Math.PI) / 180) / k) * 180) / Math.PI;
+    if (Math.abs(skyCamera.fov - fov) > 1e-4) {
+      skyCamera.fov = fov;
+      skyCamera.updateProjectionMatrix();
+    }
+    uniforms.uSkyOnly.value = on;
+    uniforms.uDusk.value = on ? f.dusk : 1;
+    uniforms.uHorizonY.value = f.horizon;
+    finishU.uDip.value = reduced ? 0 : f.dip;
     uniforms.uFgA.value = f.fg;
-    uniforms.uCoastP.value.set(f.coast.x, f.coast.y, f.coast.s, on * f.coast.a);
-    uniforms.uPathP.value.set(f.path.x, f.path.y, f.path.s, on * f.path.a);
-    uniforms.uPadP.value.set(f.pad.x, f.pad.y, f.pad.s, on * f.pad.a);
-    uniforms.uRocketP.value.set(f.rocket.x, f.rocket.engine, f.rocket.h, on * f.rocket.a);
-    const fire = launch.fire ? on : 0;
-    uniforms.uIgn.value.set(f.ignite * fire, f.steam * fire, f.reflect * fire, f.lift);
-    uniforms.uRefl.value.set(f.reflection.top, f.reflection.bottom);
-    uniforms.uWarm.value = f.warm;
-    uniforms.uBush.value = f.bush;
-    uniforms.uHeroT.value.set(geom.hero.feet[0], geom.hero.feet[1], f.hero.feet[0], f.hero.feet[1]);
-    uniforms.uHeroK.value.set(f.hero.k, f.hero.a);
     return f;
   };
   /**
@@ -807,6 +1007,7 @@ function start(
   };
   const frame = (): void => {
     raf = 0;
+    if (gaveUp) return;
     if (!visible || disposed) return;
     dirty = false;
     paint();
@@ -818,7 +1019,7 @@ function start(
       if (gaps.length === 15) {
         slow = (gaps.sort((x, y) => x - y)[7] ?? 0) > 120;
         // Too slow to draw the launch with the scroll: the stills take over (Start.astro).
-        if (slow && !still) onSlow?.();
+        if (slow && !still) handOver();
       }
     }
     prev = now;
@@ -830,15 +1031,20 @@ function start(
     }
     root.dataset['ready'] = '';
     // The picture shows the step asked for: the stills that stood in (Start.astro) give way.
+    if (gaveUp) return;
     root.toggleAttribute('data-caught', caught);
     if (settled() || slow) return;
     raf = requestAnimationFrame(frame);
   };
   if (HERO_3D)
-    hero3D.load(uniforms.uBg.value, () => {
-      pending--;
-      if (!still && location.pathname.startsWith('/lab')) clipBar(hero3D);
-    });
+    hero3D.load(
+      uniforms.uBg.value,
+      () => {
+        pending--;
+        if (!still && location.pathname.startsWith('/lab')) clipBar(hero3D);
+      },
+      giveUp,
+    );
   /**
    * Drawn cold, the first frame uploaded every texture and waited for every shader to link, in
    * one task: a stall of about 200 ms each time the coast came on screen (issue #114). Here
@@ -867,9 +1073,11 @@ function start(
   const warm = async (): Promise<void> => {
     const views: View[] = [
       [skyScene, skyCamera, skyTarget],
-      [scene, camera, null],
-      // The front pass (the launch's layers and him); its own layers wait for their step.
-      [frontScene, camera, null],
+      [scene, camera, composed],
+      // The front pass (the path and him) and the coast's; their own layers wait for their step.
+      [frontScene, camera, composed],
+      ...coast3d.scenes().map(([s, c]): View => [s, c, composed]),
+      [finishScene, camera, null],
       ...hero3D.views(),
     ];
     for (const t of texturesOf(views.map(([s]) => s))) {
@@ -935,9 +1143,14 @@ function start(
       if (drawn) paint();
       freeze(drawn);
       skyTarget.dispose();
+      composed.dispose();
+      coast3d.dispose();
       hero3D.target.dispose();
       renderer.dispose();
       renderer.forceContextLoss();
+    },
+    arrived() {
+      return arrivedAt && Math.abs(shownP - progress) < 1e-6;
     },
     at(p, out) {
       if (p !== progress || out !== outward) dirty = true;
@@ -958,7 +1171,8 @@ const nextTask = (): Promise<void> => new Promise((resolve) => setTimeout(resolv
 function texturesOf(scenes: THREE.Object3D[]): THREE.Texture[] {
   const found = new Set<THREE.Texture>();
   const add = (v: unknown): void => {
-    if (v instanceof THREE.Texture && !v.isRenderTargetTexture && v.image) found.add(v);
+    if (v instanceof THREE.Texture && !v.isRenderTargetTexture && v.image && v.version > 0)
+      found.add(v);
   };
   for (const s of scenes) {
     s.traverse((o) => {
@@ -993,17 +1207,8 @@ function createHero3D(renderer: THREE.WebGLRenderer) {
   let walkP = 0;
   let homeX = 0;
   let homeZ = 0;
-  /** Past the lip: metres walked on (his clip only), his clip's weight, the ledge's opacity. */
-  let further = 0;
-  let onward = 0;
+  /** The ledge's opacity (it goes with him at the cut). */
   let ledgeA = 1;
-  /** His hips' x in the model, the ground's height and his own (world units), once fitted. */
-  let hipX = 0;
-  let groundY = 0;
-  let tallM = 1.8;
-  /** Where he stands at the lip, in the painting's px (his feet, his height). */
-  const anchorAt = { feet: [P.heroX, 1190] as [number, number], h: 1005 };
-  const probe = new THREE.Vector3();
   /** The walk has taken over his clips (the idle ones wait until he is back on his spot). */
   let walkOn = false;
   scene.add(pivot);
@@ -1032,6 +1237,11 @@ function createHero3D(renderer: THREE.WebGLRenderer) {
   let headRest: THREE.Quaternion | null = null;
   let ground: ReturnType<typeof createLedge> | null = null;
   const look = new THREE.Quaternion();
+  /** His Mixamo bones by name (without the prefix), for the turn on his feet. */
+  const bones = new Map<string, THREE.Object3D>();
+  /** Where his feet stand in his own frame, measured on the model once it is fitted. */
+  let stance: Stance = STANCE;
+  const restPose = new Map<THREE.Object3D, [THREE.Vector3, THREE.Quaternion]>();
   /** The traveller turned by the visitor (radians), on top of his set turn. */
   let model3: THREE.Object3D | null = null;
   let spin = 0;
@@ -1120,138 +1330,133 @@ function createHero3D(renderer: THREE.WebGLRenderer) {
       size.set(Math.round(IW * k), Math.round(IH * HERO_EXT * k));
       target.setSize(size.x, size.y);
     },
-    load(plate: THREE.Texture, done: () => void): void {
-      new GLTFLoader().load(`/models/${MODEL}.glb`, (gltf) => {
-        const model = gltf.scene;
-        model.traverse((o) => {
-          if (o instanceof THREE.Mesh) {
-            o.frustumCulled = false;
-            o.castShadow = true;
-            o.receiveShadow = true;
-            // The helmet lamps are off: dusk, not a night walk.
-            const m = o.material as THREE.MeshStandardMaterial;
-            if (m.name.includes('lamps')) m.emissiveIntensity = 0.15;
-            if (/Suit|Shell|Harness|Rubber/.test(m.name)) worn(m);
-          }
-          // What turns towards the visitor: the head, or in the Mixamo suit (whose helmet is fixed to
-          // the torso, as a real one is) the upper chest.
-          if (o.name === 'head' || o.name === 'mixamorigSpine2') head = o;
-          if (o.name === 'hips' || o.name === 'mixamorigHips') hips = o;
-        });
-        if (head) headRest = (head as THREE.Object3D).quaternion.clone();
-        // The hand-rigged suits are 1 unit tall; the Mixamo one is already in metres.
-        model.scale.setScalar(MIXAMO ? 1 : 1.8);
-        model.rotation.y = num('ry', 0.85);
-        model3 = model;
-        pivot.add(model);
-        // Every clip ready to play; the one asked for (?clip=, any case) starts, or the first.
-        if (params.get('clip') !== 'rest' && gltf.animations.length) {
-          mixer = new THREE.AnimationMixer(model);
-          for (const c of gltf.animations) actions.set(c.name, mixer.clipAction(c));
-          const asked = (params.get('clip') ?? '').toLowerCase();
-          const first =
-            gltf.animations.find((a) => a.name.toLowerCase() === asked) ??
-            gltf.animations.find((a) => a.name === 'Breathing') ??
-            gltf.animations[0];
-          if (first) {
-            current = actions.get(first.name) ?? null;
-            current?.play();
-          }
-          mixer.setTime(0);
-        }
-        // Fit: the top of the helmet on the painted head, the feet below the frame.
-        model.updateMatrixWorld(true);
-        const box = new THREE.Box3().setFromObject(model);
-        const h = box.max.y - box.min.y;
-        const t = Math.tan((camera.fov * Math.PI) / 360);
-        const top = 1 - (2 * num('htop', P.heroTop)) / IH;
-        const feet = 1 - (2 * num('hfeet', 1190)) / IH;
-        const dt = h / (top - feet);
-        const d = dt / t;
-        const x = ((2 * num('hcx', P.heroX)) / IW - 1) * dt * camera.aspect;
-        // Centred on his hips: the bind pose's box (arms out in a T) is wider than he stands.
-        const cx = hips
-          ? (hips as THREE.Object3D).getWorldPosition(new THREE.Vector3()).x
-          : (box.min.x + box.max.x) / 2;
-        pivot.position.set(x - cx, feet * dt - box.min.y, -d);
-        homeX = pivot.position.x;
-        homeZ = pivot.position.z;
-        hipX = cx;
-        groundY = feet * dt;
-        tallM = h;
-        // Where he stands at the lip, his back to us: the painting's px (the extended frame's).
-        const end = walkPose(1, num('ry', 0.85));
-        const toImg = (y: number): [number, number] => {
-          probe.set(homeX + hipX + end.dx, y, homeZ + end.dz).project(camera);
-          return [((probe.x + 1) / 2) * IW, ((1 - probe.y) / 2) * IH * HERO_EXT];
-        };
-        const foot = toImg(groundY);
-        anchorAt.feet = foot;
-        anchorAt.h = foot[1] - (toImg(groundY + tallM)[1] ?? 0);
-        // Light from the painting's Sun: behind him, a little right, low; the fill from the
-        // camera's side, high on the left; a warm bounce from the rock under him.
-        const at = new THREE.Vector3(x, feet * dt + h * 0.6, -d);
-        sun.position.copy(at).add(new THREE.Vector3(num('sunx', 3), num('suny', 1.6), -10));
-        sun.target.position.copy(at);
-        fill.position.copy(at).add(new THREE.Vector3(-5, 4, 6));
-        fill.target.position.copy(at);
-        bounce.position.copy(at).add(new THREE.Vector3(1, -6, 3));
-        bounce.target.position.copy(at);
-        rim.position.copy(at).add(new THREE.Vector3(6, 2.5, -3));
-        rim.target.position.copy(at);
-        // The ground he stands on: a ledge that ends a few metres behind him.
-        ground = createLedge(
-          new THREE.Vector3(x, feet * dt, -d),
-          new THREE.Vector3(num('sunx', 3), num('suny', 1.6), -10),
-        );
-        // The painting as the world around him, for the visor and the sheen of the suit.
-        const withEnv = (): void => {
-          // Torn down in the meantime (the context went to another scene).
-          if (renderer.getContext().isContextLost()) return;
-          const img = plate.image as HTMLImageElement | undefined;
-          if (!img?.complete) {
-            setTimeout(withEnv, 50);
-            return;
-          }
-          const env = new THREE.Texture(img);
-          env.mapping = THREE.EquirectangularReflectionMapping;
-          env.colorSpace = THREE.SRGBColorSpace;
-          env.needsUpdate = true;
-          // Uploaded on its own, then filtered in the next task: together with the model's
-          // setup they made one long task (issue #114).
-          renderer.initTexture(env);
-          setTimeout(() => {
-            if (renderer.getContext().isContextLost()) return;
-            const pmrem = new THREE.PMREMGenerator(renderer);
-            scene.environment = pmrem.fromEquirectangular(env).texture;
-            // Filtered into the environment map: the plate-sized copy is no longer needed.
-            env.dispose();
-            if (ground) {
-              ground.scene.environment = scene.environment;
-              ground.scene.environmentIntensity = 0.12;
+    /** His model, tried again twice if the network drops it; `failed` past that. */
+    load(plate: THREE.Texture, done: () => void, failed?: () => void, tries = 3): void {
+      new GLTFLoader().load(
+        `/models/${MODEL}.glb`,
+        (gltf) => {
+          const model = gltf.scene;
+          model.traverse((o) => {
+            if (o instanceof THREE.Mesh) {
+              o.frustumCulled = false;
+              o.castShadow = true;
+              o.receiveShadow = true;
+              // The helmet lamps are off: dusk, not a night walk.
+              const m = o.material as THREE.MeshStandardMaterial;
+              if (m.name.includes('lamps')) m.emissiveIntensity = 0.15;
+              if (/Suit|Shell|Harness|Rubber/.test(m.name)) worn(m);
             }
-            scene.environmentIntensity = num('env', 0.25);
-            pmrem.dispose();
-            done();
+            // What turns towards the visitor: the head, or in the Mixamo suit (whose helmet is fixed to
+            // the torso, as a real one is) the upper chest.
+            if (o.name === 'head' || o.name === 'mixamorigSpine2') head = o;
+            if (o.name.startsWith('mixamorig')) bones.set(o.name.slice(9), o);
+            if (o.name === 'hips' || o.name === 'mixamorigHips') hips = o;
           });
-        };
-        setTimeout(withEnv);
-      });
+          if (head) headRest = (head as THREE.Object3D).quaternion.clone();
+          // The hand-rigged suits are 1 unit tall; the Mixamo one is already in metres.
+          model.scale.setScalar(MIXAMO ? 1 : 1.8);
+          model.rotation.y = num('ry', 0.85);
+          model3 = model;
+          pivot.add(model);
+          // Every clip ready to play; the one asked for (?clip=, any case) starts, or the first.
+          if (params.get('clip') !== 'rest' && gltf.animations.length) {
+            mixer = new THREE.AnimationMixer(model);
+            for (const c of gltf.animations) actions.set(c.name, mixer.clipAction(c));
+            const asked = (params.get('clip') ?? '').toLowerCase();
+            const first =
+              gltf.animations.find((a) => a.name.toLowerCase() === asked) ??
+              gltf.animations.find((a) => a.name === 'Breathing') ??
+              gltf.animations[0];
+            if (first) {
+              current = actions.get(first.name) ?? null;
+              current?.play();
+            }
+            mixer.setTime(0);
+          }
+          // Fit: the top of the helmet on the painted head, the feet below the frame.
+          model.updateMatrixWorld(true);
+          const box = new THREE.Box3().setFromObject(model);
+          const h = box.max.y - box.min.y;
+          const t = Math.tan((camera.fov * Math.PI) / 360);
+          const top = 1 - (2 * num('htop', P.heroTop)) / IH;
+          const feet = 1 - (2 * num('hfeet', 1190)) / IH;
+          const dt = h / (top - feet);
+          const d = dt / t;
+          const x = ((2 * num('hcx', P.heroX)) / IW - 1) * dt * camera.aspect;
+          // Centred on his hips: the bind pose's box (arms out in a T) is wider than he stands.
+          const cx = hips
+            ? (hips as THREE.Object3D).getWorldPosition(new THREE.Vector3()).x
+            : (box.min.x + box.max.x) / 2;
+          pivot.position.set(x - cx, feet * dt - box.min.y, -d);
+          homeX = pivot.position.x;
+          homeZ = pivot.position.z;
+          // Where he stands at the lip, his back to us: the painting's px (the extended frame's).
+          stance = measureStance(model, bones) ?? STANCE;
+          // Their pose as loaded: what the turn on his feet changes is set back each frame, so a
+          // bone no clip moves does not keep turning.
+          for (const b of bones.values())
+            restPose.set(b, [b.position.clone(), b.quaternion.clone()]);
+          // Light from the painting's Sun: behind him, a little right, low; the fill from the
+          // camera's side, high on the left; a warm bounce from the rock under him.
+          const at = new THREE.Vector3(x, feet * dt + h * 0.6, -d);
+          sun.position.copy(at).add(new THREE.Vector3(num('sunx', 3), num('suny', 1.6), -10));
+          sun.target.position.copy(at);
+          fill.position.copy(at).add(new THREE.Vector3(-5, 4, 6));
+          fill.target.position.copy(at);
+          bounce.position.copy(at).add(new THREE.Vector3(1, -6, 3));
+          bounce.target.position.copy(at);
+          rim.position.copy(at).add(new THREE.Vector3(6, 2.5, -3));
+          rim.target.position.copy(at);
+          // The ground he stands on: a ledge that ends a few metres behind him.
+          ground = createLedge(
+            new THREE.Vector3(x, feet * dt, -d),
+            new THREE.Vector3(num('sunx', 3), num('suny', 1.6), -10),
+          );
+          // The painting as the world around him, for the visor and the sheen of the suit.
+          const withEnv = (): void => {
+            // Torn down in the meantime (the context went to another scene).
+            if (renderer.getContext().isContextLost()) return;
+            const img = plate.image as HTMLImageElement | undefined;
+            if (!img?.complete) {
+              setTimeout(withEnv, 50);
+              return;
+            }
+            const env = new THREE.Texture(img);
+            env.mapping = THREE.EquirectangularReflectionMapping;
+            env.colorSpace = THREE.SRGBColorSpace;
+            env.needsUpdate = true;
+            // Uploaded on its own, then filtered in the next task: together with the model's
+            // setup they made one long task (issue #114).
+            renderer.initTexture(env);
+            setTimeout(() => {
+              if (renderer.getContext().isContextLost()) return;
+              const pmrem = new THREE.PMREMGenerator(renderer);
+              scene.environment = pmrem.fromEquirectangular(env).texture;
+              // Filtered into the environment map: the plate-sized copy is no longer needed.
+              env.dispose();
+              if (ground) {
+                ground.scene.environment = scene.environment;
+                ground.scene.environmentIntensity = 0.12;
+              }
+              scene.environmentIntensity = num('env', 0.25);
+              pmrem.dispose();
+              done();
+            });
+          };
+          setTimeout(withEnv);
+        },
+        undefined,
+        () => {
+          if (renderer.getContext().isContextLost()) return;
+          if (tries > 1) setTimeout(() => this.load(plate, done, failed, tries - 1), 700);
+          else failed?.();
+        },
+      );
     },
-    /**
-     * Where he is: his walk to the lip (0 to 1, walk.ts), then the metres he walks on down the
-     * path (only his clip: the front pass moves him), his clip's weight there, and how much of
-     * the ledge under him shows (launch.ts).
-     */
-    setLaunch(walk: number, more: number, stride: number, ledge: number): void {
+    /** Where he is on his way out of the frame (0 to 1, walk.ts), and the ledge under him. */
+    setLaunch(walk: number, ledge: number): void {
       walkP = Math.min(1, Math.max(0, walk));
-      further = more;
-      onward = stride;
       ledgeA = ledge;
-    },
-    /** Where he stands at the lip, in the painting's px: his feet and his height. */
-    anchor(): { feet: readonly [number, number]; h: number } {
-      return anchorAt;
     },
     get walking(): boolean {
       return walkP > 0;
@@ -1273,16 +1478,21 @@ function createHero3D(renderer: THREE.WebGLRenderer) {
     render(t: number, pointer: THREE.Vector2, calm = 1): void {
       /** How far he has turned to face the tower, 0 to 1. */
       let turned = 0;
+      let pose: WalkPose | null = null;
       if (model3) {
-        // He turns to face the tower, then walks straight ahead (src/start/walk.ts).
-        const pose = walkPose(walkP, num('ry', 0.85) + spin);
+        // He turns to face the tower on his feet, then walks straight ahead (src/start/walk.ts).
+        pose = walkPose(walkP, num('ry', 0.85) + spin, stance);
         turned = pose.turned;
         model3.rotation.y = pose.ry;
         pivot.position.x = homeX + pose.dx;
         pivot.position.z = homeZ + pose.dz;
-        stride(pose.dist + further, walkP > 0 ? Math.max(pose.stride, onward) : -1);
+        stride(pose.dist, walkP > 0 ? pose.stride : -1);
       }
       if (head && headRest) head.quaternion.copy(headRest);
+      for (const [b, [p, q]] of restPose) {
+        b.position.copy(p);
+        b.quaternion.copy(q);
+      }
       // A still frame is set by time; a live one runs, so clips can cross-fade.
       if (auto && mixer && t > until) {
         if (until === 0) until = t + 16 + Math.random() * 10;
@@ -1301,6 +1511,10 @@ function createHero3D(renderer: THREE.WebGLRenderer) {
         look.setFromEuler(euler.set(pointer.y * 0.12 * f, -pointer.x * 0.3 * f, 0));
         (head as THREE.Object3D).quaternion.multiply(look);
       }
+      // The turn on his feet: gaze and shoulders ahead of the hips, his weight over the foot
+      // that holds, his legs reaching for the planted feet.
+      if (model3 && pose && walkP > 0)
+        turnOnFeet(model3, bones, pose, num('ry', 0.85) + spin, homeX, homeZ);
       renderer.setRenderTarget(target);
       renderer.setClearColor(0x000000, 0);
       renderer.clear();
@@ -1314,6 +1528,154 @@ function createHero3D(renderer: THREE.WebGLRenderer) {
       }
     },
   };
+}
+
+const UP = new THREE.Vector3(0, 1, 0);
+const tmpQ = new THREE.Quaternion();
+const tmpQ2 = new THREE.Quaternion();
+const tmpV = new THREE.Vector3();
+
+/** Where his feet stand in his own frame (m, x to his left, z ahead), from the fitted model. */
+function measureStance(model: THREE.Object3D, bones: Map<string, THREE.Object3D>): Stance | null {
+  const l = bones.get('LeftFoot');
+  const r = bones.get('RightFoot');
+  if (!l || !r) return null;
+  model.updateMatrixWorld(true);
+  const at = (b: THREE.Object3D): [number, number] => {
+    const p = model.worldToLocal(b.getWorldPosition(new THREE.Vector3()));
+    const s = model.scale.x || 1;
+    return [p.x * s, p.z * s];
+  };
+  return { left: at(l), right: at(r) };
+}
+
+/** Turn a bone about the world's up by `angle` (radians), after what its clip set. */
+function yawBone(b: THREE.Object3D | undefined, angle: number): void {
+  if (!b || Math.abs(angle) < 1e-5) return;
+  b.getWorldQuaternion(tmpQ).invert();
+  tmpV.copy(UP).applyQuaternion(tmpQ);
+  b.quaternion.multiply(tmpQ2.setFromAxisAngle(tmpV, angle));
+  b.updateMatrixWorld(true);
+}
+
+/**
+ * Two-bone IK (hip, knee, ankle): the ankle reaches `target` (world), the knee bending in the
+ * plane it already bends in, so the suit's folds stay where they are.
+ */
+function reach(
+  up: THREE.Object3D,
+  mid: THREE.Object3D,
+  end: THREE.Object3D,
+  target: THREE.Vector3,
+  forward: THREE.Vector3,
+): void {
+  const a = up.getWorldPosition(new THREE.Vector3());
+  const b = mid.getWorldPosition(new THREE.Vector3());
+  const c = end.getWorldPosition(new THREE.Vector3());
+  const lab = b.distanceTo(a);
+  const lcb = c.distanceTo(b);
+  const lat = Math.min(Math.max(target.distanceTo(a), 1e-4), lab + lcb - 1e-4);
+  const ang = (u: THREE.Vector3, v: THREE.Vector3): number =>
+    Math.acos(Math.min(1, Math.max(-1, u.clone().normalize().dot(v.clone().normalize()))));
+  const ac = c.clone().sub(a);
+  const ab = b.clone().sub(a);
+  const ba = a.clone().sub(b);
+  const bc = c.clone().sub(b);
+  const at = target.clone().sub(a);
+  const acAb0 = ang(ac, ab);
+  const baBc0 = ang(ba, bc);
+  const acAt0 = ang(ac, at);
+  const cos = (x: number): number => Math.acos(Math.min(1, Math.max(-1, x)));
+  const acAb1 = cos((lcb * lcb - lab * lab - lat * lat) / (-2 * lab * lat));
+  const baBc1 = cos((lat * lat - lab * lab - lcb * lcb) / (-2 * lab * lcb));
+  // The bend's axis: the knee's own, or (a straight leg) across his forward.
+  let axis0 = ac.clone().cross(ab);
+  if (axis0.lengthSq() < 1e-8) axis0 = ac.clone().cross(forward);
+  axis0.normalize();
+  const axis1 = ac.clone().cross(at);
+  const aInv = up.getWorldQuaternion(new THREE.Quaternion()).invert();
+  const bInv = mid.getWorldQuaternion(new THREE.Quaternion()).invert();
+  const r0 = new THREE.Quaternion().setFromAxisAngle(
+    axis0.clone().applyQuaternion(aInv),
+    acAb1 - acAb0,
+  );
+  const r1 = new THREE.Quaternion().setFromAxisAngle(
+    axis0.clone().applyQuaternion(bInv),
+    baBc1 - baBc0,
+  );
+  up.quaternion.multiply(r0);
+  if (axis1.lengthSq() > 1e-10) {
+    up.quaternion.multiply(
+      new THREE.Quaternion().setFromAxisAngle(axis1.normalize().applyQuaternion(aInv), acAt0),
+    );
+  }
+  mid.quaternion.multiply(r1);
+  up.updateMatrixWorld(true);
+}
+
+/**
+ * The turn on his feet (walk.ts): his gaze (the helmet, fixed to the chest) and shoulders turn
+ * ahead of his hips, his weight goes over the foot that holds, and his legs reach for the feet
+ * the pose plants, so the planted one never slides. Applied after the clips, every frame.
+ */
+function turnOnFeet(
+  model: THREE.Object3D,
+  bones: Map<string, THREE.Object3D>,
+  pose: WalkPose,
+  rest: number,
+  homeX: number,
+  homeZ: number,
+): void {
+  const turnBy = Math.atan2(Math.sin(HEADING - rest), Math.cos(HEADING - rest));
+  const hipsShare = pose.turned;
+  model.updateMatrixWorld(true);
+  // Gaze first, the shoulders 120 ms later, the hips with the feet. Never more than about 60
+  // degrees of twist between them.
+  const lim = (x: number): number => Math.max(-1.05, Math.min(1.05, x));
+  const twist = lim(turnBy * (pose.chest - hipsShare));
+  yawBone(bones.get('Spine'), twist * 0.45);
+  yawBone(bones.get('Spine1'), twist * 0.55);
+  yawBone(bones.get('Spine2'), lim(turnBy * (pose.look - pose.chest)));
+
+  const hold = pose.feet.hold;
+  if (hold <= 0.001) return;
+  const hips = bones.get('Hips');
+  const left = [bones.get('LeftUpLeg'), bones.get('LeftLeg'), bones.get('LeftFoot')];
+  const right = [bones.get('RightUpLeg'), bones.get('RightLeg'), bones.get('RightFoot')];
+  // His weight over the foot that holds: the hips a few cm that way, and a little lower.
+  if (hips?.parent) {
+    const side = new THREE.Vector3(Math.cos(pose.ry), 0, -Math.sin(pose.ry));
+    const p = hips.getWorldPosition(new THREE.Vector3());
+    p.addScaledVector(side, 0.045 * pose.weight * hold);
+    p.y -= 0.012 * Math.abs(pose.weight) * hold;
+    hips.position.copy(hips.parent.worldToLocal(p));
+    hips.updateMatrixWorld(true);
+  }
+  const forward = new THREE.Vector3(Math.sin(pose.ry), 0, Math.cos(pose.ry));
+  const legs: [
+    THREE.Object3D | undefined,
+    THREE.Object3D | undefined,
+    THREE.Object3D | undefined,
+    (typeof pose.feet)['left'],
+  ][] = [
+    [left[0], left[1], left[2], pose.feet.left],
+    [right[0], right[1], right[2], pose.feet.right],
+  ];
+  for (const [up, mid, end, f] of legs) {
+    if (!up || !mid || !end) continue;
+    const now = end.getWorldPosition(new THREE.Vector3());
+    // The clip's own ankle height over the ground, plus the swing's lift.
+    const goal = new THREE.Vector3(homeX + f.x, now.y + f.lift, homeZ + f.z);
+    const target = now.clone().lerp(goal, hold);
+    const was = end.getWorldQuaternion(new THREE.Quaternion());
+    reach(up, mid, end, target, forward);
+    // The foot keeps its heading on the ground (the planted one does not twist with the hips).
+    const turn = new THREE.Quaternion().setFromAxisAngle(UP, (f.ry - pose.ry) * hold);
+    const want = turn.multiply(was);
+    const parent = end.parent?.getWorldQuaternion(new THREE.Quaternion()).invert();
+    if (parent) end.quaternion.copy(parent.multiply(want));
+    end.updateMatrixWorld(true);
+  }
 }
 
 /**

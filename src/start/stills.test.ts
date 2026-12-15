@@ -13,7 +13,7 @@ describe('still D', () => {
     ['tall', STILL_TALL],
   ] as const) {
     it(`${name}: the jet hangs from the nozzle the ember starts on`, async () => {
-      const { data, info } = await sharp(`public/images/start/still-d-${name}.webp`)
+      const { data, info } = await sharp(`public/images/start/still-lift-${name}.webp`)
         .raw()
         .toBuffer({ resolveWithObject: true });
       expect([info.width, info.height]).toEqual([w, h]);

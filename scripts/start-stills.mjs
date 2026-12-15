@@ -1,4 +1,4 @@
-// Saves the Start's stills, one per stop from the lip to the lift-off (A to D, src/start/stops.ts),
+// Saves the Start's stills, one per stop past the first: the base and the lift-off (src/start/stops.ts),
 // from the picture the site draws: the painting, the 3D traveller and the launch's layers
 // (src/start/main.ts, src/start/front.ts), without the header. Without WebGL, or with one drawn by
 // the CPU, and with reduced motion past the first frame, the scene shows these instead
@@ -20,7 +20,7 @@ const SHAPES = [
   { name: 'wide', width: 1600, height: 900, max: 140_000 },
   { name: 'tall', width: 900, height: 1600, max: 110_000 },
 ];
-const STOPS = ['a', 'b', 'c', 'd'];
+const STOPS = ['base', 'lift'];
 
 const browser = await chromium.launch({
   args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'],
@@ -41,7 +41,10 @@ for (const shape of SHAPES) {
     null,
     { timeout: 120_000 },
   );
-  await page.addStyleTag({ content: '[data-header], .rewind { visibility: hidden !important; }' });
+  await page.addStyleTag({
+    content:
+      '[data-header], .rewind, [data-scene="start"] .start-next { visibility: hidden !important; }',
+  });
   const step = await page.evaluate(() => {
     const mode = document.querySelector('[data-stage]')?.getAttribute('data-mode');
     return mode === 'stack' ? 600 : mode === 'fade' ? 400 : 1000;
@@ -54,8 +57,8 @@ for (const shape of SHAPES) {
       },
       (i + 1) * step,
     );
-    // The launch's layers load past the lip: give them, and a frame, time.
-    await page.waitForTimeout(i === 0 ? 5000 : 4000);
+    // The launch's layers load after the first gesture: give them, and a frame, time.
+    await page.waitForTimeout(i === 0 ? 6000 : 4000);
     const png = await scene.screenshot();
     const file = new URL(`still-${stop}-${shape.name}.webp`, OUT).pathname;
     let size = Infinity;
