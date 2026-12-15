@@ -253,12 +253,23 @@ export function horizonFrame(p: number, aspect: number): HorizonFrame {
     aboard: clamp((p - MOUTH_AT) / (ABOARD_AT - MOUTH_AT), 0, 1),
     cabin: clamp(entryAt(p, aspect) / 0.45, 0, 1) * (1 - smooth(TUNNEL_END, CALM_END, p)),
     // The shaking starts as the last corner is swallowed and stops at the tunnel's peak.
-    turbulence:
-      smooth(ENTER_END - 0.004, ENTER_END + 0.008, p) * (1 - smooth(0.405, TUNNEL_END, p)),
+    turbulence: smooth(ENTER_END, ENTER_END + 0.01, p) * (1 - smooth(0.405, TUNNEL_END, p)),
     calm: smooth(TUNNEL_END, CALM_END, p),
     still: smooth(CALM_END, STILL_AT, p),
     fall: smooth(FALL_START, 1, q),
   };
+}
+
+/**
+ * How much of the far-off point of light is left, 0 to 1: none once the hole's shadow is wide
+ * enough on screen to read on its own (a radius of 1.5 rendered pixels), whatever focus says,
+ * so the point never shines through the shadow. shader.ts (pointLeft) does the same sum.
+ * `resY` is the picture's height in rendered pixels.
+ */
+export const SHADOW_EDGE = 2.6;
+export function pointLeft(f: Pick<HorizonFrame, 'dist' | 'fov' | 'focus'>, resY: number): number {
+  const px = (SHADOW_EDGE / (f.dist * f.fov)) * resY;
+  return (1 - f.focus) * (1 - smooth(0.5, 1.5, px));
 }
 
 export interface Instruments {

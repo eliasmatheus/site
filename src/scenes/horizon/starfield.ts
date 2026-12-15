@@ -27,21 +27,30 @@ uniform float uRings;
 // its center, and how far it has risen. The stars below its edge are behind it.
 uniform vec4 uCock;
 uniform float uMinPx;
+// The picture's height in rendered pixels, to keep a star's whole sprite off the wormhole's glass.
+uniform float uViewH;
 varying vec3 vCol;
 varying float vA;
 void main(){
   float depth = dot(aDir, uFw);
   vec2 s = vec2(dot(aDir, uRt), dot(aDir, uUp)) / max(depth, 1e-4) / uFov;
+  float flux = pow(10.0, -0.4 * (aMag - 1.0));
+  float size = max(uMinPx, uPx * clamp(1.6 + log2(1.0 + flux) * 1.1, 1.6, 4.0));
+  gl_PointSize = size;
   // The wormhole's lens: a star at distance sigma from its center shows at rho, where
-  // rho - k R^2 / rho = sigma (k = 0.85), always outside the sphere.
+  // rho - k R^2 / rho = sigma (k = 0.85). Right behind the sphere that lands inside the rim
+  // (under 0.15 R from its center): those stars are on the far side, drawn through the glass by
+  // the shader, so a star whose sprite would reach over the rim is hidden here.
+  bool behind = false;
   if (uWormR > 0.0) {
     vec2 d = s - uWormC;
     float sigma = length(d);
     float rho = 0.5 * (sigma + sqrt(sigma * sigma + 3.4 * uWormR * uWormR));
     s = uWormC + (sigma > 1e-6 ? d / sigma : vec2(0.0, 1.0)) * rho;
+    behind = rho - 0.5 * size / max(uViewH, 1.0) < uWormR;
   }
   float frame = -0.5 + (uCock.x + 0.01) * uCock.w - 0.01 - max(0.0, abs(s.x - uCock.z) - uCock.y) * 0.9;
-  bool hidden = depth <= 0.0 || (uCock.w > 0.0 && s.y < frame);
+  bool hidden = behind || depth <= 0.0 || (uCock.w > 0.0 && s.y < frame);
   gl_Position = hidden ? vec4(2.0, 2.0, 2.0, 1.0) : vec4(s.x * 2.0 / uAspect, s.y * 2.0, 0.0, 1.0);
   // Behind the planet (radius 1 at the origin) a star is hidden; behind the rings, dimmed.
   float b = dot(uCam, aDir);
@@ -53,10 +62,8 @@ void main(){
     float r = length(q.xz);
     if (r > 1.24 && r < 2.27) vis *= 0.25;
   }
-  float flux = pow(10.0, -0.4 * (aMag - 1.0));
   // Compressed like a long exposure: faint stars still register, bright ones do not blow out.
   vA = clamp(pow(flux, 0.4) * 1.6, 0.28, 2.4) * vis * uGain;
-  gl_PointSize = max(uMinPx, uPx * clamp(1.6 + log2(1.0 + flux) * 1.1, 1.6, 4.0));
   float t = clamp((aBv + 0.3) / 1.9, 0.0, 1.0);
   vCol = t < 0.3
     ? mix(vec3(0.66, 0.76, 1.0), vec3(1.0, 0.98, 0.95), t / 0.3)
@@ -96,6 +103,8 @@ export interface Starfield {
     rings?: boolean,
     /** The cockpit's frame over the bottom (shader.ts): top, half width, center, risen 0 to 1. */
     cockpit?: readonly [number, number, number, number],
+    /** The picture's height in rendered pixels (for the wormhole's rim). */
+    viewH?: number,
   ): void;
   /**
    * The catalogue drawn once into a cube map, a direction to its light (encoded at SKY_ENCODE),
@@ -160,6 +169,7 @@ export function createStarfield(gl: WebGLRenderingContext, url: string): Starfie
     rings: un('uRings'),
     cock: un('uCock'),
     minPx: un('uMinPx'),
+    viewH: un('uViewH'),
   };
   let count = 0;
   void catalogue(url)
@@ -182,6 +192,7 @@ export function createStarfield(gl: WebGLRenderingContext, url: string): Starfie
     rings: boolean,
     cockpit: readonly [number, number, number, number] | undefined,
     minPx: number,
+    viewH: number,
   ): void => {
     if (!count || gain <= 0.001) return;
     gl.useProgram(program);
@@ -205,6 +216,7 @@ export function createStarfield(gl: WebGLRenderingContext, url: string): Starfie
     gl.uniform1f(u.rings, rings ? 1 : 0);
     gl.uniform4f(u.cock, ...(cockpit ?? ([0, 0, 0, 0] as const)));
     gl.uniform1f(u.minPx, minPx);
+    gl.uniform1f(u.viewH, viewH);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE);
     gl.drawArrays(gl.POINTS, 0, count);
@@ -236,8 +248,8 @@ export function createStarfield(gl: WebGLRenderingContext, url: string): Starfie
       gl.deleteShader(vs);
       gl.deleteShader(fs);
     },
-    draw(view, aspect, px, gain, worm, rings = true, cockpit) {
-      drawPoints(view, aspect, px, gain, worm, rings, cockpit, 2);
+    draw(view, aspect, px, gain, worm, rings = true, cockpit, viewH = 1) {
+      drawPoints(view, aspect, px, gain, worm, rings, cockpit, 2, viewH);
     },
     bake(size) {
       if (!count) return null;
@@ -275,6 +287,7 @@ export function createStarfield(gl: WebGLRenderingContext, url: string): Starfie
           false,
           undefined,
           1,
+          size,
         );
       }
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);

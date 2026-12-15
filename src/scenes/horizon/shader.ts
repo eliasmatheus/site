@@ -60,6 +60,13 @@ vec3 holeRay(vec3 cam, vec2 uv){
   return normalize(fw + uFov * (uv.x * rt + uv.y * up));
 }
 
+// What is left of the far-off point (frame.ts, pointLeft): none once the shadow's radius on
+// screen reaches 1.5 rendered pixels, so the point never shines through it.
+float pointLeft(){
+  float px = 2.6 / (uDist * uFov) * uRes.y;
+  return (1.0 - uFocus) * (1.0 - smoothstep(0.5, 1.5, px));
+}
+
 // The hole from very far: all its light in one point, a star like the others, only brighter,
 // with a warm halo (the lens's own glow). It stays a point; as the camera closes in, the
 // ray-marched hole takes its place (uFocus), the lens bending the sky round it first.
@@ -69,7 +76,7 @@ vec3 farLight(vec2 uv){
   float twinkle = 1.0 + 0.08 * sin(uTime * 2.3);
   vec3 c = vec3(1.0, 0.92, 0.8) * exp(-r * r / (2.0 * px * px * 1.4)) * 5.0;
   c += vec3(1.0, 0.86, 0.66) * (exp(-r / 0.012) * 0.35 + exp(-r / 0.05) * 0.06);
-  return c * twinkle * uStar * (1.0 - uFocus);
+  return c * twinkle * uStar * pointLeft();
 }
 
 // The still sky's camera, where we come out of the wormhole and first see the star (frame.ts,
@@ -134,7 +141,7 @@ vec3 starStreak(vec2 uv0){
   vec2 s = uv0 - uShift;
   float line = exp(-abs(s.y) * 880.0 - abs(s.x) * 8.0);
   float glow = exp(-length(s) * 96.0);
-  return (vec3(0.53, 0.73, 0.93) * line * 0.64 + vec3(1.0, 0.9, 0.67) * glow * 0.35) * uStar * (1.0 - uFocus);
+  return (vec3(0.53, 0.73, 0.93) * line * 0.64 + vec3(1.0, 0.9, 0.67) * glow * 0.35) * uStar * pointLeft();
 }
 
 // The sky past the wormhole as the camera sees it, unbent.

@@ -28,6 +28,7 @@ import {
 import {
   beatAt,
   horizonFrame,
+  pointLeft,
   instruments,
   type HorizonFrame,
   TITLE_FADES,
@@ -312,6 +313,8 @@ export function departureLayout(
 
 interface Renderer {
   readonly gl: WebGLRenderingContext;
+  /** The picture's height in rendered pixels. */
+  height(): number;
   draw(
     f: HorizonFrame,
     time: number,
@@ -421,6 +424,7 @@ function buildRenderer(
 
   return {
     gl,
+    height: () => canvas.height,
     dispose() {
       layers.dispose();
       painted = false;
@@ -531,6 +535,7 @@ function buildRenderer(
           lay.worm,
           true,
           [...lay.cockpit, f.cabin],
+          h,
         );
       }
       return true;
@@ -698,6 +703,8 @@ const horizonScene: SceneController = ({ el, mode }) => {
     if (!reduce && f.turbulence > 0.3 && Math.random() < dt * 2.5) burst = 1;
     burst = Math.max(0, burst - dt * 4);
     const quake = reduce ? 0 : f.turbulence * 9 + Math.pow(f.fall, 2) * 18;
+    /** The picture grows just enough to hide its edge as it shakes, with the shake itself. */
+    const overscan = 1 + (quake * 1.1) / Math.max(1, Math.min(w, h));
     if (pointer.active && !reduce) {
       look.x += ((pointer.x / Math.max(1, w) - 0.5) * 2 - look.x) * 0.05;
       look.y += ((0.5 - pointer.y / Math.max(1, h)) * 2 - look.y) * 0.05;
@@ -705,10 +712,10 @@ const horizonScene: SceneController = ({ el, mode }) => {
     const lay = departureLayout(f, w / Math.max(1, h), look, operator, dt);
     if (shake) {
       shake.style.transform =
-        quake > 0.2
-          ? // Scaled up a little so the shaken picture never shows its edge (a dark strip
-            // under the header): quake is at most a few px either way.
-            `translate(${((Math.random() - 0.5) * quake).toFixed(1)}px, ${((Math.random() - 0.5) * quake).toFixed(1)}px) scale(1.03)`
+        quake > 0.01
+          ? // Scaled up with the shake so the shaken picture never shows its edge (a dark
+            // strip under the header), and never steps in or out.
+            `translate(${((Math.random() - 0.5) * quake).toFixed(2)}px, ${((Math.random() - 0.5) * quake).toFixed(2)}px) scale(${overscan.toFixed(4)})`
           : '';
     }
     if (vignette) vignette.style.opacity = String(f.fall * 0.9);
@@ -772,7 +779,7 @@ const horizonScene: SceneController = ({ el, mode }) => {
     // In the still sky the shader draws the star's thin streak alone (keyframe 10), the same
     // at the calm's end and at the next stop. The lens flare grows in as the camera closes in
     // on the star and fades as the point resolves into the disk and the shadow.
-    const star = f.star * (1 - f.focus) * f.lens;
+    const star = f.star * pointLeft(f, renderer.height()) * f.lens;
     if (star > 0.01) flare(fx, w / 2 + f.sx * h, h / 2 - f.sy * h, w, h, star, 0.5 * h);
   }
 
