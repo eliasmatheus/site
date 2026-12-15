@@ -1,15 +1,12 @@
 ---
 /**
  * Start: the first frame of the journey, on Earth. A 2.5D painting of a launch base in Brazil,
- * framed like a game's character screen. Every line on the card is a fact from the work
- * record (src/content/work.ts); the style is epic, the content is true. Start the journey, or a
+ * framed like a game's character screen: his name, what he does and where, and the way in. Start the journey, or a
  * scroll, picks the character: the words step aside, he turns to his left and walks out of the
  * frame, and the game starts, a cut to the launch base at night. The next gesture lifts off
  * (src/start/stops.ts), and the one after follows the rocket into orbit (the Earth departure).
  * src/start/main.ts draws it; src/scenes/start/controller.ts runs it with the stage.
  */
-import '@fontsource-variable/cinzel';
-import '@fontsource-variable/fraunces';
 ---
 
 <section class="screen" data-scene="start" aria-labelledby="start-title">
@@ -20,53 +17,12 @@ import '@fontsource-variable/fraunces';
     <div class="still" data-at="lift"></div>
   </div>
 
-  <section class="who" aria-label="The traveller">
+  <section class="who" aria-labelledby="start-title">
     <h2 id="start-title">Elias Matheus</h2>
-    <p class="class">Software engineer</p>
-    <dl class="card">
-      <div>
-        <dt>Origin</dt>
-        <dd>Civil engineering</dd>
-      </div>
-      <div>
-        <dt>Home</dt>
-        <dd>Brazil</dd>
-      </div>
-      <div>
-        <dt>Current quest</dt>
-        <dd>Payments, Dental Intelligence</dd>
-      </div>
-      <div class="skills">
-        <dt>Skills</dt>
-        <dd>
-          <span>Angular</span>
-          <span>Laravel</span>
-          <span>Next.js</span>
-        </dd>
-      </div>
-    </dl>
-  </section>
-
-  <section class="chapter" aria-label="Chapter one">
-    <p class="kicker">
-      <span>Chapter I</span>
-    </p>
-    <h2 class="title">To the stars</h2>
-    <p class="line">
-      To meet Elias, we need to go far.
-      <br />
-      Through space, and through time.
-    </p>
-    <p class="rule" aria-hidden="true"></p>
-    <div class="actions">
-      <a class="start" href="#earth" data-journey-next>
-        <span class="play" aria-hidden="true"></span>
-        Start the journey
-      </a>
-      <a class="work" href="/">
-        See the work →
-      </a>
-    </div>
+    <p class="role">Software engineer · Brazil</p>
+    <a class="start" href="#earth" data-journey-next>
+      Start the journey <span aria-hidden="true">→</span>
+    </a>
   </section>
 
   <p class="credit">
@@ -80,7 +36,7 @@ import '@fontsource-variable/fraunces';
     --gold: rgb(240 210 150);
     --gold-deep: rgb(196 140 60);
     --cream: rgb(244 236 222);
-    background: #05070d;
+    background: #01090f;
     color: var(--cream);
     /* The plate is laid out against the screen's size (cqw, cqh), as the painting is. */
     container-type: size;
@@ -125,182 +81,76 @@ import '@fontsource-variable/fraunces';
     opacity: 0;
   }
 
-  /* Left: who he is. The name over the tree, the facts on a dark glass under it. */
+  /*
+   * Bottom left, on both shapes of screen: who he is and the way in, nothing else (Astra's coastal
+   * night, 15/12/2026). The site's own sans, already on the page; Work stays in the header. A
+   * soft shade behind them keeps them legible over the painting, and goes with them.
+   */
   .who {
     position: absolute;
-    left: 3.6vw;
-    top: 23vh;
-    width: min(15rem, 16vw);
-    text-shadow: 0 2px 18px rgb(0 0 0 / 0.75);
+    left: max(3.6vw, 20px);
+    bottom: max(9vh, 56px);
+    display: grid;
+    justify-items: start;
+    font-family: var(--font-sans);
+    text-shadow: 0 1px 14px rgb(2 11 14 / 0.65);
+  }
+
+  .who::before {
+    content: '';
+    position: absolute;
+    inset: -45% -60% -35% -30%;
+    z-index: -1;
+    background: radial-gradient(closest-side, rgb(2 11 14 / 0.65), rgb(2 11 14 / 0));
+    pointer-events: none;
   }
 
   #start-title {
     margin: 0;
-    font-family: 'Cinzel Variable', Georgia, serif;
-    font-weight: 500;
-    font-size: clamp(1.9rem, 3.1vw, 3.2rem);
-    line-height: 1.02;
-    letter-spacing: 0.02em;
-    color: var(--cream);
-  }
-
-  .class {
-    margin: 0.35rem 0 1.1rem;
-    font-family: 'Cinzel Variable', Georgia, serif;
-    font-size: clamp(0.95rem, 1.25vw, 1.25rem);
-    color: rgb(244 236 222 / 0.85);
-  }
-
-  .card {
-    margin: 0;
-    padding: 0.9rem 1rem 0.8rem;
-    background: linear-gradient(to right, rgb(6 8 14 / 0.62), rgb(6 8 14 / 0.25));
-    backdrop-filter: blur(3px);
-    border-left: 1px solid rgb(240 210 150 / 0.45);
-    display: grid;
-    gap: 0.6rem;
-  }
-
-  .card div {
-    display: grid;
-    gap: 0.15rem;
-  }
-
-  dt {
-    font-family: 'Cinzel Variable', Georgia, serif;
-    font-size: 0.72rem;
-    letter-spacing: 0.16em;
-    text-transform: uppercase;
-    color: var(--gold);
-  }
-
-  dd {
-    margin: 0;
-    font-size: 0.92rem;
-  }
-
-  /* A thin gold-to-dark bar under each fact, like a game's stat line, but no invented level. */
-  .card div::after {
-    content: '';
-    height: 2px;
-    margin-top: 0.35rem;
-    background: linear-gradient(to right, var(--gold-deep), rgb(240 210 150 / 0.08));
-  }
-
-  .skills dd {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.35rem;
-  }
-
-  .skills span {
-    font-size: 0.74rem;
-    letter-spacing: 0.06em;
-    padding: 0.15rem 0.5rem;
-    border: 1px solid rgb(240 210 150 / 0.4);
-  }
-
-  /* Right: the chapter, and the way in. */
-  .chapter {
-    position: absolute;
-    right: 3.5vw;
-    top: 20vh;
-    width: min(27rem, 30vw);
-    text-align: center;
-    text-shadow: 0 2px 22px rgb(0 0 0 / 0.7);
-  }
-
-  .kicker {
-    margin: 0;
-    font-family: 'Cinzel Variable', Georgia, serif;
-    font-size: 0.85rem;
-    letter-spacing: 0.42em;
-    text-transform: uppercase;
-    color: var(--cream);
-  }
-
-  .kicker::after,
-  .rule {
-    content: '';
-    display: block;
-    height: 9px;
-    margin: 0.6rem auto 0;
-    width: 70%;
-    background:
-      linear-gradient(45deg, transparent 45%, var(--gold) 45% 55%, transparent 55%) center / 9px 9px
-        no-repeat,
-      linear-gradient(to right, transparent, var(--gold), transparent) center / 100% 1px no-repeat;
-  }
-
-  .title {
-    margin: 0.4rem 0 0.7rem;
-    font-family: 'Fraunces Variable', Georgia, serif;
-    font-style: italic;
-    font-weight: 500;
-    font-size: clamp(2.2rem, 3.6vw, 3.6rem);
+    font-weight: 400;
+    font-size: clamp(2.2rem, 3.4vw, 3.5rem);
     line-height: 1.05;
-    color: var(--gold);
+    letter-spacing: -0.01em;
+    color: #f7f4ec;
   }
 
-  .line {
-    margin: 0;
-    font-family: 'Fraunces Variable', Georgia, serif;
-    font-size: clamp(0.98rem, 1.15vw, 1.15rem);
-    line-height: 1.45;
-  }
-
-  .rule {
-    margin: 1rem auto 1.6rem;
-    width: 50%;
+  .role {
+    margin: 0.45rem 0 0;
+    font-size: clamp(1rem, 1.35vw, 1.3rem);
+    font-weight: 400;
+    color: #cfd9d8;
   }
 
   .start {
     display: inline-flex;
     align-items: center;
-    gap: 1rem;
-    padding: 1rem 2.4rem;
-    font-family: 'Cinzel Variable', Georgia, serif;
-    font-size: clamp(1rem, 1.35vw, 1.3rem);
-    font-weight: 600;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
+    gap: 0.5em;
+    min-height: 44px;
+    margin: clamp(1.4rem, 4vh, 2.6rem) 0 0 -0.4rem;
+    padding: 0 0.4rem;
+    font-size: clamp(1.2rem, 1.65vw, 1.6rem);
+    font-weight: 500;
     text-decoration: none;
-    color: var(--cream);
-    background: linear-gradient(to bottom, rgb(40 26 14 / 0.92), rgb(16 10 6 / 0.92));
-    border: 1.5px solid var(--gold);
-    clip-path: polygon(6% 0, 94% 0, 100% 50%, 94% 100%, 6% 100%, 0 50%);
-    box-shadow: inset 0 0 18px rgb(240 180 90 / 0.25);
-    transition: filter 0.2s;
+    color: #ffdcac;
+    border-radius: 4px;
   }
 
-  .start:hover,
+  .start:hover {
+    color: #fff2d8;
+  }
+
+  .start span {
+    transition: transform 0.2s ease;
+  }
+
+  .start:hover span,
+  .start:focus-visible span {
+    transform: translateX(0.25em);
+  }
+
   .start:focus-visible {
-    filter: brightness(1.25);
-  }
-
-  .play {
-    width: 0;
-    height: 0;
-    border-style: solid;
-    border-width: 0.55em 0 0.55em 0.9em;
-    border-color: transparent transparent transparent var(--gold);
-    filter: drop-shadow(0 0 6px rgb(255 190 90 / 0.8));
-  }
-
-  .work {
-    display: block;
-    margin-top: 1.1rem;
-    font-family: 'Cinzel Variable', Georgia, serif;
-    font-size: 0.82rem;
-    letter-spacing: 0.2em;
-    text-transform: uppercase;
-    text-decoration: none;
-    color: rgb(244 236 222 / 0.85);
-  }
-
-  .work:hover,
-  .work:focus-visible {
-    color: var(--gold);
+    outline: 2px solid #ffd28a;
+    outline-offset: 3px;
   }
 
   /* The model's licence asks for a credit: small, out of the way. */
@@ -325,24 +175,21 @@ import '@fontsource-variable/fraunces';
    * are all the words.
    */
   .who,
-  .chapter,
   .credit {
     opacity: clamp(0, calc(1 - var(--walk, clamp(0, var(--p, 0) / 0.5, 1)) * 4), 1);
   }
 
   .screen[data-walked] .who,
-  .screen[data-walked] .chapter,
   .screen[data-walked] .credit {
     visibility: hidden;
   }
 
   /*
-   * Back up to the landing's door (the stage's data-leaving, src/engine/engine.ts): the name
-   * card, the chapter and its way in go before the door comes back, so the door's own way in
+   * Back up to the landing's door (the stage's data-leaving, src/engine/engine.ts): his name
+   * and the way in go before the door comes back, so the door's own way in
    * is the only one on screen.
    */
   :global(.stage[data-leaving]) .who,
-  :global(.stage[data-leaving]) .chapter,
   :global(.stage[data-leaving]) .credit {
     opacity: 0;
     visibility: hidden;
@@ -461,76 +308,45 @@ import '@fontsource-variable/fraunces';
     }
   }
 
-  /* Phone: the name and chapter in the sky above him, the way in at the bottom. */
+  /* Phone: the painting low, the words and the way in at the bottom. */
   @media (max-aspect-ratio: 4/5) {
     /*
      * The painting sits low, 60% of the screen's height; the land slides left so the base
      * shows beside him (its x, 1170, at 84% of the width), and he keeps the left (his left
      * edge, 330, just past the screen's). Its top dissolves into the night above it, as the
-     * painting's does, behind him.
+     * painting's does, over him too: the tree's crown would be cut flat at 40% otherwise.
      */
     .plate {
       background:
+        linear-gradient(#01090f, #02141d 40cqh, rgb(2 20 29 / 0) 51cqh),
         url('/models/start/painting/traveller.webp') calc(-2cqw - 330 * 60cqh / 941) 100% / auto
           60cqh no-repeat,
-        linear-gradient(rgb(2 3 9), rgb(18 20 43) 40cqh, rgb(18 20 43 / 0) 55cqh),
         url('/models/start/painting/bg.webp') calc(84cqw - 1170 * 60cqh / 941) 100% / auto 60cqh
           no-repeat;
     }
 
-    /* Under the journey's header. */
+    /* Above the credit and the safe area: the way in near 88% of the height. */
     .who {
-      left: 20px;
-      right: 20px;
-      top: calc(3rem + 4vh);
-      width: auto;
+      left: 24px;
+      right: 24px;
+      bottom: calc(max(14px, env(safe-area-inset-bottom)) + 26px);
     }
 
-    .card {
-      display: none;
+    #start-title {
+      font-size: 2.35rem;
     }
 
-    /* Down to the bottom of the screen, so the way in can sit there. */
-    .chapter {
-      left: 20px;
-      right: 20px;
-      top: calc(3rem + 19vh);
-      bottom: 30px;
-      width: auto;
-      text-align: left;
-    }
-
-    .kicker::after {
-      margin-left: 0;
-      width: 55%;
-    }
-
-    .title {
-      margin-top: 0.6rem;
-    }
-
-    .rule {
-      display: none;
+    .start {
+      margin-top: 1.5rem;
+      font-size: 1.3rem;
     }
 
     .credit {
       left: 0;
       right: 0;
-      bottom: 6px;
+      bottom: calc(max(6px, env(safe-area-inset-bottom)));
       text-align: center;
       font-size: 0.6rem;
-    }
-
-    .actions {
-      position: absolute;
-      left: 0;
-      right: 0;
-      bottom: 0;
-      text-align: center;
-    }
-
-    .start {
-      padding: 0.85rem 1.8rem;
     }
   }
 </style>
