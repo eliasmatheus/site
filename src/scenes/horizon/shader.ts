@@ -168,6 +168,16 @@ float fbmAA(vec2 p, float fw){
   return s;
 }
 
+// The clouds close by, at a distance along the orbit from the camera's place and a radius.
+float cloudAt(float along, float rr, float fa, float fp){
+  vec2 c = vec2(along * 0.9, rr * 5.0);
+  float fw = max(fa * 0.9, fp * 5.0);
+  float bank = fbmAA(c * vec2(0.5, 1.0) + 2.0, fw);
+  float puff = fbmAA(c * 2.6 + bank * 1.8, fw * 2.6);
+  float wisp = fbmAA(vec2(along * 0.4, rr * 24.0) + puff * 1.2, max(fa * 0.4, fp * 24.0));
+  return bank * 0.5 + puff * 0.4 + wisp * 0.3;
+}
+
 /** The innermost stable orbit (3 Schwarzschild radii): the disk's inner edge. */
 const float ISCO = 3.0;
 
@@ -210,13 +220,15 @@ vec3 disk(vec3 hit, float rr, vec3 rayDir, vec3 cam, float fp, float fa, out flo
     // Measured from the camera's own place round the hole: the arc along the orbit (the
     // angle's seam falls opposite, behind the hole) and the radius. uFlow moves the clouds.
     float da = mod(atan(hit.z, hit.x) - atan(cam.z, cam.x) + 3.14159, 6.28318) - 3.14159;
-    float along = da * rr + uFlow;
-    vec2 c = vec2(along * 0.9, rr * 5.0);
-    float fw = max(fa * 0.9, fp * 5.0);
-    float bank = fbmAA(c * vec2(0.5, 1.0) + 2.0, fw);
-    float puff = fbmAA(c * 2.6 + bank * 1.8, fw * 2.6);
-    float wisp = fbmAA(vec2(along * 0.4, rr * 24.0) + puff * 1.2, max(fa * 0.4, fp * 24.0));
-    float cloud = bank * 0.5 + puff * 0.4 + wisp * 0.3;
+    float cloud = cloudAt(da * rr + uFlow, rr, fa, fp);
+    // Falling in, the lens shows that seam on the far side's image over the shadow, a step
+    // across the streaks: towards it the clouds blend with the same ones seen from the other
+    // side, which meet them halfway at the seam.
+    float seam = smoothstep(2.6, 3.14159, abs(da));
+    if (seam > 0.0) {
+      float other = cloudAt((da - sign(da) * 6.28318) * rr + uFlow, rr, fa, fp);
+      cloud = mix(cloud, other, 0.5 * seam);
+    }
     // Lit from the hot inner disk: the tops bright cream, the gaps between them gold and brown.
     vec3 cream = vec3(1.0, 0.94, 0.82), gold = vec3(0.92, 0.7, 0.44), deep = vec3(0.36, 0.25, 0.16);
     vec3 cc = mix(deep, mix(gold, cream, smoothstep(0.5, 0.8, cloud)), smoothstep(0.28, 0.62, cloud));
