@@ -4,21 +4,23 @@ A primeira tela da jornada e a ponte até a órbita (issue #48). Quadros-alvo: 0
 
 ## Paradas (`src/start/stops.ts`)
 
-Cinco paradas, um gesto (ou o "Start the journey") cada. Cada passo é um ponto de não retorno com a própria duração (`START_AUTOPILOT`); rolar para cima rebobina. Até D a tela é só a imagem: sem barras, sem texto narrativo, sem botão. Work e o HUD global ficam.
+Desde 15/12/2026 (pedido do Elias, depois da versão aprovada pelo Astra) a Start é uma tela de seleção de personagem, como nos videogames: um preview do personagem e do mundo. A caminhada literal até o foguete saiu. Três paradas, um gesto (ou o "Start the journey") cada. Cada passo é um ponto de não retorno com a própria duração (`START_AUTOPILOT`); rolar para cima rebobina.
 
 | Parada | Progresso | O que é | Piloto |
 | --- | --- | --- | --- |
-| Primeira tela | 0 | Quem ele é e o convite | |
-| A · borda | 0,25 | Ele olha para a base, os ombros vêm 120 ms depois, o peso passa de um pé ao outro e ele gira em dois passos curtos de pivô, sempre com um pé no chão (1,2 s). Depois anda 1,9 m em 2 s e para de costas na borda do platô. As palavras saem. O poente continua aceso | 3,2 s |
-| B · trilha (04) | 0,5 | A lente fica alta, atrás dele, e inclina para baixo: a trilha sobe por baixo e a costa à noite entra da encosta próxima até o horizonte, sob uma névoa. Ele anda 3,4 m e fica pequeno | 3,6 s |
-| C · embarque (05 sem chama) | 0,75 | Ele anda 1,8 m nos primeiros 60% e a moita da borda direita cobre as botas e depois o capacete. Só então a lente fecha na base. O poente apaga até o azul profundo | 3,2 s |
-| D · decolagem (05) | 1 | A câmera desliza de lado. O núcleo acende e ilumina por baixo as torres e o corpo, o vapor sai atrás das torres e baixo na frente, o reflexo desce pela água; de 42% em diante o foguete sobe acelerando até o nariz a 12% da tela (25% no celular) | 3 s |
+| Primeira tela (03) | 0 | Quem ele é e o convite | |
+| Base (05 sem chama) | 0,5 | Personagem selecionado, jogo começando: as palavras saem, ele olha para a esquerda, gira em dois passos curtos de pivô (0,4 s) e sai do quadro pela esquerda, passada natural e pés no chão. Assim que ele sai, um mergulho curto no preto (0,14 s de ida, 0,16 s de volta) e a base à noite, o foguete na plataforma, sem chama | 1,6 s |
+| Decolagem (05) | 1 | A câmera desliza de lado. O núcleo acende e ilumina por baixo as torres e o corpo, o vapor sai atrás das torres e baixo na frente, o reflexo desce pela água; de 42% em diante o foguete sobe acelerando até o nariz a 12% da tela (25% no celular) | 3 s |
 
-Em A, B, C e D, depois de 600 ms parado, aparece embaixo no centro, acima da área segura, uma seta fina e "Scroll to continue" (ou "Swipe up to continue" num aparelho de toque), em 200 ms. O próximo gesto a esconde; voltando a uma parada, ela volta. Sem botão novo. Na porta e em 0 o convite já existe (`.start-next` e `data-next` no controlador, `src/scenes/start/controller.ts`, com o CSS dele: nada disso pesa na landing).
+O corte acontece quando ele já saiu: 1,2 s depois do gesto no desktop e 0,95 s no celular, onde ele começa mais perto da borda (`cut` em `launch.ts`). Na base e na decolagem, depois de 600 ms parado, aparece embaixo no centro, acima da área segura, uma seta fina e "Scroll to continue" (ou "Swipe up to continue" num aparelho de toque), em 200 ms. O próximo gesto a esconde; voltando a uma parada, ela volta. Sem botão novo. Na porta e em 0 o convite já existe (`.start-next` e `data-next` no controlador, `src/scenes/start/controller.ts`, com o CSS dele: nada disso pesa na landing).
 
-O gesto seguinte é o voo para a Earth departure (E, `ARRIVE`): a lente inclina para cima atrás do foguete, vapor e praia saem por baixo, a chama vira uma brasa entre as estrelas e termina no motor da nave de anel. Ver "A emenda com a Earth departure".
+Rolando para cima a partir da base, a imagem mergulha no preto, volta ao platô e ele entra de volta pela esquerda, gira e fica de frente, no lugar dele, com as palavras.
 
-Tudo sai do progresso, ida e volta: `src/start/launch.ts` (TS puro, coberto por `launch.test.ts`) diz onde está cada camada em cada ponto. Nada corre num relógio próprio. A única espera é a do modelo 3D atrasado na primeira visita: até a borda ele alcança a rolagem no ritmo do piloto (`catchUp`); depois da borda ele está onde a rolagem está.
+O gesto seguinte à decolagem é o voo para a Earth departure (`ARRIVE`): a lente inclina para cima atrás do foguete, vapor e praia saem por baixo, a chama vira uma brasa entre as estrelas e termina no motor da nave de anel. Ver "A emenda com a Earth departure".
+
+Tudo sai do progresso, ida e volta: `src/start/walk.ts` (a saída) e `src/start/launch.ts` (o lançamento), TS puro, dizem onde está cada coisa em cada ponto. Nada corre num relógio próprio. A única espera é a do modelo 3D atrasado na primeira visita: até a base ele alcança a rolagem no ritmo do piloto (`catchUp`); depois dela a imagem está onde a rolagem está.
+
+Saiu nesta rodada: a caminhada até a borda e a descida pela trilha (o passo para a torre, a câmera inclinando, a costa entrando sob a névoa, a moita cobrindo o viajante, a limpeza do terreno antigo), as camadas `path-wide.webp` e `path-tall.webp`, os stills A e B e os testes `launch.test.ts` e `walk.test.ts`, que descreviam essa descida. O que segue abaixo sobre a descida é histórico.
 
 ## Camadas
 
@@ -26,8 +28,8 @@ Quatro passadas no mesmo WebGL (`src/start/main.ts`), compostas num alvo e posta
 
 1. **O platô** (o shader de sempre): céu e terra pintados, estrelas reais (`skyTarget`, a mesma câmera celeste), mar, luzes da base. Desenhado sempre, até a saída para a Earth: atrás da costa ele é o céu. Da borda em diante a lente gira a câmera celeste junto com a pintura (as estrelas reais andam com as pintadas) e fecha nela de B para C. Acima do horizonte da costa a terra do platô vira o próprio céu dele (duas linhas logo acima do horizonte da pintura, bem desfocadas, com o trecho do Sol trocado pelo que há dos lados, para não virar um pilar de luz). O poente perde a luz de A até C: em B ainda há a faixa âmbar no horizonte, em C é azul profundo.
 2. **A costa e a decolagem** (`src/start/coast3d.ts`), com a câmera perspectiva do viajante (30° na vertical, centro óptico no horizonte da costa). A costa é projetada no chão (praia, mar) e num fundo distante (os morros), a partir de um projetor que é a câmera em C: dali ela é a pintura pixel por pixel. Acima da linha do relevo (uma curva por formato em `launch.ts`, `ridge`, suavizada em 1 px) ela é recortada e o céu do platô aparece. Torres, bandeira e deck são planos cortados de `pad.webp` na profundidade da base; o foguete é um corpo de revolução do perfil de `rocket.webp` (núcleo e dois propulsores), com normais radiais. Vapor, jato, brilho e reflexo: ver "A decolagem".
-3. **A frente** (`src/start/front.ts`), pré-multiplicada: a trilha, o viajante, a moita sobre ele, o primeiro plano do platô (a copa da árvore, o capim, as pedras).
-4. **O acabamento**, uma vez sobre tudo: uma correção de cor (a costa aquecida para o poente em B), a vinheta e um grão só.
+3. **A frente** (`src/start/front.ts`), pré-multiplicada, só antes do corte: o viajante e o primeiro plano do platô (a copa da árvore, o capim, as pedras). Depois do corte ela e o viajante não são desenhados.
+4. **O acabamento**, uma vez sobre tudo: o mergulho no preto do corte, a vinheta e um grão só.
 
 O viajante 3D é renderizado no quadro da pintura estendido para baixo (`HERO_EXT`, 1,35: os pés dele ficam abaixo da pintura). Depois da borda ele continua andando no clipe (a distância acumulada move o clipe) e a passada de frente o põe na trilha: pés numa curva de chão, escala decrescente (geométrica de A a B, até 30% da altura dele em B ao topo da trilha). O chão 3D sob os pés (`ledge.ts`) some quando a trilha sobe.
 
@@ -158,4 +160,10 @@ Da #48:
 - **Tela preta depois das tentativas:** quando os stills assumem (uma camada que nunca chega, ou máquina lenta), a montagem para de desenhar e nunca mais marca `data-caught` (`handOver` em `main.ts`). Antes, o quadro seguinte punha `data-caught` de novo: os stills sumiam e o canvas continuava escondido por `data-still`. Com `pad.webp`, `light.webp` ou `bg.webp` abortados nas três tentativas, A a D mostram os stills nos dois tamanhos.
 - **Indicação sobre os stills:** quando os stills são donos da imagem (sem WebGL, fallback, movimento reduzido ou pintura mais de um passo atrás), a parada é a da rolagem; a checagem de chegada vale só para a pintura viva.
 - **Bordas do primeiro plano na descida:** os blocos recortados do `fg.webp` (encosta à esquerda, canto embaixo à direita) só combinavam com o platô; agora somem sob a mesma névoa da clareira, um pouco à frente dela (`front.ts`).
+
+## Tela de seleção (15/12/2026, pedido do Elias)
+
+- Stills: dois por forma, `still-base-*` e `still-lift-*` (`scripts/start-stills.mjs`). Sem GPU, a base dissolve sobre a placa no fim da saída (progresso 0,36 a 0,48) e a decolagem sobre o próprio passo; com movimento reduzido os pilotos são cortes e os stills também.
+- Carga: na primeira vez que o progresso passa de 0, a costa, a plataforma e o foguete (sem a trilha), depois a ignição. Enquanto não chegam, a imagem segura o platô vazio logo antes do mergulho (`holdFor` em `launch.ts`).
+- A landing não piorou: `perf/measure.sh`, mediana de 5, score 100, LCP 904 ms, 142.079 B (o script do palco e o CSS da Start ficaram menores).
 
