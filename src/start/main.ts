@@ -12,11 +12,12 @@ import * as THREE from 'three';
 import { createSky, equatorialToLocal, framedSky } from '../lab/earth/sky';
 import { createSkyLife } from '../lab/earth/skylife';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { HANDOFF_MS, walkPose } from './walk';
+import { HANDOFF_MS, STANCE, TOWER, walkPose, type Stance, type WalkPose } from './walk';
 import { createLedge } from './ledge';
 import { FRONT, HERO_EXT } from './front';
 import { launchFrame, shotFor, type DriveAt, type LaunchFrame, type Screen } from './launch';
-import { BOARD, EDGE, LIFT } from './stops';
+import { createCoast3D, loadVolume } from './coast3d';
+import { BOARD, EDGE, LIFT, START_AUTOPILOT } from './stops';
 
 /** The painting's size, in its own pixels. */
 const IW = 1672;
@@ -164,6 +165,9 @@ uniform vec4 uLand;   // offset x, offset y, scale, depth (device px, y down)
 uniform vec2 uPar;    // parallax, device px at depth 1
 uniform float uTime, uPx, uTopFade;
 uniform vec4 uLights[${lights}];
+// Behind the coast (launch.ts): its land above the coast's horizon (px, y down) gives way to its
+// own sky, and the dusk dims to the night (1 the dusk, 0 the night).
+uniform float uSkyOnly, uDusk, uHorizonY;
 const vec2 IMG = vec2(${IW}.0, ${IH}.0);
 
 float h1(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -245,12 +249,26 @@ void main() {
     col = mix(col, sea, m.g);
   }
 
+  // Behind the coast its land, above the coast's horizon, gives way to its own sky: the row just
+  // over its horizon (the dusk's amber band) carried down. Below that line the coast covers it.
+  float ext = uSkyOnly * m.b * step(screen.y, uHorizonY);
+  if (ext > 0.001) {
+    // Read blurred (a coarse mip), and away from the Sun's own column, so it is a band, not a
+    // pillar of light under the Sun.
+    // Higher above the coast's horizon, rows higher in the plateau's sky: a band that fades up.
+    float sunCol = exp(-pow((pc.x - 737.0) / 70.0, 2.0));
+    float row = 392.0 - (uHorizonY - screen.y) / uLand.z * 0.6;
+    vec3 skyRow = textureLod(uBg, tex(vec2(clamp(pc.x, 1.0, IMG.x - 1.0), row)), 3.5).rgb;
+    skyRow = mix(skyRow, textureLod(uBg, tex(vec2(clamp(pc.x + 260.0, 1.0, IMG.x - 1.0), row)), 3.5).rgb, sunCol);
+    col = mix(col, skyRow, ext);
+  }
+
   // A tall screen: the painting's top dissolves into a night that goes on above it.
   float night = uTopFade * smoothstep(uTopFade * 240.0, 0.0, plateImg.y);
   vec3 nightCol = mix(vec3(0.07, 0.08, 0.17), vec3(0.008, 0.012, 0.035),
     smoothstep(0.0, 1.0, -plateImg.y / (IMG.y * 0.7)));
   col = mix(col, nightCol, night);
-  float starMask = max(m.r, night);
+  float starMask = max(max(m.r, night), (1.0 - uDusk) * (1.0 - m.b * (1.0 - ext)));
 
   // Mist breathing in the valley, drifting slowly to the left.
   float valley = smoothstep(560.0, 640.0, plateImg.y) * smoothstep(800.0, 690.0, plateImg.y) * m.b;
@@ -270,13 +288,34 @@ void main() {
     col += c * on * (exp(-d * d * 0.35) * 0.9 + exp(-d * 0.35) * 0.12);
   }
 
+  // From the dusk to the night: the sunset's clouds lose their light, the blue deepens.
+  float lumD = dot(col, vec3(0.299, 0.587, 0.114));
+  col = mix(vec3(0.012, 0.022, 0.06) + lumD * vec3(0.2, 0.28, 0.52), col, uDusk);
+
   // The real sky: stars, meteors and satellites, where the painted sky is dark.
   vec3 stars = texture2D(uStars, gl_FragCoord.xy / uRes).rgb;
   // ... and they twinkle.
   float tw = 0.65 + 0.7 * n2(gl_FragCoord.xy * 0.35 + vec2(uTime * 2.3, uTime * 1.7));
   col += pow(clamp(stars, 0.0, 1.0), vec3(1.0 / 2.2)) * starMask * tw;
 
-  // Finish: a soft vignette and a fine grain.
+  // The vignette, the grain and the colour are the finish's, once, over everything (FINISH).
+  gl_FragColor = vec4(col, 1.0);
+}`;
+
+/**
+ * The finish, once, after everything is composed (Astra, 15/12/2026): one colour correction (the
+ * coast warmed towards the dusk at B), a soft vignette and one fine grain.
+ */
+const FINISH = `
+precision highp float;
+uniform sampler2D uTex;
+uniform vec2 uRes;
+uniform float uTime, uGrade;
+float h1(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+void main() {
+  vec3 col = texture2D(uTex, gl_FragCoord.xy / uRes).rgb;
+  float l = dot(col, vec3(0.299, 0.587, 0.114));
+  col = mix(col, col * vec3(1.18, 0.99, 0.82) + vec3(0.03, 0.012, 0.0) * (1.0 - l), uGrade);
   vec2 c = gl_FragCoord.xy / uRes - 0.5;
   col *= mix(1.0, 0.7, smoothstep(0.3, 0.85, length(c * vec2(uRes.x / uRes.y, 1.0)) / max(uRes.x / uRes.y, 1.0) * 1.3));
   col += (h1(gl_FragCoord.xy + fract(uTime * 7.0)) - 0.5) * 0.03;
@@ -362,7 +401,13 @@ function start(
   const skyCamera = new THREE.PerspectiveCamera(50, 1, 0.5, 9000);
   skyCamera.position.set(0, 0, 0);
   skyCamera.lookAt(new THREE.Vector3(0, Math.tan(0.35), -1));
+  /** Its heading at the first frame: the lens tilting down to the coast turns it from there. */
+  const skyRest = skyCamera.quaternion.clone();
+  const skyTurn = new THREE.Quaternion();
+  const skyEuler = new THREE.Euler(0, 0, 0, 'YXZ');
   const skyTarget = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });
+  /** The plateau, the coast and the front, composed here; then the finish puts it on screen. */
+  const composed = new THREE.WebGLRenderTarget(1, 1);
 
   // Turn the real Milky Way onto the painted one: its core up and right of centre, the band
   // climbing to the upper right.
@@ -423,29 +468,20 @@ function start(
     uOnlyHero: { value: SILHOUETTE ? 1 : 0 },
     uHeroRes: { value: hero3D.size },
     uFeet: { value: new THREE.Vector2(P.heroX, IH) },
-    // The launch (src/start/front.ts), off until the visitor walks past the lip.
-    uCoast: { value: new THREE.Texture() },
+    // The path (src/start/front.ts), off until the visitor walks past the lip.
     uPath: { value: new THREE.Texture() },
-    uPad: { value: new THREE.Texture() },
-    uRocket: { value: new THREE.Texture() },
-    uLight: { value: new THREE.Texture() },
-    uSteamB: { value: new THREE.Texture() },
-    uSteamF: { value: new THREE.Texture() },
-    uCoastP: { value: new THREE.Vector4() },
     uPathP: { value: new THREE.Vector4() },
-    uPadP: { value: new THREE.Vector4() },
-    uCoastSize: { value: new THREE.Vector2(1, 1) },
     uPathSize: { value: new THREE.Vector2(1, 1) },
-    uWarm: { value: 0 },
     uBush: { value: -1 },
+    // The plateau behind the coast.
+    uSkyOnly: { value: 0 },
+    uDusk: { value: 1 },
+    uHorizonY: { value: 0 },
     uFgA: { value: 1 },
     uFgShift: { value: new THREE.Vector2() },
     uLaunchOn: { value: 0 },
     uHeroT: { value: new THREE.Vector4() },
     uHeroK: { value: new THREE.Vector2(1, 1) },
-    uRocketP: { value: new THREE.Vector4() },
-    uIgn: { value: new THREE.Vector4() },
-    uRefl: { value: new THREE.Vector2() },
   };
   const quad = new THREE.Mesh(
     new THREE.PlaneGeometry(2, 2),
@@ -478,24 +514,54 @@ function start(
   frontQuad.frustumCulled = false;
   const frontScene = new THREE.Scene();
   frontScene.add(frontQuad);
+  const finishU = {
+    uTex: { value: composed.texture },
+    uRes: uniforms.uRes,
+    uTime: uniforms.uTime,
+    uGrade: { value: 0 },
+  };
+  const finishQuad = new THREE.Mesh(
+    new THREE.PlaneGeometry(2, 2),
+    new THREE.ShaderMaterial({
+      vertexShader: 'void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }',
+      fragmentShader: FINISH,
+      uniforms: finishU,
+      depthTest: false,
+      depthWrite: false,
+    }),
+  );
+  finishQuad.frustumCulled = false;
+  const finishScene = new THREE.Scene();
+  finishScene.add(finishQuad);
+  /** The coast and its launch, through the traveller's lens (src/start/coast3d.ts). */
+  const coast3d = createCoast3D();
 
-  // The launch's layers (Astra's, 14/12/2026): only the shape of screen at hand, and only once
-  // the visitor has walked to the lip; the path and the coast first, then the ignition.
+  // The launch's layers (Astra's, 14/12/2026 and 15/12/2026): only the shape of screen at hand,
+  // and only once the visitor has walked to the lip; the coast, the path, the pad and the rocket
+  // first, then the ignition (the light atlas and the steam's noise volume). One that fails to
+  // load hands the scene to the stills.
   const launch = { asked: false, shape: '', path: false, fire: false };
+  const fail = (): void => {
+    if (disposed) return;
+    onSlow?.();
+  };
   const launchTex = (name: string, onLoad: () => void): THREE.Texture => {
-    const t = loader.load(`/models/start/launch/${name}.webp`, () => {
-      // Upload it now, while the picture still holds the last step it can draw.
-      renderer.initTexture(t);
-      onLoad();
-    });
+    const t = loader.load(
+      `/models/start/launch/${name}.webp`,
+      () => {
+        // Upload it now, while the picture still holds the last step it can draw.
+        if (!disposed) renderer.initTexture(t);
+        onLoad();
+      },
+      undefined,
+      fail,
+    );
     t.colorSpace = THREE.NoColorSpace;
     t.premultiplyAlpha = true;
     t.anisotropy = 4;
-    // The light atlas: soft gradients side by side, read without mips so no cell bleeds.
-    if (name === 'light') {
-      t.generateMipmaps = false;
-      t.minFilter = THREE.LinearFilter;
-    }
+    // The light atlas (the jet): soft gradients side by side, read eight texels inside its
+    // cell (coast3d.ts), so the first mips do not bleed and the jet does not alias.
+
     return t;
   };
   const askLaunch = (): void => {
@@ -508,28 +574,36 @@ function start(
     let left = first.length;
     const [coast, path, pad, rocket] = first.map((n) =>
       launchTex(n, () => {
-        if (--left > 0 || launch.shape !== shape) return;
-        uniforms.uCoast.value = coast as THREE.Texture;
+        if (--left > 0 || launch.shape !== shape || disposed) return;
+        const base = {
+          coast: coast as THREE.Texture,
+          pad: pad as THREE.Texture,
+          rocket: rocket as THREE.Texture,
+        };
         uniforms.uPath.value = path as THREE.Texture;
-        uniforms.uPad.value = pad as THREE.Texture;
-        uniforms.uRocket.value = rocket as THREE.Texture;
+        coast3d.setTextures(base);
         launch.path = true;
         dirty = true;
         kick();
-        let more = 3;
-        const fire = ['light', 'steam-back', 'steam-front'].map((n) =>
-          launchTex(n, () => {
-            if (--more > 0 || launch.shape !== shape) return;
-            [uniforms.uLight.value, uniforms.uSteamB.value, uniforms.uSteamF.value] = fire as [
-              THREE.Texture,
-              THREE.Texture,
-              THREE.Texture,
-            ];
-            launch.fire = true;
-            dirty = true;
-            kick();
-          }),
-        );
+        let light: THREE.Texture | null = null;
+        let vapor: THREE.Data3DTexture | null = null;
+        const both = (): void => {
+          if (!light || !vapor || launch.shape !== shape || disposed) return;
+          coast3d.setTextures({ ...base, light, vapor });
+          launch.fire = true;
+          dirty = true;
+          kick();
+        };
+        const atlas = launchTex('light', () => {
+          light = atlas;
+          both();
+        });
+        loadVolume('/models/start/launch/vapor-32.webp').then((v) => {
+          if (disposed) return;
+          renderer.initTexture(v);
+          vapor = v;
+          both();
+        }, fail);
       }),
     );
   };
@@ -540,6 +614,13 @@ function start(
   let dirty = false;
   /** The last frame drew the step asked for, not a step it held for want of its layers. */
   let caught = false;
+  /**
+   * The progress the picture shows. A step whose layers are still loading holds where it can
+   * draw; once they come, it plays on from there at the step's own pace, never all at once.
+   */
+  let shownP = 0;
+  let lag = false;
+  let lastStep = 0;
   let tallShape = false;
   /** The screen as launch.ts reads it, in device px, set on each resize. */
   const geom: Screen = { w: 1, h: 1, hero: { feet: [0, 0], h: 1 }, base: [0, 0], below: 0 };
@@ -555,6 +636,7 @@ function start(
     const W = w * pixelRatio;
     const H = h * pixelRatio;
     skyTarget.setSize(W, H);
+    composed.setSize(W, H);
     uniforms.uRes.value.set(W, H);
     skyCamera.aspect = w / h;
     skyCamera.updateProjectionMatrix();
@@ -588,8 +670,8 @@ function start(
     geom.base = [l.x + P.baseX * l.z, l.y + BASE_Y * l.z];
     geom.below = l.y + IH * l.z - H;
     const sh = shotFor(w / h);
-    uniforms.uCoastSize.value.set(sh.coast.w, sh.coast.h);
     uniforms.uPathSize.value.set(sh.path.w, sh.path.h);
+    coast3d.setSize(W, H, tall);
     if (tall !== tallShape) {
       tallShape = tall;
       // Another shape of screen (a tablet turned): its own layers, once they are wanted.
@@ -728,7 +810,7 @@ function start(
       .add(still || reduced ? new THREE.Vector2() : drift)
       .multiplyScalar(reach * parallax * k * (reduced ? 0 : 1));
     uniforms.uTime.value = reduced ? 4 : t;
-    const f = compose();
+    const f = compose(now);
     skyLife.update(reduced ? 4 : t, skyCamera);
     sky.follow(skyCamera);
     if (HERO_3D) {
@@ -736,32 +818,77 @@ function start(
       hero3D.setSpin(turn.angle);
       hero3D.render(reduced ? 4 : t, eased, k);
     }
-    // The plateau, while any of it shows: once the coast covers it, only the front pass draws.
-    const plateau = !SILHOUETTE && !(uniforms.uLaunchOn.value > 0.5 && f.coast.a >= 0.999);
-    if (plateau) {
-      renderer.setRenderTarget(skyTarget);
-      renderer.setClearColor(0x000000, 1);
+    if (SILHOUETTE) {
+      // Only the traveller, on a clear canvas.
+      renderer.setRenderTarget(null);
+      renderer.setClearColor(0x000000, 0);
       renderer.clear();
-      renderer.render(skyScene, skyCamera);
+      renderer.autoClear = false;
+      renderer.render(frontScene, camera);
+      renderer.autoClear = true;
+      return;
     }
-    renderer.setRenderTarget(null);
-    renderer.setClearColor(0x000000, SILHOUETTE ? 0 : 1);
-    if (plateau) renderer.render(scene, camera);
-    else renderer.clear();
+    // The plateau, always (its sky stays behind the coast until the flight out); then the coast
+    // and the launch through the traveller's lens; then the path, him and the leaves; then the
+    // finish, once, over all of it.
+    renderer.setRenderTarget(skyTarget);
+    renderer.setClearColor(0x000000, 1);
+    renderer.clear();
+    renderer.render(skyScene, skyCamera);
+    renderer.setRenderTarget(composed);
+    renderer.render(scene, camera);
+    if (uniforms.uLaunchOn.value > 0.5)
+      coast3d.draw(renderer, composed, f, shotFor(geom.w / geom.h), uniforms.uFlow.value);
+    renderer.setRenderTarget(composed);
     renderer.autoClear = false;
     renderer.render(frontScene, camera);
     renderer.autoClear = true;
+    renderer.setRenderTarget(null);
+    renderer.render(finishScene, camera);
+  };
+  /** Each step's pace when the picture plays on after waiting for its layers (per ms). */
+  const paceAt = (p: number): number => {
+    const step = START_AUTOPILOT.find((a) => p < a.to - 1e-6) ?? START_AUTOPILOT[3];
+    return (step.to - step.from) / step.ms;
+  };
+  /**
+   * The progress the picture shows, `now`: with the scroll when every layer is there; held on
+   * the last step it can draw while the next one's layers load, and then playing on from that
+   * point at the step's own pace (no catching up in one frame). More than a step behind, the
+   * stills cover it (data-caught off) and it goes straight to the scroll once it can.
+   */
+  const showAt = (now: number, cap: number): number => {
+    const dt = lastStep ? Math.min(100, now - lastStep) : 0;
+    lastStep = now;
+    const tgt = Math.min(progress, cap);
+    if (progress <= shownP + 1e-6) {
+      shownP = progress;
+      lag = false;
+    } else if (lag) {
+      if (progress - shownP > EDGE + 1e-6) {
+        shownP = tgt;
+        lag = progress > cap;
+      } else if (shownP < tgt) shownP = Math.min(tgt, shownP + dt * paceAt(shownP));
+      if (shownP >= progress - 1e-6) {
+        shownP = progress;
+        lag = false;
+      }
+    } else if (progress > cap) {
+      lag = drawn && caught && progress - cap <= EDGE + 1e-6;
+      shownP = cap;
+    } else shownP = progress;
+    caught = progress - shownP <= (lag ? EDGE + 1e-6 : 1e-6);
+    return shownP;
   };
   /**
    * The launch at the progress as set (launch.ts), into the uniforms. Until a step's layers are
    * decoded the picture holds the last step it can draw (the lip, then boarding).
    */
-  const compose = (): LaunchFrame => {
+  const compose = (now: number): LaunchFrame => {
     // With reduced motion the stills stand for each stop (Start.astro): no layers to fetch.
     if (progress > 0 && !SILHOUETTE && !reduced) askLaunch();
     const cap = !launch.path ? EDGE : !launch.fire ? BOARD : LIFT;
-    caught = progress <= cap;
-    const p = Math.min(progress, cap);
+    const p = showAt(now, cap);
     const out = p >= LIFT ? outward : 0;
     const a = hero3D.anchor();
     const fr = uniforms.uFront.value;
@@ -774,22 +901,33 @@ function start(
     hero3D.setLaunch(f.walk, f.further, f.stride, f.ledge);
     const on = launch.path && p > EDGE ? 1 : 0;
     uniforms.uLaunchOn.value = on;
+    // The plateau keeps its base on the coast's, scaled about it as the lens closes (B to C).
+    const k = on ? f.plate.k : 1;
+    const [bx, by] = geom.base;
+    const dx = on ? f.plate.dx : 0;
+    const dy = on ? f.plate.dy : 0;
     uniforms.uLand.value.set(
-      landBase.x + f.plate.dx,
-      landBase.y + f.plate.dy,
-      landBase.z,
+      landBase.x + dx + (bx - landBase.x) * (1 - k),
+      landBase.y + dy + (by - landBase.y) * (1 - k),
+      landBase.z * k,
       landBase.w,
     );
-    uniforms.uFgShift.value.set(f.plate.dx, f.plate.dy);
+    // The real stars are the same sky: the lens turns and closes on them as on the painting.
+    const fSky = geom.h / 2 / Math.tan((25 * Math.PI) / 180);
+    skyEuler.set(Math.atan(dy / fSky), Math.atan(dx / fSky), 0);
+    skyCamera.quaternion.copy(skyRest).multiply(skyTurn.setFromEuler(skyEuler));
+    const fov = (2 * Math.atan(Math.tan((25 * Math.PI) / 180) / k) * 180) / Math.PI;
+    if (Math.abs(skyCamera.fov - fov) > 1e-4) {
+      skyCamera.fov = fov;
+      skyCamera.updateProjectionMatrix();
+    }
+    uniforms.uSkyOnly.value = on ? f.skyOnly : 0;
+    uniforms.uDusk.value = on ? f.dusk : 1;
+    uniforms.uHorizonY.value = f.horizon;
+    finishU.uGrade.value = on ? f.warm * f.reveal : 0;
+    uniforms.uFgShift.value.set(dx, dy);
     uniforms.uFgA.value = f.fg;
-    uniforms.uCoastP.value.set(f.coast.x, f.coast.y, f.coast.s, on * f.coast.a);
     uniforms.uPathP.value.set(f.path.x, f.path.y, f.path.s, on * f.path.a);
-    uniforms.uPadP.value.set(f.pad.x, f.pad.y, f.pad.s, on * f.pad.a);
-    uniforms.uRocketP.value.set(f.rocket.x, f.rocket.engine, f.rocket.h, on * f.rocket.a);
-    const fire = launch.fire ? on : 0;
-    uniforms.uIgn.value.set(f.ignite * fire, f.steam * fire, f.reflect * fire, f.lift);
-    uniforms.uRefl.value.set(f.reflection.top, f.reflection.bottom);
-    uniforms.uWarm.value = f.warm;
     uniforms.uBush.value = f.bush;
     uniforms.uHeroT.value.set(geom.hero.feet[0], geom.hero.feet[1], f.hero.feet[0], f.hero.feet[1]);
     uniforms.uHeroK.value.set(f.hero.k, f.hero.a);
@@ -867,9 +1005,11 @@ function start(
   const warm = async (): Promise<void> => {
     const views: View[] = [
       [skyScene, skyCamera, skyTarget],
-      [scene, camera, null],
-      // The front pass (the launch's layers and him); its own layers wait for their step.
-      [frontScene, camera, null],
+      [scene, camera, composed],
+      // The front pass (the path and him) and the coast's; their own layers wait for their step.
+      [frontScene, camera, composed],
+      ...coast3d.scenes().map(([s, c]): View => [s, c, composed]),
+      [finishScene, camera, null],
       ...hero3D.views(),
     ];
     for (const t of texturesOf(views.map(([s]) => s))) {
@@ -935,6 +1075,8 @@ function start(
       if (drawn) paint();
       freeze(drawn);
       skyTarget.dispose();
+      composed.dispose();
+      coast3d.dispose();
       hero3D.target.dispose();
       renderer.dispose();
       renderer.forceContextLoss();
@@ -958,7 +1100,8 @@ const nextTask = (): Promise<void> => new Promise((resolve) => setTimeout(resolv
 function texturesOf(scenes: THREE.Object3D[]): THREE.Texture[] {
   const found = new Set<THREE.Texture>();
   const add = (v: unknown): void => {
-    if (v instanceof THREE.Texture && !v.isRenderTargetTexture && v.image) found.add(v);
+    if (v instanceof THREE.Texture && !v.isRenderTargetTexture && v.image && v.version > 0)
+      found.add(v);
   };
   for (const s of scenes) {
     s.traverse((o) => {
@@ -1032,6 +1175,11 @@ function createHero3D(renderer: THREE.WebGLRenderer) {
   let headRest: THREE.Quaternion | null = null;
   let ground: ReturnType<typeof createLedge> | null = null;
   const look = new THREE.Quaternion();
+  /** His Mixamo bones by name (without the prefix), for the turn on his feet. */
+  const bones = new Map<string, THREE.Object3D>();
+  /** Where his feet stand in his own frame, measured on the model once it is fitted. */
+  let stance: Stance = STANCE;
+  const restPose = new Map<THREE.Object3D, [THREE.Vector3, THREE.Quaternion]>();
   /** The traveller turned by the visitor (radians), on top of his set turn. */
   let model3: THREE.Object3D | null = null;
   let spin = 0;
@@ -1136,6 +1284,7 @@ function createHero3D(renderer: THREE.WebGLRenderer) {
           // What turns towards the visitor: the head, or in the Mixamo suit (whose helmet is fixed to
           // the torso, as a real one is) the upper chest.
           if (o.name === 'head' || o.name === 'mixamorigSpine2') head = o;
+          if (o.name.startsWith('mixamorig')) bones.set(o.name.slice(9), o);
           if (o.name === 'hips' || o.name === 'mixamorigHips') hips = o;
         });
         if (head) headRest = (head as THREE.Object3D).quaternion.clone();
@@ -1180,7 +1329,11 @@ function createHero3D(renderer: THREE.WebGLRenderer) {
         groundY = feet * dt;
         tallM = h;
         // Where he stands at the lip, his back to us: the painting's px (the extended frame's).
-        const end = walkPose(1, num('ry', 0.85));
+        stance = measureStance(model, bones) ?? STANCE;
+        // Their pose as loaded: what the turn on his feet changes is set back each frame, so a
+        // bone no clip moves does not keep turning.
+        for (const b of bones.values()) restPose.set(b, [b.position.clone(), b.quaternion.clone()]);
+        const end = walkPose(1, num('ry', 0.85), stance);
         const toImg = (y: number): [number, number] => {
           probe.set(homeX + hipX + end.dx, y, homeZ + end.dz).project(camera);
           return [((probe.x + 1) / 2) * IW, ((1 - probe.y) / 2) * IH * HERO_EXT];
@@ -1273,9 +1426,10 @@ function createHero3D(renderer: THREE.WebGLRenderer) {
     render(t: number, pointer: THREE.Vector2, calm = 1): void {
       /** How far he has turned to face the tower, 0 to 1. */
       let turned = 0;
+      let pose: WalkPose | null = null;
       if (model3) {
-        // He turns to face the tower, then walks straight ahead (src/start/walk.ts).
-        const pose = walkPose(walkP, num('ry', 0.85) + spin);
+        // He turns to face the tower on his feet, then walks straight ahead (src/start/walk.ts).
+        pose = walkPose(walkP, num('ry', 0.85) + spin, stance);
         turned = pose.turned;
         model3.rotation.y = pose.ry;
         pivot.position.x = homeX + pose.dx;
@@ -1283,6 +1437,10 @@ function createHero3D(renderer: THREE.WebGLRenderer) {
         stride(pose.dist + further, walkP > 0 ? Math.max(pose.stride, onward) : -1);
       }
       if (head && headRest) head.quaternion.copy(headRest);
+      for (const [b, [p, q]] of restPose) {
+        b.position.copy(p);
+        b.quaternion.copy(q);
+      }
       // A still frame is set by time; a live one runs, so clips can cross-fade.
       if (auto && mixer && t > until) {
         if (until === 0) until = t + 16 + Math.random() * 10;
@@ -1301,6 +1459,10 @@ function createHero3D(renderer: THREE.WebGLRenderer) {
         look.setFromEuler(euler.set(pointer.y * 0.12 * f, -pointer.x * 0.3 * f, 0));
         (head as THREE.Object3D).quaternion.multiply(look);
       }
+      // The turn on his feet: gaze and shoulders ahead of the hips, his weight over the foot
+      // that holds, his legs reaching for the planted feet.
+      if (model3 && pose && walkP > 0)
+        turnOnFeet(model3, bones, pose, num('ry', 0.85) + spin, homeX, homeZ);
       renderer.setRenderTarget(target);
       renderer.setClearColor(0x000000, 0);
       renderer.clear();
@@ -1314,6 +1476,154 @@ function createHero3D(renderer: THREE.WebGLRenderer) {
       }
     },
   };
+}
+
+const UP = new THREE.Vector3(0, 1, 0);
+const tmpQ = new THREE.Quaternion();
+const tmpQ2 = new THREE.Quaternion();
+const tmpV = new THREE.Vector3();
+
+/** Where his feet stand in his own frame (m, x to his left, z ahead), from the fitted model. */
+function measureStance(model: THREE.Object3D, bones: Map<string, THREE.Object3D>): Stance | null {
+  const l = bones.get('LeftFoot');
+  const r = bones.get('RightFoot');
+  if (!l || !r) return null;
+  model.updateMatrixWorld(true);
+  const at = (b: THREE.Object3D): [number, number] => {
+    const p = model.worldToLocal(b.getWorldPosition(new THREE.Vector3()));
+    const s = model.scale.x || 1;
+    return [p.x * s, p.z * s];
+  };
+  return { left: at(l), right: at(r) };
+}
+
+/** Turn a bone about the world's up by `angle` (radians), after what its clip set. */
+function yawBone(b: THREE.Object3D | undefined, angle: number): void {
+  if (!b || Math.abs(angle) < 1e-5) return;
+  b.getWorldQuaternion(tmpQ).invert();
+  tmpV.copy(UP).applyQuaternion(tmpQ);
+  b.quaternion.multiply(tmpQ2.setFromAxisAngle(tmpV, angle));
+  b.updateMatrixWorld(true);
+}
+
+/**
+ * Two-bone IK (hip, knee, ankle): the ankle reaches `target` (world), the knee bending in the
+ * plane it already bends in, so the suit's folds stay where they are.
+ */
+function reach(
+  up: THREE.Object3D,
+  mid: THREE.Object3D,
+  end: THREE.Object3D,
+  target: THREE.Vector3,
+  forward: THREE.Vector3,
+): void {
+  const a = up.getWorldPosition(new THREE.Vector3());
+  const b = mid.getWorldPosition(new THREE.Vector3());
+  const c = end.getWorldPosition(new THREE.Vector3());
+  const lab = b.distanceTo(a);
+  const lcb = c.distanceTo(b);
+  const lat = Math.min(Math.max(target.distanceTo(a), 1e-4), lab + lcb - 1e-4);
+  const ang = (u: THREE.Vector3, v: THREE.Vector3): number =>
+    Math.acos(Math.min(1, Math.max(-1, u.clone().normalize().dot(v.clone().normalize()))));
+  const ac = c.clone().sub(a);
+  const ab = b.clone().sub(a);
+  const ba = a.clone().sub(b);
+  const bc = c.clone().sub(b);
+  const at = target.clone().sub(a);
+  const acAb0 = ang(ac, ab);
+  const baBc0 = ang(ba, bc);
+  const acAt0 = ang(ac, at);
+  const cos = (x: number): number => Math.acos(Math.min(1, Math.max(-1, x)));
+  const acAb1 = cos((lcb * lcb - lab * lab - lat * lat) / (-2 * lab * lat));
+  const baBc1 = cos((lat * lat - lab * lab - lcb * lcb) / (-2 * lab * lcb));
+  // The bend's axis: the knee's own, or (a straight leg) across his forward.
+  let axis0 = ac.clone().cross(ab);
+  if (axis0.lengthSq() < 1e-8) axis0 = ac.clone().cross(forward);
+  axis0.normalize();
+  const axis1 = ac.clone().cross(at);
+  const aInv = up.getWorldQuaternion(new THREE.Quaternion()).invert();
+  const bInv = mid.getWorldQuaternion(new THREE.Quaternion()).invert();
+  const r0 = new THREE.Quaternion().setFromAxisAngle(
+    axis0.clone().applyQuaternion(aInv),
+    acAb1 - acAb0,
+  );
+  const r1 = new THREE.Quaternion().setFromAxisAngle(
+    axis0.clone().applyQuaternion(bInv),
+    baBc1 - baBc0,
+  );
+  up.quaternion.multiply(r0);
+  if (axis1.lengthSq() > 1e-10) {
+    up.quaternion.multiply(
+      new THREE.Quaternion().setFromAxisAngle(axis1.normalize().applyQuaternion(aInv), acAt0),
+    );
+  }
+  mid.quaternion.multiply(r1);
+  up.updateMatrixWorld(true);
+}
+
+/**
+ * The turn on his feet (walk.ts): his gaze (the helmet, fixed to the chest) and shoulders turn
+ * ahead of his hips, his weight goes over the foot that holds, and his legs reach for the feet
+ * the pose plants, so the planted one never slides. Applied after the clips, every frame.
+ */
+function turnOnFeet(
+  model: THREE.Object3D,
+  bones: Map<string, THREE.Object3D>,
+  pose: WalkPose,
+  rest: number,
+  homeX: number,
+  homeZ: number,
+): void {
+  const turnBy = Math.atan2(Math.sin(TOWER - rest), Math.cos(TOWER - rest));
+  const hipsShare = pose.turned;
+  model.updateMatrixWorld(true);
+  // Gaze first, the shoulders 120 ms later, the hips with the feet. Never more than about 60
+  // degrees of twist between them.
+  const lim = (x: number): number => Math.max(-1.05, Math.min(1.05, x));
+  const twist = lim(turnBy * (pose.chest - hipsShare));
+  yawBone(bones.get('Spine'), twist * 0.45);
+  yawBone(bones.get('Spine1'), twist * 0.55);
+  yawBone(bones.get('Spine2'), lim(turnBy * (pose.look - pose.chest)));
+
+  const hold = pose.feet.hold;
+  if (hold <= 0.001) return;
+  const hips = bones.get('Hips');
+  const left = [bones.get('LeftUpLeg'), bones.get('LeftLeg'), bones.get('LeftFoot')];
+  const right = [bones.get('RightUpLeg'), bones.get('RightLeg'), bones.get('RightFoot')];
+  // His weight over the foot that holds: the hips a few cm that way, and a little lower.
+  if (hips?.parent) {
+    const side = new THREE.Vector3(Math.cos(pose.ry), 0, -Math.sin(pose.ry));
+    const p = hips.getWorldPosition(new THREE.Vector3());
+    p.addScaledVector(side, 0.045 * pose.weight * hold);
+    p.y -= 0.012 * Math.abs(pose.weight) * hold;
+    hips.position.copy(hips.parent.worldToLocal(p));
+    hips.updateMatrixWorld(true);
+  }
+  const forward = new THREE.Vector3(Math.sin(pose.ry), 0, Math.cos(pose.ry));
+  const legs: [
+    THREE.Object3D | undefined,
+    THREE.Object3D | undefined,
+    THREE.Object3D | undefined,
+    (typeof pose.feet)['left'],
+  ][] = [
+    [left[0], left[1], left[2], pose.feet.left],
+    [right[0], right[1], right[2], pose.feet.right],
+  ];
+  for (const [up, mid, end, f] of legs) {
+    if (!up || !mid || !end) continue;
+    const now = end.getWorldPosition(new THREE.Vector3());
+    // The clip's own ankle height over the ground, plus the swing's lift.
+    const goal = new THREE.Vector3(homeX + f.x, now.y + f.lift, homeZ + f.z);
+    const target = now.clone().lerp(goal, hold);
+    const was = end.getWorldQuaternion(new THREE.Quaternion());
+    reach(up, mid, end, target, forward);
+    // The foot keeps its heading on the ground (the planted one does not twist with the hips).
+    const turn = new THREE.Quaternion().setFromAxisAngle(UP, (f.ry - pose.ry) * hold);
+    const want = turn.multiply(was);
+    const parent = end.parent?.getWorldQuaternion(new THREE.Quaternion()).invert();
+    if (parent) end.quaternion.copy(parent.multiply(want));
+    end.updateMatrixWorld(true);
+  }
 }
 
 /**

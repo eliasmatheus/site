@@ -20,10 +20,14 @@ export const LIFT = 1;
 
 export const START_STOPS = [0, EDGE, PATH, BOARD, LIFT] as const;
 
-/** How long each step plays by itself (ms): the walk to the lip, the path, boarding, lift-off. */
+/**
+ * How long each step plays by itself (ms): the walk to the lip (a 1.2 s turn on his feet, then
+ * 1.9 m in 2 s), the path (3.4 m in 3.6 s), boarding (1.8 m in the first 60% of 3.2 s, then the
+ * lens closes) and lift-off (3 s). Astra's plan of 15/12/2026.
+ */
 export const START_AUTOPILOT = [
   { from: 0, to: EDGE, ms: 3200 },
-  { from: EDGE, to: PATH, ms: 2400 },
-  { from: PATH, to: BOARD, ms: 2000 },
-  { from: BOARD, to: LIFT, ms: 1600 },
+  { from: EDGE, to: PATH, ms: 3600 },
+  { from: PATH, to: BOARD, ms: 3200 },
+  { from: BOARD, to: LIFT, ms: 3000 },
 ] as const;

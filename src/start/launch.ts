@@ -21,7 +21,8 @@
  * Everything is a function of the progress: the same point shows the same picture going down or
  * coming back up, and nothing runs on a clock of its own.
  */
-import { BOARD, EDGE, LIFT, PATH } from './stops';
+import { BOARD, EDGE, LIFT, PATH, START_AUTOPILOT } from './stops';
+import { rampedRun, stepTime } from './walk';
 
 /** A point on the screen in px, y down. */
 export type Pt = readonly [number, number];
@@ -68,6 +69,13 @@ export interface Shot {
    * reflection never runs past it, onto the dry beach or the leaves in front.
    */
   shore: number;
+  /** The sea's horizon on the coast plate (coast px, y). */
+  horizon: number;
+  /**
+   * The line of the land against the sky on the coast plate (coast px, left to right): the
+   * hills, then the sea's horizon. Above it the coast is cut out and the plateau's sky shows.
+   */
+  ridge: readonly Pt[];
 }
 
 /** Keyframes 04 and 05, desktop: the base right of centre, the path at the lower left. */
@@ -90,6 +98,22 @@ export const WIDE: Shot = {
   baseC: [0.68, 0.543],
   nose: 0.12,
   shore: 990,
+  horizon: 514,
+  ridge: [
+    [0, 412],
+    [96, 415],
+    [120, 424],
+    [216, 428],
+    [264, 434],
+    [312, 445],
+    [384, 466],
+    [480, 473],
+    [552, 486],
+    [648, 494],
+    [696, 501],
+    [740, 514],
+    [1920, 514],
+  ],
 };
 
 /** Keyframes 04 and 05, phone: the base over his helmet, sky above it. */
@@ -115,6 +139,18 @@ export const TALL: Shot = {
   baseC: [0.64, 0.571],
   nose: 0.25,
   shore: 1400,
+  horizon: 1045,
+  ridge: [
+    [0, 982],
+    [120, 990],
+    [168, 999],
+    [216, 1017],
+    [288, 1023],
+    [336, 1034],
+    [384, 1050],
+    [440, 1046],
+    [1080, 1045],
+  ],
 };
 
 /** A phone held upright takes the tall shot, as the painting does (main.ts, resize). */
@@ -153,8 +189,26 @@ export interface LaunchFrame {
   /** Metres walked past the lip, for his walking clip (and its weight over the breath). */
   further: number;
   stride: number;
-  /** The painted plateau: how far it moves (px) and how much of it shows. */
-  plate: { dx: number; dy: number; a: number };
+  /**
+   * The painted plateau: how far its base moves (px), how much it is scaled about it (the lens
+   * closing on the coast from B to C carries the sky too), and how much of its land shows.
+   */
+  plate: { dx: number; dy: number; k: number; a: number };
+  /**
+   * The plateau's sky behind the coast (Astra, 15/12/2026): its land above the coast's horizon
+   * gives way to its own sky (0 to 1), and the dusk dims to the night (1 the dusk, 0 the night).
+   */
+  skyOnly: number;
+  dusk: number;
+  /** The sea's horizon of the coast on the screen (px). */
+  horizon: number;
+  /**
+   * The coast comes in from the near slope up to the horizon, under a mist (A to B): the screen
+   * line it has reached (px, y), 0 to 1 of the way, and the mist on it.
+   */
+  front: number;
+  reveal: number;
+  mist: number;
   /** The ledge under his feet and the plateau's foreground, 0 to 1. */
   ledge: number;
   fg: number;
@@ -183,6 +237,13 @@ export interface LaunchFrame {
   steam: number;
   reflect: number;
   lift: number;
+  /**
+   * The lift-off's clock (s, from C), the progress read as time: the steam's volumes grow and
+   * curl with it, and play back on the way up.
+   */
+  clock: number;
+  /** The camera's sideways move from C to D, 0 to 1 (the base moves 1% of the screen). */
+  dolly: number;
   /** The lens tilting up after the rocket, 0 to 1 (D to the Earth). */
   depart: number;
   /** The ember: the flame as a point among the stars, on the screen (px), and how bright. */
@@ -255,8 +316,16 @@ export const EMBER_GO = [0.14, 0.38] as const;
 export const DEPART_DROP = 0.35;
 
 /** How far past the lip he walks down to B, and on to the crest (m), for his clip. */
-const DOWN_M = 9;
-const CREST_M = 4;
+const DOWN_M = 3.4;
+const CREST_M = 1.8;
+/** Each step's length (s), as the autopilot plays it, and the ramps at its ends. */
+const [, PATH_MS, BOARD_MS, LIFT_MS] = START_AUTOPILOT.map((a) => a.ms);
+const PATH_S = (PATH_MS ?? 3600) / 1000;
+const BOARD_S = (BOARD_MS ?? 3200) / 1000;
+export const LIFT_S = (LIFT_MS ?? 3000) / 1000;
+const RAMP_S = 0.2;
+/** Share of boarding's time he walks (the rest is the lens closing on the base). */
+const CREST_SHARE = 0.6;
 
 /**
  * The picture at the scene's progress `p` and, past D, `out` into the flight to the Earth (0 to
@@ -275,20 +344,22 @@ export function launchFrame(
   const c = clamp01((p - PATH) / (BOARD - PATH));
   const g = clamp01((p - BOARD) / (LIFT - BOARD));
   const o = p >= LIFT ? clamp01(out) : 0;
+  // Each step read as the time the autopilot has played of it (s): his steps, the volumes.
+  const down = rampedRun(stepTime(d) * PATH_S, PATH_S, RAMP_S);
+  const ct = stepTime(c);
+  const crest = rampedRun(ct * BOARD_S, BOARD_S * CREST_SHARE, RAMP_S);
+  const gt = stepTime(g);
 
   // The coast at B, at C, and the lens closing between (once he is out of sight).
   const atB = coastAt(sh, w, h, sh.baseB, sh.zoomB);
   const atC = coastAt(sh, w, h, sh.baseC, 1);
-  const lens = smooth(0.62, 1, c);
+  const lens = smooth(0.62, 1, ct);
   const padB: Pt = [atB.x + sh.pad.x * atB.s, atB.y + sh.pad.y * atB.s];
 
   // A to B: the lens tilts down. The painting slides so its base meets the coast's (where the
   // seam is anchored); the coast comes with it, so both move as one world.
   const tilt = smooth(0.2, 0.85, d);
   const shift: Pt = [padB[0] - sc.base[0], padB[1] - sc.base[1]];
-  // One base at a time: the plateau's goes with the plateau, the coast comes in without its
-  // pad, and only then does the pad come up where the plateau's base was.
-  const plate = { dx: shift[0] * tilt + 0, dy: shift[1] * tilt + 0, a: 1 - smooth(0.3, 0.62, d) };
   // The painting's bottom edge must never show: the path is up before the tilt begins, and
   // covers what the painting leaves.
   const rise = smooth(0, 0.4, d);
@@ -304,24 +375,43 @@ export function launchFrame(
     x: coastX + shift[0] * lag,
     y: coastY,
     s: coastS,
-    a: smooth(0.3, 0.62, d),
+    a: d > 0 ? 1 : 0,
   };
-  const padIn = smooth(0.62, 0.92, d);
+  // The coast comes in from the near slope to the horizon (10% to 90% of A to B), under a mist;
+  // the plateau's land goes where it comes. The pad comes with the coast, in the same mask, where
+  // the plateau's painted base was: one base at a time.
+  const reveal = smooth(0.1, 0.9, d);
+  const horizon = coast.y + sh.horizon * coast.s;
+  const front = mix(h * 1.04, horizon - h * 0.03, reveal);
+  const mist = reveal > 0 && reveal < 1 ? Math.sin(Math.PI * reveal) : 0;
+  const padIn = d > 0 ? 1 : 0;
+  // The plateau keeps its base on the coast's (the same point on the screen from A to C), and
+  // from B to C it closes in with the coast's lens.
+  const padNow: Pt = [coast.x + sh.pad.x * coast.s, coast.y + sh.pad.y * coast.s];
+  const plate = {
+    dx: padNow[0] - sc.base[0],
+    dy: padNow[1] - sc.base[1],
+    k: coast.s / atB.s,
+    a: 1 - reveal,
+  };
 
   // The path: up from below (A to B), down and out as the lens closes (B to C).
   const pathB = pathAt(sh, w, h, sh === TALL ? 0.5 : 0.34);
   const pathH = sh.path.h * pathB.s;
-  const pathY = pathB.y + (1 - rise) * pathH + smooth(0.62, 0.95, c) * pathH * 1.1;
-  const path = { x: pathB.x, y: pathY, s: pathB.s, a: 1 - smooth(0.85, 1, c) };
+  const pathY = pathB.y + (1 - rise) * pathH + smooth(0.62, 0.95, ct) * pathH * 1.1;
+  const path = { x: pathB.x, y: pathY, s: pathB.s, a: 1 - smooth(0.85, 1, ct) };
 
   // The traveller: from the painting's A down the path to B, up the trail to the crest, down
   // behind the bush.
   const toScreen = (q: Pt): Pt => [path.x + q[0] * path.s, path.y + q[1] * path.s];
   const heroBh = sh.heroB * h;
   const kB = heroBh / Math.max(1, sc.hero.h);
-  const walkDown = smooth(0, 1, d);
-  const up = smooth(0, 0.45, c);
-  const sink = smooth(0.4, 0.6, c);
+  // Where he is along the way is the distance his clip has walked: his feet never slide. Down
+  // the path at a steady pace between two short ramps, then up the trail to the crest, where he
+  // sinks behind the bush: the boots go first, then the helmet.
+  const walkDown = down.at;
+  const up = crest.at;
+  const sink = smooth(0.55, 1, crest.at);
   const onTrail = toScreen(along(sh.trail, up));
   const kTrail = kB * mix(1, 0.3, up);
   let feet: Pt;
@@ -334,7 +424,7 @@ export function launchFrame(
     heroK = kTrail;
     feet = [onTrail[0], onTrail[1] + sink * heroBh * 0.3 * 1.15];
   }
-  const hero = { feet, k: heroK, a: c > 0.62 ? 0 : 1 };
+  const hero = { feet, k: heroK, a: ct > CREST_SHARE + 0.02 ? 0 : 1 };
   const bush = c > 0 ? path.x + sh.bush * path.s : -1;
 
   // The pad and the rocket, on the coast.
@@ -354,8 +444,8 @@ export function launchFrame(
   const padHC = sh.pad.h * atC.s;
   const restNoseC = atC.y + sh.pad.y * atC.s - padHC + padHC * 0.88 - padHC * 0.92;
   const climbC = restNoseC - sh.nose * h;
-  const lift = smooth(0.42, 1, g);
-  // Accelerating: slow off the pad, fast at the top.
+  // From 42% of the lift-off, a steady acceleration from rest to the nose's height at D.
+  const lift = clamp01((gt - 0.42) / 0.58);
   const climb = climbC * lift * lift * (coast.s / atC.s);
   // Past D the rocket goes on climbing and shrinks to a point as the lens tilts after it.
   const after = depart;
@@ -370,11 +460,11 @@ export function launchFrame(
   // One engine light at a time. Leaving D the jet and its halo go out while the ember comes up
   // on the nozzle, in the same place; only once the jet is gone does the ember leave the
   // nozzle for the ring ship's drive.
-  const ignite = smooth(0, 0.22, g) * (1 - smooth(JET_OUT[0], JET_OUT[1], o));
+  const ignite = smooth(0, 0.2, gt) * (1 - smooth(JET_OUT[0], JET_OUT[1], o));
   const ember = emberAt(o, [padX, engine], drive(w, h));
 
   // The reflection, from the pad's foot down the water, never past the near shore.
-  const reflect = smooth(0.1, 0.5, g) * (1 - smooth(JET_OUT[0], JET_OUT[1], o));
+  const reflect = smooth(0.1, 0.5, gt) * (1 - smooth(JET_OUT[0], JET_OUT[1], o));
   const shore = coast.y + sh.shore * coast.s;
   const reflTop = padY + padH * 0.06;
   const reflection = { top: reflTop, bottom: reflTop + reflect * Math.max(0, shore - reflTop) };
@@ -382,12 +472,19 @@ export function launchFrame(
   return {
     walk,
     further: DOWN_M * walkDown + CREST_M * up,
-    stride: d > 0 && c < 0.62 ? 1 : 0,
+    // His walking clip's weight goes with his speed: it fades as he slows to a stop.
+    stride: c > 0 ? (ct < CREST_SHARE ? crest.speed : 0) : d > 0 ? down.speed : 0,
     plate,
+    skyOnly: smooth(0.45, 0.9, d),
+    dusk: mix(mix(1, 0.55, smooth(0.3, 1, d)), 0, smooth(0, 0.8, ct)),
+    horizon,
+    front,
+    reveal,
+    mist,
     ledge: 1 - smooth(0.08, 0.4, d),
     fg: 1 - smooth(0.2, 0.6, d),
     coast,
-    warm: mix(mix(1, 0.45, smooth(0.6, 1, d)), 0, smooth(0, 0.8, c)),
+    warm: mix(mix(1, 0.45, smooth(0.6, 1, d)), 0, smooth(0, 0.8, ct)),
     path,
     bush,
     hero,
@@ -395,9 +492,11 @@ export function launchFrame(
     rocket,
     reflection,
     ignite,
-    steam: smooth(0.06, 0.6, g),
+    steam: smooth(0.1, 0.3, gt),
     reflect,
     lift,
+    clock: gt * LIFT_S + o * 2,
+    dolly: smooth(0, 1, gt),
     depart,
     ember,
   };
