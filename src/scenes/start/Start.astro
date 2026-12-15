@@ -3,8 +3,9 @@
  * Start: the first frame of the journey, on Earth. A 2.5D painting of a launch base in Brazil,
  * framed like a game's character screen. Every line on the card is a fact from the work
  * record (src/content/work.ts); the style is epic, the content is true. Start the journey, or a
- * scroll, and the traveller walks to the launch tower while the screen goes dark; the next
- * gesture flies on to Saturn (Horizon).
+ * scroll, and the traveller walks to the lip while the words step aside; then, a gesture each,
+ * down the path, out of sight behind the grass as the lens closes on the base, and the lift-off
+ * (src/start/stops.ts). The next gesture follows the rocket into orbit (the Earth departure).
  * src/start/main.ts draws it; src/scenes/start/controller.ts runs it with the stage.
  */
 import '@fontsource-variable/cinzel';
@@ -14,6 +15,12 @@ import '@fontsource-variable/fraunces';
 <section class="screen" data-scene="start" aria-labelledby="start-title">
   <div class="plate" aria-hidden="true"></div>
   <canvas data-painted aria-hidden="true"></canvas>
+  <div class="stills" aria-hidden="true">
+    <div class="still" data-at="a"></div>
+    <div class="still" data-at="b"></div>
+    <div class="still" data-at="c"></div>
+    <div class="still" data-at="d"></div>
+  </div>
 
   <section class="who" aria-label="The traveller">
     <h2 id="start-title">Elias Matheus</h2>
@@ -313,16 +320,16 @@ import '@fontsource-variable/fraunces';
   }
 
   /*
-   * The game begins: the words step aside for him as he turns to the tower, then the screen
-   * goes dark while he walks. Both follow his walk: the scene's progress to its second stop
-   * (--p), so they play back on the way up, or while he is behind it (his model still loading,
-   * then catching up), where he is shown (--walk, the controller). Without JS there is
-   * neither: all words, no dark.
+   * The game begins: the words step aside for him as he turns to the tower. They follow his
+   * walk to the lip: the scene's progress to its first stop past the first frame (--p over
+   * EDGE, src/start/stops.ts), so they play back on the way up, or while he is behind it (his
+   * model still loading, then catching up), where he is shown (--walk, the controller). From the
+   * lip to the lift-off the picture is alone. Without JS there are all the words.
    */
   .who,
   .chapter,
   .credit {
-    opacity: clamp(0, calc(1 - var(--walk, var(--p, 0)) * 4), 1);
+    opacity: clamp(0, calc(1 - var(--walk, clamp(0, var(--p, 0) / 0.25, 1)) * 4), 1);
   }
 
   .screen[data-walked] .who,
@@ -343,13 +350,139 @@ import '@fontsource-variable/fraunces';
     visibility: hidden;
   }
 
-  .screen::after {
-    content: '';
+  /*
+   * A still for each stop, A to D (the implemented picture, saved by scripts/start-stills.mjs):
+   * without WebGL, or with one drawn by the CPU (data-still), each one dissolves in over the
+   * step that leads to it, with the scroll both ways. With reduced motion the steps are cuts
+   * (the autopilot jumps), so the stills cut too, over the painting. Nothing is fetched before
+   * the visitor's first gesture in the scene (data-launch), and only the shape of screen at hand.
+   * With the painting, they also stand in whenever it cannot draw the step asked for
+   * (data-caught off): while it is built again on the way back from the Earth, or while a
+   * step's layers are still loading. Nothing older (the dusk, the pad without its flame) shows.
+   */
+  .stills {
+    display: none;
     position: absolute;
     inset: 0;
-    background: #05070d;
-    opacity: calc(clamp(0, calc((var(--walk, var(--p, 0)) - 0.55) / 0.45), 1) * 0.7);
     pointer-events: none;
+  }
+
+  .screen[data-launch]:not([data-caught]) .stills {
+    display: block;
+  }
+
+  .screen[data-launch]:not([data-caught]) .still {
+    background-image: var(--img);
+  }
+
+  /*
+   * Into orbit (the camera past the scene, --d): the still's jet goes out as the painting's does
+   * (JET_OUT in launch.ts, 0.02 to 0.12 of the flight), while the stage's ember comes up on the
+   * nozzle, so there is one engine light at a time; the picture goes with it, down to the Earth
+   * already lit behind. The painting, when it draws, plays this itself.
+   */
+  .screen {
+    --gone: clamp(0, calc((var(--d, 0) - 0.02) / 0.1), 1);
+  }
+
+  .screen[data-launch]:not([data-caught]) {
+    background-color: rgb(5 7 13 / calc(1 - var(--gone)));
+  }
+
+  /*
+   * The stills fade as one picture (their container), never letting what lies under them
+   * through: from A on they cover the plate (the opening shot, the traveller in the dusk) and
+   * the painting's canvases (live, or the frame frozen when it gave its context away,
+   * src/scenes/gl-slot.ts), so those are not
+   * drawn at all there. Only before A, where the stills dissolve over the plate, do they show.
+   */
+  .screen[data-launch]:not([data-caught]) .stills {
+    opacity: calc(1 - var(--gone));
+  }
+
+  .screen[data-launch]:not([data-caught]) .plate,
+  .screen[data-launch]:not([data-caught]) canvas[data-painted],
+  .screen[data-launch]:not([data-caught]) canvas[data-still] {
+    opacity: clamp(0, calc((0.25 - var(--p, 0)) * 10000), 1);
+    transition: none;
+  }
+
+  /*
+   * And once the painting catches up again, past A, it comes back at once: never through a
+   * fade with the plate (the dusk, the traveller facing us) under it.
+   */
+  .screen[data-launch] .plate {
+    opacity: clamp(0, calc((0.25 - var(--p, 0)) * 10000), 1);
+  }
+
+  .screen[data-launch] canvas[data-painted] {
+    transition: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .screen[data-launch] .stills {
+      display: block;
+    }
+
+    .screen[data-launch] .still {
+      background-image: var(--img);
+    }
+  }
+
+  .still {
+    position: absolute;
+    inset: 0;
+    background: center / cover no-repeat;
+  }
+
+  .still[data-at='a'] {
+    opacity: clamp(0, var(--p, 0) / 0.25, 1);
+  }
+
+  .still[data-at='b'] {
+    opacity: clamp(0, calc((var(--p, 0) - 0.25) / 0.25), 1);
+  }
+
+  .still[data-at='c'] {
+    opacity: clamp(0, calc((var(--p, 0) - 0.5) / 0.25), 1);
+  }
+
+  .still[data-at='d'] {
+    opacity: clamp(0, calc((var(--p, 0) - 0.75) / 0.25), 1);
+  }
+
+  .screen[data-launch] .still[data-at='a'] {
+    --img: url('/images/start/still-a-wide.webp');
+  }
+
+  .screen[data-launch] .still[data-at='b'] {
+    --img: url('/images/start/still-b-wide.webp');
+  }
+
+  .screen[data-launch] .still[data-at='c'] {
+    --img: url('/images/start/still-c-wide.webp');
+  }
+
+  .screen[data-launch] .still[data-at='d'] {
+    --img: url('/images/start/still-d-wide.webp');
+  }
+
+  @media (max-aspect-ratio: 4/5) {
+    .screen[data-launch] .still[data-at='a'] {
+      --img: url('/images/start/still-a-tall.webp');
+    }
+
+    .screen[data-launch] .still[data-at='b'] {
+      --img: url('/images/start/still-b-tall.webp');
+    }
+
+    .screen[data-launch] .still[data-at='c'] {
+      --img: url('/images/start/still-c-tall.webp');
+    }
+
+    .screen[data-launch] .still[data-at='d'] {
+      --img: url('/images/start/still-d-tall.webp');
+    }
   }
 
   /* Phone: the name and chapter in the sky above him, the way in at the bottom. */

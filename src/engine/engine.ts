@@ -40,9 +40,12 @@ export interface SceneHooks {
   onRest?(): void;
   /**
    * Every frame while visible, with the scene's progress 0 to 1. Everything the scene shows
-   * comes from it, so the copy and the picture never part. Keep it cheap.
+   * comes from it, so the copy and the picture never part. Keep it cheap. `offset` is where
+   * the camera is from the scene, in scenes: 0 at rest on it, between 0 and 1 in the flight out
+   * of it, between -1 and 0 in the flight in (its layer's `--d` in CSS). A scene whose progress
+   * is already at 1 in the flight out (its last stop is 1) can play its way out by it.
    */
-  onProgress?(progress: number): void;
+  onProgress?(progress: number, offset: number): void;
   /**
    * WebGL scenes only (`gl` in the registry): the scene now owns the page's one WebGL
    * context. Build the renderer. It comes while the layer is on screen, usually in the
@@ -314,8 +317,10 @@ export function createEngine(opts: EngineOptions): Engine {
       el.inert = !s.interactive;
       const p = sceneProgress(tl, y, j);
       el.style.setProperty('--p', p.toFixed(4));
+      const d = Math.max(-1, Math.min(1, loc.f - j));
+      el.style.setProperty('--d', d.toFixed(4));
       const id = placements[j]?.id;
-      if (id) hooks.get(id)?.onProgress?.(p);
+      if (id) hooks.get(id)?.onProgress?.(p, d);
     });
 
     setFlash(flashAt(tl, loc.f, mode));

@@ -311,12 +311,16 @@ const earthScene: SceneController = ({ el, mode }) => {
       visible = false;
       stop();
     },
-    onProgress(progress) {
+    onProgress(progress, offset) {
       p = progress;
       // Leaving, the ringed planet's ship (the same one, the same ring phase) is up behind this
       // picture through the dissolve: this one gives way so the two never show together. On the
       // canvas's style, as the last frame stays on it once the ringed planet has the context.
-      fxCanvas.style.opacity = String(1 - smooth(0.92, 0.97, p));
+      // Coming in, it waits under the launch until the flame, far off, reaches its drive (the
+      // stage's ember, Earth.astro's still does the same).
+      fxCanvas.style.opacity = String(
+        (1 - smooth(0.92, 0.97, p)) * smooth(-0.6, -0.5, Math.min(0, offset)),
+      );
       const l = lineAt(p);
       if (l !== line) {
         line = l;

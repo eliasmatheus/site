@@ -5,16 +5,18 @@
  * draws WebGL on the CPU without saying so (WebKit on Linux) would freeze the scroll and the
  * next scene while it does. The render loop runs only while the layer is visible, and the
  * whole screen is torn down when the context goes to another scene (onFree), its last frame
- * left as a still. The scene's progress to its second stop is his walk to the launch tower
- * (src/start/main.ts); the words stepping aside and the screen going dark follow his walk as
- * shown, in CSS (Start.astro). Until the painting draws, its plate stands in, the traveller
+ * left as a still. The scene's progress is his walk to the lip, the path, boarding and the
+ * lift-off (src/start/stops.ts, src/start/launch.ts); the words stepping aside follow his walk
+ * as shown, in CSS (Start.astro). Until the painting draws, its plate stands in, the traveller
  * painted on it in the 3D one's first pose (scripts/start-silhouette.mjs), so he is there from
  * the first frame. A visitor who scrolls on before the 3D one comes (the first time, while it
  * loads) still sees him turn: he waits in that pose, in the light, with the words; once the
  * painting has faded in over the plate he turns and catches up with the scroll at the
- * autopilot's pace, and the words and the light go with him. Gone from the scene before that,
- * the visitor finds him where the scroll is when coming back. Without WebGL, or with one drawn
- * by the CPU, the painted plate stands still behind the words, which follow the scroll.
+ * autopilot's pace, and the words go with him. Past the lip nothing is played late. Gone from
+ * the scene before that, the visitor finds him where the scroll is when coming back. Without
+ * WebGL, or with one drawn by the CPU, and with reduced motion past the first frame, a still
+ * stands for each stop (Start.astro), the next one dissolving in with the scroll. In the
+ * flight out the ember (the flame, far off) crosses over both pictures to the ring ship.
  */
 import type { SceneController } from '../registry';
 import type { StartScreen } from '../../start/main';
@@ -22,6 +24,9 @@ import { createGlSlot } from '../gl-slot';
 import { createSettle } from '../settle';
 import { softwareGl } from '../software-gl';
 import { HANDOFF_MS, catchUp } from '../../start/walk';
+import { emberAt, launchFrame, stillNozzle } from '../../start/launch';
+import { EDGE, LIFT } from '../../start/stops';
+import { driveAt } from '../earth/frame';
 
 /** How long the scene waits, owning the context, before it builds the painting (ms). */
 const SETTLE = 1200;
@@ -39,8 +44,37 @@ const startScene: SceneController = ({ el }) => {
   /** Built once already: coming back, the still covers the rebuild until the flight settles. */
   let built = false;
   const settle = createSettle();
-  /** The scene's progress: his walk, for a screen built later too. */
+  /** The scene's progress, for a screen built later too, and how far into the flight out. */
   let progress = 0;
+  let out = 0;
+  /**
+   * The ember: the flame seen from far in the flight out, one point over both pictures (the
+   * stage's, Stage.astro), from the rocket's engine to the ring ship's drive on the Earth's first
+   * picture. The Start places it, with or without its painting.
+   */
+  const ember = el.closest('[data-stage]')?.querySelector<HTMLElement>('[data-stage-ember]');
+  const placeEmber = (): void => {
+    if (!ember) return;
+    if (progress < LIFT || out <= 0 || out >= 0.5) {
+      ember.style.setProperty('--ea', '0');
+      return;
+    }
+    const w = el.clientWidth || innerWidth;
+    const h = el.clientHeight || innerHeight;
+    // The stills show (no painting, or one not yet caught up): their nozzle is where still D's
+    // crop puts it, not where the live picture would. The painting: its own.
+    const f = el.hasAttribute('data-caught')
+      ? launchFrame(
+          LIFT,
+          out,
+          { w, h, hero: { feet: [0, 0], h: 1 }, base: [0, 0], below: 0 },
+          driveAt,
+        ).ember
+      : emberAt(out, stillNozzle(w, h), driveAt(w, h));
+    ember.style.setProperty('--ex', `${f.x.toFixed(1)}px`);
+    ember.style.setProperty('--ey', `${f.y.toFixed(1)}px`);
+    ember.style.setProperty('--ea', f.a.toFixed(3));
+  };
   /**
    * Where he is shown on his walk while he is behind the scroll, or -1 when he is with it.
    * The first time, until his first frame, he stands in the plate's pose (0); then he catches
@@ -54,12 +88,19 @@ const startScene: SceneController = ({ el }) => {
    * over the scroll's --p in Start.astro), so he never turns in the dark or after the words.
    */
   const apply = (): void => {
-    const w = shown < 0 ? progress : shown;
-    screen?.walk(w);
+    const p = shown < 0 ? progress : shown;
+    screen?.at(p, shown < 0 ? out : 0);
+    const walk = Math.min(1, p / EDGE);
     // Once the words have stepped aside, their links go too (they fade out in CSS).
-    el.toggleAttribute('data-walked', w > 0.25);
+    el.toggleAttribute('data-walked', walk > 0.25);
+    // Past the first gesture the launch's pictures may load (the stills too, in CSS).
+    if (progress > 0) el.setAttribute('data-launch', '');
+    // Before the painting draws (built later, or again on the way back), it has caught up only
+    // where the plate stands for it: the first frame and his walk. Past the lip the stills do.
+    if (!screen && !stillForGood) el.toggleAttribute('data-caught', p <= EDGE);
     if (shown < 0) el.style.removeProperty('--walk');
-    else el.style.setProperty('--walk', shown.toFixed(4));
+    else el.style.setProperty('--walk', walk.toFixed(4));
+    placeEmber();
   };
   /** He is with the scroll from now on: no walk played later. */
   const release = (): void => {
@@ -88,6 +129,7 @@ const startScene: SceneController = ({ el }) => {
   apply();
   const still = (): void => {
     stillForGood = true;
+    el.removeAttribute('data-caught');
     el.setAttribute('data-still', '');
     release();
   };
@@ -99,14 +141,21 @@ const startScene: SceneController = ({ el }) => {
     }
     void module.then(({ mountStart }) => {
       if (screen || !live) return;
-      screen = mountStart(el, () => {
-        slot.drawn();
-        if (shown < 0) return;
-        // Gone on before he came: he is simply where the scroll is. Here: he fades in over the
-        // plate in its pose, then turns.
-        if (!visible) release();
-        else if (!raf && !handoff) handoff = window.setTimeout(followScroll, HANDOFF_MS);
-      });
+      screen = mountStart(
+        el,
+        driveAt,
+        () => {
+          slot.drawn();
+          if (shown < 0) return;
+          // Gone on before he came: he is simply where the scroll is. Here: he fades in over the
+          // plate in its pose, then turns.
+          if (!visible) release();
+          else if (!raf && !handoff) handoff = window.setTimeout(followScroll, HANDOFF_MS);
+        },
+        // A machine too slow to draw it with the scroll (WebGL on the CPU without saying so):
+        // the stills stand in, as without WebGL.
+        still,
+      );
       if (!screen) {
         still();
         return;
@@ -141,8 +190,9 @@ const startScene: SceneController = ({ el }) => {
       screen?.destroy((drew) => slot?.free(drew));
       screen = null;
     },
-    onProgress(p) {
+    onProgress(p, offset) {
       progress = p;
+      out = Math.max(0, offset);
       // Behind the scroll, he keeps his pace (and the words and the light keep his), unless
       // the scroll went back behind him.
       if (shown >= 0 && p >= shown) return;
@@ -158,6 +208,7 @@ const startScene: SceneController = ({ el }) => {
       if (visible && shown >= 0) release();
       visible = false;
       screen?.hide();
+      ember?.style.setProperty('--ea', '0');
     },
   };
 };

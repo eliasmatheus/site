@@ -28,7 +28,7 @@ const normalize = (url: string, base: string): string => {
  * layers too) and fonts.
  */
 const JOURNEY =
-  /three\.module|\/controller\.[^/]*\.js|\/main\.[^/]*\.js|\/models\/|\/images\/horizon|\/images\/earth|\/textures\/|cinzel/;
+  /three\.module|\/controller\.[^/]*\.js|\/main\.[^/]*\.js|\/models\/|\/images\/horizon|\/images\/earth|\/images\/start|\/textures\/|cinzel/;
 
 const watch = (page: Page): string[] => {
   const seen: string[] = [];

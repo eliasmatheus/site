@@ -4,7 +4,7 @@ Quadros-alvo: `05b-earth-departure-desktop.jpeg` e `05b-earth-departure-phone.jp
 
 ## Intenção
 
-Um respiro depois da largada. A nave de anel deixa a órbita próxima da Terra em silêncio, entre a caminhada até a torre (a Start, que termina no escuro) e o planeta em contraluz (a Horizon). Sem quest. É o primeiro plano no vácuo e abre as barras de cinema do Ato I no desktop.
+Um respiro depois da largada. A nave de anel deixa a órbita próxima da Terra em silêncio, entre a decolagem (a Start, que termina com o foguete no ar, quadro 05) e o planeta em contraluz (a Horizon). Sem quest. É o primeiro plano no vácuo e abre as barras de cinema do Ato I no desktop.
 
 ## Decisões do Elias que valem aqui (10/12/2026)
 
@@ -34,8 +34,8 @@ Antes, os voos para dentro e para fora da cena eram os da engine: a camada voava
 
 Agora a cena tem `dissolve: true` no registro (`src/engine/layers.ts`, coberto por `layers.test.ts`): nos voos de e para ela, nos três modos (desktop, celular, reduced motion), as duas camadas ficam paradas em tela cheia, sem transform nem cantos, a de trás sempre inteira. A cena com `dissolve` é dona do escuro:
 
-- **Entrada (do Start):** na primeira metade do voo o Start apaga por cima da Terra, que ainda está no escuro (progresso 0, `.dark` cheio). Na segunda metade a Terra toca o que vem antes de `ARRIVE`: sai do escuro (`FADE_IN`, 0,12) e as barras fecham até a primeira parada.
-- **Saída (para a Horizon):** na primeira metade a Terra fica inteira enquanto toca o que vem depois de `REST` e escurece até o preto (`FADE_OUT`, 0,88 a 0,97; o progresso chega a 1 no meio do voo). Na segunda metade a camada preta some e revela a primeira parada da Horizon, já com o título e as barras. No meio do voo a tela fica preta: esse é o instante de preto.
+- **Entrada (da Start, desde a #48, 14/12/2026):** sem preto. Na primeira metade do voo a Start some por cima da Terra já acesa (o `.dark` não tem mais parcela de entrada, nem sobre o still). A Start toca a própria saída nesse meio voo (a lente inclina atrás do foguete, ver `docs/cenas/start.md`) e a brasa do palco leva a chama até o motor da nave no primeiro quadro (`driveAt` em `frame.ts`). A nave da Terra espera a brasa chegar: o still da nave e o canvas dela seguem `--d`, o deslocamento da câmera que a engine passa a cada camada, e só aparecem no último décimo da primeira metade, quando a brasa apaga no motor. Na segunda metade a Terra toca o que vem antes de `ARRIVE`: as barras fecham até a primeira parada, e "Leaving home." espera a segunda metade do voo, quando a Start já se dissolveu (`LINE_IN`, 0,02). Antes havia, no meio desse voo, um trecho de tela preta (4 de 41 posições abaixo de 0,04 de luma no desktop, 5 de 41 no celular).
+- **Saída (para a Horizon):** na primeira metade a Terra fica inteira enquanto toca o que vem depois de `REST` e escurece até 0,72 (`FADE_OUT`, 0,88 a 0,97; o progresso chega a 1 no meio do voo). Na segunda metade ela some e revela a primeira parada da Horizon, já com o título e as barras.
 
 O Saturno amanhece depois, no gesto seguinte, no mesmo lugar onde estava a Terra (massa à direita, terço esquerdo livre). Um corte seco Terra → Saturno exigiria que a primeira parada da Horizon abrisse acesa, o que desfaria a abertura no escuro de 09/12; fica registrado como opção.
 
@@ -50,7 +50,7 @@ O escuro e as barras saem direto do `--p` da engine em CSS (`Earth.astro`), ent�
 A Terra é uma esfera de raio 1 em eixos geográficos. A câmera fica sobre um ponto da superfície e olha para fora do centro, de modo que o disco caia embaixo à direita. Dois enquadramentos, `WIDE` e `TALL`, misturados entre 0,7 e 1,3 de proporção:
 
 - Desktop: sobre 17° S, 41° W, a 4 raios, teleobjetiva (`fov` 0,293). O disco tem 0,88 altura de raio e o centro fora da tela embaixo à direita, como no quadro.
-- Celular: sobre 24° S, 57° W, a 7 raios, norte para cima, disco de 0,5 altura de raio com o centro abaixo da tela. A América do Sul aparece quase inteira (Caracas, Recife, Lima e o Rio na tela, testado), com o Caribe junto ao limbo.
+- Celular: sobre 24° S, 57° W, a 7 raios, norte para cima, disco de 0,5 altura de raio com o centro abaixo da tela. Aparece a América do Sul do Caribe ao sul do Brasil (Caracas, Recife, Lima e o Rio na tela, testado), com o Caribe junto ao limbo; o sul do continente sai pela borda de baixo de propósito (decisão do Elias).
 - Alcântara: fica na boca da baía de São Marcos, com o continente a oeste e o mar aberto a leste. Com o norte para cima, oeste é esquerda e leste é direita. O teste lê o próprio mapa (um ponto de terra a oeste, um de mar a leste) e exige que, na tela, o mar fique à direita da terra e que essa separação seja principalmente horizontal (mais que o dobro da vertical), em todas as paradas. Na versão anterior a costa aparecia com o mar em cima e a terra embaixo, e o teste aceitava isso.
 - O recuo é a câmera subindo (4 → 4,64 e 7 → 8,14 raios), a uma taxa constante por beat, inclusive nos voos.
 - O Sol fica parado no mundo, de cima e da direita, um pouco de trás da câmera. O brilho âmbar fica no limbo em cima à direita (`glowAt`, 72° no desktop e 58° no celular): direção de arte, não de física, curto e quente, sem risco anamórfico (que é do 06).
@@ -64,7 +64,7 @@ Na revisão de 12 e 13/12 as nuvens muito brancas e o continente claro tiravam a
 - **Nuvens cinza-claras, não brancas** (`CLOUD` de 0,82 para 0,5 e cobertura de 0,72 para 0,62); exposição da face de 1,25 para 1,05; o brilho do Sol no mar mais contido (o ponto branco perto de Recife no celular sumiu).
 - **O limbo é a luz mais forte:** o aro azul fica fraco do lado da noite e forte perto do brilho, e o brilho âmbar no limbo ficou mais intenso (3,2 → 4,2 no núcleo).
 
-No celular a América do Sul continua inteira e de dia; o Pacífico, embaixo à esquerda, escurece. Risco anotado na issue: nuvens mais escuras podem ficar barrentas em celular com brilho baixo; conferir no iPhone (#28).
+No celular a América do Sul do Caribe ao sul do Brasil continua de dia; o Pacífico, embaixo à esquerda, escurece. Risco anotado na issue: nuvens mais escuras podem ficar barrentas em celular com brilho baixo; conferir no iPhone (#28).
 
 ## Camadas
 
@@ -117,8 +117,8 @@ Depois de uma remontagem, até o mapa voltar à GPU, a nave não é desenhada: o
 
 ## O que ainda difere dos quadros
 
-- A Terra é física. No desktop os continentes ainda ficam maiores do que no quadro, que mostra meio globo (das Américas à África) num disco do mesmo tamanho; aparecem o Caribe, o norte da América do Sul, o Atlântico e a borda da África. No celular a América do Sul aparece quase inteira, mas o disco é um pouco menor que o do quadro (0,5 contra 0,6 altura de raio) para ela caber na largura.
+- A Terra é física. No desktop os continentes ainda ficam maiores do que no quadro, que mostra meio globo (das Américas à África) num disco do mesmo tamanho; aparecem o Caribe, o norte da América do Sul, o Atlântico e a borda da África. No celular aparece a América do Sul do Caribe ao sul do Brasil (o sul do continente sai por baixo de propósito), mas o disco é um pouco menor que o do quadro (0,5 contra 0,6 altura de raio) para ela caber na largura.
 - A nave é desenhada em 2D: tem espinha, módulo e chama, mas não o volume nem a luz do quadro. Na Horizon ela segue no desenho simples.
 - O céu em volta do brilho âmbar fica um pouco mais claro que no quadro.
 - A noite é parcial: no quadro o terço de baixo à esquerda do disco está quase todo na sombra; aqui o terminador só pega o limbo e o resto escurece por direção de arte. Ir além escurece a América do Sul no celular, que a revisão pediu para manter.
-- A saída para o 06 passa por um instante de preto (ver "Os voos").
+- A saída para o 06 escurece até 0,72, nunca até o preto (ver "Os voos"). A Horizon está sendo refeita em outra PR.

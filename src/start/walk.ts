@@ -1,11 +1,14 @@
 /**
- * The traveller's walk to the launch tower (the Start scene's second stop), as a pose for each
- * point of the scene's progress. Pure, no three.js: src/start/main.ts applies it.
+ * The traveller's walk to the lip of the plateau (the Start's first step, 0 to A in stops.ts),
+ * as a pose for each point of it, 0 to 1. Pure, no three.js: src/start/main.ts applies it.
+ * Past the lip he walks on down the path, in the front pass (launch.ts).
  *
  * His forward is +z: a turn of `ry` radians faces him along (sin ry, cos ry). He first turns on
  * his spot to face the tower, the short way round, and only then walks straight ahead, so he
  * never moves backwards or sideways. The same progress on the way up plays it back.
  */
+
+import { EDGE } from './stops';
 
 /** The painting's frame (px) and the hero camera's lens. */
 const IW = 1672;
@@ -60,11 +63,13 @@ export function walkPose(p: number, rest: number): WalkPose {
 export const CATCH_UP_MS = 3200;
 
 /**
- * Where he is on his walk after `ms` more of catching up, from `shown` towards the scroll's
- * `target`: at the autopilot's pace, never past the scroll.
+ * Where the scene is shown after `ms` more of catching up, from `shown` towards the scroll's
+ * `target` (both the scene's progress): his walk at the autopilot's pace, never past the
+ * scroll. Past the lip nothing more is played late: he is where the scroll is.
  */
 export function catchUp(shown: number, target: number, ms: number): number {
-  return Math.min(target, shown + Math.max(0, ms) / CATCH_UP_MS);
+  const next = shown + (Math.max(0, ms) / CATCH_UP_MS) * EDGE;
+  return next >= EDGE ? target : Math.min(target, next);
 }
 
 /**

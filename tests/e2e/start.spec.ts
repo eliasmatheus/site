@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { stays } from './stage';
 
 const active = (page: import('@playwright/test').Page) =>
   page.locator('[data-stage]').getAttribute('data-active');
@@ -31,23 +32,42 @@ test.describe('the first frame', () => {
 test.describe('the first frame with reduced motion', () => {
   test.use({ reducedMotion: 'reduce' });
 
-  test('Start cuts to the end of his walk, and the next gesture to the Earth from orbit', async ({
+  test('Start cuts to the lip, each gesture to the next still, then to the Earth from orbit', async ({
     page,
   }) => {
     await page.goto('/journey');
+    const scene = page.locator('[data-scene="start"]');
     const words = page.getByRole('heading', { name: 'To the stars' });
     await page.getByRole('link', { name: 'Start the journey' }).click();
     // One gesture: the walk is a point of no return, a cut with reduced motion.
     await expect(words).toBeHidden();
     expect(await active(page)).toBe('start');
+    const p = () => scene.evaluate((el) => Number(getComputedStyle(el).getPropertyValue('--p')));
+    await expect.poll(p, { timeout: 30_000 }).toBe(0.25);
+    // The path, boarding and the lift-off: one still each, cut in, never a frame between.
+    for (const [stop, still] of [
+      [0.5, 'b'],
+      [0.75, 'c'],
+      [1, 'd'],
+    ] as const) {
+      // Each gesture once the last one has settled: a slow runner takes a while to get there.
+      await stays(page);
+      await page.keyboard.press('ArrowDown');
+      await expect.poll(p, { timeout: 30_000 }).toBe(stop);
+      const shown = await scene
+        .locator(`.still[data-at="${still}"]`)
+        .evaluate((el) => getComputedStyle(el).opacity);
+      expect(shown, `the still at ${stop}`).toBe('1');
+    }
+    await stays(page);
     await page.keyboard.press('ArrowDown');
-    await expect.poll(() => active(page)).toBe('earth');
+    await expect.poll(() => active(page), { timeout: 30_000 }).toBe('earth');
     await expect(page).toHaveURL(/#earth$/);
   });
 });
 
 test.describe('the first frame, his model late', () => {
-  test('the words and the light wait for him, then go as he turns', async ({ page }) => {
+  test('the words wait for him, then go as he turns', async ({ page }) => {
     test.setTimeout(90_000);
     let arrive = (): void => {};
     const late = new Promise<void>((ok) => (arrive = ok));
@@ -66,20 +86,18 @@ test.describe('the first frame, his model late', () => {
     await page.getByRole('link', { name: 'Start the journey' }).click();
     const p = () => scene.evaluate((el) => Number(getComputedStyle(el).getPropertyValue('--p')));
     // The CI machines draw this painting on the CPU (WebKit on Linux does not say so): slow.
-    await expect.poll(p, { timeout: 30_000 }).toBe(1);
-    // He is still in the plate's pose: the words are there, the coast in the light.
+    await expect.poll(p, { timeout: 30_000 }).toBe(0.25);
+    // He is still in the plate's pose: the words are there.
     const words = scene.locator('.chapter');
     expect(await words.evaluate((el) => getComputedStyle(el).opacity)).toBe('1');
-    expect(await scene.evaluate((el) => getComputedStyle(el, '::after').opacity)).toBe('0');
     await expect(page.getByRole('link', { name: 'Start the journey' })).toBeVisible();
-    // He comes, turns and walks to where the scroll is; the words and the light go with him.
+    // He comes, turns and walks to where the scroll is; the words go with him, and he is with
+    // the scroll again (no --walk of his own). No veil: the dusk stays lit at the lip.
     arrive();
     await expect(words).toBeHidden({ timeout: 30_000 });
     await expect
-      .poll(() => scene.evaluate((el) => Number(getComputedStyle(el, '::after').opacity)), {
-        timeout: 30_000,
-      })
-      .toBeCloseTo(0.7, 2);
-    expect(await scene.evaluate((el) => el.style.getPropertyValue('--walk'))).toBe('');
+      .poll(() => scene.evaluate((el) => el.style.getPropertyValue('--walk')), { timeout: 30_000 })
+      .toBe('');
+    expect(await scene.evaluate((el) => getComputedStyle(el, '::after').content)).toBe('none');
   });
 });

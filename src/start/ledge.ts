@@ -174,10 +174,27 @@ export function createLedge(feet: THREE.Vector3, lightFrom: THREE.Vector3) {
     }
   });
 
+  let faded = 1;
   return {
     scene,
     update(t: number): void {
       time.value = t;
+    },
+    /** How much of it shows, 0 to 1: it gives way to the path as the lens tilts down. */
+    fade(a: number): void {
+      if (a === faded) return;
+      faded = a;
+      scene.traverse((o) => {
+        if (!(o instanceof THREE.Mesh)) return;
+        for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+          const mat = m as THREE.Material;
+          if (!mat.transparent && a < 1) {
+            mat.transparent = true;
+            mat.needsUpdate = true;
+          }
+          mat.opacity = a;
+        }
+      });
     },
   };
 }
