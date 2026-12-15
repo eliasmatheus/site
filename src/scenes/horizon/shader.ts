@@ -152,6 +152,9 @@ vec3 holeSky(vec2 uv0){
 
 const DISK = `
 uniform float uNear, uFlow;
+// The disk's outer edge (radii): 14 in orbit, closing in as the camera falls into the hole,
+// so the sky shows dark at the sides and its stars can be followed out (review of #137).
+uniform float uOuter;
 
 // fbm that drops the octaves finer than a pixel: fw is a pixel's width in p's units. Without it
 // the disk's streaks alias into a moire where the disk is seen edge on.
@@ -177,7 +180,7 @@ vec3 disk(vec3 hit, float rr, vec3 rayDir, vec3 cam, float fp, float fa, out flo
   // The gas does not stop at the last stable orbit: inside it, it falls in, still hot, so the
   // disk's light (and its lensed images) runs right up to the shadow, with no dark band.
   float edge = smoothstep(1.7, 2.4, rr);
-  float fade = 1.0 - smoothstep(6.5, 14.0, rr);
+  float fade = 1.0 - smoothstep(uOuter * 0.46, uOuter, rr);
   alpha = 0.0;
   if (edge * fade < 0.002) return vec3(0.0);
   float spin = uTime * 2.4 / pow(rr, 1.5);
@@ -219,7 +222,10 @@ vec3 disk(vec3 hit, float rr, vec3 rayDir, vec3 cam, float fp, float fa, out flo
     vec3 cc = mix(deep, mix(gold, cream, smoothstep(0.5, 0.8, cloud)), smoothstep(0.28, 0.62, cloud));
     cc *= (0.35 + 1.6 * emit) * mix(1.0, boost, 0.35) * 1.15;
     // Only near the camera: far off the clouds are finer than a pixel and the streaks hold.
-    float w = uNear * smoothstep(8.0, 2.0, length(hit.xz - cam.xz));
+    // uNear past 1 widens the patch (falling in, review of #137): its edge stays out of view
+    // instead of drawing a circle across the streaks.
+    float nr = max(1.0, uNear);
+    float w = min(1.0, uNear) * smoothstep(8.0 * nr, 2.0 * nr, length(hit.xz - cam.xz));
     col = mix(col, cc, w);
     alpha = mix(alpha, edge * fade * smoothstep(0.22, 0.5, cloud), w);
   }
@@ -893,6 +899,7 @@ export const UNIFORMS = [
   'uFocus',
   'uNear',
   'uFlow',
+  'uOuter',
   'uLayers',
   'uTubeV',
   'uTube',

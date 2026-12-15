@@ -75,8 +75,10 @@ export interface HorizonFrame extends Framing {
    * image; it grows as the camera closes in on the star.
    */
   lens: number;
-  /** Close over the disk: 0 far, 1 skimming it (its clouds show up close). */
+  /** Close over the disk: 0 far, 1 skimming it (its clouds show up close); past 1, a wider patch. */
   near: number;
+  /** The disk's outer edge, in radii: 14, smaller as the camera falls in (sky at the sides). */
+  outer: number;
   /** How fast the clouds rush under the camera, 0 to 1. */
   rush: number;
   /** The exposure: 0.68 at the first stop, opening to 1 with the first gesture. */
@@ -250,7 +252,11 @@ export function horizonFrame(p: number, aspect: number, offset = 0): HorizonFram
     star: smooth(TUNNEL_END + 0.01, CALM_END, p),
     focus,
     lens: smooth(SKY_SWAP, GLOW_P, p),
-    near: smooth(ARRIVE_END + 0.02, ORBIT_Q - 0.02, q),
+    // The clouds close by spread as the camera falls in: their round patch round it would
+    // otherwise show as a circle cutting the streaks (review of #137).
+    near:
+      smooth(ARRIVE_END + 0.02, ORBIT_Q - 0.02, q) * (t > T.B ? 1 + 5 * smooth(T.B, T.B1, t) : 1),
+    outer: t > T.B ? 14 - 7.5 * smooth(T.B, T.B1, t) - 1.5 * smooth(T.B1, T.B2, t) : 14,
     rush: flow,
     // Lit from the first paint (a rim against the Sun), the exposure opening with the first move.
     dawn: 0.68 + 0.32 * smooth(0, DAWN_END, p),

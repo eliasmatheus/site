@@ -561,6 +561,7 @@ function buildRenderer(
       gl.uniform1f(u.uStar, f.star);
       gl.uniform1f(u.uFocus, f.focus);
       gl.uniform1f(u.uNear, f.near);
+      gl.uniform1f(u.uOuter, f.outer);
       gl.uniform1f(u.uFlow, flow);
       gl.uniform1f(u.uLayers, painted && program === departure ? 1 : 0);
       gl.uniform1f(u.uTubeV, tubeV);
