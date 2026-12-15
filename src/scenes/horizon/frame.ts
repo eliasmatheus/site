@@ -17,6 +17,7 @@ import {
   Q_START,
   TUNNEL_END,
 } from './beats';
+import { ENTRY_P, entryAt, monotone } from './worm';
 
 /**
  * The first stop is already lit (a rim of the planet against the Sun from the first paint); the
@@ -77,6 +78,11 @@ export interface HorizonFrame extends Framing {
   rush: number;
   /** The exposure: 0.68 at the first stop, opening to 1 with the first gesture. */
   dawn: number;
+  /**
+   * Linear gain before the tone mapping (E in the handoff of 15/12/2026): it closes a little
+   * through the plunge and on the way to the star, and is 1 at every stop.
+   */
+  gain: number;
   /** The ringed planet: 1 in view, 0 gone. */
   planet: number;
   /** The camera's pan until the planet is in the middle, 0 to 1. */
@@ -92,12 +98,22 @@ export interface HorizonFrame extends Framing {
   /** How much of the wormhole shows, 0 (a faint lens) to 1 (all its light). */
   reveal: number;
   /**
-   * The plunge, past the mouth's stop: 0 the sphere waits beside the title (keyframe 08), 1 it
-   * fills the view and we are through.
+   * The plunge, past the mouth's stop: 0 the sphere waits at its spot (keyframe 08), 1 its
+   * border has left the screen. One radial coordinate (worm.ts, entryAt).
    */
   enter: number;
-  /** 0 outside the sphere, 1 in the tunnel. */
+  /**
+   * How far the opening onto the tunnel has spread from the sphere's core, 0 closed to 1 past
+   * its border: the glass and the wall share the sphere in between.
+   */
   inside: number;
+  /** The ship leaving the bottom of the picture at the plunge, 0 to 1 (the bars go with it). */
+  aboard: number;
+  /**
+   * How far the cockpit's window frame has risen from under the bottom edge, 0 to 1: with the
+   * opening, and down again in the calm. It rises, it never fades in.
+   */
+  cabin: number;
   /** Shaking and flashes in the tunnel, 0 to 1. */
   turbulence: number;
   /** The calm after it: 1 once the tunnel has slowed and opened. */
@@ -137,22 +153,41 @@ const DIVE: Framing = { dist: 2.4, tilt: 0.02, yaw: 2.7, roll: -0.05, sx: 0, sy:
 const STAR_DIST = 12000;
 /** Where the black hole's program takes over: the still sky is all there is by then. */
 export const SKY_SWAP = DEPARTURE_END - 0.01;
-const GLOW_DIST = 350;
+/** At the glow's stop the hole is already close enough to tell its shadow from its gold arc. */
+const GLOW_DIST = 60;
 /**
- * The plunge, in the autopilot's first second (src/engine/pacing.ts eases it out of the stop):
- * the sphere moves towards the middle from ENTER_FROM, about 0.45 s in, and fills the view by
- * ENTER_END, about 1 s in. The first line is long gone by then (TITLE_LEAVES).
- * worm.test.ts checks the timing.
+ * The plunge, in the autopilot's first two seconds (src/engine/pacing.ts eases it out of the
+ * stop): the sphere grows from its spot at ENTER_FROM until its border leaves the screen at
+ * ENTER_END, about 1.9 s in (worm.ts, ENTRY_P). The first line is long gone by then.
  */
-export const ENTER_FROM = MOUTH_AT + 0.003;
-export const ENTER_END = MOUTH_AT + 0.016;
+export const ENTER_FROM = MOUTH_AT;
+export const ENTER_END = ENTRY_P[3];
+/** The ship has left the bottom of the picture, and the bars have gone with it. */
+export const ABOARD_AT = 0.372;
+/**
+ * Out of the tunnel to the Off-axis view in two gestures (no stop at DEPARTURE_END any more):
+ * the camera holds its distance until the programs swap, then closes in on a log scale, a
+ * monotone cubic through the marks.
+ */
+const GLOW_P = atQ(GLOW_Q);
+const ARRIVE_P = atQ(ARRIVE_END);
+const farLog = monotone(
+  [CALM_END, SKY_SWAP, GLOW_P, ARRIVE_P],
+  [Math.log(STAR_DIST), Math.log(STAR_DIST), Math.log(GLOW_DIST), Math.log(OFF.dist)],
+);
+/** The streaks of the tunnel are gone in the first fifth of the way to the glow. */
+const STILL_AT = CALM_END + (GLOW_P - CALM_END) / 5;
+/** E at each mark, from the mouth to the Off-axis view (handoff of 15/12/2026). */
+const gainAt = monotone(
+  [MOUTH_AT, 0.362, 0.378, 0.393, TUNNEL_END, CALM_END, SKY_SWAP, GLOW_P, ARRIVE_P],
+  [1, 0.98, 0.88, 0.82, 0.85, 1, 1, 0.92, 1],
+);
 /** Between these distances the point of light gives way to the ray-marched hole. */
 const POINT_UNTIL = 4000;
 const RESOLVED_AT = 250;
 
 const clamp = (v: number, a: number, b: number): number => Math.min(b, Math.max(a, v));
 const mix = (a: number, b: number, t: number): number => a + (b - a) * t;
-const mixLog = (a: number, b: number, t: number): number => a * Math.pow(b / a, t);
 export const smooth = (a: number, b: number, v: number): number => {
   const t = clamp((v - a) / (b - a), 0, 1);
   return t * t * (3 - 2 * t);
@@ -174,14 +209,7 @@ export function horizonFrame(p: number, aspect: number): HorizonFrame {
   // The star is so far that it is a point; as it closes in the lens shows round it, then the
   // disk and the shadow resolve, at the Off-axis view.
   // It sits where the hole will be, so the reveal happens in place.
-  const swell = smooth(Q_START, GLOW_Q, q);
-  const sharpen = smooth(GLOW_Q, ARRIVE_END, q);
-  const far =
-    q < ARRIVE_END
-      ? sharpen > 0
-        ? mixLog(GLOW_DIST, OFF.dist, sharpen)
-        : mixLog(STAR_DIST, GLOW_DIST, swell)
-      : 0;
+  const far = p < ARRIVE_P ? Math.exp(farLog(p)) : 0;
   const focus =
     q < ARRIVE_END
       ? smooth(Math.log(POINT_UNTIL), Math.log(RESOLVED_AT), Math.log(far || OFF.dist))
@@ -202,11 +230,12 @@ export function horizonFrame(p: number, aspect: number): HorizonFrame {
     // where the visitor gets the scroll back.
     star: smooth(TUNNEL_END + 0.01, CALM_END, p),
     focus,
-    lens: smooth(DEPARTURE_END, atQ(GLOW_Q), p),
+    lens: smooth(SKY_SWAP, GLOW_P, p),
     near: smooth(ARRIVE_END + 0.02, ORBIT_Q - 0.02, q) * (1 - smooth(0.9, 1, q)),
     rush: smooth(ARRIVE_END, DIVE_START, q),
     // Lit from the first paint (a rim against the Sun), the exposure opening with the first move.
     dawn: 0.68 + 0.32 * smooth(0, DAWN_END, p),
+    gain: gainAt(p),
     // No fade in: the planet comes into view because we fly towards it.
     planet: 1 - smooth(PLANET_END - 0.01, PLANET_END + 0.01, p),
     // The film's frame holds for a moment once it is up, then the slow pan.
@@ -216,18 +245,31 @@ export function horizonFrame(p: number, aspect: number): HorizonFrame {
     approach: smooth(PLANET_END - 0.01, MOUTH_AT, p),
     beyond: clamp((p - PLANET_END) / (MOUTH_AT - PLANET_END), 0, 1),
     reveal: smooth(PLANET_END, MOUTH_AT - 0.015, p),
-    // The mouth's stop holds the whole sphere; the autopilot then plunges into it (about
-    // three quarters of a second). The sphere becomes the tunnel's mouth: the tunnel shows
-    // through it as it grows, so the way in keeps its perspective, with no fade over the view.
-    enter: smooth(ENTER_FROM, ENTER_END, p),
-    inside: smooth(ENTER_FROM + 0.002, ENTER_END - 0.004, p),
-    turbulence:
-      smooth(ENTER_END - 0.006, ENTER_END + 0.012, p) *
-      (1 - smooth(TUNNEL_END - 0.02, TUNNEL_END, p)),
+    // The mouth's stop holds the whole sphere; the autopilot then plunges into it, about two
+    // seconds until its border leaves the screen. The sphere becomes the tunnel's mouth: the
+    // tunnel opens from its core outwards as it grows, so the way in keeps one perspective.
+    enter: entryAt(p, aspect),
+    inside: entryAt(p, aspect),
+    aboard: clamp((p - MOUTH_AT) / (ABOARD_AT - MOUTH_AT), 0, 1),
+    cabin: clamp(entryAt(p, aspect) / 0.45, 0, 1) * (1 - smooth(TUNNEL_END, CALM_END, p)),
+    // The shaking starts as the last corner is swallowed and stops at the tunnel's peak.
+    turbulence: smooth(ENTER_END, ENTER_END + 0.01, p) * (1 - smooth(0.405, TUNNEL_END, p)),
     calm: smooth(TUNNEL_END, CALM_END, p),
-    still: smooth(CALM_END, DEPARTURE_END - 0.02, p),
+    still: smooth(CALM_END, STILL_AT, p),
     fall: smooth(FALL_START, 1, q),
   };
+}
+
+/**
+ * How much of the far-off point of light is left, 0 to 1: none once the hole's shadow is wide
+ * enough on screen to read on its own (a radius of 1.5 rendered pixels), whatever focus says,
+ * so the point never shines through the shadow. shader.ts (pointLeft) does the same sum.
+ * `resY` is the picture's height in rendered pixels.
+ */
+export const SHADOW_EDGE = 2.6;
+export function pointLeft(f: Pick<HorizonFrame, 'dist' | 'fov' | 'focus'>, resY: number): number {
+  const px = (SHADOW_EDGE / (f.dist * f.fov)) * resY;
+  return (1 - f.focus) * (1 - smooth(0.5, 1.5, px));
 }
 
 export interface Instruments {
