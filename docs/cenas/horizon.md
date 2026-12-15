@@ -403,3 +403,21 @@ Plano do Astra em `reference/handoff/2026-12-14-prova-de-movimento/PLANO.md` (fo
 - **Salto de volta de The fall para antes de A.** Num link direto para `#the-fall` a Horizon adota o renderer do tesseract na volta e nunca tinha desenhado antes, então um salto para a boca do wormhole não contava como corte e a troca esperava a luz cair, que antes de A não cai: a esfera de D ficava na tela até A. Agora, antes de A, a troca de volta para o ray marcher é sempre um corte.
 - **Uma fala de cada vez na descida.** "Every story has a point of no return." esperava a fala anterior só pelo progresso e entrava opaca enquanto "Meet Elias." ainda saía (0,7 s de fade). Agora a fala nova espera o fim do fade da que sai (`LINE_FADE_MS`); com reduced motion não há fade nem espera.
 
+
+## Queda, fresta e traje (15/12/2026, pedido do Elias e plano do Astra em `reference/handoff/2026-12-15-queda-refino/PLANO.md`)
+
+O Elias pediu mais quadros entre o disco rasante e o preto ("essa entrada deve ser suavizada assim como a entrada no wormhole"), um tesseract de longe menos estranho e pernas de qualidade final.
+
+### A queda no buraco negro em três gestos
+
+- **Duas paradas novas, B1 e B2.** A Horizon agora tem sete paradas na passagem: A, B, B1, B2, C, D e E. B→C foi dividido em três partes iguais de progresso, e cada uma é um piloto: B→B1 (1,4 s), B1→B2 (1,6 s) e B2→C (2 s). A, B, C, D e E mantêm o progresso de antes.
+- **Dois relógios.** O relógio do plano (`T` em `src/scenes/passage/stops.ts`) ganhou três segundos: C em 6, D em 8,5, E em 10,5, F em 11,5, G em 15,5. Tudo o que já existia a partir do último raio (o spray, o apagão, a troca de renderer, a esfera, a queda, o balanço) continua escrito no relógio antigo (`S`) e lê `s = T − 3` (`legacy` e `planT` em `timing.ts`), aplicado uma vez só. As curvas de V e E seguem a tabela nova em T; "Eject" fica de 5,65 a 6,32.
+- **A sombra cresce a partir do recorte do disco.** Entre B e o último raio (4,96 s) o enquadramento do ray marcher (`holeFraming`, `fallTrack` em `pose.ts`) é calculado pela área da janela que a sombra cobre: 35% em B1, 55% em 3,1 s, 78% em B2, 94% em 4,55 s. O raio aparente da sombra é interpolado em log por cúbica monotônica, com tangente zero nas paradas, e a distância da câmera sai dele pela lente (o parâmetro de impacto crítico). O centro da sombra vai para (54%, 42%) em B1 e (50%, 49%) em B2; o campo de visão abre de 68/84° para 70/86°, 72/88° e 74/90°. A câmera sobe sobre o disco enquanto cai, então o gás próximo escorre para baixo e a borda inferior da sombra se revela aos poucos. Como o anel de luz em volta da sombra ocupa área, o modelo plano mira um pouco acima de cada marca (`aimFor`); medido na imagem desenhada, a sombra fica a 38/58/77/95% no desktop e 39/56/79/91% no retrato.
+- **O céu e o disco escapam pela própria óptica.** O mesmo ray marcher e o mesmo catálogo de estrelas da #135: chegando perto, a lente leva o céu e os veios contra a borda e para os cantos. Nada de preto multiplicado na tela inteira para simular o avanço; o ganho E da tabela cai só no fim (0,60 em 4,55 s, zero de 4,96 a 5,04 s).
+- **A cabine reflete menos** conforme a sombra toma a vista (`shadowCover` em `cabinAt`).
+- **A volta pela mesma curva, no mesmo tempo.** Um piloto pode pedir `back` no registro (`Autopilot.back` em `src/engine/timeline.ts`): a volta por ele leva a fração do tempo do próprio piloto, não um beat (`backPace` em `src/engine/pacing.ts`). Só os três pilotos da queda usam; o túnel e a Start continuam com a volta de um beat.
+
+### Diferenças do plano nesta rodada
+
+- As marcas de área da sombra foram calibradas no desenho, não analiticamente; a tolerância de 5 pontos é respeitada em todas, mas em 4,55 s o retrato fica em 91% (3 pontos abaixo).
+- O ray marcher já desvia as estrelas e o disco pela lente; não há um campo de estrelas extra nem um efeito separado para "levar os últimos pontos aos cantos".

@@ -11,7 +11,7 @@ Depois do buraco negro, o visitante cai dentro de um tesseract onde o passado é
 | parada | o que se vê | como chega |
 |---|---|---|
 | F (16) | a boca plana do tesseract a 12 unidades, olhar para baixo, roll de 8°, campo 72/92. A malha passa das bordas, os quatro nós em volta do vão, o vão central livre. | a costura vinda da Horizon (E, 15b), sem corte |
-| G (17) | afloat no centro, (0, −150, 0), olhando a diagonal, roll 0, campo 84/104. Uma sala com piso, mesa e estante em perspectiva. "Here, the past is a place you can visit." só depois de 12 s, sobre uma sombra. | piloto de 4 s a partir de F |
+| G (17) | afloat no centro, (0, −150, 0), olhando a diagonal, roll 0, campo 84/104. Uma sala com piso, mesa e estante em perspectiva. "Here, the past is a place you can visit." só depois de 15 s no relógio do plano (12 s no antigo), sobre uma sombra. | piloto de 4 s a partir de F |
 | as memórias | o curso antigo: a diagonal pela grade, quatro brechas (2020, o deserto, as estruturas, a escolha) | um gesto cada |
 | o primeiro computador, a íris, o save e o menu | como antes | um gesto cada |
 
@@ -73,6 +73,31 @@ O desenho (`world.ts`), sem luzes nem texturas na malha, um draw instanciado por
 - [x] `lattice.test.ts` passa (o teste da queda livre olha agora até G).
 - [ ] Medir os níveis de detalhe num celular médio de verdade (janelas de 1 s).
 - [ ] Testar inércia real do iOS num iPhone (o simulador só recebe arrasto sintético).
+
+## Fresta e traje (15/12/2026, pedido do Elias e plano do Astra em `reference/handoff/2026-12-15-queda-refino/PLANO.md`)
+
+Os tempos abaixo estão no relógio do plano (T), com B1 e B2; o código desta cena continua no relógio antigo (s = T − 3, `docs/cenas/horizon.md`).
+
+### O tesseract de longe
+
+- **D.** A esfera (raio 60) ocupa 62% da altura no largo e 74% da largura no retrato, com o centro em (69%, 47%) e (50%, 45%): a distância sai da projeção pela lente de D (54° e 70°). O casco é grafite azulado (#15191F), com juntas de placas discretas em relevo, luz fria rasante do quadrante superior direito e o contorno de baixo perdido na sombra. O halo circular saiu.
+- **A fresta.** De baixo à esquerda para cima à direita, 20° da vertical. Em D é um fio marfim de 1 a 3 px, interrompido por travessas, e três vazamentos âmbar de comprimentos diferentes saem para a esquerda, com poeira só nos feixes. De 8,5 a 9,5 s ela abre pelo meio primeiro, até 12% do diâmetro; os lábios mostram a espessura do casco (uma face interna a 2,2 unidades, cortada pela mesma fresta, com a mesma irregularidade) e um chanfro que pega a luz quente de dentro. Uma luz âmbar logo atrás do meio da fresta (a primeira estante) acende a malha que aparece pela abertura e some até F.
+- **De 9,5 a 10,5 s** a câmera se aproxima em curva até a altura 30 e roll 16°; em 10,0 a fresta já ocupa metade da largura e os lábios saem pelos lados.
+- **Malha contínua.** O recorte circular (`clip`) e o salto de `keep` saíram. Enquanto a casca existe, a malha dobrada fica afundada 2,5 unidades sob ela (`sink`), então nada atravessa a casca e não há globo recortado. Quando a casca sai, o domo se abre: o raio da dobra passa de 60 para 130 até E (`bendR`) e, além de 0,8 rad do topo, a malha segue pela tangente (`skirt`), sem costura. Em E a malha passa da esquerda, da direita e da base.
+- **E→F.** Achata do centro para fora como antes; os quatro nós em volta do vão continuam no lugar. As quinas das vigas voltadas para a luz ganham bronze (#986B47) e as outras ficam escuras; cada plano mais distante perde contraste, e as ripas abaixo de um pixel se fundem no escuro.
+
+### As pernas
+
+- **De onde vêm.** A metade de baixo do viajante da Start ("Astronaut" de Jungle Jim, CC BY 4.0, modificado), recortada no Blender por `scripts/passage-legs.py`: as faces com peso médio dos ossos de perna acima de 0,5, soldadas, com o corte sob o quadril fechado, decimadas pela metade, sem coordenadas de textura (os materiais da perna são cores lisas) e com o rig Mixamo. São cerca de 10 200 triângulos e 344 KiB em `public/models/passage/legs.glb`, pedido só em /journey, quando o renderer do tesseract é criado (a partir de C). A atribuição continua a da Start.
+- **Como aparecem** (`src/scenes/passage/legs.ts`). Numa cena própria, desenhada sobre a malha com a profundidade limpa, com luz quente lateral, um preenchimento frio fraco e as rugosidades do plano (tecido 0,85, esmalte 0,43, borracha 0,75, fita 0,90, ferragens 0,32). O modelo fica preso à câmera, com o quadril fora do quadro e as coxas cortadas pela base. As articulações giram em torno dos eixos do corpo (convertidos para o espaço de cada osso), porque os eixos locais do rig não coincidem com o eixo do joelho.
+- **Onde.** O enquadramento foi ajustado na imagem desenhada: em E as pontas ficam em (38%, 60%) e (57%, 55%) no largo e (31%, 69%) e (66%, 61%) no retrato (alvo do plano: (40%, 60%) e (61%, 56%); (33%, 67%) e (68%, 63%)), com as joelheiras no terço inferior e o eixo do vão livre entre elas.
+- **Movimento por T** (`legsAt` em `pose.ts`): entram por baixo de 9,7 a 10,3 s, quadril primeiro e botas primeiro no quadro; o joelho esquerdo dobra de 18 a 28° e o direito de 12 a 19° com 120 ms de atraso; as pontas abrem 7° e 11°; um balanço lateral de 3° volta 1° e assenta em E; de 10,65 a 11 s saem por baixo. Sem loop e sem fade.
+
+### Diferenças do plano
+
+- O joelho deste rig responde aos ângulos do plano escalados (cerca de 3,4 vezes no largo e 3,3 no retrato) para as pontas e os joelhos chegarem às posições pedidas; a forma do movimento (18→28°, 12→19°, atraso de 120 ms) é a do plano. O quadril acompanha parte da dobra.
+- Não há oclusão assada nas dobras nem mapas novos: as pernas usam os materiais lisos do modelo. A geometria da Start residente não é reaproveitada; o legs.glb é pequeno e só é pedido a partir de C.
+- As proporções da perna são as do modelo da Start; não foram esticadas.
 
 ## O que continua de antes
 
