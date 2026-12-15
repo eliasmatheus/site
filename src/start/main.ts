@@ -317,15 +317,16 @@ void main() {
   }
 
   // The Sun sets for good: as the dusk goes out its column of glow takes the sky beside it.
-  float sunGone = (1.0 - uDusk) * (1.0 - m.b) * exp(-pow((pc.x - 737.0) / 85.0, 2.0)) * smoothstep(180.0, 360.0, pc.y);
+  float sunGone = (1.0 - uDusk) * ${night ? '0.0' : '1.0'} * (1.0 - m.b) * exp(-pow((pc.x - 737.0) / 85.0, 2.0)) * smoothstep(180.0, 360.0, pc.y);
   if (sunGone > 0.001) {
     vec3 beside = texture2D(uBg, tex(clamp(pc + vec2(230.0, 0.0), vec2(1.0), IMG - 1.0))).rgb;
     col = mix(col, beside, sunGone);
   }
 
-  // From the dusk to the night: the sunset's clouds lose their light, the blue deepens.
+  // From the dusk to the night: the sunset's clouds lose their light, the blue deepens. A night
+  // painting is the night already: its petrol sky goes on behind the coast as it is.
   float lumD = dot(col, vec3(0.299, 0.587, 0.114));
-  col = mix(vec3(0.012, 0.022, 0.06) + lumD * vec3(0.2, 0.28, 0.52), col, uDusk);
+  col = mix(vec3(0.012, 0.022, 0.06) + lumD * vec3(0.2, 0.28, 0.52), col, ${night ? '1.0' : 'uDusk'});
 
   // The real sky: stars, meteors and satellites, where the painted sky is dark.
   vec3 stars = texture2D(uStars, gl_FragCoord.xy / uRes).rgb;
@@ -729,12 +730,13 @@ function start(
       uniforms.uTopFade.value = 0;
       hero3D.setScale(s);
     } else {
-      // A phone: the painting sits low, under a sky that goes on; the land slides left so the
-      // base shows beside the traveller, who keeps the left.
-      const s = (H * num('ph', 0.6)) / IH;
+      // A phone: the painting sits low (90% of the height, his helmet near the top third), under
+      // a sky that goes on; the land slides left so the base shows beside the traveller, who
+      // keeps the left.
+      const s = (H * num('ph', 0.9)) / IH;
       const oy = H - IH * s;
-      uniforms.uLand.value.set(W * num('bx', 0.84) - P.baseX * s, oy, s, 0.45);
-      uniforms.uFront.value.set(W * num('hx', -0.02) - P.heroLeft * s, oy, s, 1);
+      uniforms.uLand.value.set(W * num('bx', 0.92) - P.baseX * s, oy, s, 0.45);
+      uniforms.uFront.value.set(W * num('hx', -0.12) - P.heroLeft * s, oy, s, 1);
       uniforms.uTopFade.value = 1;
       hero3D.setScale(s);
     }
@@ -1212,28 +1214,20 @@ const NIGHT = {
   /** The environment (the night painting) on the suit and in the visor, and the hero's exposure. */
   env: 0.14,
   exposure: 0.65,
-  /** The base's lights in the visor: colour (#FFE1A0 core), strength and how tight the spot is. */
-  glint: { color: [1, 0.88, 0.63] as const, strength: 1.2, power: 2000 },
+  /** How much of the painting the visor reflects, looking towards the base. */
+  visorEnv: 0.35,
 };
 
-/** Where the base is from his eyes: the painting's base, as the hero camera sees it (view space). */
-const BASE_DIR = ((): THREE.Vector3 => {
-  const t = Math.tan((30 * Math.PI) / 360);
-  return new THREE.Vector3(
-    ((2 * 1170) / IW - 1) * t * (IW / IH),
-    (1 - (2 * BASE_Y) / IH) * t,
-    -1,
-  ).normalize();
-})();
-
 /**
- * The base's lights as a small spot in his visor: a tight reflection, on the visor only, of a
- * light where the base is (no light on the rest of him, no pass). Its strength follows where his
- * head looks: full while the visor turns towards the base, gone once he looks to his left.
+ * The base in his visor (Astra, 15/12/2026): the warm spot low on the glass, a little right of
+ * centre, is the bounce light's reflection, the base's glow from below. It slides as his head
+ * turns, and goes once he looks to his left: the bounce follows where his head looks (on the
+ * suit it is a faint fill, 0.5 against the key's 9), and so does the painting in the glass, whose
+ * own lights would otherwise stay lit in it whatever he looks at. No pass, no extra light.
  */
-function visorGlint() {
-  const uGlint = { value: 0 };
-  const uGlintDir = { value: BASE_DIR.clone() };
+function visorBase(bounce: THREE.DirectionalLight) {
+  /** How much of the painting the visor reflects. */
+  const uVisorEnv = { value: NIGHT.visorEnv };
   const fwd = new THREE.Vector3();
   const q = new THREE.Quaternion();
   return {
@@ -1241,22 +1235,13 @@ function visorGlint() {
       const before = m.onBeforeCompile;
       m.onBeforeCompile = (shader, r) => {
         before.call(m, shader, r);
-        shader.uniforms['uGlint'] = uGlint;
-        shader.uniforms['uGlintDir'] = uGlintDir;
-        const [cr, cg, cb] = NIGHT.glint.color;
+        shader.uniforms['uVisorEnv'] = uVisorEnv;
         shader.fragmentShader = shader.fragmentShader
+          .replace('#include <common>', '#include <common>\nuniform float uVisorEnv;')
+          // (scene.environmentIntensity overrides the material's own, so the visor's share is here)
           .replace(
-            '#include <common>',
-            '#include <common>\nuniform float uGlint;\nuniform vec3 uGlintDir;',
-          )
-          .replace(
-            '#include <opaque_fragment>',
-            `{
-  vec3 rv = reflect(normalize(-vViewPosition), normalize(normal));
-  float g = pow(max(dot(rv, uGlintDir), 0.0), ${NIGHT.glint.power.toFixed(1)});
-  outgoingLight += vec3(${cr.toFixed(3)}, ${cg.toFixed(3)}, ${cb.toFixed(3)}) * g * uGlint;
-}
-#include <opaque_fragment>`,
+            '#include <lights_fragment_maps>',
+            '#include <lights_fragment_maps>\nradiance *= uVisorEnv;',
           );
       };
       m.needsUpdate = true;
@@ -1269,8 +1254,9 @@ function visorGlint() {
       fwd.y = 0;
       fwd.normalize();
       // To the camera's right is the base; his left is the screen's left (x < 0).
-      const toBase = fwd.x;
-      uGlint.value = num('glint', NIGHT.glint.strength) * smoothstep(-0.15, 0.35, toBase);
+      const facing = smoothstep(-0.15, 0.35, fwd.x);
+      bounce.intensity = num('bounce', NIGHT.bounce.intensity) * facing;
+      uVisorEnv.value = num('genv', NIGHT.visorEnv) * (0.15 + 0.85 * facing);
     },
   };
 }
@@ -1361,8 +1347,7 @@ function createHero3D(renderer: THREE.WebGLRenderer) {
   scene.add(
     new THREE.HemisphereLight(NIGHT.sky.color, NIGHT.sky.ground, num('hemi', NIGHT.sky.intensity)),
   );
-  /** The base in his visor: how much of it there is, by where his head looks (0 to 1). */
-  const glint = visorGlint();
+  const visor = visorBase(bounce);
 
   /**
    * The walk's clip, set by the distance walked (the clip covers STRIDE m/s), so his feet never
@@ -1443,7 +1428,7 @@ function createHero3D(renderer: THREE.WebGLRenderer) {
               const m = o.material as THREE.MeshStandardMaterial;
               if (m.name.includes('lamps')) m.emissiveIntensity = 0.15;
               if (/Suit|Shell|Harness|Rubber/.test(m.name)) worn(m);
-              if (m.name.includes('Visor')) glint.on(m);
+              if (m.name.includes('Visor')) visor.on(m);
             }
             // What turns towards the visitor: the head, or in the Mixamo suit (whose helmet is fixed to
             // the torso, as a real one is) the upper chest.
@@ -1630,7 +1615,7 @@ function createHero3D(renderer: THREE.WebGLRenderer) {
         turnOnFeet(model3, bones, pose, num('ry', 0.85) + spin, homeX, homeZ);
       // The base in the visor, from where his head looks: it slides as he turns, and goes once
       // he looks to his left, away from it.
-      if (head) glint.aim(head as THREE.Object3D);
+      if (head) visor.aim(head as THREE.Object3D);
       renderer.setRenderTarget(target);
       renderer.setClearColor(0x000000, 0);
       renderer.clear();

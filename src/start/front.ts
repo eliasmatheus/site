@@ -65,8 +65,9 @@ void main() {
           vec3 c = h.rgb / max(h.a, 1e-3) * uHeroExp;
           c = clamp((c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14), 0.0, 1.0);
           c = pow(c, vec3(1.0 / 2.2));
-          // Into the painting's air: warmer, the blacks lifted a little towards the dusk.
-          c = c * vec3(1.0, 0.93, 0.86) + vec3(0.035, 0.025, 0.04) * (1.0 - c);
+          // Into the painting's air: a little warmer, the blacks lifted towards the coastal
+          // night's petrol (#02141d), not the old dusk's mauve.
+          c = c * vec3(1.0, 0.95, 0.9) + vec3(0.008, 0.03, 0.036) * (1.0 - c);
           heroOut = vec4(c * h.a, h.a);
         }
       }
