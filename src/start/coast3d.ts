@@ -71,11 +71,9 @@ const FOV = Math.PI / 6;
 const ZP = 100;
 const ZB = ZP * 3;
 
-/** Shared GLSL: the screen position (px, y down) and the coast's reveal under its mist. */
+/** Shared GLSL: the screen position (px, y down) and a hash. */
 const COMMON = `
 uniform vec2 uRes;
-uniform vec2 uReveal; // the front's screen y (px), its band (px)
-float revealed(float y) { return smoothstep(uReveal.x - uReveal.y, uReveal.x + uReveal.y, y); }
 vec2 screenPx() { return vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y); }
 float h1(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 `;
@@ -90,7 +88,7 @@ uniform vec2 uCoastSize;
 uniform vec4 uCam;    // focal (px), principal point x, y (px), camera x (world)
 uniform vec4 uProj;   // the coast at the projector: x, y, scale (px), the camera's height
 uniform vec2 uRidge[${ridge}];
-uniform float uMist, uClock;
+uniform float uClock;
 uniform vec4 uNoz;    // the nozzle on the screen (px), the core, the reflection
 uniform vec3 uNozW;   // the nozzle (world)
 uniform vec3 uLight;  // the core's reach (world), the reflection's top and bottom (px)
@@ -122,7 +120,7 @@ void main() {
   vec3 c = texture2D(uCoast, vec2(img.x / uCoastSize.x, 1.0 - img.y / uCoastSize.y)).rgb;
   // Only the land and the sea, cut along the line of the land, one device px soft.
   float land = clamp((img.y - ridgeAt(img.x)) * uProj.z + 0.5, 0.0, 1.0);
-  float a = land * revealed(pp.y);
+  float a = land;
 
   // The core lights the ground round the pad, falling off with distance.
   float near = exp(-length(P - uNozW) / uLight.x);
@@ -148,11 +146,7 @@ void main() {
     c += vec3(1.0, 0.68, 0.34) * streak * water * uNoz.w * 1.5;
   }
 
-  // The mist the coast comes in under, on its front.
-  float m = uMist * exp(-pow((sp.y - uReveal.x) / (uReveal.y * 1.6), 2.0));
-  vec4 acc = vec4(c * a, a);
-  vec4 mist = vec4(vec3(0.62, 0.6, 0.68) * m * 0.55, m * 0.55);
-  gl_FragColor = mist + acc * (1.0 - mist.a);
+  gl_FragColor = vec4(c * a, a);
 }`;
 
 const PART_VERT = `
@@ -186,7 +180,7 @@ void main() {
   // The rocket's shadow on the deck, from the lamps above, while it stands there.
   float sx = (vWorld.x - uShadow.x) / max(uShadow.y, 1e-3);
   c *= 1.0 - uShadow.z * exp(-sx * sx) * smoothstep(0.25, 0.75, vUv.y);
-  float a = t.a * uA * revealed(screenPx().y);
+  float a = t.a * uA;
   gl_FragColor = vec4(c * a, a);
 }`;
 
@@ -216,8 +210,7 @@ void main() {
   // The sprite as seen from the front: each point of the body takes the painted column it covers.
   vec2 uv = vec2((${AXIS.toFixed(1)} + vLocal.x) / ${RW.toFixed(1)}, vLocal.y / ${RH.toFixed(1)});
   vec4 t = texture2D(uMap, uv);
-  // In the coast's mask, as the pad: it comes where the plateau's painted base goes.
-  float a = smoothstep(0.08, 0.5, t.a) * uA * revealed(screenPx().y);
+  float a = smoothstep(0.08, 0.5, t.a) * uA;
   if (a < 0.002) discard;
   vec3 albedo = t.rgb / max(t.a, 1e-3);
   vec3 n = normalize(vNormal);
@@ -418,7 +411,6 @@ export function createCoast3D(): Coast3D {
   const camera = new THREE.PerspectiveCamera();
   camera.matrixAutoUpdate = true;
   const res = new THREE.Vector2(1, 1);
-  const reveal = new THREE.Vector2();
   const half = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false });
   let phone = false;
 
@@ -439,7 +431,7 @@ export function createCoast3D(): Coast3D {
     m.frustumCulled = false;
     return m;
   };
-  const shared = { uRes: { value: res }, uReveal: { value: reveal } };
+  const shared = { uRes: { value: res } };
   const flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 
   // The ground and the backdrop.
@@ -453,7 +445,6 @@ export function createCoast3D(): Coast3D {
     uCam: { value: new THREE.Vector4() },
     uProj: { value: new THREE.Vector4() },
     uRidge: { value: ridge },
-    uMist: { value: 0 },
     uClock: { value: 0 },
     uNoz: { value: new THREE.Vector4() },
     uNozW: { value: new THREE.Vector3() },
@@ -623,7 +614,6 @@ export function createCoast3D(): Coast3D {
       );
       camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
       camera.updateMatrixWorld();
-      reveal.set(f.front, h * 0.05);
 
       // The engines: where the nozzle is, in the world and on the screen.
       const padW = (sh.padImg.w * f.pad.s * ZP) / focal;
@@ -639,7 +629,6 @@ export function createCoast3D(): Coast3D {
       sh.ridge.forEach((p, i) => ridge[i]?.set(p[0], p[1]));
       const last = sh.ridge[sh.ridge.length - 1] ?? [0, 0];
       for (let i = sh.ridge.length; i < ridgeMax; i++) ridge[i]?.set(last[0], last[1]);
-      gU.uMist.value = f.mist;
       gU.uClock.value = f.clock;
       gU.uNoz.value.set(nozScreenX, f.rocket.engine, core, f.reflect);
       gU.uLight.value.set(padW * 0.6, f.reflection.top, f.reflection.bottom);
