@@ -239,6 +239,7 @@ precision highp float;
 ${COMMON}
 uniform sampler2D uLight;
 uniform vec4 uJet; // the nozzle on the screen (px), the jet's length (px), the core
+uniform float uDeck; // the deck's top on the screen (px): the flame stops on it
 void main() {
   vec2 sp = screenPx();
   vec2 uv = vec2((sp.x - uJet.x) / (uJet.z * 0.5) + 0.5, (sp.y - uJet.y) / max(uJet.z, 1.0));
@@ -247,6 +248,9 @@ void main() {
   // Read at a coarser mip: the cell is banded in the file, and the flame must not be.
   vec3 c = textureLod(uLight, vec2(px.x / 512.0, 1.0 - px.y / 1024.0), 2.5).rgb * inside * uJet.w;
   c += (h1(sp) - 0.5) / 128.0 * step(0.004, max(c.r, max(c.g, c.b)));
+  // It hits the deck: nothing of it through the pad, the island or the water (the reflection
+  // is the water's own, in GROUND).
+  c *= 1.0 - smoothstep(uDeck - 3.0, uDeck + 3.0, sp.y);
   c = max(c, 0.0);
   gl_FragColor = vec4(c, 0.0);
 }`;
@@ -520,6 +524,7 @@ export function createCoast3D(): Coast3D {
     ...shared,
     uLight: { value: new THREE.Texture() },
     uJet: { value: new THREE.Vector4() },
+    uDeck: { value: 0 },
   };
   const jetScene = new THREE.Scene();
   jetScene.add(quad(JET_FRAG, jetU, additive));
@@ -711,6 +716,8 @@ export function createCoast3D(): Coast3D {
       if (core > 0.001) {
         const jh = f.rocket.h * (0.55 + 1.1 * f.lift) * core;
         jetU.uJet.value.set(nozScreenX, f.rocket.engine, jh, core * f.rocket.a);
+        // The deck under the engines in pad.webp (row 478 of 512): the flame stops there.
+        jetU.uDeck.value = f.pad.y + 478 * f.pad.s;
         renderer.render(jetScene, flat);
       }
       if (f.rocket.a > 0.001 && f.rocket.h > 0.5) {
