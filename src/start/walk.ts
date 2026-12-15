@@ -16,9 +16,8 @@ import { BASE } from './stops';
 
 /** His heading out of the frame: the screen's left. */
 export const HEADING = -Math.PI / 2;
-/** The step's clock (s): the turn, the cut to the launch, the whole step (its autopilot). */
+/** The step's clock (s): the turn, and the whole step (its autopilot; the cut is launch.ts's). */
 export const TURN_S = 0.4;
-export const CUT_S = 1.7;
 export const ALL_S = 1.95;
 /** His walking speed (m/s) and how long he takes to get to it (s). */
 const SPEED = 2.7;

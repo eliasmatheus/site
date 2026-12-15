@@ -15,7 +15,14 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { HANDOFF_MS, HEADING, STANCE, walkPose, type Stance, type WalkPose } from './walk';
 import { createLedge } from './ledge';
 import { FRONT, HERO_EXT } from './front';
-import { HOLD, launchFrame, shotFor, type DriveAt, type LaunchFrame, type Screen } from './launch';
+import {
+  holdFor,
+  launchFrame,
+  shotFor,
+  type DriveAt,
+  type LaunchFrame,
+  type Screen,
+} from './launch';
 import { createCoast3D, loadVolume } from './coast3d';
 import { BASE, LIFT, START_AUTOPILOT } from './stops';
 
@@ -953,7 +960,7 @@ function start(
   const compose = (now: number): LaunchFrame => {
     // With reduced motion the stills stand for each stop (Start.astro): no layers to fetch.
     if (progress > 0 && !SILHOUETTE && !reduced) askLaunch();
-    const cap = !launch.path ? HOLD : !launch.fire ? BASE : LIFT;
+    const cap = !launch.path ? holdFor(shotFor(geom.w / geom.h)) : !launch.fire ? BASE : LIFT;
     const p = showAt(now, cap);
     const out = p >= LIFT ? outward : 0;
     const sh = shotFor(geom.w / geom.h);

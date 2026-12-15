@@ -5,7 +5,7 @@
  * progress. Pure, no DOM and no three.js: src/start/main.ts draws it, src/scenes/start/controller.ts
  * places the ember.
  *
- * - 0 to BASE: the character picked. He turns to his left and walks out; at CUT_S (walk.ts) the
+ * - 0 to BASE: the character picked. He turns to his left and walks out; once he is gone the
  *   picture dips to black for a moment and opens on the base, the rocket on its pad, no flame.
  * - BASE to LIFT, lift-off: the camera slides a little sideways, the core lights, the steam
  *   opens, the reflection runs down the water; the rocket climbs to its nose high in the sky.
@@ -17,7 +17,7 @@
  * coming back up, and nothing runs on a clock of its own.
  */
 import { BASE, LIFT, START_AUTOPILOT } from './stops';
-import { ALL_S, CUT_S, stepTime } from './walk';
+import { ALL_S, stepTime } from './walk';
 
 /** A point on the screen in px, y down. */
 export type Pt = readonly [number, number];
@@ -46,6 +46,11 @@ export interface Shot {
    * own frame: its clouds sit over the coast as they did when the lens closed on it.
    */
   skyK: number;
+  /**
+   * When the picture cuts to the base (s into the step, walk.ts): once he is out of the frame.
+   * On a phone he stands near its left edge, so he is gone sooner.
+   */
+  cut: number;
   /** At the base and at lift-off, where the base sits (a share of the screen). */
   baseC: Pt;
   /** At D, the rocket's nose (a share of the screen's height). */
@@ -70,6 +75,7 @@ export const WIDE: Shot = {
   pad: { x: 1305.6, y: 586.4, h: 232.2 },
   padImg: { w: 768, h: 512 },
   skyK: 1 / 0.92,
+  cut: 1.7,
   baseC: [0.68, 0.543],
   nose: 0.12,
   shore: 990,
@@ -97,6 +103,7 @@ export const TALL: Shot = {
   pad: { x: 691.2, y: 1096.3, h: 266.9 },
   padImg: { w: 768, h: 512 },
   skyK: 1,
+  cut: 1.2,
   baseC: [0.64, 0.571],
   nose: 0.25,
   shore: 1400,
@@ -228,7 +235,7 @@ const progressAt = (t: number): number => {
  * The last progress the picture can show without the launch's layers: just before the dip, the
  * plateau with him gone (main.ts holds it there while they load).
  */
-export const HOLD = progressAt(CUT_S - DIP_OUT);
+export const holdFor = (sh: Shot): number => progressAt(sh.cut - DIP_OUT);
 
 /**
  * The picture at the scene's progress `p` and, past LIFT, `out` into the flight to the Earth (0
@@ -244,8 +251,8 @@ export function launchFrame(
   const { w, h } = sc;
   const walk = clamp01(p / BASE);
   const t = stepTime(walk) * ALL_S;
-  const on = t >= CUT_S;
-  const dip = on ? 1 - smooth(CUT_S, CUT_S + DIP_IN, t) : smooth(CUT_S - DIP_OUT, CUT_S, t);
+  const on = t >= sh.cut;
+  const dip = on ? 1 - smooth(sh.cut, sh.cut + DIP_IN, t) : smooth(sh.cut - DIP_OUT, sh.cut, t);
   const g = clamp01((p - BASE) / (LIFT - BASE));
   const o = p >= LIFT ? clamp01(out) : 0;
   const gt = stepTime(g);

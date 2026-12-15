@@ -25,7 +25,7 @@ import { createGlSlot } from '../gl-slot';
 import { createSettle } from '../settle';
 import { softwareGl } from '../software-gl';
 import { HANDOFF_MS, catchUp } from '../../start/walk';
-import { HOLD, emberAt, launchFrame, stillNozzle } from '../../start/launch';
+import { emberAt, holdFor, launchFrame, shotFor, stillNozzle } from '../../start/launch';
 import { BASE, LIFT, START_STOPS } from '../../start/stops';
 import { driveAt } from '../earth/frame';
 
@@ -253,7 +253,10 @@ const startScene: SceneController = ({ el }) => {
     if (progress > 0) el.setAttribute('data-launch', '');
     // Before the painting draws (built later, or again on the way back), it has caught up only
     // where the plate stands for it: the first frame and his walk. Past the lip the stills do.
-    if (!screen && !stillForGood) el.toggleAttribute('data-caught', p <= HOLD);
+    if (!screen && !stillForGood) {
+      const sh = shotFor((el.clientWidth || innerWidth) / (el.clientHeight || innerHeight));
+      el.toggleAttribute('data-caught', p <= holdFor(sh));
+    }
     if (shown < 0) el.style.removeProperty('--walk');
     else el.style.setProperty('--walk', walk.toFixed(4));
     placeEmber();
