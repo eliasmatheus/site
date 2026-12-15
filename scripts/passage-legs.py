@@ -4,9 +4,9 @@
 # leg materials are plain colours), the Mixamo rig kept so the knees can bend.
 #
 #   /Applications/Blender.app/Contents/MacOS/Blender -b --python scripts/passage-legs.py -- \
-#     public/models/passage/legs.glb 0.5
+#     public/models/passage/legs.glb 0.45
 #
-# Budget: 350 KiB and 20 000 triangles (0.5 gives about 10 200 and 344 KiB).
+# Budget: 350 KiB and 20 000 triangles (0.45 gives about 9 100 and 342 KiB).
 import os, sys
 import bpy, bmesh
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -40,8 +40,20 @@ bpy.ops.mesh.select_non_manifold(extend=False, use_wire=False, use_boundary=True
 bpy.ops.mesh.fill_holes(sides=0)
 bpy.ops.object.mode_set(mode='OBJECT')
 if RATIO < 1:
+    # Keep the borders between materials (the orange band, the straps, the knee pads) out of
+    # the decimation: only vertices inside one material may collapse, so no sliver of one
+    # colour cuts into another.
+    face_mats = {}
+    for poly in me.polygons:
+        for vi in poly.vertices:
+            face_mats.setdefault(vi, set()).add(poly.material_index)
+    free = suit.vertex_groups.new(name='decimate_free')
+    inside = [vi for vi, ms in face_mats.items() if len(ms) == 1]
+    free.add(inside, 1.0, 'REPLACE')
     mod = suit.modifiers.new('decimate', 'DECIMATE')
     mod.ratio = RATIO
+    mod.vertex_group = 'decimate_free'
+    mod.vertex_group_factor = 1.0
     # The skin is applied after: keep the armature modifier last.
     while suit.modifiers[0].name != 'decimate':
         bpy.ops.object.modifier_move_up(modifier='decimate')
@@ -52,6 +64,8 @@ for i in reversed(range(len(me.materials))):
     if i not in used:
         suit.active_material_index = i
         bpy.ops.object.material_slot_remove()
+if 'decimate_free' in suit.vertex_groups:
+    suit.vertex_groups.remove(suit.vertex_groups['decimate_free'])
 for uv in list(me.uv_layers):
     me.uv_layers.remove(uv)
 tris = sum(len(p.vertices) - 2 for p in me.polygons)

@@ -117,7 +117,7 @@ export const latticeFor = (coarse: boolean): Lattice => {
 };
 
 /** A room facing the shaft's axis: open on that side. */
-function room(x: number, y: number, z: number, rnd: () => number): Room {
+export function room(x: number, y: number, z: number, rnd: () => number): Room {
   const h = ROOM / 2;
   const t = 0.35;
   // The open side faces the axis: the back wall is on the far side.

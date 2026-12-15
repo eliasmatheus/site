@@ -44,7 +44,7 @@ import {
   WebGLRenderer,
   WebGLRenderTarget,
 } from 'three';
-import { latticeFor, type Box } from './lattice';
+import { latticeFor, room, type Box } from './lattice';
 import { createMemories } from './memories';
 import { COMPUTER, MEMORY_T, memoryAt, pathAt } from './path';
 import { aim, createView } from './view';
@@ -157,8 +157,27 @@ vec3 bend(vec3 w) {
   return mix(w, b, k);
 }`;
 
-/** No cut any more: the shell hides what is behind it (review of #137). */
-const CLIP = '';
+/**
+ * While the shell stands nothing of the lattice may stand out of it where its plates are
+ * still closed: past the shell's inner face, a fragment is kept only where the slit has
+ * already opened (the same half width, round the same middle, as the shell's own shader).
+ * So the volume stays under the plates until their edge has passed (review of #137).
+ */
+const CLIP = /* glsl */ `
+  if (uShellOn > 0.5) {
+    vec3 sl = vWorld - vec3(0.0, -RS, 0.0);
+    if (length(sl) > RS - 2.4) {
+      float sd = dot(sl, uSN);
+      vec3 sp = normalize(sl - sd * uSN);
+      float sa = acos(clamp(dot(sp, uSMid), -1.0, 1.0));
+      float shw = mix(uSEnds, uSSlit, exp(-sa * sa / 0.35));
+      shw *= 1.0 + 0.22 * sin(sa * 23.0 + 1.3) * sin(sa * 9.1 + 0.4);
+      if (abs(sd) > shw) discard;
+    }
+  }`;
+
+/** The first room behind the slit: the lattice's own look, never bent (it sits in the shell). */
+const FLAT_VERTEX = (src: string): string => src.replace('vec3 w = bend(w0);', 'vec3 w = w0;');
 
 const VERTEX = /* glsl */ `
 ${BEND}
@@ -217,6 +236,11 @@ vec3 finish(vec3 col) {
 }`;
 
 const VARYINGS = /* glsl */ `
+uniform float uShellOn;
+uniform vec3 uSN;
+uniform vec3 uSMid;
+uniform float uSSlit;
+uniform float uSEnds;
 uniform float uSpeed;
 uniform float uGlow;
 uniform float uGain;
@@ -260,12 +284,13 @@ void main() {
   float seg = floor(su);
   float along = fract(su);
   float sh = h1(vec3(lane, seg, seed * 37.0));
-  float on = step(0.66, sh);
+  // Few lanes lit, and dim: the lit nodes and rooms lead the eye, not the lines.
+  float on = step(0.8, sh);
   float line = pow(1.0 - abs(across - 0.5) * 2.0, 6.0);
   float ends = smoothstep(0.0, 0.18, along) * smoothstep(1.0, 0.35, along);
   float ph = h1(vec3(lane, seg, 5.0));
   vec3 tint = ph < 0.5 ? vec3(1.0, 0.62, 0.3) : ph < 0.85 ? vec3(1.0, 0.84, 0.6) : vec3(0.95, 0.92, 0.86);
-  col += tint * on * line * ends * (pow(sh, 6.0) * 2.0 + 0.1) * uGlow;
+  col += tint * on * line * ends * (pow(sh, 6.0) * 1.4 + 0.05) * uGlow;
   // Light edges along the long sides.
   float edge = smoothstep(0.42, 0.5, abs(v / lv));
   // Bronze only on the edges that face the light; the others stay dark.
@@ -304,7 +329,7 @@ void main() {
   float shelf = step(0.08, f.x) * step(f.x, 0.92) * step(0.12, f.y) * step(f.y, 0.88);
   float books = step(0.35, fract(f.x * (5.0 + floor(ch * 4.0)) + ch));
   vec3 warm = mix(vec3(1.0, 0.55, 0.22), vec3(1.0, 0.82, 0.55), ch);
-  col += warm * shelf * (1.0 - rim) * step(0.4, ch) * (0.08 + 0.3 * books) * uGlow;
+  col += warm * shelf * (1.0 - rim) * step(0.4, ch) * (0.16 + 0.6 * books) * uGlow;
   gl_FragColor = vec4(finish(col), 1.0);
   #include <colorspace_fragment>
 }`;
@@ -341,6 +366,10 @@ void main() {
   }
   // The lamp's warmth over all of it.
   col *= vec3(1.25, 0.95, 0.7);
+#ifdef FIRST
+  // The first room, behind the slit: lit enough to read through the gaps of the beams.
+  col *= 3.2;
+#endif
   gl_FragColor = vec4(finish(col), 1.0);
   #include <colorspace_fragment>
 }`;
@@ -357,7 +386,7 @@ void main() {
   float seed = h1(floor(vSeed * 3.0));
   vec3 tint = seed < 0.55 ? vec3(1.0, 0.66, 0.32) : vec3(1.0, 0.9, 0.74);
   float core = sin(u * 3.14159);
-  float a = core * core * (0.5 + uSpeed * 1.2) * exp(-vDepth * 0.012) * uGain;
+  float a = core * core * (0.5 + uSpeed * 1.2) * exp(-vDepth * 0.012) * uGain * 0.4;
   gl_FragColor = vec4(tint * a, 1.0);
   #include <colorspace_fragment>
 }`;
@@ -396,7 +425,8 @@ void main() {
   if (e < 0.0) {
     // A thread of light while it is thin, cut by the cross members; open, the lattice inside.
     if (hw > 1.2 || uInner > 0.5) discard;
-    float bar = step(0.84, fract(ang * 15.0));
+    // Cross members at uneven steps, some thin, some missing: not a ruler.
+    float bar = step(0.9 - 0.08 * sin(ang * 41.0), fract(ang * 11.0 + 0.6 * sin(ang * 7.3)));
     vec3 core = vec3(1.0, 0.8, 0.52) * 2.4 * (1.0 - bar) + vec3(0.02, 0.018, 0.016) * bar;
     gl_FragColor = vec4(1.0 - exp(-core * min(1.0, uGain * 1.6) * 1.6), 1.0);
     #include <colorspace_fragment>
@@ -445,10 +475,10 @@ float h1(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453)
 void main() {
   float along = vUv.x;
   float across = (vUv.y - 0.5) * 2.0;
-  float spread = 0.25 + along * 0.75;
+  float spread = 0.2 + along * 1.1;
   float beam = exp(-pow(across / spread, 2.0) * 3.0) * pow(1.0 - along, 1.6) * smoothstep(0.0, 0.04, along);
   vec2 g = floor(vec2(along * 260.0, vUv.y * 60.0) + uSeed * 13.0);
-  float dust = step(0.985, h1(g)) * 2.5;
+  float dust = step(0.994, h1(g)) * 1.4;
   float a = beam * (0.16 + dust) * uLeak * uGain;
   gl_FragColor = vec4(vec3(1.0, 0.66, 0.32) * a, 1.0);
   #include <colorspace_fragment>
@@ -615,6 +645,11 @@ export function createWorld({ canvas, coarse, still }: Options): World | null {
     uGlow: { value: 1 },
     uGain: { value: 1 },
     uFlat: { value: 1e4 },
+    uShellOn: { value: 0 },
+    uSN: { value: new Vector3(...SLIT_NORMAL) },
+    uSMid: { value: new Vector3(...D_DIR) },
+    uSSlit: { value: 0.25 },
+    uSEnds: { value: 0.25 },
     uSink: { value: 0 },
     uBendR: { value: RS },
     uSkirt: { value: 0 },
@@ -729,9 +764,10 @@ export function createWorld({ canvas, coarse, still }: Options): World | null {
   const toCam = new Vector3(...D_DIR);
   const left = new Vector3(...D_BASIS.right).multiplyScalar(-1);
   for (const [k, len, wide, tip] of [
-    [-0.22, 70, 9, 0.1],
-    [0.05, 120, 14, -0.04],
-    [0.3, 45, 6, 0.16],
+    // Fanned, not parallel: each leaves the slit at its own angle and length.
+    [-0.24, 58, 12, 0.42],
+    [0.04, 115, 20, -0.06],
+    [0.31, 36, 9, -0.38],
   ] as const) {
     const start = new Vector3(...D_DIR)
       .multiplyScalar(Math.cos(k))
@@ -807,8 +843,43 @@ export function createWorld({ canvas, coarse, still }: Options): World | null {
     },
   );
   disposables.push(memories);
-  // The first shelf, just inside the slit's middle: the warm light the slit lets out at D.
-  const shelfAt = new Vector3(...D_DIR).multiplyScalar(RS - 9).add(new Vector3(...CENTER));
+  // The first shelf: a room just inside the shell, between the slit's middle and its top, on
+  // the way the camera goes, lit warm; its light leaks onto the lattice round it, and the
+  // camera follows it from the slit to the honeycomb (review of #137).
+  const roomDir = new Vector3(...D_DIR).lerp(new Vector3(0, 1, 0), 0.12).normalize();
+  const shelfAt = roomDir
+    .clone()
+    .multiplyScalar(RS - 5.5)
+    .add(new Vector3(...CENTER));
+  const first = room(-0.01, 0, 0, seeded(99));
+  const firstGeo = new BoxGeometry(1, 1, 1);
+  const firstParts = first.parts;
+  const firstTints = new Float32Array(firstParts.length * 3);
+  const firstKinds = new Float32Array(firstParts.length);
+  const firstMesh = new InstancedMesh(
+    firstGeo,
+    new ShaderMaterial({
+      vertexShader: FLAT_VERTEX(VERTEX),
+      fragmentShader: ROOM_FRAG,
+      uniforms,
+      defines: { ROOM: '', FIRST: '' },
+    }),
+    firstParts.length,
+  );
+  firstParts.forEach((pt, i) => {
+    firstMesh.setMatrixAt(i, place(o, pt.box).matrix);
+    firstTints.set(pt.tint, i * 3);
+    firstKinds[i] = pt.part === 'wood' ? 0 : pt.part === 'shelf' ? 1 : 2;
+  });
+  firstGeo.setAttribute('aTint', new InstancedBufferAttribute(firstTints, 3));
+  firstGeo.setAttribute('aKind', new InstancedBufferAttribute(firstKinds, 1));
+  // Open towards the outside (its open side faces -x in its own frame).
+  firstMesh.position.copy(shelfAt);
+  firstMesh.quaternion.setFromUnitVectors(new Vector3(-1, 0, 0), roomDir);
+  firstMesh.frustumCulled = false;
+  firstMesh.visible = false;
+  scene.add(firstMesh);
+  disposables.push(firstGeo, firstMesh.material as ShaderMaterial);
   uniforms.uLP.value[5]?.copy(shelfAt);
   const shelfColor = new Vector3(1.0, 0.62, 0.3);
   memories.spills.forEach((sp, i) => {
@@ -931,10 +1002,14 @@ export function createWorld({ canvas, coarse, still }: Options): World | null {
         uniforms.uSink.value = pose.sink;
         uniforms.uBendR.value = pose.bendR;
         uniforms.uLC.value[5]?.copy(shelfColor).multiplyScalar(pose.shelf * 6);
+        firstMesh.visible = pose.shelf > 0.01;
         uniforms.uSkirt.value = pose.skirt;
         shellUniforms.uSlit.value = pose.slit;
         shellUniforms.uEnds.value = pose.slitEnds;
         const whole = pose.slitEnds < RS * 2;
+        uniforms.uShellOn.value = whole ? 1 : 0;
+        uniforms.uSSlit.value = pose.slit;
+        uniforms.uSEnds.value = pose.slitEnds;
         shell.visible = whole;
         inner.visible = whole;
         leakUniforms.uLeak.value = pose.leaks;
@@ -948,6 +1023,8 @@ export function createWorld({ canvas, coarse, still }: Options): World | null {
         uniforms.uFlat.value = 1e4;
         uniforms.uSink.value = 0;
         uniforms.uLC.value[5]?.set(0, 0, 0);
+        firstMesh.visible = false;
+        uniforms.uShellOn.value = 0;
         shell.visible = false;
         inner.visible = false;
         leaks.visible = false;

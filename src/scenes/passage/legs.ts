@@ -65,28 +65,55 @@ interface Frame {
   knee: number;
 }
 const WIDE: Frame = {
-  rise: 19.3,
-  hipY: -0.63,
-  hipZ: -0.66,
-  hip: 2.66,
-  apart: 13.8,
-  hinge: 1.94,
-  lift: -0.9,
-  knee: 3.45,
+  rise: 21.2,
+  hipY: -0.65,
+  hipZ: -0.55,
+  hip: 2.21,
+  apart: 9.7,
+  hinge: 2.12,
+  lift: 3.5,
+  knee: 2.91,
 };
 const TALL: Frame = {
-  rise: 10.8,
-  hipY: -0.71,
-  hipZ: -0.57,
-  hip: 1.83,
-  apart: 14,
+  rise: 16.6,
+  hipY: -0.83,
+  hipZ: -0.56,
+  hip: 1.67,
+  apart: 15,
   hinge: 2.17,
-  lift: 10.2,
-  knee: 3.25,
+  lift: 11.4,
+  knee: 2.57,
 };
 const X = new Vector3(1, 0, 0);
 const Y = new Vector3(0, 1, 0);
 const Z = new Vector3(0, 0, 1);
+
+/**
+ * Fabric, not plastic: on the woven suit a fine crossed grain bends the light a little; on
+ * every part the creases darken (a cavity term from how fast the normal turns on screen), the
+ * folds that the plain model lost to decimation.
+ */
+function weave(m: MeshStandardMaterial, fabric: boolean): void {
+  m.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <normal_fragment_maps>',
+        `#include <normal_fragment_maps>
+${
+  fabric
+    ? `normal = normalize(normal + vec3(sin(vViewPosition.y * 520.0) * sin(vViewPosition.x * 37.0), sin(vViewPosition.x * 520.0), 0.0) * 0.06);`
+    : ''
+}`,
+      )
+      .replace(
+        '#include <lights_fragment_begin>',
+        `float cavity = clamp(length(fwidth(normal)) * 4.0, 0.0, 1.0);
+diffuseColor.rgb *= 1.0 - 0.45 * cavity;
+#include <lights_fragment_begin>`,
+      );
+  };
+  m.customProgramCacheKey = () => (fabric ? 'legs-fabric' : 'legs');
+}
 
 export function createLegs(): LegsView {
   const scene = new Scene();
@@ -98,7 +125,12 @@ export function createLegs(): LegsView {
   const cold = new DirectionalLight(0x9fb4d8, 0.55);
   cold.position.set(0.6, 1, 0.8);
   const ambient = new AmbientLight(0x3a3430, 0.9);
-  rig.add(warm, cold, warm.target, cold.target);
+  // A soft fill from the eye and a rim from the far side: the dark knee pads keep their volume.
+  const fill = new DirectionalLight(0xd8dde6, 0.7);
+  fill.position.set(0.2, 0.5, 1);
+  const rim = new DirectionalLight(0xffd9a8, 1.1);
+  rim.position.set(0.8, -0.2, -1.2);
+  rig.add(warm, cold, fill, rim, warm.target, cold.target, fill.target, rim.target);
   scene.add(ambient);
   const body = new Group();
   rig.add(body);
@@ -116,6 +148,9 @@ export function createLegs(): LegsView {
         const key = m.name.slice(0, 2);
         if (ROUGH[key] !== undefined) m.roughness = ROUGH[key];
         m.metalness = key === '06' || key === '13' ? 0.6 : 0;
+        // The rubber a little lighter than black, so it shows its shape in the dark.
+        if (key === '04') m.color.multiplyScalar(2.4);
+        weave(m, key === '01');
         materials.push(m);
       }
     });
@@ -180,6 +215,8 @@ export function createLegs(): LegsView {
       turn('mixamorig:RightFoot', [Y, legs.splayR]);
       warm.intensity = 2.4 * gain;
       cold.intensity = 0.55 * gain;
+      fill.intensity = 0.7 * gain;
+      rim.intensity = 1.1 * gain;
       ambient.intensity = 0.9 * gain;
       return true;
     },
