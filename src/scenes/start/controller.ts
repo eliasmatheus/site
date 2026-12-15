@@ -5,16 +5,17 @@
  * draws WebGL on the CPU without saying so (WebKit on Linux) would freeze the scroll and the
  * next scene while it does. The render loop runs only while the layer is visible, and the
  * whole screen is torn down when the context goes to another scene (onFree), its last frame
- * left as a still. The scene's progress is his walk to the lip, the path, boarding and the
- * lift-off (src/start/stops.ts, src/start/launch.ts); the words stepping aside follow his walk
- * as shown, in CSS (Start.astro). Until the painting draws, its plate stands in, the traveller
- * painted on it in the 3D one's first pose (scripts/start-silhouette.mjs), so he is there from
- * the first frame. A visitor who scrolls on before the 3D one comes (the first time, while it
- * loads) still sees him turn: he waits in that pose, in the light, with the words; once the
- * painting has faded in over the plate he turns and catches up with the scroll at the
- * autopilot's pace, and the words go with him. Past the lip nothing is played late. Gone from
- * the scene before that, the visitor finds him where the scroll is when coming back. Without
- * WebGL, or with one drawn by the CPU, and with reduced motion past the first frame, a still
+ * left as a still. The scene's progress is the character select (he turns to his left and walks
+ * out of the frame), the cut to the launch base and the lift-off (src/start/stops.ts,
+ * src/start/walk.ts, src/start/launch.ts); the words stepping aside follow his walk as shown,
+ * in CSS (Start.astro). Until the painting draws, its plate stands in, the traveller painted on
+ * it in the 3D one's first pose (scripts/start-silhouette.mjs), so he is there from the first
+ * frame. A visitor who scrolls on before the 3D one comes (the first time, while it loads) still
+ * sees him go: he waits in that pose, in the light, with the words; once the painting has faded
+ * in over the plate he walks out at the autopilot's pace, and the words go with him. Past the
+ * base nothing is played late. Gone from the scene before that, the visitor finds the picture
+ * where the scroll is when coming back. Without WebGL, or with one drawn by the CPU, and with
+ * reduced motion past the first frame, a still
  * stands for each stop (Start.astro), the next one dissolving in with the scroll. In the
  * flight out the ember (the flame, far off) crosses over both pictures to the ring ship.
  */
@@ -24,8 +25,8 @@ import { createGlSlot } from '../gl-slot';
 import { createSettle } from '../settle';
 import { softwareGl } from '../software-gl';
 import { HANDOFF_MS, catchUp } from '../../start/walk';
-import { emberAt, launchFrame, stillNozzle } from '../../start/launch';
-import { EDGE, LIFT, START_STOPS } from '../../start/stops';
+import { HOLD, emberAt, launchFrame, stillNozzle } from '../../start/launch';
+import { BASE, LIFT, START_STOPS } from '../../start/stops';
 import { driveAt } from '../earth/frame';
 
 /** How long the scene waits, owning the context, before it builds the painting (ms). */
@@ -191,12 +192,7 @@ const startScene: SceneController = ({ el }) => {
     // The stills show (no painting, or one not yet caught up): their nozzle is where still D's
     // crop puts it, not where the live picture would. The painting: its own.
     const f = el.hasAttribute('data-caught')
-      ? launchFrame(
-          LIFT,
-          out,
-          { w, h, hero: { feet: [0, 0], h: 1 }, base: [0, 0], below: 0 },
-          driveAt,
-        ).ember
+      ? launchFrame(LIFT, out, { w, h, base: [0, 0], below: 0 }, driveAt).ember
       : emberAt(out, stillNozzle(w, h), driveAt(w, h));
     ember.style.setProperty('--ex', `${f.x.toFixed(1)}px`);
     ember.style.setProperty('--ey', `${f.y.toFixed(1)}px`);
@@ -250,14 +246,14 @@ const startScene: SceneController = ({ el }) => {
   const apply = (): void => {
     const p = shown < 0 ? progress : shown;
     screen?.at(p, shown < 0 ? out : 0);
-    const walk = Math.min(1, p / EDGE);
+    const walk = Math.min(1, p / BASE);
     // Once the words have stepped aside, their links go too (they fade out in CSS).
     el.toggleAttribute('data-walked', walk > 0.25);
     // Past the first gesture the launch's pictures may load (the stills too, in CSS).
     if (progress > 0) el.setAttribute('data-launch', '');
     // Before the painting draws (built later, or again on the way back), it has caught up only
     // where the plate stands for it: the first frame and his walk. Past the lip the stills do.
-    if (!screen && !stillForGood) el.toggleAttribute('data-caught', p <= EDGE);
+    if (!screen && !stillForGood) el.toggleAttribute('data-caught', p <= HOLD);
     if (shown < 0) el.style.removeProperty('--walk');
     else el.style.setProperty('--walk', walk.toFixed(4));
     placeEmber();
