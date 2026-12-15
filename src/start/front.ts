@@ -109,18 +109,26 @@ void main() {
     acc = over(acc, heroOut);
   }
 
-  // 9. The plateau's foreground, nearest: the grass and the rocks low in the frame, in the
-  // wind. The tree's crown is out of the picture (Astra, 15/12/2026): its rows fade out above
-  // y 480 of the painting and are gone at 420, so the sky on the left is open from the first
-  // frame, on a phone too.
+  // 9. The plateau's foreground, nearest: the tree's crown, the grass and the rocks, as the
+  // painting has them (Elias, 15/12/2026: the tree stays). Read with its own alpha and its mips,
+  // so the leaves keep a soft edge, no halo, no jagged step. A light breeze in the painting's own
+  // pixels: nothing at the trunk, a pixel or two at the tips of the branches, so no leaf bends or
+  // slides. The grass below sways as before. On a phone the painting's top dissolves into the
+  // night above it (main.ts): the crown dissolves with it, one crown and no copy.
   if (uFgA > 0.001) {
     vec2 fgImg = toImg(screen - uFgShift, uFront, uFront.w * 1.6);
-    float grass = smoothstep(900.0, 620.0, fgImg.y) * smoothstep(560.0, 900.0, fgImg.y + 300.0);
-    fgImg += grass * 2.0 * vec2(
+    float tips = smoothstep(90.0, 760.0, length(fgImg - vec2(10.0, 170.0)))
+      * (1.0 - smoothstep(380.0, 470.0, fgImg.y));
+    vec2 breeze = vec2(
+      sin(uTime * 0.8 + fgImg.x * 0.004 + fgImg.y * 0.003) + 0.35 * sin(uTime * 1.7 + fgImg.x * 0.009),
+      0.45 * sin(uTime * 0.7 + fgImg.x * 0.005));
+    float grass = smoothstep(900.0, 620.0, fgImg.y) * smoothstep(470.0, 560.0, fgImg.y);
+    vec2 at = fgImg + tips * 1.8 * breeze + grass * 2.0 * vec2(
       sin(uTime * 1.3 + fgImg.y * 0.02 + fgImg.x * 0.011) + 0.5 * sin(uTime * 2.9 + fgImg.x * 0.05),
       0.4 * cos(uTime * 1.1 + fgImg.x * 0.017));
-    if (inside(fgImg)) {
-      vec4 f = texture2D(uFg, tex(fgImg)) * smoothstep(420.0, 480.0, fgImg.y);
+    if (inside(at)) {
+      vec4 f = texture2D(uFg, tex(at));
+      f *= 1.0 - uTopFade * smoothstep(240.0, 0.0, fgImg.y);
       f *= uFgA;
       acc = over(acc, f);
       heroOut *= 1.0 - f.a;
