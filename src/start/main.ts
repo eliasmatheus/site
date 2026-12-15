@@ -474,8 +474,21 @@ function start(
    * good. Past that the stills take over (onSlow), as without WebGL.
    */
   const images = new THREE.ImageLoader();
+  /**
+   * The stills took over for good (a layer that never came, or too slow a machine): from then on
+   * this mount draws nothing and never marks the scene caught again, or it would hide the stills
+   * while the canvas stays hidden under data-still, a black screen.
+   */
+  let gaveUp = false;
+  const handOver = (): void => {
+    if (gaveUp || disposed) return;
+    gaveUp = true;
+    cancelAnimationFrame(raf);
+    raf = 0;
+    onSlow?.();
+  };
   const giveUp = (): void => {
-    if (!disposed) onSlow?.();
+    handOver();
   };
   const loadInto = (t: THREE.Texture, url: string, done: () => void, tries = 3): void => {
     images.load(
@@ -1019,6 +1032,7 @@ function start(
   };
   const frame = (): void => {
     raf = 0;
+    if (gaveUp) return;
     if (!visible || disposed) return;
     dirty = false;
     paint();
@@ -1030,7 +1044,7 @@ function start(
       if (gaps.length === 15) {
         slow = (gaps.sort((x, y) => x - y)[7] ?? 0) > 120;
         // Too slow to draw the launch with the scroll: the stills take over (Start.astro).
-        if (slow && !still) onSlow?.();
+        if (slow && !still) handOver();
       }
     }
     prev = now;
@@ -1042,6 +1056,7 @@ function start(
     }
     root.dataset['ready'] = '';
     // The picture shows the step asked for: the stills that stood in (Start.astro) give way.
+    if (gaveUp) return;
     root.toggleAttribute('data-caught', caught);
     if (settled() || slow) return;
     raf = requestAnimationFrame(frame);
