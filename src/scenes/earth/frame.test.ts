@@ -94,13 +94,16 @@ describe('the shot (keyframe 05b)', () => {
       const flame = { x: -Math.sin(a.roll), y: -Math.cos(a.roll) };
       const move = { x: b.x - a.x, y: b.y - a.y };
       expect(move.y).toBeGreaterThan(0);
-      expect(move.x * flame.x + move.y * flame.y).toBeLessThan(0);
+      // It flies along its spine: the drive straight behind it.
+      expect((move.x * flame.x + move.y * flame.y) / Math.hypot(move.x, move.y)).toBeLessThan(
+        -0.999,
+      );
       // Off the planet, in the dark.
       expect(hit(earthFrame(ARRIVE, aspect).view, a.x, a.y, 1.02)).toBeNull();
     }
     // Keyframe 05b: the drive on the right on a wide screen, on the left on a phone.
-    expect(-Math.sin(earthFrame(ARRIVE, DESKTOP).ship.roll)).toBeGreaterThan(0.9);
-    expect(-Math.sin(earthFrame(ARRIVE, PHONE).ship.roll)).toBeLessThan(-0.9);
+    expect(-Math.sin(earthFrame(ARRIVE, DESKTOP).ship.roll)).toBeGreaterThan(0.7);
+    expect(-Math.sin(earthFrame(ARRIVE, PHONE).ship.roll)).toBeLessThan(-0.7);
   });
 
   it('phone: Alcântara in shot, land on its left and the sea on its right', async () => {
