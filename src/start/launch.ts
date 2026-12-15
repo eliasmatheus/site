@@ -195,10 +195,9 @@ export interface LaunchFrame {
    */
   plate: { dx: number; dy: number; k: number; a: number };
   /**
-   * The plateau's sky behind the coast (Astra, 15/12/2026): its land above the coast's horizon
-   * gives way to its own sky (0 to 1), and the dusk dims to the night (1 the dusk, 0 the night).
+   * The plateau's sky behind the coast (Astra, 15/12/2026): the dusk dims to the night (1 the
+   * dusk, 0 the night). Its land above the coast's horizon is cleared under `front` (main.ts).
    */
-  skyOnly: number;
   dusk: number;
   /** The sea's horizon of the coast on the screen (px). */
   horizon: number;
@@ -477,7 +476,6 @@ export function launchFrame(
     // His walking clip's weight goes with his speed: it fades as he slows to a stop.
     stride: c > 0 ? (ct < CREST_SHARE ? crest.speed : 0) : d > 0 ? down.speed : 0,
     plate,
-    skyOnly: smooth(0.45, 0.9, d),
     dusk: mix(mix(1, 0.55, smooth(0.3, 1, d)), 0, smooth(0, 0.8, ct)),
     horizon,
     front,
