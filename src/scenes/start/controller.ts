@@ -39,13 +39,14 @@ const NEXT_AFTER = 600;
  * carries nothing more for it, docs/arquitetura.md, performance): the way on, once he stops at
  * the base or the lift-off (data-next, after 600 ms at rest there): a thin arrow and a word at
  * the bottom centre, above the safe area, shown in 200 ms. The next gesture takes it away;
- * coming back to a stop, it comes back. No button: the scroll is the way.
+ * coming back to a stop, it comes back. No button: the scroll is the way. A soft local shade
+ * keeps it legible over the white of the waves.
  */
 const LATE_CSS = `
 .start-next {
   position: absolute;
   left: 50%;
-  bottom: calc(max(14px, env(safe-area-inset-bottom)) + 22px);
+  bottom: calc(max(14px, env(safe-area-inset-bottom)) + 22px - 0.9rem);
   margin: 0;
   display: grid;
   justify-items: center;
@@ -55,8 +56,10 @@ const LATE_CSS = `
   font-size: 0.8rem;
   letter-spacing: 0.08em;
   white-space: nowrap;
-  color: rgb(244 236 222 / 0.9);
-  text-shadow: 0 1px 12px rgb(0 0 0 / 0.85);
+  color: rgb(244 236 222 / 0.95);
+  text-shadow: 0 0 6px rgb(2 11 14 / 0.9), 0 1px 12px rgb(2 11 14 / 0.85);
+  padding: 0.9rem 3.2rem;
+  background: radial-gradient(closest-side, rgb(2 11 14 / 0.8), rgb(2 11 14 / 0.72) 62%, rgb(2 11 14 / 0));
   opacity: 0;
   visibility: hidden;
   transition: opacity 0.2s ease, visibility 0s linear 0.2s;
@@ -214,7 +217,7 @@ const startScene: SceneController = ({ el }) => {
     screen?.at(p, shown < 0 ? out : 0);
     const walk = Math.min(1, p / BASE);
     // Once the words have stepped aside, their links go too (they fade out in CSS).
-    el.toggleAttribute('data-walked', walk > 0.25);
+    el.toggleAttribute('data-walked', walk >= 0.1);
     // Past the first gesture the launch's pictures may load (the stills too, in CSS).
     if (progress > 0) el.setAttribute('data-launch', '');
     // Before the painting draws (built later, or again on the way back), it has caught up only
