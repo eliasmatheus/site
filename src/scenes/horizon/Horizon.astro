@@ -488,15 +488,9 @@ const first = new Set([0]);
     letter-spacing: 2px;
     text-transform: uppercase;
     color: #9b968c;
-    opacity: 0;
     transform: translateX(-50%);
-    transition: opacity 0.3s ease;
+    transition: opacity 0.5s ease;
     pointer-events: none;
-  }
-
-  /* At rest on a stop (src/scenes/passage/cue.ts): back within 600 ms, gone on the move. */
-  .hint[data-on] {
-    opacity: 1;
   }
 
   .no-webgl {

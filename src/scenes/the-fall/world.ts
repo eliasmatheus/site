@@ -50,14 +50,7 @@ import { COMPUTER, MEMORY_T, memoryAt, pathAt } from './path';
 import { aim, createView } from './view';
 import { createLegs } from '../passage/legs';
 import { loseLater } from '../gl-slot';
-import {
-  CENTER,
-  D_DIR,
-  RS,
-  SHELL_LIGHT,
-  SLIT_NORMAL,
-  type TesseractPose,
-} from '../passage/pose';
+import { CENTER, D_DIR, RS, SHELL_LIGHT, SLIT_NORMAL, type TesseractPose } from '../passage/pose';
 import { TEST_HOOKS } from '../../testing/hooks';
 
 export interface Frame {

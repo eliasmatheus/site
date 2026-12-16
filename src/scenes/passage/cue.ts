@@ -1,10 +1,10 @@
 /**
  * The scroll cue at the passage's stops (handoff of 16/12/2026): the journey never stops
- * without going on by itself or saying how to go on. At rest on a stop, A to G, the cue comes
- * back within 600 ms (a quarter of a second, then its fade); it goes as soon as the scroll
- * moves on. The scene says, from its own progress, whether it sits on a stop.
+ * without going on by itself or saying how to go on. At rest on a stop, A to G, the cue is
+ * back within 600 ms (a tenth of a second, then half a second of fade); it goes as soon as
+ * the scroll moves on. The scene says, from its own progress, whether it sits on a stop.
  */
-const WAIT_MS = 250;
+const WAIT_MS = 100;
 
 export interface Cue {
   /** On a stop and at rest (true), or on the move (false). Cheap to call every frame. */
@@ -18,8 +18,8 @@ export function createCue(el: HTMLElement | null): Cue {
   const show = (v: boolean): void => {
     if (!el) return;
     el.toggleAttribute('data-on', v);
-    // A cue made by a controller has no stylesheet of its own.
-    if (el.style.transition) el.style.opacity = v ? '1' : '0';
+    // Inline, as the Horizon's hint always was: no new rule in the stylesheet the landing loads.
+    el.style.opacity = v ? '1' : '0';
   };
   return {
     set(rest) {
@@ -51,7 +51,7 @@ export function cueElement(parent: HTMLElement, text: string): HTMLElement {
   p.style.cssText =
     'position:absolute;bottom:calc(env(safe-area-inset-bottom,0px) + 20px);left:50%;margin:0;' +
     'font-family:var(--font-mono);font-size:11px;letter-spacing:2px;text-transform:uppercase;' +
-    'color:#9b968c;opacity:0;transform:translateX(-50%);transition:opacity .3s ease;' +
+    'color:#9b968c;opacity:0;transform:translateX(-50%);transition:opacity .5s ease;' +
     'pointer-events:none;z-index:2';
   parent.append(p);
   return p;
