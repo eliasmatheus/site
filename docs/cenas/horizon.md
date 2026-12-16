@@ -446,3 +446,34 @@ O Elias pediu mais quadros entre o disco rasante e o preto ("essa entrada deve s
 - **Sem círculo cortando as faixas do disco em B1.** A borda vinha da mancha de nuvens próximas da câmera (`uNear`), um círculo de raio 8 em volta dela no plano do disco. Apagar a mancha só mostrava o círculo no meio do caminho; agora ela se alarga com a queda (`uNear` acima de 1 multiplica o raio, até seis vezes em B1), e a borda fica sempre fora do quadro.
 - **A borda externa do disco fecha durante a queda** (`uOuter`, de 14 para 6,5 raios em B1 e 5 em B2), o que abre céu escuro dos lados a partir de B2. Antes disso a câmera está dentro do próprio disco e quase toda direção ainda vê gás ou a imagem dobrada dele: seguir duas estrelas sumindo, como no wormhole, continua difícil entre B e B1.
 - **/journey isolado.** Cinco rodadas do Lighthouse mobile em cada build, sem nada mais rodando na máquina: main (ec248cf) 78 de mediana, TBT de 111 a 171 ms; esta branch 78 de mediana, TBT de 110 a 148 ms. As tarefas longas da entrada são as mesmas nos dois (o controller da Start, o `main` dela e trabalho não atribuído); a queda de 73 para 69 da rodada anterior veio de medições feitas com outras tarefas na máquina.
+
+## A queda depois do corte do Elias (16/12/2026, análise do Astra em `reference/handoff/2026-12-16-queda-filme/ANALISE.md`)
+
+O Elias reprovou a queda da rodada 4 ("bem diferente do que imaginei") e mandou um corte de uma cena de filme como referência. Nenhum quadro, som ou elemento do filme entra no repositório. Do corte ficam só as forças: perder a luz e continuar caindo, trocar a unidade de medida, o silêncio no corpo, a luz passando de uma superfície a outra e a profundidade descoberta tarde. Mesmas paradas e durações (A a G, `T` em `stops.ts`).
+
+### O rasante (A a B2)
+
+- **Três curvas separadas** (`SKIM` em `src/scenes/passage/pose.ts`): onde a câmera está (altura sobre o gás e lugar na órbita), para onde olha (`lookX`/`lookY`, o olhar desviado do buraco, e o roll) e quão perto está (a distância em log, o tamanho da sombra). O shader ganhou `uLook`: a câmera do ray marcher não precisa mais encarar o centro do buraco. Repouso em cada parada (cúbicas monotônicas com tangente zero).
+- **A**: o buraco fica em cima à esquerda, fora do quadro; a sombra corta o alto à esquerda, o horizonte do gás fica em cerca de 70% da altura e o arco encontra o gás em x ≈ 55% (retrato ≈ 48%). Os dois passos de descida anteriores já levam a câmera para lá (distância em log, olhar e ganho).
+- **B** desliza rente com roll de 5° e a junção vai a ≈ 62%; **B1** dobra o plano, que sobe pela direita, e o arco vai para o canto; **B2** a sombra toma quase toda a janela e o arco sai pelo canto superior direito; no último raio (4,96 s) céu e disco somem por oclusão.
+- **O gás** (`uVein`): um ganho local tira o creme dos topos e abre os canais escuros entre os veios. **A imagem dobrada do disco** (`uBent`) continua abraçando o horizonte de eventos, só mais fina: a luz que realmente contornou o buraco (parâmetro de impacto pequeno) fica a 20%, com o anel de fótons inteiro; a luz que passa longe dele não muda.
+- **Sem escada no horizonte do gás.** Decidir "antes ou depois da virada" pelo passo da marcha desenhava degraus na borda distante do gás quando a luz dobrada era atenuada; agora decide pelo próprio ponto de impacto (contínuo). Raios que acabam os passos antes do disco encontram o plano em linha reta. As correções do arco (635ba29) e da emenda das nuvens (6d90560) continuam.
+- O céu é o catálogo de Saturno de sempre, a órbita escolhida para que a nebulosa do quadro 10 não fique atrás do rasante; as estrelas reais ficam à direita do arco até a oclusão.
+
+### O intervalo escuro (C e D)
+
+- **Um só escuro.** Saíram o segundo apagão e o jato dourado central. Depois do último raio passam poeira fria e poucos riscos oblíquos de cima à direita para baixo à esquerda, o fluxo sobe a 9 e alivia a 6 em C, e os últimos riscos acabam em 6,8 s (`dustAt`, `src/scenes/passage/spray.ts`). Um reflexo largo atravessa a janela no mesmo sentido (4,6 a 6,2 s) e depois o último, um filete, atravessa o escuro de 6,2 a 8,3 s e termina sobre o tecido das botas (`reflectAt`).
+- **Sementes congeladas, rastros pelo relógio**: a posição de cada grão é a semente mais o caminho integrado de V no relógio da passagem. Uma volta desenha a mesma poeira; nada dispara de novo ao cruzar C. Parado, só uma deriva mínima pelo tempo real (nenhuma com movimento reduzido).
+- **Dois ganhos** (`timing.ts`): `exposureAt` é o E da tabela do Astra (A 0,82, B 0,76, B1 0,68, B2 0,48, C 0,32, D 0,26, E 0,52, F 0,72, G 0,90) e vale para a luz próxima (cabine, poeira, reflexo, traje); `worldAt` é o do mundo distante, igual até C, 0,08 no segurar e zero só na janela da troca (6,98 a 7,3 s). A troca de renderer espera só o mundo apagar; a luz próxima nunca apaga. A poeira e o reflexo ficam no canvas 2D da Horizon, a camada leve que os dois renderers compartilham, então a troca nunca é uma tela vazia. Se o renderer novo atrasar, o filete fica parado no segundo da troca (o mesmo `holding`) e a volta continua livre.
+- **V**: A 3, B 5, B1 7, B2 8, 9 logo depois do último raio, C 6, 0,8 em 6,8 s, 0,3 no segurar, D 0,5, E 3, F 6 e a freada de G como antes.
+
+### Textos e indicador
+
+- Só "Every story has a point of no return." em A. Saíram a repetição em B ("Past this line, there is only forward.") e "Eject". Work e o título em G ficam.
+- **Indicador de rolagem em toda parada** (`src/scenes/passage/cue.ts`): parado numa parada de A a G, o "Scroll" volta em 250 ms mais 300 ms de fade, e some assim que a página anda. Na Horizon é o `.hint` de sempre; The fall ganhou o seu (`[data-cue]`).
+
+### Diferenças da direção do Astra
+
+- Os ângulos da tabela (mergulho de 12°, olhar 30° abaixo do rasante em B2) foram tratados como intenção. Olhar 30° para baixo em B2 enche a janela de gás; para a sombra ocupar a maior parte da janela com a curva saindo pelo canto, B2 olha um pouco acima do buraco e a distância cai para 2,5 raios. O roll segue a tabela (5°, 12°, 20°).
+- O "resto de luz pela moldura" em B2 é o reflexo largo e o brilho da cabine; não há luz nova na moldura.
+- Não medi em iPhone real (só Chromium com GPU do Mac, emulação de 390 × 844 e sem GPU). A meta de p95 ≤ 33 ms fica para o aparelho.

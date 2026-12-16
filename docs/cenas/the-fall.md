@@ -120,3 +120,13 @@ Os tempos abaixo estão no relógio do plano (T), com B1 e B2; o código desta c
 - v1 (corredor de fios de luz com cartões) e v2 (poço de vigas listradas, tombo saindo do clarão branco) foram descartadas.
 - v3 (26/11 a 14/12/2026): queda livre e navegação no mesmo caminho, a câmera tombando sem controle, o voo da Horizon como um corte pelo clarão único do palco (revisão Astra de 12/12/2026) e o título logo depois do branco.
 - v4 (15/12/2026, #32, #34 e #35): a prova de movimento. A queda livre virou a passagem F → G, o clarão saiu em favor da costura com um só renderer, a malha ganhou boca plana, nós e salas, e o título foi para G.
+
+## O corpo antes da malha (16/12/2026, análise do Astra em `reference/handoff/2026-12-16-queda-filme/ANALISE.md`)
+
+D deixou de ser uma esfera vista de fora. Depois da troca no escuro a câmera fica alta sobre a casca, sem estrelas, o olhar descendo de 35° a 65° em D (`viewQuat`, `DIST`, `PITCH`, `AZ`, `ROLL` em `pose.ts`). De D a E ela desce sobre o topo da casca e o olhar vai a 80°, roll 8°; de E a F (na costura) vai a 90°, e daí em diante a queda é a de antes. Campo 60/78 em D.
+
+- **A casca não mostra contorno.** As placas ficam no escuro; só a fresta e a luz dela nas placas ao lado aparecem. Em D a fresta é luz fria (`cold`), fora do eixo, abaixo e à esquerda das botas; aquece ao abrir para a primeira estante. Os vazamentos âmbar e as estrelas em volta da esfera saíram (código e geometria).
+- **As botas entram antes da malha.** A esquerda de 7,35 a 7,95 s, a direita de 7,62 a 8,3 s (relógio do plano), cada perna pendurada fora do quadro até a sua vez (`inL`, `inR` em `legsAt`); joelhos com 120 ms de atraso e um balanço que assenta em D. Em D a única luz nas pernas é a fria, do lado da fresta; até E a luz quente da primeira fileira vem de baixo (`crack`, `row`). As pernas usam a luz próxima (E), não o ganho do mundo, então a costura do traje fica legível com o mundo a 0,08.
+- **A malha aparece por fileiras** (`reveal`, `uReveal` no shader da malha): nada até 9,2 s, a primeira fileira até 9,7 s, as outras por paralaxe enquanto a câmera desce, tudo em F.
+- **Uma luz quente na primeira memória em G**: a luz da memória de 2020 passa à cor quente e a 1,8 vez a potência até G, e as vigas em volta recebem a mesma (`warm`). Só muda cor e potência de uma luz que já existe, então nada compila em G.
+- Sessão, pernas, malha, costura E–F e freada de G são os de antes. O modelo das pernas continua o da Start (recorte de `scripts/passage-legs.py`); as juntas já são cobertas pelo tecido do modelo. Os braços não entram em quadro no Ato II, então a bandeira não aparece aqui.
