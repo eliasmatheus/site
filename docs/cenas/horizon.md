@@ -470,7 +470,7 @@ O Elias reprovou a queda da rodada 4 ("bem diferente do que imaginei") e mandou 
 ### Textos e indicador
 
 - Só "Every story has a point of no return." em A. Saíram a repetição em B ("Past this line, there is only forward.") e "Eject". Work e o título em G ficam.
-- **Indicador de rolagem em toda parada** (`src/scenes/passage/cue.ts`): parado numa parada de A a G, o "Scroll" volta em 250 ms mais 300 ms de fade, e some assim que a página anda. Na Horizon é o `.hint` de sempre; The fall ganhou o seu (`[data-cue]`).
+- **Indicador de rolagem em toda parada** (`src/scenes/passage/cue.ts`): parado numa parada de A a G, o "Scroll" volta em 250 ms mais 300 ms de fade, e some assim que a página anda. Na Horizon é o `.hint` de sempre; o da The fall é criado pelo controller (`cueElement`), porque o markup da jornada também vai na landing e `/` não pode ganhar nenhum byte da passagem.
 
 ### Diferenças da direção do Astra
 

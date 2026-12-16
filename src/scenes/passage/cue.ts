@@ -18,6 +18,8 @@ export function createCue(el: HTMLElement | null): Cue {
   const show = (v: boolean): void => {
     if (!el) return;
     el.toggleAttribute('data-on', v);
+    // A cue made by a controller has no stylesheet of its own.
+    if (el.style.transition) el.style.opacity = v ? '1' : '0';
   };
   return {
     set(rest) {
@@ -35,6 +37,24 @@ export function createCue(el: HTMLElement | null): Cue {
       }, WAIT_MS);
     },
   };
+}
+
+/**
+ * A cue made by the scene's controller, not in the page's markup: the journey's markup also
+ * rides the landing, which must not get a byte of the passage. Styled like the Horizon's hint.
+ */
+export function cueElement(parent: HTMLElement, text: string): HTMLElement {
+  const p = document.createElement('p');
+  p.textContent = text;
+  p.setAttribute('aria-hidden', 'true');
+  p.dataset['cue'] = '';
+  p.style.cssText =
+    'position:absolute;bottom:calc(env(safe-area-inset-bottom,0px) + 20px);left:50%;margin:0;' +
+    'font-family:var(--font-mono);font-size:11px;letter-spacing:2px;text-transform:uppercase;' +
+    'color:#9b968c;opacity:0;transform:translateX(-50%);transition:opacity .3s ease;' +
+    'pointer-events:none;z-index:2';
+  parent.append(p);
+  return p;
 }
 
 /** The progress sits on one of these stops (within a hair of the engine's rounding). */

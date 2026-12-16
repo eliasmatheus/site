@@ -20,7 +20,7 @@ export const theFall = {
     menu: ['CONTINUE', 'NEW GAME'],
     hint: 'Keep scrolling to continue',
   },
-  // At rest on F and G, the passage's last stops.
+  // The scroll cue at F and G (made by the controller: none of it rides the landing).
   cue: 'Scroll',
   noWebgl: 'This browser cannot draw the lattice. The story goes on below.',
 } as const;

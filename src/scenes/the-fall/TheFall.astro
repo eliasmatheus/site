@@ -55,31 +55,6 @@ import { theFall } from '../../content/the-fall';
 </section>
 
 <style>
-  /* The scroll cue at F and G, the passage's last stops (src/scenes/passage/cue.ts). */
-  .cue {
-    position: absolute;
-    bottom: calc(env(safe-area-inset-bottom, 0px) + 20px);
-    left: 50%;
-    margin: 0;
-    font-family: var(--font-mono);
-    font-size: 11px;
-    letter-spacing: 2px;
-    text-transform: uppercase;
-    color: #9b968c;
-    opacity: 0;
-    transform: translateX(-50%);
-    transition: opacity 0.3s ease;
-    pointer-events: none;
-  }
-
-  .cue[data-on] {
-    opacity: 1;
-  }
-
-  :global(html:not(.js)) .fall .cue {
-    display: none;
-  }
-
   .fall {
     --phosphor: #b6f3a1;
     --muted: #a39d92;

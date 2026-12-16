@@ -21,7 +21,7 @@ import { createSettle } from '../settle';
 import type { SceneController } from '../registry';
 import { softwareGl } from '../software-gl';
 import { fallState, G_AT, stillView } from './beats';
-import { createCue, onStop } from '../passage/cue';
+import { createCue, cueElement, onStop } from '../passage/cue';
 import { createStills, stillSrc } from './stills';
 import type { Frame, World } from './world';
 import { adopt, park, worldModule } from '../passage/session';
@@ -40,7 +40,7 @@ const theFallScene: SceneController = ({ el, mode }) => {
   const retro = q<HTMLElement>('[data-retro]');
   const noWebgl = q<HTMLElement>('[data-no-webgl]');
   const views = q<HTMLElement>('[data-views]');
-  const cue = createCue(q<HTMLElement>('[data-cue]'));
+  const cue = createCue(cueElement(el, theFall.cue));
   const still = mode === 'fade';
   const coarse = window.matchMedia('(pointer: coarse)').matches;
 
