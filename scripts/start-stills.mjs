@@ -17,8 +17,8 @@ const BASE = process.argv[2] ?? 'http://localhost:4392';
 const OUT = new URL('../public/images/start/', import.meta.url);
 /** Per still, in bytes: Astra's plan of 14/12/2026 (four per visit, the shape at hand only). */
 const SHAPES = [
-  { name: 'wide', width: 1600, height: 900, max: 140_000 },
-  { name: 'tall', width: 900, height: 1600, max: 110_000 },
+  { name: 'wide', width: 1600, height: 900, max: 140_000, liftShift: 19 },
+  { name: 'tall', width: 900, height: 1600, max: 110_000, liftShift: 10 },
 ];
 const STOPS = ['base', 'lift'];
 
@@ -43,7 +43,7 @@ for (const shape of SHAPES) {
   );
   await page.addStyleTag({
     content:
-      '[data-header], .rewind, [data-scene="start"] .start-next { visibility: hidden !important; }',
+      '[data-header], .rewind, [data-scene="start"] .start-next, astro-dev-toolbar { visibility: hidden !important; }',
   });
   const step = await page.evaluate(() => {
     const mode = document.querySelector('[data-stage]')?.getAttribute('data-mode');
@@ -59,7 +59,19 @@ for (const shape of SHAPES) {
     );
     // The launch's layers load after the first gesture: give them, and a frame, time.
     await page.waitForTimeout(i === 0 ? 6000 : 4000);
-    const png = await scene.screenshot();
+    let png = await scene.screenshot();
+    // The lift-off's camera slides sideways (coast3d.ts, 1% of the width at LIFT), which
+    // stillNozzle in launch.ts leaves out: the still is moved left by about that much, as
+    // measured by stills.test.ts (Astra's compensation of 15/12/2026, the right edge mirrored),
+    // so the ember leaves from its jet.
+    if (stop === 'lift') {
+      const { width, height } = await sharp(png).metadata();
+      png = await sharp(png)
+        .extract({ left: shape.liftShift, top: 0, width: width - shape.liftShift, height })
+        .extend({ right: shape.liftShift, extendWith: 'mirror' })
+        .png()
+        .toBuffer();
+    }
     const file = new URL(`still-${stop}-${shape.name}.webp`, OUT).pathname;
     let size = Infinity;
     for (const quality of [70, 62, 55, 48, 42]) {

@@ -36,48 +36,30 @@ const NEXT_AFTER = 600;
 
 /**
  * What the scene adds once its code is here, not in the landing's HTML and CSS (the landing
- * carries nothing more for it, docs/arquitetura.md, performance):
- * - The plate (Start.astro) gets the painting's foreground, still, over the traveller: the tree,
- *   the grass and the rocks, where the painting draws them, so nothing pops in when it takes
- *   over (on a phone under the night that its top dissolves into). It is asked for only once
- *   the journey is on screen, and fades in when decoded: nothing more near the landing's door.
- * - The way on, once he stops at A to D (data-next, after 600 ms at rest there): a thin arrow and
- *   a word at the bottom centre, above the safe area, shown in 200 ms. The next gesture takes it
- *   away; coming back to a stop, it comes back. No button: the scroll is the way.
+ * carries nothing more for it, docs/arquitetura.md, performance): the way on, once he stops at
+ * the base or the lift-off (data-next, after 600 ms at rest there): a thin arrow and a word at
+ * the bottom centre, above the safe area, shown in 200 ms. The next gesture takes it away;
+ * coming back to a stop, it comes back. No button: the scroll is the way. A soft local shade
+ * keeps it legible over the white of the waves.
  */
 const LATE_CSS = `
-.start-fg {
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-  transition: opacity 0.3s ease;
-}
-.screen[data-fg] .start-fg {
-  opacity: 1;
-  background: url('/models/start/painting/fg.webp') center / calc(max(100cqw, 100cqh * 1672 / 941) * 1.03) auto no-repeat;
-}
-@media (max-aspect-ratio: 4/5) {
-  .screen[data-fg] .start-fg {
-    background: url('/models/start/painting/fg.webp') calc(-2cqw - 330 * 60cqh / 941) 100% / auto 60cqh no-repeat;
-    mask-image: linear-gradient(transparent 40cqh, black 55cqh);
-  }
-}
 .start-next {
   position: absolute;
   left: 50%;
-  bottom: calc(max(14px, env(safe-area-inset-bottom)) + 22px);
+  bottom: calc(max(14px, env(safe-area-inset-bottom)) + 22px - 0.9rem);
   margin: 0;
   display: grid;
   justify-items: center;
   gap: 0.45rem;
   transform: translateX(-50%);
-  font-family: 'Cinzel Variable', Georgia, serif;
-  font-size: 0.74rem;
-  letter-spacing: 0.24em;
-  text-transform: uppercase;
+  font-family: var(--font-sans);
+  font-size: 0.8rem;
+  letter-spacing: 0.08em;
   white-space: nowrap;
-  color: rgb(244 236 222 / 0.9);
-  text-shadow: 0 1px 12px rgb(0 0 0 / 0.85);
+  color: rgb(244 236 222 / 0.95);
+  text-shadow: 0 0 6px rgb(2 11 14 / 0.9), 0 1px 12px rgb(2 11 14 / 0.85);
+  padding: 0.9rem 3.2rem;
+  background: radial-gradient(closest-side, rgb(2 11 14 / 0.8), rgb(2 11 14 / 0.72) 62%, rgb(2 11 14 / 0));
   opacity: 0;
   visibility: hidden;
   transition: opacity 0.2s ease, visibility 0s linear 0.2s;
@@ -112,9 +94,7 @@ const LATE_CSS = `
 }
 `;
 
-const FG = '/models/start/painting/fg.webp';
-
-/** The scene's late style, the plate's foreground and its way on, added once. */
+/** The scene's late style and its way on, added once. */
 function addLate(el: HTMLElement): void {
   if (!document.getElementById('start-late')) {
     const style = document.createElement('style');
@@ -123,10 +103,6 @@ function addLate(el: HTMLElement): void {
     document.head.append(style);
   }
   if (el.querySelector('.start-next')) return;
-  // Inside the plate: it goes with it (its opacity) and under the painting's canvas.
-  const fg = document.createElement('div');
-  fg.className = 'start-fg';
-  el.querySelector('.plate')?.append(fg);
   const next = document.createElement('p');
   next.className = 'start-next';
   next.setAttribute('aria-hidden', 'true');
@@ -145,21 +121,6 @@ function addLate(el: HTMLElement): void {
 
 const startScene: SceneController = ({ el }) => {
   addLate(el);
-  /** The plate's foreground, asked for once the journey is on screen (or the scene is shown). */
-  let fgAsked = false;
-  const askFg = (): void => {
-    if (fgAsked) return;
-    fgAsked = true;
-    const img = new Image();
-    img.onload = () => el.setAttribute('data-fg', '');
-    img.src = FG;
-  };
-  const onStage = (e: Event): void => {
-    if ((e as CustomEvent<boolean>).detail) askFg();
-  };
-  addEventListener('journey:stage', onStage);
-  // The journey on its own page is on screen from the start; below the landing, it waits.
-  if (location.pathname.startsWith('/journey')) askFg();
   const canvas = el.querySelector<HTMLCanvasElement>('[data-painted]');
   const slot = canvas ? createGlSlot(canvas) : null;
   let screen: StartScreen | null = null;
@@ -256,7 +217,7 @@ const startScene: SceneController = ({ el }) => {
     screen?.at(p, shown < 0 ? out : 0);
     const walk = Math.min(1, p / BASE);
     // Once the words have stepped aside, their links go too (they fade out in CSS).
-    el.toggleAttribute('data-walked', walk > 0.25);
+    el.toggleAttribute('data-walked', walk >= 0.1);
     // Past the first gesture the launch's pictures may load (the stills too, in CSS).
     if (progress > 0) el.setAttribute('data-launch', '');
     // Before the painting draws (built later, or again on the way back), it has caught up only
@@ -377,7 +338,6 @@ const startScene: SceneController = ({ el }) => {
       screen = null;
     },
     onProgress(p, offset) {
-      if (p > 0) askFg();
       progress = p;
       out = Math.max(0, offset);
       // Behind the scroll, he keeps his pace (and the words and the light keep his), unless

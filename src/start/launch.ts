@@ -53,6 +53,12 @@ export interface Shot {
   cut: number;
   /** At the base and at lift-off, where the base sits (a share of the screen). */
   baseC: Pt;
+  /**
+   * How close the cut opens on the base (the lens over its cover scale): what he was looking at,
+   * the lit pad, near (Astra's coastal night, 15/12/2026). It opens out to the whole coast over
+   * the first part of the lift-off, before the rocket climbs (CLOSE_OUT).
+   */
+  close: number;
   /** At D, the rocket's nose (a share of the screen's height). */
   nose: number;
   /**
@@ -77,6 +83,7 @@ export const WIDE: Shot = {
   skyK: 1 / 0.92,
   cut: 1.2,
   baseC: [0.68, 0.543],
+  close: 1.45,
   nose: 0.12,
   shore: 990,
   horizon: 514,
@@ -105,6 +112,7 @@ export const TALL: Shot = {
   skyK: 1,
   cut: 0.95,
   baseC: [0.64, 0.571],
+  close: 1.3,
   nose: 0.25,
   shore: 1400,
   horizon: 1045,
@@ -220,6 +228,9 @@ export const EMBER_GO = [0.14, 0.38] as const;
  */
 export const DEPART_DROP = 0.35;
 
+/** Over this share of the lift-off the lens opens from the close shot to the whole coast. */
+export const CLOSE_OUT = [0, 0.4] as const;
+
 /** The lift-off's length (s), as the autopilot plays it. */
 export const LIFT_S = (START_AUTOPILOT[1].ms ?? 3000) / 1000;
 /** The dip to black around the cut (s, on the step's clock): out, then in. */
@@ -257,14 +268,16 @@ export function launchFrame(
   const o = p >= LIFT ? clamp01(out) : 0;
   const gt = stepTime(g);
 
-  // The coast at the base, down and out as the lens tilts up after the rocket.
-  const atC = coastAt(sh, w, h, sh.baseC, 1);
+  // The coast at the base, close on the pad at the cut, opening out as the engines light; then
+  // down and out as the lens tilts up after the rocket.
+  const zoom = mix(sh.close, 1, smooth(CLOSE_OUT[0], CLOSE_OUT[1], gt));
+  const atC = coastAt(sh, w, h, sh.baseC, zoom);
   const depart = smooth(0, 0.5, o);
   const coast = { x: atC.x, y: atC.y + depart * h * DEPART_DROP, s: atC.s };
   const horizon = coast.y + sh.horizon * coast.s;
   // The plateau behind it, its base on the coast's base: only its sky shows.
   const padNow: Pt = [coast.x + sh.pad.x * coast.s, coast.y + sh.pad.y * coast.s];
-  const plate = { dx: padNow[0] - sc.base[0], dy: padNow[1] - sc.base[1], k: sh.skyK };
+  const plate = { dx: padNow[0] - sc.base[0], dy: padNow[1] - sc.base[1], k: sh.skyK * zoom };
 
   // The pad and the rocket, on the coast.
   const padS = (sh.pad.h * coast.s) / sh.padImg.h;
