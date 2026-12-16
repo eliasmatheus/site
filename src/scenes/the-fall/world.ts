@@ -52,7 +52,6 @@ import { createLegs } from '../passage/legs';
 import { loseLater } from '../gl-slot';
 import {
   CENTER,
-  D_BASIS,
   D_DIR,
   RS,
   SHELL_LIGHT,
@@ -72,8 +71,10 @@ export interface Frame {
   now: number;
   /** The passage's pose, from the dark before the sphere to G; none on the old course. */
   pose?: TesseractPose;
-  /** E: the gain before tone mapping (1 by default). */
+  /** E: the gain before tone mapping (1 by default): the far world's. */
   gain?: number;
+  /** The near light's gain (the suit), the far world's if not given (timing.ts). */
+  near?: number;
   /** V over 10: how fast the world seems to rush (the speed by default). */
   flow?: number;
   /** The wide lens's bend, 0 to 1: it comes in after G, never during the fall. */
@@ -232,6 +233,7 @@ vec3 finish(vec3 col) {
   col = mix(col, vec3(0.012, 0.01, 0.008), smoothstep(40.0, 180.0, vDepth) * 0.55);
   col *= uGain;
   col *= exp(-vDepth * 0.016);
+  col *= 1.0 - smoothstep(uReveal * 0.6, uReveal, vDepth);
   return 1.0 - exp(-col * 1.6);
 }`;
 
@@ -244,6 +246,9 @@ uniform float uSEnds;
 uniform float uSpeed;
 uniform float uGlow;
 uniform float uGain;
+// How deep the lattice shows (view depth, world units): the first row first, the rest by
+// parallax as the camera comes down (handoff of 16/12/2026); huge from F on.
+uniform float uReveal;
 varying vec3 vLocal;
 varying vec3 vNormal;
 varying vec3 vSeed;
@@ -387,6 +392,7 @@ void main() {
   vec3 tint = seed < 0.55 ? vec3(1.0, 0.66, 0.32) : vec3(1.0, 0.9, 0.74);
   float core = sin(u * 3.14159);
   float a = core * core * (0.5 + uSpeed * 1.2) * exp(-vDepth * 0.012) * uGain * 0.4;
+  a *= 1.0 - smoothstep(uReveal * 0.6, uReveal, vDepth);
   gl_FragColor = vec4(tint * a, 1.0);
   #include <colorspace_fragment>
 }`;
@@ -410,6 +416,7 @@ uniform float uSlit;
 uniform float uEnds;
 uniform float uGain;
 uniform float uInner;
+uniform float uCold;
 varying vec3 vW;
 varying vec3 vN;
 void main() {
@@ -427,8 +434,10 @@ void main() {
     if (hw > 1.2 || uInner > 0.5) discard;
     // Cross members at uneven steps, some thin, some missing: not a ruler.
     float bar = step(0.9 - 0.08 * sin(ang * 41.0), fract(ang * 11.0 + 0.6 * sin(ang * 7.3)));
-    vec3 core = vec3(1.0, 0.8, 0.52) * 2.4 * (1.0 - bar) + vec3(0.02, 0.018, 0.016) * bar;
-    gl_FragColor = vec4(1.0 - exp(-core * min(1.0, uGain * 1.6) * 1.6), 1.0);
+    // Cold light through the crack at D, warming as it opens onto the first shelf.
+    vec3 lit = mix(vec3(1.0, 0.8, 0.52), vec3(0.72, 0.84, 1.0), uCold);
+    vec3 core = lit * 2.4 * (1.0 - bar) + vec3(0.02, 0.018, 0.016) * bar;
+    gl_FragColor = vec4(1.0 - exp(-core * min(1.0, max(uGain, 0.3 * uCold) * 1.6) * 1.6), 1.0);
     #include <colorspace_fragment>
     return;
   }
@@ -454,33 +463,14 @@ void main() {
     // The shell's inner face and its thickness: dark, warm where the cut lets the light in.
     col = vec3(0.004, 0.0038, 0.0036) + vec3(1.0, 0.72, 0.42) * exp(-e / 3.0) * 0.4;
   }
+  // No contour of the sphere shows (handoff of 16/12/2026): the plates stay in the dark, only
+  // the crack's own light shows on them beside it, cold at D, and the warm lips as it opens.
+  if (gl_FrontFacing && uInner < 0.5) {
+    col = vec3(1.0, 0.7, 0.4) * (exp(-e / 6.0) * 0.035 + lip * 0.5 * exp(-hw / 9.0)) * (1.0 - uCold)
+      + vec3(0.6, 0.72, 0.9) * exp(-e / 2.5) * 0.05 * uCold + base * 0.04;
+  }
   col *= uGain;
   gl_FragColor = vec4(1.0 - exp(-col * 1.6), 1.0);
-  #include <colorspace_fragment>
-}`;
-
-/** The slit's amber leaks into the dark at D: three of different lengths, dust in them. */
-const LEAK_VERTEX = /* glsl */ `
-varying vec2 vUv;
-void main() {
-  vUv = uv;
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-}`;
-const LEAK = /* glsl */ `
-uniform float uLeak;
-uniform float uGain;
-uniform float uSeed;
-varying vec2 vUv;
-float h1(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
-void main() {
-  float along = vUv.x;
-  float across = (vUv.y - 0.5) * 2.0;
-  float spread = 0.2 + along * 1.1;
-  float beam = exp(-pow(across / spread, 2.0) * 3.0) * pow(1.0 - along, 1.6) * smoothstep(0.0, 0.04, along);
-  vec2 g = floor(vec2(along * 260.0, vUv.y * 60.0) + uSeed * 13.0);
-  float dust = step(0.994, h1(g)) * 1.4;
-  float a = beam * (0.16 + dust) * uLeak * uGain;
-  gl_FragColor = vec4(vec3(1.0, 0.66, 0.32) * a, 1.0);
   #include <colorspace_fragment>
 }`;
 
@@ -653,6 +643,7 @@ export function createWorld({ canvas, coarse, still }: Options): World | null {
     uSink: { value: 0 },
     uBendR: { value: RS },
     uSkirt: { value: 0 },
+    uReveal: { value: 1e5 },
     uLP: { value: Array.from({ length: SPILLS }, () => new Vector3(0, 1e4, 0)) },
     uLC: { value: Array.from({ length: SPILLS }, () => new Vector3()) },
   };
@@ -724,7 +715,7 @@ export function createWorld({ canvas, coarse, still }: Options): World | null {
   scene.add(rooms);
 
   // The sphere round it all: a machined shell with a thickness (an outer and an inner face,
-  // cut by the same slit), lit cold from one side, and three amber leaks out of the slit.
+  // cut by the same slit). Its contour stays in the dark: only the crack shows (pose.ts, D).
   const shellUniforms = {
     uN: { value: new Vector3(...SLIT_NORMAL) },
     uMid: { value: new Vector3(...D_DIR) },
@@ -733,6 +724,7 @@ export function createWorld({ canvas, coarse, still }: Options): World | null {
     uEnds: { value: 0.25 },
     uGain: { value: 1 },
     uInner: { value: 0 },
+    uCold: { value: 0 },
   };
   const shellGeo = new SphereGeometry(RS, coarse ? 96 : 160, coarse ? 64 : 120);
   const shellMat = new ShaderMaterial({
@@ -754,74 +746,6 @@ export function createWorld({ canvas, coarse, still }: Options): World | null {
   inner.position.set(...CENTER);
   scene.add(shell, inner);
   disposables.push(shellGeo, shellMat, innerGeo, innerMat);
-  // The leaks: from three points along the slit's front, out to the left of D's view, each
-  // a long flat beam facing the camera there.
-  const leakGeo = new PlaneGeometry(1, 1);
-  leakGeo.translate(0.5, 0, 0);
-  const leakUniforms = { uLeak: { value: 1 }, uGain: { value: 1 } };
-  const leaks = new Group();
-  const along = new Vector3(...SLIT_NORMAL).cross(new Vector3(...D_DIR)).normalize();
-  const toCam = new Vector3(...D_DIR);
-  const left = new Vector3(...D_BASIS.right).multiplyScalar(-1);
-  for (const [k, len, wide, tip] of [
-    // Fanned, not parallel: each leaves the slit at its own angle and length.
-    [-0.24, 58, 12, 0.42],
-    [0.04, 115, 20, -0.06],
-    [0.31, 36, 9, -0.38],
-  ] as const) {
-    const start = new Vector3(...D_DIR)
-      .multiplyScalar(Math.cos(k))
-      .addScaledVector(along, Math.sin(k))
-      .multiplyScalar(RS)
-      .add(new Vector3(...CENTER));
-    const x = left
-      .clone()
-      .addScaledVector(new Vector3(...D_BASIS.up), tip)
-      .normalize();
-    const y = new Vector3().crossVectors(toCam, x).normalize();
-    const z = new Vector3().crossVectors(x, y).normalize();
-    const mat = new ShaderMaterial({
-      vertexShader: LEAK_VERTEX,
-      fragmentShader: LEAK,
-      uniforms: { ...leakUniforms, uSeed: { value: k * 7 } },
-      blending: AdditiveBlending,
-      depthWrite: false,
-      transparent: true,
-      side: DoubleSide,
-    });
-    const m = new Mesh(leakGeo, mat);
-    m.matrix.makeBasis(x.multiplyScalar(len), y.multiplyScalar(wide), z);
-    m.matrix.setPosition(start);
-    m.matrixAutoUpdate = false;
-    leaks.add(m);
-    disposables.push(mat);
-  }
-  disposables.push(leakGeo);
-  scene.add(leaks);
-
-  // Stars round the sphere, outside the lattice, gone once inside.
-  const rndStar = seeded(777);
-  const starCount = coarse ? 700 : 1800;
-  const starPos = new Float32Array(starCount * 3);
-  for (let i = 0; i < starCount; i++) {
-    const u = rndStar() * 2 - 1;
-    const a = rndStar() * Math.PI * 2;
-    const r = Math.sqrt(1 - u * u) * 900;
-    starPos.set([Math.cos(a) * r, u * 900 + CENTER[1], Math.sin(a) * r], i * 3);
-  }
-  const starGeo = new BufferGeometry();
-  starGeo.setAttribute('position', new BufferAttribute(starPos, 3));
-  const starMat = new PointsMaterial({
-    color: 0xe8e2d6,
-    size: coarse ? 1.4 : 1.6,
-    sizeAttenuation: false,
-    transparent: true,
-    depthWrite: false,
-  });
-  const stars = new Points(starGeo, starMat);
-  scene.add(stars);
-  disposables.push(starGeo, starMat);
-
   // The visitor's own legs at E (src/scenes/passage/legs.ts), loaded with the renderer.
   const legs = createLegs();
   disposables.push(legs);
@@ -886,6 +810,22 @@ export function createWorld({ canvas, coarse, still }: Options): World | null {
     uniforms.uLP.value[i]?.copy(sp.position);
     uniforms.uLC.value[i]?.set(sp.color.r, sp.color.g, sp.color.b);
   });
+  /**
+   * The first memory's light turns warm as the fall settles at G (handoff of 16/12/2026): the
+   * one bright place the eye goes to. Only its color and power change (no new light, so
+   * nothing compiles at G), and the beams it spills on take the same.
+   */
+  const code = memories.spills[0];
+  const codeColor = code?.color.clone() ?? new Color();
+  const codePower = code?.light?.intensity ?? 0;
+  const warmColor = new Color(1.0, 0.68, 0.36);
+  const warmCode = (k: number): void => {
+    if (!code) return;
+    const c = codeColor.clone().lerp(warmColor, k);
+    code.light?.color.copy(c);
+    if (code.light) code.light.intensity = codePower * (1 + 0.8 * k);
+    uniforms.uLC.value[0]?.set(c.r, c.g, c.b).multiplyScalar(1 + 0.8 * k);
+  };
 
   // The lens: the frame is drawn into a texture, then bent a little outward (barrel), with a
   // trace of color fringing at the edges, like an ultra-wide lens. Only after the fall.
@@ -987,7 +927,6 @@ export function createWorld({ canvas, coarse, still }: Options): World | null {
       uniforms.uSpeed.value = still ? 0 : flow;
       uniforms.uGain.value = gain;
       shellUniforms.uGain.value = gain;
-      leakUniforms.uGain.value = gain;
       scene.background = dark.clone().multiplyScalar(Math.min(1, gain));
 
       const pose = frame.pose;
@@ -1004,6 +943,7 @@ export function createWorld({ canvas, coarse, still }: Options): World | null {
         uniforms.uLC.value[5]?.copy(shelfColor).multiplyScalar(pose.shelf * 6);
         firstMesh.visible = pose.shelf > 0.01;
         uniforms.uSkirt.value = pose.skirt;
+        uniforms.uReveal.value = pose.reveal;
         shellUniforms.uSlit.value = pose.slit;
         shellUniforms.uEnds.value = pose.slitEnds;
         const whole = pose.slitEnds < RS * 2;
@@ -1012,26 +952,24 @@ export function createWorld({ canvas, coarse, still }: Options): World | null {
         uniforms.uSEnds.value = pose.slitEnds;
         shell.visible = whole;
         inner.visible = whole;
-        leakUniforms.uLeak.value = pose.leaks;
-        leaks.visible = pose.leaks > 0.01;
-        stars.visible = pose.stars > 0.01;
-        starMat.opacity = pose.stars * Math.min(1, gain * 1.3);
-        legsOn = legs.update(cam, pose.legs, gain, w / h);
+        legsOn = legs.update(cam, pose.legs, frame.near ?? gain, w / h);
+        shellUniforms.uCold.value = pose.cold;
         memoryGroup.visible = pose.memories;
         dust.visible = pose.memories;
+        warmCode(pose.warm);
       } else {
         uniforms.uFlat.value = 1e4;
+        uniforms.uReveal.value = 1e5;
         uniforms.uSink.value = 0;
         uniforms.uLC.value[5]?.set(0, 0, 0);
         firstMesh.visible = false;
         uniforms.uShellOn.value = 0;
         shell.visible = false;
         inner.visible = false;
-        leaks.visible = false;
-        stars.visible = false;
         legsOn = false;
         memoryGroup.visible = true;
         dust.visible = true;
+        warmCode(1);
         const a = aim(cam, frame, w, h, still);
         portrait = a.portrait;
         k = a.nav * (frame.lens ?? 1);

@@ -3,8 +3,8 @@
  * Horizon: the journey opens at a ringed planet. Scroll plays it: a wormhole, its tunnel, a
  * calm, a still sky with a star in it; the star swells into a glow and comes into focus as a
  * black hole at the Off-axis view; the camera comes down to its disk. Then the passage
- * (src/scenes/passage): past the line, the dive, the ejection's spray, the dark, a sphere with a
- * slit and the fall onto the tesseract, handed to The fall at the seam.
+ * (src/scenes/passage): the skim over the gas, the fall into the shadow, the dark, the boots and
+ * the lattice under them, handed to The fall at the seam.
  * src/scenes/horizon/controller.ts draws it (WebGL shader, a 2D lens flare and the ship); the
  * beats come from beats.ts, the camera from frame.ts and, at the ringed planet, saturn.ts.
  *
@@ -16,8 +16,6 @@ import { horizon } from '../../content/horizon';
 
 /** The first line sits beside the planet (wide) or under it (upright), never over it. */
 const first = new Set([0]);
-/** The last line sits high, over the shadow: lower down the disk's bright gas runs through it. */
-const high = new Set([3]);
 ---
 
 <section class="horizon" data-scene="horizon" data-cutscene aria-labelledby="horizon-title">
@@ -35,7 +33,7 @@ const high = new Set([3]);
   <div class="copy">
     {horizon.beats.map((b, i) => (
       <div
-        class:list={['beat', { first: first.has(i), high: high.has(i) }]}
+        class:list={['beat', { first: first.has(i) }]}
         data-beat={i}
         data-on={i === 0 ? '' : undefined}
       >
@@ -46,9 +44,6 @@ const high = new Set([3]);
     ))}
   </div>
 
-  <p class="eject" data-eject>
-    {horizon.eject}
-  </p>
   <p class="hint" data-hint aria-hidden="true">
     {horizon.hint}
   </p>
@@ -314,34 +309,6 @@ const high = new Set([3]);
     visibility: hidden;
   }
 
-  /* "Eject", on the window's arc (C), from the passage's clock. */
-  .eject {
-    position: absolute;
-    bottom: 15.5%;
-    left: 50%;
-    margin: 0;
-    font-family: var(--font-mono);
-    font-size: clamp(12px, 1.1vw, 15px);
-    letter-spacing: 0.4em;
-    text-transform: uppercase;
-    color: var(--ember);
-    text-shadow: 0 0 12px rgb(255 160 80 / 0.6);
-    opacity: 0;
-    visibility: hidden;
-    transform: translateX(-50%);
-    pointer-events: none;
-  }
-
-  .eject[data-on] {
-    visibility: inherit;
-  }
-
-  @media (max-aspect-ratio: 4 / 5) {
-    .eject {
-      bottom: 17%;
-    }
-  }
-
   .copy {
     position: absolute;
     inset: 0;
@@ -436,50 +403,8 @@ const high = new Set([3]);
     transform: translateY(calc(-50% + 12px));
   }
 
-  /* Over the shadow; where the gas reaches into it, a dark field under the whole line and a
-     halo round each letter keep it readable on any of the disk's light. */
-  .beat[data-beat='3'] {
-    isolation: isolate;
-  }
-
-  .beat[data-beat='3']::before {
-    position: absolute;
-    inset: -12vh -8vw;
-    z-index: -1;
-    background: radial-gradient(closest-side, rgb(0 0 0 / 0.78), rgb(0 0 0 / 0.5) 60%, transparent);
-    content: '';
-  }
-
-  .beat[data-beat='3'] h2 {
-    text-shadow:
-      0 0 14px rgb(0 0 0 / 0.95),
-      0 0 32px rgb(0 0 0 / 0.8);
-  }
-
-  /* On a wide screen the line sits on the cabin's dark ledge, under the window's arc: the
-     shadow up top is too small for it there, and the gas around it is bright. */
-  @media (min-aspect-ratio: 4 / 5) {
-    .beat.high[data-beat='3'] {
-      top: auto;
-      right: 22vw;
-      bottom: calc(env(safe-area-inset-bottom, 0px) + 1.6vh);
-      left: 22vw;
-      max-width: none;
-      text-align: center;
-    }
-
-    .beat[data-beat='3'] h2 {
-      font-size: clamp(26px, 2.9vw, 42px);
-    }
-
-    .beat[data-beat='3']::before {
-      inset: -2vh -4vw;
-    }
-  }
-
-  /* The passage's lines ride its clock (--line-alpha, frame.ts `passageLines`). */
-  .beat[data-beat='2'][data-on],
-  .beat[data-beat='3'][data-on] {
+  /* The passage's line rides its clock (--line-alpha, frame.ts `passageLine`). */
+  .beat[data-beat='2'][data-on] {
     opacity: var(--line-alpha, 1);
     transition:
       transform 0.7s ease,
@@ -513,15 +438,6 @@ const high = new Set([3]);
     .beat.first[data-on] {
       transform: none;
     }
-  }
-
-  /* Up in the dark of the shadow: past the line the bright gas fills the lower half and the
-     line must read whole, on the way down and back up. */
-  .beat.high {
-    top: calc(env(safe-area-inset-top, 0px) + 22vh);
-    right: max(16px, 20vw, env(safe-area-inset-right, 0px));
-    bottom: auto;
-    left: max(16px, 20vw, env(safe-area-inset-left, 0px));
   }
 
   .kicker {
@@ -572,9 +488,15 @@ const high = new Set([3]);
     letter-spacing: 2px;
     text-transform: uppercase;
     color: #9b968c;
+    opacity: 0;
     transform: translateX(-50%);
-    transition: opacity 0.5s ease;
+    transition: opacity 0.3s ease;
     pointer-events: none;
+  }
+
+  /* At rest on a stop (src/scenes/passage/cue.ts): back within 600 ms, gone on the move. */
+  .hint[data-on] {
+    opacity: 1;
   }
 
   .no-webgl {
@@ -613,14 +535,6 @@ const high = new Set([3]);
   }
 
   @media (max-width: 640px) {
-    /* On a phone the line past the line sits high in the shadow, above the bright gas, clear
-       of the window's pillars. */
-    .beat.high {
-      top: calc(env(safe-area-inset-top, 0px) + 18vh);
-      right: max(32px, env(safe-area-inset-right, 0px));
-      left: max(56px, env(safe-area-inset-left, 0px));
-    }
-
     /* On a phone the still black hole sits above the copy, centered, and the star with it. */
     .star {
       --x: 50%;

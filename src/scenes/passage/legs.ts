@@ -122,8 +122,9 @@ export function createLegs(): LegsView {
   // Warm from the rooms at the side, a weak cold fill from above, a little ambient.
   const warm = new DirectionalLight(0xffc489, 2.4);
   warm.position.set(-1.2, 0.4, -0.6);
-  const cold = new DirectionalLight(0x9fb4d8, 0.55);
-  cold.position.set(0.6, 1, 0.8);
+  // Cold, from the crack's side (below and to the left of the view at D).
+  const cold = new DirectionalLight(0xa9c0e6, 0.55);
+  cold.position.set(-1, -0.4, 0.5);
   const ambient = new AmbientLight(0x3a3430, 0.9);
   // A soft fill from the eye and a rim from the far side: the dark knee pads keep their volume.
   const fill = new DirectionalLight(0xd8dde6, 0.7);
@@ -201,8 +202,11 @@ export function createLegs(): LegsView {
       rig.updateMatrixWorld(true);
       // Hips and knees bent together (the knees come up, the feet stay ahead), a little
       // apart so the way down between them stays open, the feet turned out.
-      turn('mixamorig:LeftUpLeg', [X, -legs.kneeL * k.hip], [Z, -k.apart]);
-      turn('mixamorig:RightUpLeg', [X, -(legs.kneeR * k.hip + k.lift)], [Z, k.apart]);
+      // One boot before the other: the later leg still hangs down, out under the frame.
+      const hangL = (1 - legs.inL) * 55;
+      const hangR = (1 - legs.inR) * 55;
+      turn('mixamorig:LeftUpLeg', [X, -legs.kneeL * k.hip + hangL], [Z, -k.apart]);
+      turn('mixamorig:RightUpLeg', [X, -(legs.kneeR * k.hip + k.lift) + hangR], [Z, k.apart]);
       turn('mixamorig:LeftLeg', [
         X.clone().applyAxisAngle(Z, rad(k.apart * k.hinge)),
         k.knee * legs.kneeL,
@@ -213,11 +217,13 @@ export function createLegs(): LegsView {
       ]);
       turn('mixamorig:LeftFoot', [Y, -legs.splayL]);
       turn('mixamorig:RightFoot', [Y, legs.splayR]);
-      warm.intensity = 2.4 * gain;
-      cold.intensity = 0.55 * gain;
-      fill.intensity = 0.7 * gain;
-      rim.intensity = 1.1 * gain;
-      ambient.intensity = 0.9 * gain;
+      // At D the only light is the crack's, cold, from its side; by E the lattice's first row
+      // lights them warm from below and the rim from the rooms comes back.
+      warm.intensity = 2.4 * gain * (0.25 + 0.75 * legs.row);
+      cold.intensity = gain * (0.55 + 4 * legs.crack);
+      fill.intensity = 0.7 * gain * (0.35 + 0.65 * legs.row);
+      rim.intensity = 1.1 * gain * (0.3 + 0.7 * legs.row);
+      ambient.intensity = 0.9 * gain * (0.5 + 0.5 * legs.row);
       return true;
     },
     render(renderer, cam) {

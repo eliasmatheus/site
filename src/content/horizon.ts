@@ -16,8 +16,6 @@ export const horizon = {
     },
     // The passage (src/scenes/passage): only these words, on its clock.
     { title: 'Every story has a point of no return.' },
-    { title: 'Past this line, there is only forward.' },
   ],
-  eject: 'Eject',
   noWebgl: 'This browser cannot draw this part of space. The story goes on below.',
 } as const;

@@ -31,237 +31,124 @@ export const isTall = (aspect: number): boolean => aspect < 0.8;
 // ---------- the ray marcher, A to the black ----------
 
 export interface HoleFraming {
+  /** Distance from the hole (Schwarzschild radii): the shadow's size. */
   dist: number;
+  /** Where the camera is: its height over the disk (angle from the hole) and round the orbit. */
   tilt: number;
   yaw: number;
+  /** Where it looks: turned off the hole to the right and up (radians), and rolled. */
+  lookX: number;
+  lookY: number;
   roll: number;
+  /** Screen shift of the hole (screen heights), from the descent; 0 in the passage. */
   sx: number;
   sy: number;
+  /** The lens: rays leave at fov times the screen point (screen heights). */
   fov: number;
 }
 
-type Track = readonly (readonly [number, HoleFraming])[];
-
 /**
- * A: the orbit's pose, the horizon steady. B: on the disk, a cabin's length on, the view 14°
- * down and rolled 6°: the hole climbs, the lower arc of the window stays. Written in screen
- * terms the frame applies (frame.ts: farther upright, the hole less off center).
+ * The skim and the fall into the hole (A to the last ray), after the film cut Elias sent
+ * (handoff of 16/12/2026): first the light runs along our side and escapes behind, and only
+ * then is the sky lost. Three things move on their own curves, never one through another:
+ * where the camera is (its height over the gas and its place round the orbit), where it looks
+ * (turned off the hole, rolled) and how close it is (the shadow's size). The hole sits up and
+ * to the left, out of the frame; its shadow's edge, with the bent image of the disk hugging
+ * it, meets the gas right of the middle and runs off by the top right corner as the camera
+ * closes in. Each stop is a rest for every curve.
  */
-const HOLE_TRACK = (tall: boolean): Track => {
-  const f = (w: number, t: number): number => lens(tall ? t : w);
-  const lift = (deg: number, fov: number): number => Math.tan(rad(deg)) / fov;
-  const bFov = f(68, 84);
-  return [
-    [T.A, { dist: 7.2, tilt: 0.16, yaw: 1.1, roll: -0.14, sx: -0.04, sy: 0.2, fov: f(62, 78) }],
-    [
-      T.B,
-      {
-        dist: 6.7,
-        tilt: 0.1,
-        yaw: 1.32,
-        roll: -0.14 - rad(6),
-        sx: -0.05,
-        sy: 0.2 + lift(14, bFov),
-        fov: bFov,
-      },
-    ],
-  ];
-};
-
-const KEYS: (keyof HoleFraming)[] = ['dist', 'tilt', 'yaw', 'roll', 'sx', 'sy', 'fov'];
-const holeCurves = (tall: boolean): Record<keyof HoleFraming, (s: number) => number> => {
-  const track = HOLE_TRACK(tall);
-  return Object.fromEntries(
-    KEYS.map((k) => [k, monotone(track.map(([s, fr]) => [s, fr[k]] as const))]),
-  ) as Record<keyof HoleFraming, (s: number) => number>;
-};
-const HOLE = { wide: holeCurves(false), tall: holeCurves(true) };
-
-/** The frame's own adjustments for a screen (frame.ts), applied to A and B's framing. */
-export const onScreen = (f: HoleFraming, aspect: number): HoleFraming => ({
-  ...f,
-  dist: f.dist * (isTall(aspect) ? 1.2 : 1),
-  sx: f.sx * Math.min(1, aspect / 1.2),
-  sy: f.sy * (isTall(aspect) ? 0.6 : 1),
-});
-
-// ---------- the fall into the hole, B to the last ray (review of #137) ----------
-
-/** The shadow's impact parameter (3√3/2 Schwarzschild radii): a ray under it falls in. */
-const SHADOW_B = (3 * Math.sqrt(3)) / 2;
-/** Where the window ends above the cabin's arc, in screen heights from the middle. */
-const sill = (tall: boolean): number => 0.5 - (tall ? 0.86 : 0.875);
-
-/**
- * How much of the window (above the cabin) a disk of radius r covers, its center at (cx, cy),
- * all in screen heights from the middle of the picture.
- */
-export function coverage(r: number, cx: number, cy: number, aspect: number): number {
-  const lo = sill(isTall(aspect));
-  const nx = 72;
-  const ny = 48;
-  let inside = 0;
-  for (let i = 0; i < nx; i++) {
-    const x = ((i + 0.5) / nx - 0.5) * aspect;
-    for (let j = 0; j < ny; j++) {
-      const y = lo + ((j + 0.5) / ny) * (0.5 - lo);
-      if (Math.hypot(x - cx, y - cy) < r) inside++;
-    }
-  }
-  return inside / (nx * ny);
+interface Mark {
+  t: number;
+  dist: number;
+  tilt: number;
+  yaw: number;
+  lookX: number;
+  lookY: number;
+  roll: number;
+  fov: number;
 }
 
-/** The radius (screen heights) that covers that share of the window. */
-function radiusFor(share: number, cx: number, cy: number, aspect: number): number {
-  let lo = 0;
-  let hi = 4;
-  for (let k = 0; k < 28; k++) {
-    const mid = (lo + hi) / 2;
-    if (coverage(mid, cx, cy, aspect) < share) lo = mid;
-    else hi = mid;
-  }
-  return (lo + hi) / 2;
-}
+const LAST = 4.96;
+/** Wide and upright marks, A to the last ray (degrees for the angles, the lens in degrees). */
+const SKIM: Record<'wide' | 'tall', readonly Mark[]> = {
+  wide: [
+    { t: T.A, dist: 4.6, tilt: 4, yaw: -30, lookX: 30, lookY: 6, roll: 0, fov: 62 },
+    { t: T.B, dist: 4.1, tilt: 3.2, yaw: -18, lookX: 27, lookY: 4, roll: -5, fov: 64 },
+    { t: T.B1, dist: 3.3, tilt: 2.6, yaw: -6, lookX: 22, lookY: 4, roll: -12, fov: 66 },
+    { t: T.B2, dist: 2.5, tilt: 2.2, yaw: 4, lookX: 14, lookY: 8, roll: -20, fov: 70 },
+    { t: LAST, dist: 1.75, tilt: 2, yaw: 10, lookX: 4, lookY: 6, roll: -24, fov: 74 },
+  ],
+  tall: [
+    { t: T.A, dist: 4.6, tilt: 4, yaw: -30, lookX: 36, lookY: 9, roll: 0, fov: 78 },
+    { t: T.B, dist: 4.1, tilt: 3.2, yaw: -18, lookX: 34, lookY: 7, roll: -5, fov: 80 },
+    { t: T.B1, dist: 3.3, tilt: 2.6, yaw: -6, lookX: 30, lookY: 6, roll: -12, fov: 82 },
+    { t: T.B2, dist: 2.5, tilt: 2.2, yaw: 4, lookX: 24, lookY: 9, roll: -20, fov: 86 },
+    { t: LAST, dist: 1.75, tilt: 2, yaw: 10, lookX: 10, lookY: 6, roll: -24, fov: 90 },
+  ],
+};
 
-/**
- * The marks of the fall (plan of 15/12/2026): how much of the window the shadow covers, where
- * its center sits on screen (fractions of the width and the height from the top) and the
- * vertical field of view, wide and upright. Between them, the log of the shadow's apparent
- * radius runs on a monotone cubic, at rest at each stop, and the camera's distance follows
- * from it: the shadow grows from the disk's own cut at B, never shrinking to show itself whole.
- */
-const FALL_MARKS = [
-  { t: T.B1, cover: 0.35, x: 0.54, y: 0.42, fov: [70, 86] },
-  { t: 3.1, cover: 0.55, x: 0.52, y: 0.455, fov: [71, 87] },
-  { t: T.B2, cover: 0.78, x: 0.5, y: 0.49, fov: [72, 88] },
-  { t: 4.55, cover: 0.94, x: 0.5, y: 0.5, fov: [73, 89] },
-] as const;
-/**
- * The bent light hugging the shadow (the photon ring and the lensed disk) takes part of the
- * flat disk's area: aim the flat model a little higher so the dark itself reaches each share
- * (measured on the drawn picture, both formats, review of #137).
- */
-const aimFor = (share: number): number => Math.min(0.99, share + (1 - share) * 1.1 * share);
 /** The last ray: the shadow is past the farthest corner. */
-export const LAST_RAY = 4.96;
+export const LAST_RAY = LAST;
 
-type FallTrack = { [K in keyof HoleFraming]: (t: number) => number };
-const fallTracks = new Map<string, FallTrack>();
+type SkimTrack = { [K in keyof Mark]: (t: number) => number };
 
-function fallTrack(aspect: number): FallTrack {
-  const key = aspect.toFixed(2);
-  const hit = fallTracks.get(key);
-  if (hit) return hit;
-  const tall = isTall(aspect);
-  const b = onScreen(holeFraming(T.B, aspect), aspect);
-  // The shadow's apparent radius at B, from the camera's distance there.
-  const angle = (dist: number): number => Math.asin(Math.min(1, SHADOW_B / dist));
-  const rB = Math.tan(angle(b.dist)) / b.fov;
-  const marks = FALL_MARKS.map((m) => {
-    const cx = (m.x - 0.5) * aspect;
-    const cy = 0.5 - m.y;
-    return {
-      t: m.t,
-      // Near the end the flat model saturates (the window's last corners): reach past them.
-      r: radiusFor(aimFor(m.cover), cx, cy, aspect) * (m.cover > 0.9 ? (tall ? 1.02 : 1.25) : 1),
-      cx,
-      cy,
-      fov: lens(m.fov[tall ? 1 : 0]),
-    };
-  });
-  // Past the farthest corner from the center at the last ray.
-  const corner = Math.hypot(aspect / 2, 0.5 - sill(tall)) * 1.6;
-  const all: { t: number; r: number; cx: number; cy: number; fov: number }[] = [
-    { t: T.B, r: rB, cx: b.sx, cy: b.sy, fov: b.fov },
-    ...marks,
-  ];
-  all.push({ t: LAST_RAY, r: corner * 2, cx: 0, cy: 0, fov: lens(tall ? 90 : 74) });
-  const seg = (k: (m: (typeof all)[number]) => number) => {
-    // At rest at B, B1 and B2; smooth through the marks in between.
-    const pick = (ts: readonly number[]) =>
-      monotone(
-        all.filter((m) => ts.includes(m.t)).map((m) => [m.t, k(m)] as const),
+/** At rest at every stop (A, B, B1, B2): each curve is a monotone cubic flat at both ends. */
+function skimTrack(marks: readonly Mark[]): SkimTrack {
+  const stops: number[] = [T.A, T.B, T.B1, T.B2, LAST_RAY];
+  const curve = (k: (m: Mark) => number): ((t: number) => number) => {
+    const parts = stops.slice(0, -1).map((a, i) => {
+      const b = stops[i + 1] ?? LAST_RAY;
+      return monotone(
+        marks.filter((m) => m.t >= a && m.t <= b).map((m) => [m.t, k(m)] as const),
         true,
       );
-    const a = pick([T.B, T.B1]);
-    const c = pick([T.B1, 3.1, T.B2]);
-    const d = pick([T.B2, 4.55, LAST_RAY]);
-    return (t: number): number => (t <= T.B1 ? a(t) : t <= T.B2 ? c(t) : d(t));
-  };
-  const logR = seg((m) => Math.log(m.r));
-  const fov = seg((m) => m.fov);
-  const track: FallTrack = {
-    fov,
-    // The distance that gives the shadow that apparent radius through this lens.
-    dist: (t) => {
-      const a = Math.atan(fov(t) * Math.exp(logR(t)));
-      return t >= LAST_RAY ? SHADOW_B * 0.9 : SHADOW_B / Math.max(Math.sin(a), 1e-3);
-    },
-    sx: seg((m) => m.cx),
-    sy: seg((m) => m.cy),
-    // Rising over the disk as it falls in: the near gas slides down and out of the window, so
-    // the shadow's lower edge shows a little more at each step.
-    tilt: monotone([
-      [T.B, b.tilt],
-      [T.B1, 0.3],
-      [T.B2, 0.62],
-      [LAST_RAY, 0.8],
-    ]),
-    yaw: monotone([
-      [T.B, b.yaw],
-      [T.B1, b.yaw + 0.2],
-      [T.B2, b.yaw + 0.42],
-      [LAST_RAY, b.yaw + 0.6],
-    ]),
-    roll: monotone([
-      [T.B, b.roll],
-      [T.B1, b.roll + 0.05],
-      [T.B2, b.roll + 0.12],
-      [LAST_RAY, b.roll + 0.16],
-    ]),
-  };
-  fallTracks.set(key, track);
-  return track;
-}
-
-/**
- * The hole's framing at a second of the plan's clock (T, A to the last ray). Up to B in the
- * frame's own terms (it adjusts it to the screen); from B on already for the screen (`onScreen`
- * at B), so the frame leaves it as it is.
- */
-export function holeFraming(t: number, aspect: number): HoleFraming {
-  if (t > T.B) {
-    const f = fallTrack(aspect);
-    const u = Math.min(t, LAST_RAY);
-    return {
-      dist: f.dist(u),
-      tilt: f.tilt(u),
-      yaw: f.yaw(u),
-      roll: f.roll(u),
-      sx: f.sx(u),
-      sy: f.sy(u),
-      fov: f.fov(u),
+    });
+    return (t: number): number => {
+      let i = 0;
+      while (i < parts.length - 1 && t > (stops[i + 1] ?? 0)) i++;
+      return parts[i]?.(t) ?? 0;
     };
-  }
-  const c = isTall(aspect) ? HOLE.tall : HOLE.wide;
+  };
   return {
-    dist: c.dist(t),
-    tilt: c.tilt(t),
-    yaw: c.yaw(t),
-    roll: c.roll(t),
-    sx: c.sx(t),
-    sy: c.sy(t),
-    fov: c.fov(t),
+    t: (t) => t,
+    // The shadow grows on a log scale: the same step reads the same at any distance.
+    dist: (
+      (log) => (t: number) =>
+        Math.exp(log(t))
+    )(curve((m) => Math.log(m.dist))),
+    tilt: curve((m) => rad(m.tilt)),
+    yaw: curve((m) => rad(m.yaw)),
+    lookX: curve((m) => rad(m.lookX)),
+    lookY: curve((m) => rad(m.lookY)),
+    roll: curve((m) => rad(m.roll)),
+    fov: curve((m) => lens(m.fov)),
+  };
+}
+const SKIMS = { wide: skimTrack(SKIM.wide), tall: skimTrack(SKIM.tall) };
+
+/** The hole's framing at a second of the plan's clock (T, A to the last ray), for the screen. */
+export function holeFraming(t0: number, aspect: number): HoleFraming {
+  const k = SKIMS[isTall(aspect) ? 'tall' : 'wide'];
+  const t = Math.min(Math.max(t0, 0), LAST_RAY);
+  return {
+    dist: k.dist(t),
+    tilt: k.tilt(t),
+    yaw: k.yaw(t),
+    lookX: k.lookX(t),
+    lookY: k.lookY(t),
+    roll: k.roll(t),
+    sx: 0,
+    sy: 0,
+    fov: k.fov(t),
   };
 }
 
 /** How much of the window the shadow covers at T (for the cabin's reflection), 0 to 1. */
 export const shadowCover = monotone([
-  [T.B, 0.12],
-  [T.B1, 0.35],
-  [3.1, 0.55],
-  [T.B2, 0.78],
-  [4.55, 0.94],
+  [T.A, 0.2],
+  [T.B, 0.25],
+  [T.B1, 0.4],
+  [T.B2, 0.7],
   [LAST_RAY, 1],
 ]);
 
@@ -294,22 +181,56 @@ export function cabinAt(s: number, gain: number, cover = 0): Cabin {
   };
 }
 
-export interface Spray {
-  /** How much of the spray is lit (the gain past the line). */
+/**
+ * After the last ray (handoff of 16/12/2026): no burst in the middle, no new light where the
+ * old one went out. Cold dust and a few oblique streaks pass from the top right to the bottom
+ * left, fastest just past the last ray, and are gone by 6.8 s. On the plan's clock (T).
+ */
+export interface Dust {
+  /** How much of the dust is lit, 0 to 1 (times the near light). */
   amount: number;
-  /** How far it has swept from the bottom left to the top right, 0 to 1. */
-  sweep: number;
+  /** The streaks, 0 to 1: only while the flow is fast. */
+  streaks: number;
 }
 
-export function sprayAt(s: number): Spray {
+export function dustAt(t: number): Dust {
   return {
-    amount: smooth(2.04, 2.7, s) * (1 - smooth(3.4, 4.0, s)),
-    sweep: clamp01((s - 2.04) / (4.0 - 2.04)),
+    amount: smooth(4.7, 5.2, t) * (1 - smooth(6.2, 6.8, t)),
+    streaks: smooth(4.8, 5.1, t) * (1 - smooth(5.6, 6.3, t)),
   };
 }
 
-/** "Eject", on the window's arc: 2.65 s to 3.32 s. */
-export const ejectAt = (s: number): number => smooth(2.62, 2.72, s) * (1 - smooth(3.22, 3.32, s));
+/**
+ * The light that passes from one surface to the next (handoff of 16/12/2026): a reflection
+ * crossing the window from the top right to the bottom left as the sky is lost, then the last
+ * one, a thread of light that crosses the dark while the renderers swap and lands on the suit's
+ * fabric as the boots come in. `at` runs 0 (top right) to 1 (bottom left); `width` in
+ * fractions of the screen's diagonal. On the plan's clock (T).
+ */
+export interface Reflection {
+  at: number;
+  width: number;
+  alpha: number;
+}
+
+export function reflectAt(t: number): readonly Reflection[] {
+  const out: Reflection[] = [];
+  if (t > 4.5 && t < 6.3) {
+    out.push({
+      at: smooth(4.6, 6.2, t),
+      width: 0.14,
+      alpha: smooth(4.6, 5.0, t) * (1 - smooth(5.7, 6.2, t)) * 0.22,
+    });
+  }
+  if (t > 6.2 && t < 8.4) {
+    out.push({
+      at: 0.08 + 0.62 * smooth(6.2, 8.2, t),
+      width: 0.004,
+      alpha: smooth(6.25, 6.7, t) * (1 - smooth(7.75, 8.3, t)),
+    });
+  }
+  return out;
+}
 
 // ---------- the tesseract, from the dark on ----------
 
@@ -452,8 +373,6 @@ export const NAV_VIEW: Quat = (() => {
  */
 const SPIN_END = Math.atan2(-NAV_DIR.x, -NAV_DIR.z);
 const spinAt = monotone([
-  [S.E, rad(16)],
-  [8, rad(12)],
   [S.F, rad(8)],
   [10.42, SPIN_END < 0 ? SPIN_END : SPIN_END - 2 * Math.PI],
 ]);
@@ -500,7 +419,7 @@ export function swayAt(s: number): number {
 
 /** Fields of view (vertical, degrees), wide and upright. */
 const FOV_W = monotone([
-  [S.D, 54],
+  [S.D, 60],
   [S.E, 64],
   [8, 68],
   [S.F, 72],
@@ -508,7 +427,7 @@ const FOV_W = monotone([
   [S.G, 84],
 ]);
 const FOV_T = monotone([
-  [S.D, 70],
+  [S.D, 78],
   [S.E, 84],
   [8, 88],
   [S.F, 92],
@@ -544,10 +463,12 @@ export interface TesseractPose {
   skirt: number;
   /** The first shelf's warm light inside the slit, 0 to 1: up as it opens, gone by F. */
   shelf: number;
-  /** The three amber leaks out of the slit at D, 0 to 1. */
-  leaks: number;
-  /** The stars round the sphere, 0 to 1 (gone once inside). */
-  stars: number;
+  /** The slit's thread is cold light at D, 1, and warms as it opens, 0 (the first shelf). */
+  cold: number;
+  /** How deep the lattice shows (view depth, world units): the first row first, all by F. */
+  reveal: number;
+  /** The first memory's light turned warm, 0 to 1 (by G). */
+  warm: number;
   /** The visitor's boots at the bottom of the view: 0 out of sight, 1 in place. */
   boots: number;
   /** The legs' pose at E (`legsAt`). */
@@ -557,25 +478,50 @@ export interface TesseractPose {
 }
 
 /**
- * At D the sphere spans 62% of the height on a wide screen and 74% of the width upright
- * (review of #137): the distance follows from its projection through D's lens (54°, 70°).
+ * The view by its compass (degrees round the world's up, 0 facing -z), how far below the
+ * horizontal it looks, and its roll (degrees, the screen's up turned clockwise).
  */
-const D_DIST = RS / Math.sin(Math.atan(0.62 * Math.tan(rad(54 / 2))));
-const D_DIST_TALL = RS / Math.sin(Math.atan(0.74 * Math.tan(rad(70 / 2)) * 0.462));
-/** Over the mouth at E: 30 units over the top. */
-const E_DIST = RS + 30;
-/** The slit opens with the camera still (8.5 to 9.5 on the plan's clock), then the approach. */
-const distCurve = (d: number): ((s: number) => number) =>
-  monotone([
-    [S.D, d],
-    [6.5, d * 0.94],
-    [7.0, RS * 1.9],
-    [S.E, E_DIST],
-  ]);
-const DIST_W = distCurve(D_DIST);
-const DIST_T = distCurve(D_DIST_TALL);
-/** Where the sphere's center sits at D: (69%, 47%) wide, (50%, 45%) upright. */
-const centerAt = (tall: boolean): readonly [number, number] => (tall ? [0.5, 0.45] : [0.69, 0.47]);
+export function viewQuat(az: number, pitch: number, roll: number): Quat {
+  const a = rad(az);
+  const p = rad(pitch);
+  const fw: V3 = [Math.sin(a) * Math.cos(p), -Math.sin(p), -Math.cos(a) * Math.cos(p)];
+  const q = lookRotation(fw, [0, 1, 0]);
+  return mulQ(axisAngle(norm(fw), -rad(roll)), q);
+}
+
+/**
+ * The dark after the swap and D (handoff of 16/12/2026): no sphere seen from outside. The
+ * camera is high over the shell in the dark, the gaze lowering from 35° to 65° by D while the
+ * boots come in, one before the other; the slit is a cold crack off the axis, below and to the
+ * left. From D the camera comes down over the shell's top and the gaze to 80° at E, rolled 8°;
+ * the lattice shows through the opening by parallax. Positions round the sphere's center.
+ */
+const D_FROM: V3 = norm([0.42, 1, 0.5]);
+const DIST = monotone([
+  [4.0, 150],
+  [S.D, 140],
+  [6.5, 126],
+  [7.1, 104],
+  [S.E, RS + 30],
+]);
+const PITCH = monotone([
+  [4.0, 35],
+  [S.D, 65],
+  [6.5, 70],
+  [S.E, 80],
+]);
+const AZ = monotone([
+  [4.0, -18],
+  [S.D, -24],
+  [6.5, -20],
+  [S.E, 0],
+]);
+const ROLL = monotone([
+  [4.0, -4],
+  [S.D, -10],
+  [6.5, -4],
+  [S.E, 8],
+]);
 /** The slit's half width in the middle: a thread at D, 12% of the diameter by 9.5 s. */
 const SLIT_MID = monotone([
   [S.D, 0.25],
@@ -591,30 +537,35 @@ const SLIT_ENDS = monotone([
   [7.4, RS * 2.4],
 ]);
 
-/** Through the dark the camera does not move: it waits at D's place, the screen black. */
+/** The lattice's depth shown: nothing at D, the first row by 6.6, by parallax to E, all by F. */
+const REVEAL = monotone([
+  [S.D, 0],
+  [6.2, 0],
+  [6.7, 60],
+  [S.E, 110],
+  [8.0, 400],
+  [S.F, 1e5],
+]);
+
+/** From the swap in the dark on: D, E, the seam, the fall and the float. */
 export function tesseractPose(s0: number, aspect: number): TesseractPose {
-  const s = Math.max(S.D - 1.3, s0);
+  const s = Math.max(4.0, s0);
   const tall = isTall(aspect);
   const fov = tall ? FOV_T(s) : FOV_W(s);
-  // D to E: round the sphere from the side to over its top, closing in; the turn of the
-  // view by quaternion, from D's (the sphere off to the right) to E's (down, rolled 16°).
-  const qE = downView(rad(16));
   let pos: V3;
   let quat: Quat;
   if (s < S.E) {
-    // Still while the slit opens; then round the sphere to over its top, closing in.
-    const w = smooth(6.4, S.E, s);
-    const dir = slerpV(D_DIR, [0, 1, 0], w);
-    pos = add(CENTER, scale(dir, (tall ? DIST_T : DIST_W)(s)));
-    const fw = norm(scale(D_DIR, -1));
-    const toward = lookRotation(fw, [0, 1, 0]);
-    const [cx, cy] = centerAt(tall);
-    const vt = Math.tan(rad((tall ? 70 : 54) / 2));
-    const off = Math.atan((cx - 0.5) * 2 * vt * Math.max(aspect, 0.4));
-    const pitch = Math.atan((cy - 0.5) * 2 * vt);
-    // Turn left and tip down so the center lands right of the middle and a little high.
-    const qD = mulQ(mulQ(toward, axisAngle([0, 1, 0], off)), axisAngle([1, 0, 0], pitch));
-    quat = slerp(qD, qE, smooth(6.4, S.E, s));
+    const dir = slerpV(D_FROM, [0, 1, 0], smooth(5.9, S.E, s));
+    pos = add(CENTER, scale(dir, DIST(s)));
+    quat = viewQuat(AZ(s), PITCH(s), ROLL(s));
+  } else if (s < S.F) {
+    // E to F over the seam: the gaze from 80° to straight down, the roll held at 8°.
+    pos = [0, heightAt(s), 0];
+    quat = slerp(
+      viewQuat(AZ(S.E), PITCH(S.E), ROLL(S.E)),
+      downView(spinAt(S.F)),
+      smooth(S.E, S.F, s),
+    );
   } else {
     pos = [0, heightAt(s), 0];
     if (s <= LEVEL_FROM) quat = downView(spinAt(s));
@@ -637,9 +588,10 @@ export function tesseractPose(s0: number, aspect: number): TesseractPose {
     shelf: smooth(5.4, 6.2, s) * (1 - smooth(7.6, S.F, s)),
     slit: SLIT_MID(s),
     slitEnds: SLIT_ENDS(s),
-    leaks: 1 - smooth(6.0, 6.8, s),
-    stars: 1 - smooth(8.3, 9.0, s),
-    boots: smooth(6.7, 7.3, s) * (1 - smooth(7.65, 8.0, s)),
+    cold: 1 - smooth(5.9, 6.6, s),
+    reveal: REVEAL(s),
+    warm: smooth(11.0, S.G, s),
+    boots: smooth(4.35, 5.3, s) * (1 - smooth(7.65, 8.0, s)),
     legs: legsAt(s),
     memories: s > 8.9,
   };
@@ -650,39 +602,52 @@ export function tesseractPose(s0: number, aspect: number): TesseractPose {
 export interface Legs {
   /** In view: 0 out under the frame, 1 in place (hips first in the move, feet first seen). */
   in: number;
+  /** Each leg on its own: the left boot comes in before the right one. */
+  inL: number;
+  inR: number;
   /** Knee bends, degrees: the left one leads, the right one 120 ms behind. */
   kneeL: number;
   kneeR: number;
   /** The feet turned out, degrees. */
   splayL: number;
   splayR: number;
-  /** One sideways sway of 3°, back 1°, settled by E, degrees. */
+  /** One sideways sway of 3°, back 1°, settled by D, degrees. */
   sway: number;
+  /** The cold light from the crack on the suit's side (1 at D), and the warm one from below (1 by E). */
+  crack: number;
+  row: number;
 }
 
 /**
- * The legs on the older clock (s; the plan's T is s + 3): in from under the frame from 9.7 to
- * 10.3, the knees bending as they come, the feet turning out, one sway that settles by E, then
- * out under the frame as the gaze turns (10.65 to 11). A pose of the clock, no loop, no fade.
+ * The legs on the older clock (s; the plan's T is s + 3), handoff of 16/12/2026: in the dark
+ * before D, the left boot comes in from under the frame, then the right one; the knees bend
+ * as they come, the right 120 ms behind, the feet turn out, one sway settles by D. Lit cold
+ * from the crack at D, warm from the lattice's first row by E; out under the frame as the gaze
+ * turns down to F (10.65 to 11 on the plan's clock). A pose of the clock, no loop, no fade.
  */
 export function legsAt(s: number): Legs {
-  const enter = smooth(6.7, 7.3, s);
+  const inL = smooth(4.35, 4.95, s);
+  const inR = smooth(4.62, 5.3, s);
   const leave = smooth(7.65, 8.0, s);
-  const late = smooth(6.82, 7.42, s);
+  const late = smooth(4.74, 5.42, s);
   return {
-    in: enter * (1 - leave),
-    kneeL: 18 + 10 * enter,
+    in: Math.max(inL, inR) * (1 - leave),
+    inL,
+    inR,
+    kneeL: 18 + 10 * inL,
     kneeR: 12 + 7 * late,
-    splayL: 7 * enter,
+    splayL: 7 * inL,
     splayR: 11 * late,
     sway: SWAY_LEGS(s),
+    crack: 1 - smooth(6.2, 7.0, s),
+    row: smooth(6.0, 7.0, s),
   };
 }
 
-/** The legs' one sway: 3° out, 1° back, nothing at E. */
+/** The legs' one sway: 3° out, 1° back, nothing by D. */
 const SWAY_LEGS = monotone([
-  [6.9, 0],
-  [7.15, 3],
-  [7.36, -1],
-  [S.E, 0],
+  [4.7, 0],
+  [4.98, 3],
+  [5.22, -1],
+  [S.D, 0],
 ]);

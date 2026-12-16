@@ -68,22 +68,21 @@ export function fallS(p: number, offset = 0): number {
 
 /**
  * V: how fast the world seems to rush past, 0 to 10 (10 the fastest pass of the near beams),
- * not how far the camera goes. On the plan's clock (T).
+ * not how far the camera goes. On the plan's clock (T). After the film cut Elias sent (handoff
+ * of 16/12/2026): the skim builds up to 8 by B2 and 9 past the last ray, eases to 6 at C, the
+ * last streaks are gone by 6.8 s, then a hold with almost no flow down to D; small again at
+ * E, as before from F on.
  */
 export const flowAt = monotone([
-  [T.A, 5],
-  [T.B, 7],
-  [1.6, 7.5],
-  [T.B1, 8],
-  [3.1, 9],
-  [T.B2, 9],
-  [4.55, 9],
-  [4.96, 8],
-  [5.04, 8],
-  [T.C, 9],
-  [6.98, 0],
-  [7.28, 0],
-  [T.D, 1],
+  [T.A, 3],
+  [T.B, 5],
+  [T.B1, 7],
+  [T.B2, 8],
+  [5.1, 9],
+  [T.C, 6],
+  [6.8, 0.8],
+  [7.4, 0.3],
+  [T.D, 0.5],
   [T.E, 3],
   [11, 4],
   [T.F, 6],
@@ -94,31 +93,49 @@ export const flowAt = monotone([
   [T.G, 0],
 ]);
 
-/** E: the linear gain before tone mapping, 1 in orbit; 0 is black. On the plan's clock (T). */
+/**
+ * E: the linear gain before tone mapping, 1 in orbit. On the plan's clock (T). It is the near
+ * light: the cabin, the last reflection, the suit and the boots. The far world (the hole, its
+ * gas, the lattice) has its own gain, `worldAt`, the same up to C.
+ */
 export const exposureAt = monotone([
-  [T.A, 1],
-  [T.B, 1.1],
-  [1.6, 1.14],
-  [T.B1, 1.08],
-  [3.1, 1.02],
-  [T.B2, 0.86],
-  [4.55, 0.6],
-  [4.96, 0],
-  [5.04, 0],
-  [5.4, 0.4],
-  [T.C, 1],
-  [6.32, 1],
+  [T.A, 0.82],
+  [T.B, 0.76],
+  [T.B1, 0.68],
+  [T.B2, 0.48],
+  [T.C, 0.32],
+  [7.1, 0.24],
+  [T.D, 0.26],
+  [T.E, 0.52],
+  [T.F, 0.72],
+  [12.02, 0.8],
+  [13.95, 0.9],
+  [14.14, 0.9],
+  [T.G, 0.9],
+]);
+
+/**
+ * The far world's gain: E up to C, then down to 0.08 for the hold, and nothing at all only
+ * while the renderers swap (7.0 to 7.3 s), back to 0.08 and up with the near light by D. The
+ * swap waits for this one, not for E: the near light never has to go out.
+ */
+export const worldAt = monotone([
+  [T.A, 0.82],
+  [T.B, 0.76],
+  [T.B1, 0.68],
+  [T.B2, 0.48],
+  [T.C, 0.32],
+  [6.8, 0.08],
   [6.98, 0],
-  [7.28, 0],
-  [8.4, 0.55],
-  [T.D, 0.55],
-  [T.E, 0.74],
-  [11, 0.79],
-  [T.F, 0.84],
-  [12.02, 0.88],
-  [13.95, 0.96],
-  [14.14, 0.93],
-  [14.4, 0.91],
+  [7.3, 0],
+  [7.45, 0.08],
+  [8.1, 0.12],
+  [T.D, 0.26],
+  [T.E, 0.52],
+  [T.F, 0.72],
+  [12.02, 0.8],
+  [13.95, 0.9],
+  [14.14, 0.9],
   [T.G, 0.9],
 ]);
 

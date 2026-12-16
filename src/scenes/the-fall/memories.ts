@@ -29,6 +29,8 @@ import {
 export interface Spill {
   position: Vector3;
   color: Color;
+  /** The memory's own light, if it has one (its color and power can change, never its count). */
+  light?: PointLight;
 }
 
 export interface Memories {
@@ -94,7 +96,7 @@ export function createMemories(
     g.add(l);
     parent.add(g);
     g.updateMatrixWorld(true);
-    spills.push({ position: l.getWorldPosition(new Vector3()), color: new Color(light) });
+    spills.push({ position: l.getWorldPosition(new Vector3()), color: new Color(light), light: l });
   };
 
   const [code, desert, structures, choice] = gaps;

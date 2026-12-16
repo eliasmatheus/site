@@ -21,6 +21,7 @@ import { createSettle } from '../settle';
 import type { SceneController } from '../registry';
 import { softwareGl } from '../software-gl';
 import { fallState, G_AT, stillView } from './beats';
+import { createCue, onStop } from '../passage/cue';
 import { createStills, stillSrc } from './stills';
 import type { Frame, World } from './world';
 import { adopt, park, worldModule } from '../passage/session';
@@ -39,6 +40,7 @@ const theFallScene: SceneController = ({ el, mode }) => {
   const retro = q<HTMLElement>('[data-retro]');
   const noWebgl = q<HTMLElement>('[data-no-webgl]');
   const views = q<HTMLElement>('[data-views]');
+  const cue = createCue(q<HTMLElement>('[data-cue]'));
   const still = mode === 'fade';
   const coarse = window.matchMedia('(pointer: coarse)').matches;
 
@@ -273,6 +275,8 @@ const theFallScene: SceneController = ({ el, mode }) => {
       p = progress;
       offset = Math.min(0, d);
       showView();
+      // The cue at rest on F and G.
+      cue.set(offset === 0 && onStop(p, [0, G_AT]));
       const s = fallState(p);
       // Out of the flash and down the lattice its lines would run through the header's letters:
       // it keeps the Horizon's bright view (header-view.ts) until the iris on the old computer

@@ -39,7 +39,7 @@ for (const { name, quality, ...shape } of SHAPES) {
   // The Horizon's raw shader and The fall's lattice at full detail, not at a test floor.
   await page.goto(`${BASE}/journey#the-fall`);
   await page.addStyleTag({
-    content: `[data-header], [data-beat], [data-eject], [data-intro], [data-hint], [data-glimpse] { visibility: hidden !important; }`,
+    content: `[data-header], [data-beat], [data-intro], [data-hint], [data-cue], [data-glimpse] { visibility: hidden !important; }`,
   });
   await page.keyboard.press('Shift');
   await page.waitForTimeout(2500);

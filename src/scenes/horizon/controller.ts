@@ -19,6 +19,7 @@ import {
   MOUTH_AT,
   GLOW_Q,
   HORIZON_STOPS,
+  PASSAGE_AT,
   TUNNEL_END,
   ORBIT_Q,
   CALM_END,
@@ -28,7 +29,7 @@ import {
 import {
   beatAt,
   horizonFrame,
-  passageLines,
+  passageLine,
   pointLeft,
   type HorizonFrame,
   TITLE_FADES,
@@ -37,18 +38,18 @@ import {
 import { softwareGl } from '../software-gl';
 import {
   cabinAt,
-  holeFraming,
+  dustAt,
   HOLE_UNTIL,
   isTall,
-  LAST_RAY,
+  reflectAt,
   shadowCover,
-  sprayAt,
   tesseractPose,
 } from '../passage/pose';
 import { drawCabin } from '../passage/cabin';
 import { createSpray } from '../passage/spray';
 import { chaseExposure, DARK, flowAt, planT, SWAP_DOWN, SWAP_UP } from '../passage/timing';
 import { adopt, park, worldModule } from '../passage/session';
+import { createCue, onStop } from '../passage/cue';
 import { T } from '../passage/stops';
 import { createStills } from '../the-fall/stills';
 import type { Frame, World } from '../the-fall/world';
@@ -531,6 +532,7 @@ function buildRenderer(
       gl.uniform1f(u.uWarp, f.warp);
       gl.uniform1f(u.uSteps, q.steps);
       gl.uniform2f(u.uShift, f.sx, f.sy);
+      gl.uniform2f(u.uLook, f.lookX, f.lookY);
       gl.uniform2f(u.uWormC, lay.worm.x, lay.worm.y);
       gl.uniform1f(u.uWormR, lay.worm.r);
       gl.uniform1f(u.uIn, f.inside);
@@ -562,6 +564,8 @@ function buildRenderer(
       gl.uniform1f(u.uFocus, f.focus);
       gl.uniform1f(u.uNear, f.near);
       gl.uniform1f(u.uOuter, f.outer);
+      gl.uniform1f(u.uVein, f.vein);
+      gl.uniform1f(u.uBent, f.bent);
       gl.uniform1f(u.uFlow, flow);
       gl.uniform1f(u.uLayers, painted && program === departure ? 1 : 0);
       gl.uniform1f(u.uTubeV, tubeV);
@@ -622,9 +626,8 @@ const horizonScene: SceneController = ({ el, mode }) => {
   const glCanvas = q<HTMLCanvasElement>('[data-gl]');
   const fxCanvas = q<HTMLCanvasElement>('[data-fx]');
   const shake = q<HTMLElement>('[data-shake]');
-  const hint = q<HTMLElement>('[data-hint]');
+  const cue = createCue(q<HTMLElement>('[data-hint]'));
   const beats = [...el.querySelectorAll<HTMLElement>('[data-beat]')];
-  const eject = q<HTMLElement>('[data-eject]');
   const passageViews = q<HTMLElement>('[data-passage-views]');
   /** The scene's size in CSS px, kept by the resize observer so frames never read layout. */
   const size = { w: el.clientWidth, h: el.clientHeight };
@@ -645,8 +648,10 @@ const horizonScene: SceneController = ({ el, mode }) => {
   const fx = fxCanvas.getContext('2d');
   const slot = createGlSlot(glCanvas);
   const flare = createFlare();
-  // The ejection's spray: the plan's phone limits, about three times that on a desktop.
-  const spray = createSpray(coarse ? 480 : 1400, coarse ? 64 : 160, reduce);
+  // The cold dust after the last ray: fewer motes on a phone.
+  const spray = createSpray(coarse ? 140 : 320, coarse ? 10 : 18, reduce);
+  /** Real seconds for the dust's little drift at a stop (none with reduced motion). */
+  let drift = 0;
 
   let p = 0;
   /** How far the flight out past the last stop has gone (0 to 1): the seam. */
@@ -665,8 +670,13 @@ const horizonScene: SceneController = ({ el, mode }) => {
   let renderer: Renderer | null = null;
   /** The renderer could not be built (no WebGL): the loop still runs the 2D effects. */
   let failed = false;
-  /** The passage's exposure as shown: it follows the curve, at most so fast in real time. */
+  /**
+   * The passage's light as shown: each follows its curve, at most so fast in real time. The far
+   * world's (the hole and its gas, the lattice) and the near one's (the cabin, the dust and the
+   * reflections, the suit): they part between C and D, where only the far one goes out.
+   */
   let shownGain = 1;
+  let shownLight = 1;
 
   // ---------- the tesseract's renderer, from the dark before D on ----------
   /** Drawing with the tesseract (from the dark between C and D to the seam). */
@@ -814,23 +824,16 @@ const horizonScene: SceneController = ({ el, mode }) => {
   let lastHoleGain = 0;
 
   /**
-   * The passage's lines, by the picture actually on screen: "Eject" never over the sphere
-   * (a rewind waiting for the dark to swap back), and held with C's picture while D builds.
-   * Called by the loop too, so a swap after the scroll has stopped still updates them.
+   * The passage's one line, the point of no return on A, by the picture actually on screen:
+   * held with C's picture while D builds. Called by the loop too.
    */
   function passageCopy(sec: number): void {
     const shownAt = tess ? (holding ? planT(holding.s) : -2) : sec;
-    const [noReturn, pastLine, ejectAlpha] =
-      shownAt === -2 ? ([0, 0, 0] as const) : passageLines(shownAt);
-    if (sec >= 0 || shownAt >= 0) {
-      beats[2]?.style.setProperty('--line-alpha', noReturn.toFixed(3));
-      beats[3]?.toggleAttribute('data-on', pastLine > 0.001);
-      beats[3]?.style.setProperty('--line-alpha', pastLine.toFixed(3));
-    }
-    if (eject) {
-      eject.style.opacity = ejectAlpha.toFixed(3);
-      eject.toggleAttribute('data-on', ejectAlpha > 0.001);
-    }
+    if (sec >= 0 || shownAt >= 0)
+      beats[2]?.style.setProperty(
+        '--line-alpha',
+        (shownAt === -2 ? 0 : passageLine(shownAt)).toFixed(3),
+      );
   }
 
   /** The ray marcher or the tesseract, by the passage's second, swapped only in the dark. */
@@ -867,6 +870,8 @@ const horizonScene: SceneController = ({ el, mode }) => {
       f.s < 0 && lastS < 0
         ? f.gain
         : chaseExposure(shownGain, pending ? 0 : f.gain, dt, jump, f.s < lastS);
+    shownLight =
+      f.s < 0 && lastS < 0 ? f.light : chaseExposure(shownLight, f.light, dt, jump, f.s < lastS);
     lastS = f.s;
     // Moving fast through the wormhole, the sparks rush faster; in the calm they slow away to
     // nothing, and the still sky does not move at all.
@@ -904,7 +909,10 @@ const horizonScene: SceneController = ({ el, mode }) => {
     const before = f.s < 0;
     if (pending && (jump || before || shownGain < DARK)) {
       swap(want);
-      if (jump || before) shownGain = f.gain;
+      if (jump || before) {
+        shownGain = f.gain;
+        shownLight = f.light;
+      }
     }
     if (world && tess) {
       // D, E and the seam: the tesseract's renderer, the same pose The fall draws there. A
@@ -918,6 +926,7 @@ const horizonScene: SceneController = ({ el, mode }) => {
         now,
         pose: tesseractPose(f.s, aspect),
         gain: shownGain,
+        near: shownLight,
         flow: flowAt(f.t) / 10,
         lens: 0,
       };
@@ -1033,25 +1042,32 @@ const horizonScene: SceneController = ({ el, mode }) => {
     }
     fx.setTransform(dpr, 0, 0, dpr, 0, 0);
     fx.clearRect(0, 0, w, h);
-    // The passage, A to the dark: the spray of the ejection and the cabin round the view. A
-    // swap down holds them at the second they left until D has drawn.
+    // The passage: the cabin round the view (the ray marcher's: a swap down holds it at the
+    // second it left until D has drawn), and over either renderer the cold dust and the
+    // reflections, the one light layer both share, so the swap is never an empty screen.
     if (f.s >= 0) {
       if (passageStills()) return;
       const tall = isTall(w / Math.max(1, h));
       const hs = !tess ? f.s : holding ? holding.s : -1;
-      const hg = !tess ? shownGain : holding ? holding.gain : 0;
-      if (hs >= 0) {
-        if (!tess) {
-          lastHoleS = f.s;
-          lastHoleGain = shownGain;
-        }
-        const fov =
-          2 * Math.atan(holeFraming(Math.min(planT(hs), LAST_RAY), w / Math.max(1, h)).fov / 2);
-        const ht = planT(hs);
-        spray.draw(fx, w, h, sprayAt(hs), hg, tess ? 0 : flowAt(ht) / 10, fov, tess ? 0 : dt);
-        // The window's reflection dims as the shadow takes the light out of the view.
-        drawCabin(fx, w, h, cabinAt(hs, hg, shadowCover(ht)), tall);
+      const hl = !tess ? shownLight : holding ? holding.gain : 0;
+      if (!tess) {
+        lastHoleS = f.s;
+        lastHoleGain = shownLight;
       }
+      const lt = holding ? planT(holding.s) : f.t;
+      if (!reduce) drift += dt;
+      spray.draw(
+        fx,
+        w,
+        h,
+        lt,
+        dustAt(lt),
+        reflectAt(lt),
+        holding ? holding.gain : shownLight,
+        drift,
+      );
+      // The window's reflection dims as the shadow takes the light out of the view.
+      if (hs >= 0) drawCabin(fx, w, h, cabinAt(hs, hl, shadowCover(planT(hs))), tall);
       return;
     }
     if (!renderer) return;
@@ -1303,7 +1319,8 @@ const horizonScene: SceneController = ({ el, mode }) => {
         // a stop, onRest: building it takes a fifth of a second).
         if (!passageStills()) void worldModule();
       } else if (el.hasAttribute('data-passage-still')) showPassageView();
-      if (hint) hint.style.opacity = p < 0.02 ? '1' : '0';
+      // The cue: at the opening, and at rest on each of the passage's stops (A to E).
+      cue.set(p < 0.02 || (offset === 0 && onStop(p, PASSAGE_AT)));
       // Which still stands behind the text without the shader: the ringed planet, the star,
       // the black hole, the disk from above.
       el.dataset['still'] =

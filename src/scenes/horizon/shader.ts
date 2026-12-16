@@ -20,6 +20,10 @@ const float SKY_GAIN = ${((1 / SKY_ENCODE) * 1.6).toFixed(3)};
 uniform vec2 uRes; uniform float uTime; uniform float uClock;
 uniform float uDist, uTilt, uYaw, uRoll, uFov, uWarp, uSteps;
 uniform vec2 uShift;
+// The view turned off the hole (radians, right and up), the passage's own orientation: the
+// camera no longer has to face the hole's center, so the shadow can sit off to one side and
+// grow out of the frame by its own edge (review of #137, the skim).
+uniform vec2 uLook;
 uniform float uStar, uFocus;
 // The exposure before the tone mapping (frame.ts, gain).
 uniform float uGain;
@@ -57,7 +61,12 @@ vec2 holeUv(vec2 uv0){
 }
 vec3 holeRay(vec3 cam, vec2 uv){
   vec3 fw = normalize(-cam), rt = normalize(cross(vec3(0,1,0), fw)), up = cross(fw, rt);
-  return normalize(fw + uFov * (uv.x * rt + uv.y * up));
+  // Turned off the hole: first round its up (to the right), then round the new right (up).
+  float cy = cos(uLook.x), sy = sin(uLook.x);
+  vec3 fw1 = fw * cy + rt * sy, rt1 = rt * cy - fw * sy;
+  float cp = cos(uLook.y), sp = sin(uLook.y);
+  vec3 fw2 = fw1 * cp + up * sp, up2 = up * cp - fw1 * sp;
+  return normalize(fw2 + uFov * (uv.x * rt1 + uv.y * up2));
 }
 
 // What is left of the far-off point (frame.ts, pointLeft): none once the shadow's radius on
@@ -155,6 +164,12 @@ uniform float uNear, uFlow;
 // The disk's outer edge (radii): 14 in orbit, closing in as the camera falls into the hole,
 // so the sky shows dark at the sides and its stars can be followed out (review of #137).
 uniform float uOuter;
+// Skimming the gas in the passage (0 to 1): a local gain that takes the cream down off its
+// tops and keeps the dark channels between the veins open, so the surface reads in depth.
+uniform float uVein;
+// How much of the light bent round the hole shows (1 in orbit): skimming it, the bent image of
+// the disk is a thin hot arc on the shadow's edge, not a wall of light (shader, hole()).
+uniform float uBent;
 
 // fbm that drops the octaves finer than a pixel: fw is a pixel's width in p's units. Without it
 // the disk's streaks alias into a moire where the disk is seen edge on.
@@ -231,15 +246,22 @@ vec3 disk(vec3 hit, float rr, vec3 rayDir, vec3 cam, float fp, float fa, out flo
     }
     // Lit from the hot inner disk: the tops bright cream, the gaps between them gold and brown.
     vec3 cream = vec3(1.0, 0.94, 0.82), gold = vec3(0.92, 0.7, 0.44), deep = vec3(0.36, 0.25, 0.16);
-    vec3 cc = mix(deep, mix(gold, cream, smoothstep(0.5, 0.8, cloud)), smoothstep(0.28, 0.62, cloud));
+    deep *= 1.0 - 0.8 * uVein;
+    gold = mix(gold, vec3(0.62, 0.45, 0.3), uVein);
+    float lo = mix(0.28, 0.42, uVein), hi = mix(0.62, 0.72, uVein);
+    vec3 cc = mix(deep, mix(gold, cream, smoothstep(0.5, 0.8, cloud)), smoothstep(lo, hi, cloud));
     cc *= (0.35 + 1.6 * emit) * mix(1.0, boost, 0.35) * 1.15;
+    // The local gain: the bright tops come down the most, the channels stay dark.
+    cc *= 1.0 - uVein * 0.55 * smoothstep(0.4, 0.8, cloud);
     // Only near the camera: far off the clouds are finer than a pixel and the streaks hold.
     // uNear past 1 widens the patch (falling in, review of #137): its edge stays out of view
     // instead of drawing a circle across the streaks.
     float nr = max(1.0, uNear);
     float w = min(1.0, uNear) * smoothstep(8.0 * nr, 2.0 * nr, length(hit.xz - cam.xz));
     col = mix(col, cc, w);
-    alpha = mix(alpha, edge * fade * smoothstep(0.22, 0.5, cloud), w);
+    // Skimming it, the whole surface a step down: the veins read, not a white sheet.
+    col *= 1.0 - 0.45 * uVein;
+    alpha = mix(alpha, edge * fade * smoothstep(mix(0.22, 0.36, uVein), 0.5, cloud), w);
   }
   return col * alpha;
 }
@@ -280,6 +302,9 @@ vec3 hole(vec2 uv0){
   // (the turn is near 1.8 to 1.9 there), so nothing outside it changes; rays that fall
   // without turning get none, and the shadow's center stays black.
   float lens = falls ? 0.0 : 1.0;
+  // uBent dims only the light that really went round the hole: a ray passing far from it (a
+  // large impact parameter) is a straight view of the gas, and stays whole.
+  float bentB = mix(uBent, 1.0, smoothstep(3.2, 6.5, sqrt(h2)));
   vec3 prev = p;
   // A pixel's angle, and the path travelled: a pixel's width at the disk is about their product.
   float pix = uFov / uRes.y;
@@ -316,7 +341,10 @@ vec3 hole(vec2 uv0){
         // Seen edge on, a pixel spans much more of the radius.
         float fp = fa / max(abs(vn.y), 0.04);
         float al; vec3 dc = disk(hit, rr, v, cam, fp, fa, al);
-        float w = (passed ? lens : 1.0) * (1.0 - a);
+        // Before or after its nearest point, by the hit itself, not by the step: deciding by the
+        // step drew a staircase along the gas's far edge.
+        float after = smoothstep(-0.1, 0.1, dot(normalize(hit), vn));
+        float w = mix(1.0, lens * bentB, after) * (1.0 - a);
         col += dc * w; a += al * w;
       }
     }
@@ -325,6 +353,22 @@ vec3 hole(vec2 uv0){
     p = pn;
     if (a > 0.98) break;
   }
+  // Out of steps before it reached the disk: far from the hole the ray is all but straight, so
+  // meet the plane along it. Skimming the gas, rays near its horizon need the most steps; cut
+  // off by whole steps, the horizon showed as a staircase against the sky.
+  if (!captured && !falls && a < 0.98 && p.y * v.y < 0.0) {
+    vec3 vn = normalize(v);
+    float k = -p.y / vn.y;
+    vec3 hit = p + vn * k;
+    float rr = length(hit.xz);
+    if (rr > 1.6 && rr < 15.0) {
+      float fa = (travelled + k) * pix;
+      float fp = fa / max(abs(vn.y), 0.04);
+      float al; vec3 dc = disk(hit, rr, v, cam, fp, fa, al);
+      float w = (passed ? lens * bentB : 1.0) * (1.0 - a);
+      col += dc * w; a += al * w;
+    }
+  }
   if (!passed) front = a;
   captured = captured || falls;
   vec3 bg = captured ? vec3(0.0) : skyDir(normalize(v));
@@ -332,7 +376,7 @@ vec3 hole(vec2 uv0){
   // Haze: warm-white glow with a cold blue edge, hugging the inner disk. It goes with the
   // lensed image: none where the ray falls, so the shadow's center stays black, and it fades
   // where that image does instead of stopping at the shadow's edge.
-  col += (vec3(1.0, 0.86, 0.68) * 0.05 + vec3(0.25, 0.35, 0.5) * 0.02) * haze * (1.0 - 0.6 * a) * lens;
+  col += (vec3(1.0, 0.86, 0.68) * 0.05 + vec3(0.25, 0.35, 0.5) * 0.02) * haze * (1.0 - 0.6 * a) * lens * (passed ? bentB : 1.0);
   // Photon ring: rays whose impact parameter sits just outside the critical one (3*sqrt(3)/2)
   // circle the hole before escaping and draw a thin, hot line on the shadow's edge.
   float b = sqrt(h2);
@@ -904,6 +948,7 @@ export const UNIFORMS = [
   'uWarp',
   'uSteps',
   'uShift',
+  'uLook',
   'uWormC',
   'uWormR',
   'uIn',
@@ -931,6 +976,8 @@ export const UNIFORMS = [
   'uNear',
   'uFlow',
   'uOuter',
+  'uVein',
+  'uBent',
   'uLayers',
   'uTubeV',
   'uTube',

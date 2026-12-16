@@ -4,8 +4,8 @@
  * there, the passage's first stops (src/scenes/passage): past the line, the dive and the dark.
  * Pure functions, no DOM. Only the scene loads this module.
  */
-import { flowAt, exposureAt, horizonT, legacy } from '../passage/timing';
-import { holeFraming, isTall, LAST_RAY } from '../passage/pose';
+import { flowAt, exposureAt, horizonT, legacy, worldAt } from '../passage/timing';
+import { holeFraming, isTall } from '../passage/pose';
 import { T } from '../passage/stops';
 import {
   ARRIVE_END,
@@ -57,9 +57,21 @@ export interface Framing {
   sx: number;
   sy: number;
   fov: number;
+  /** The view turned off the hole, right and up (radians): 0 faces it (passage, pose.ts). */
+  lookX: number;
+  lookY: number;
 }
 
 export interface HorizonFrame extends Framing {
+  /** The skim's local gain on the gas (shader.ts, uVein), 0 to 1. */
+  vein: number;
+  /** How much of the light bent round the hole shows (shader.ts, uBent): 1 in orbit. */
+  bent: number;
+  /**
+   * The near light's gain (E, timing.ts): the cabin, the last reflection, the suit. `gain` is
+   * the far world's; they part only between C and D.
+   */
+  light: number;
   /**
    * 1 while the departure's program draws, 0 once the black hole's takes over: in the still
    * sky, which both draw the same, just before the star's stop.
@@ -134,18 +146,26 @@ export interface HorizonFrame extends Framing {
 
 // The Off-axis view; then down over the disk, skimming it ever faster along the orbit (yaw is
 // the camera's place round the hole); then a dive to the center.
-const OFF: Framing = { dist: 15, tilt: 0.055, yaw: 0.5, roll: -0.48, sx: 0.3, sy: 0.12, fov: 0.95 };
-const ORBIT: Framing = {
-  dist: 7.2,
-  tilt: 0.16,
-  yaw: 1.1,
-  roll: -0.14,
-  sx: -0.04,
-  sy: 0.2,
-  fov: 1.3,
+const OFF: Framing = {
+  dist: 15,
+  tilt: 0.055,
+  yaw: 0.5,
+  roll: -0.48,
+  sx: 0.3,
+  sy: 0.12,
+  fov: 0.95,
+  lookX: 0,
+  lookY: 0,
 };
-/** The orbit's lens, the passage's reference: 62° wide, 78° upright (pose.ts, A). */
-const orbitFov = (aspect: number): number => holeFraming(0, aspect).fov;
+/** The Off-axis view as the screen frames it: farther upright, the hole less off center. */
+const offOn = (aspect: number): Framing => ({
+  ...OFF,
+  dist: OFF.dist * (isTall(aspect) ? 1.2 : 1),
+  sx: OFF.sx * Math.min(1, aspect / 1.2),
+  sy: OFF.sy * (isTall(aspect) ? 0.6 : 1),
+});
+/** The lens the descent closed in with (#135), before it eases into A's. */
+const DESCENT_FOV = 1.3;
 /** Where the clouds' rush would have reached full speed on the old skim (#135's curve). */
 const DIVE_RUSH = 0.6;
 /**
@@ -208,18 +228,21 @@ export function horizonFrame(p: number, aspect: number, offset = 0): HorizonFram
   const s = t < 0 ? -1 : legacy(t);
   // Linear: the way down is three gestures, and the engine's glide eases each one.
   const orbit = clamp((q - ARRIVE_END) / (ORBIT_Q - ARRIVE_END), 0, 1);
-  const pass = t >= 0 ? holeFraming(Math.min(t, LAST_RAY), aspect) : null;
-  // Past B the fall's framing is already the screen's: no adjustment on top.
-  const screen = t > T.B;
+  // The passage frames the hole for the screen (pose.ts). Down to A the camera comes from the
+  // Off-axis view over three gestures, its distance on a log scale: it gets low over the gas
+  // and turns its view off the hole on the way, so A is already the skim.
+  const A = holeFraming(Math.max(t, 0), aspect);
+  const off = offOn(aspect);
   const at = (key: keyof Framing): number => {
-    if (pass) return pass[key];
+    if (t >= 0) return A[key];
+    if (key === 'dist') return Math.exp(mix(Math.log(off.dist), Math.log(A.dist), orbit));
     // The lens as before (#135) down to the orbit, eased into A's responsive lens (62° wide,
     // 78° upright) over the last step down.
     if (key === 'fov') {
       const toA = smooth(atQ(DESCENT_Q[1] ?? ORBIT_Q), atQ(ORBIT_Q), p);
-      return mix(mix(OFF.fov, ORBIT.fov, orbit), orbitFov(aspect), toA);
+      return mix(mix(OFF.fov, DESCENT_FOV, orbit), A.fov, toA);
     }
-    return mix(OFF[key], ORBIT[key], orbit);
+    return mix(off[key], A[key], orbit);
   };
   // The star is so far that it is a point; as it closes in the lens shows round it, then the
   // disk and the shadow resolve, at the Off-axis view.
@@ -229,8 +252,8 @@ export function horizonFrame(p: number, aspect: number, offset = 0): HorizonFram
     q < ARRIVE_END
       ? smooth(Math.log(POINT_UNTIL), Math.log(RESOLVED_AT), Math.log(far || OFF.dist))
       : 1;
-  // On narrow screens the hole moves less off-center and the camera stays a bit farther.
-  const narrow = Math.min(1, aspect / 1.2);
+  // The descent's way into the skim, 0 at the first step down, 1 at A.
+  const skim = smooth(atQ(DESCENT_Q[0] ?? ORBIT_Q), atQ(ORBIT_Q), p);
   // The flow V (0 to 10) rushes the disk's clouds past: 5 at the orbit, as before it.
   // Down to the orbit the clouds speed up as before (#135); over the last step down they
   // reach the passage's flow at A, so the stop and the pilot after it start from the same.
@@ -238,14 +261,15 @@ export function horizonFrame(p: number, aspect: number, offset = 0): HorizonFram
   const flow =
     t >= 0 ? flowAt(t) / 7.5 : mix(smooth(ARRIVE_END, DIVE_RUSH, q), flowAt(0) / 7.5, toA);
   return {
-    dist: (far || at('dist')) * (isTall(aspect) && !screen ? 1.2 : 1),
+    dist: far ? far * (isTall(aspect) ? 1.2 : 1) : at('dist'),
     tilt: at('tilt'),
     yaw: at('yaw'),
     roll: at('roll'),
-    sx: at('sx') * (screen ? 1 : narrow),
-    // Upright, the hole sits lower so the orbit's view of it is not cut off at the top.
-    sy: at('sy') * (aspect < 0.8 && !screen ? 0.6 : 1),
+    sx: at('sx'),
+    sy: at('sy'),
     fov: at('fov'),
+    lookX: at('lookX'),
+    lookY: at('lookY'),
     warp: p < SKY_SWAP ? 1 : 0,
     // It shows as the tunnel opens onto the still sky (keyframe 10), full by the calm's end,
     // where the visitor gets the scroll back.
@@ -256,11 +280,24 @@ export function horizonFrame(p: number, aspect: number, offset = 0): HorizonFram
     // otherwise show as a circle cutting the streaks (review of #137).
     near:
       smooth(ARRIVE_END + 0.02, ORBIT_Q - 0.02, q) * (t > T.B ? 1 + 5 * smooth(T.B, T.B1, t) : 1),
-    outer: t > T.B ? 14 - 7.5 * smooth(T.B, T.B1, t) - 1.5 * smooth(T.B1, T.B2, t) : 14,
+    // On the way down to the skim the gas loses its cream tops and its dark channels open, the
+    // light bent round the hole thins to a hot arc on the shadow's edge and the disk's outer
+    // edge comes in, so its horizon shows against the sky (handoff of 16/12/2026).
+    vein: skim,
+    bent: 1 - 0.8 * skim - (t > 0 ? 0.08 * smooth(T.B, T.B2, t) : 0),
+    outer:
+      14 -
+      7.5 * skim -
+      (t > 0
+        ? 0.5 * smooth(T.A, T.B, t) + 0.5 * smooth(T.B, T.B1, t) + 0.5 * smooth(T.B1, T.B2, t)
+        : 0),
     rush: flow,
     // Lit from the first paint (a rim against the Sun), the exposure opening with the first move.
     dawn: 0.68 + 0.32 * smooth(0, DAWN_END, p),
-    gain: t >= 0 ? exposureAt(t) : gainAt(p),
+    // The far world's gain, and from A on the near light's (E) on its own: down to A the
+    // plunge's gain eases into the skim's.
+    gain: t >= 0 ? worldAt(t) : gainAt(p) * mix(1, worldAt(0), skim),
+    light: t >= 0 ? exposureAt(t) : gainAt(p) * mix(1, exposureAt(0), skim),
     // No fade in: the planet comes into view because we fly towards it.
     planet: 1 - smooth(PLANET_END - 0.01, PLANET_END + 0.01, p),
     // The film's frame holds for a moment once it is up, then the slow pan.
@@ -312,17 +349,12 @@ export const BEAT_RANGES: readonly (readonly [number, number])[] = [
 ];
 
 /**
- * The passage's lines on the plan's clock (T, stops.ts): the point of no return on A, gone by
- * 0.25 s; past the line on B, in on the way there and gone by 1.18 s; "Eject" on the window's
- * arc, 5.65 s to 6.32 s. Each is an opacity, tied to the clock, not a toggle.
+ * The passage's one line on the plan's clock (T, stops.ts): the point of no return on A, gone
+ * by 0.25 s, an opacity tied to the clock. Past it no line until the title at G (handoff of
+ * 16/12/2026: no repeat at B, no command to eject where there is nothing to do).
  */
-export function passageLines(t: number): [noReturn: number, pastLine: number, eject: number] {
-  if (t < 0) return [1, 0, 0];
-  return [
-    1 - smooth(0.05, 0.25, t),
-    smooth(0.45, 0.8, t) * (1 - smooth(1.0, 1.18, t)),
-    smooth(5.62, 5.72, t) * (1 - smooth(6.22, 6.32, t)),
-  ];
+export function passageLine(t: number): number {
+  return t < 0 ? 1 : 1 - smooth(0.05, 0.25, t);
 }
 
 export function beatAt(p: number): number {
