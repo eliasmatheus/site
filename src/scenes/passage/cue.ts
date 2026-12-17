@@ -41,7 +41,8 @@ export function createCue(el: HTMLElement | null): Cue {
 
 /**
  * A cue made by the scene's controller, not in the page's markup: the journey's markup also
- * rides the landing, which must not get a byte of the passage. Styled like the Horizon's hint.
+ * rides the landing, which must not get a byte of the passage. Styled like the Horizon's hint,
+ * over a dark shade of its own (the lattice behind it is bright).
  */
 export function cueElement(parent: HTMLElement, text: string): HTMLElement {
   const p = document.createElement('p');
@@ -51,8 +52,10 @@ export function cueElement(parent: HTMLElement, text: string): HTMLElement {
   p.style.cssText =
     'position:absolute;bottom:calc(env(safe-area-inset-bottom,0px) + 20px);left:50%;margin:0;' +
     'font-family:var(--font-mono);font-size:11px;letter-spacing:2px;text-transform:uppercase;' +
-    'color:#9b968c;opacity:0;transform:translateX(-50%);transition:opacity .5s ease;' +
-    'pointer-events:none;z-index:2';
+    'color:#b4afa4;opacity:0;transform:translateX(-50%);transition:opacity .5s ease;' +
+    // A local shade under the letters: over the lit beams of F and G they stay whole.
+    'padding:3px 10px;border-radius:12px;background:rgb(7 6 10/.62);' +
+    'box-shadow:0 0 14px 8px rgb(7 6 10/.62);pointer-events:none;z-index:2';
   parent.append(p);
   return p;
 }
