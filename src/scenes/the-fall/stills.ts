@@ -26,8 +26,12 @@ export const fadeMs = (): number =>
   window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : FADE_MS;
 
 export interface Stills {
-  /** Show the view of stop i in this cut, once it is ready. */
-  show(i: number | string, shape: Shape): void;
+  /**
+   * Show the view of stop i in this cut, once it is ready. `standIn`: with nothing of ours on
+   * yet, the last picture any scene showed may stand in meanwhile (only next to the seam, where
+   * that picture is this view's neighbour).
+   */
+  show(i: number | string, shape: Shape, standIn?: boolean): void;
   /** A picture is on (decoded and shown, ours or a stand-in). */
   has(): boolean;
 }
@@ -122,7 +126,7 @@ export function createStills(
 
   return {
     has: () => shown !== null,
-    show(i, shape) {
+    show(i, shape, standIn = true) {
       const key = `${i}-${shape}`;
       if (key === wanted) return;
       const decoded = load(key, src(i, shape));
@@ -130,7 +134,7 @@ export function createStills(
       if (!decoded) return;
       wanted = key;
       // Nothing of ours on yet: a copy of the last picture any scene showed stands in.
-      if (!shown && lastShown && lastShown.parentElement !== host) {
+      if (standIn && !shown && lastShown && lastShown.parentElement !== host) {
         const copy = lastShown.cloneNode() as HTMLImageElement;
         copy.setAttribute('data-on', '');
         host.append(copy);

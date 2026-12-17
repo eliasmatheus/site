@@ -765,7 +765,13 @@ const horizonScene: SceneController = ({ el, mode }) => {
     at.forEach((t, i) => {
       if (Math.abs(t - s) < Math.abs((at[best] ?? 0) - s)) best = i;
     });
-    pictures.show(LETTERS[best] ?? 'a', isTall(size.w / Math.max(1, size.h)) ? 'tall' : 'wide');
+    // The fall's last picture may stand in only at D and E, next to the seam: anywhere else
+    // it is another place, and the picture under the layer stays until ours is decoded.
+    pictures.show(
+      LETTERS[best] ?? 'a',
+      isTall(size.w / Math.max(1, size.h)) ? 'tall' : 'wide',
+      best >= LETTERS.indexOf('d'),
+    );
     // Back in the passage with a picture already on: the layer comes up over it again.
     if (pictures.has()) coverWithStills(true);
   }
