@@ -135,14 +135,15 @@ describe('act II: a star that turns out to be a black hole', () => {
     expect(star.sy).toBeCloseTo(sharp.sy);
   });
 
-  it('frames the orbit lower and farther on a phone, so the hole is not cut off at the top', () => {
+  it('skims from the same place on a phone, turned further off the hole through a taller lens', () => {
+    // Since the film cut (handoff of 16/12/2026) the hole sits up left, half out of the frame,
+    // on purpose: a phone keeps the camera's place and turns its view further, so the arc still
+    // meets the gas inside the narrow screen.
     const desk = horizonFrame(ORBIT, 1.6);
     const phone = horizonFrame(ORBIT, 390 / 844);
-    expect(phone.sy).toBeLessThan(desk.sy);
-    expect(phone.dist).toBeGreaterThan(desk.dist);
-    // The hole's center stays in the upper part of the screen, inside it.
-    expect(phone.sy).toBeGreaterThan(0);
-    expect(phone.sy).toBeLessThan(0.25);
+    expect(phone.dist).toBeCloseTo(desk.dist);
+    expect(phone.lookX).toBeGreaterThan(desk.lookX);
+    expect(phone.fov).toBeGreaterThan(desk.fov);
   });
 
   it('only closes in, from the star to the Off-axis view', () => {
@@ -170,9 +171,11 @@ describe('beatAt', () => {
     expect(beatAt(CALM_END)).toBe(-1);
     expect(beatAt(atQ(0.3))).toBe(-1);
     expect(beatAt(atQ(0.36))).toBe(1);
+    // The point of no return from there to A, where the passage's clock takes its opacity
+    // (passageLine); no line after it until G (handoff of 16/12/2026).
     expect(beatAt(atQ(0.6))).toBe(2);
-    expect(beatAt(atQ(0.8))).toBe(-1);
-    expect(beatAt(atQ(0.95))).toBe(3);
+    expect(beatAt(atQ(0.8))).toBe(2);
+    expect(beatAt(atQ(0.95))).toBe(2);
   });
 
   it('keeps the first line on the first stop only: it is gone by the next one', () => {
@@ -191,11 +194,12 @@ describe('beatAt', () => {
 describe('stops', () => {
   it('takes the way down from "Meet Elias." to the disk in three even gestures', () => {
     const down = [ARRIVE_END, ...DESCENT_Q.map(atQ), ORBIT].map((p) => horizonFrame(p, 1.6));
-    const steps = down.slice(1).map((f, i) => (down[i]?.dist ?? 0) - f.dist);
-    // Every gesture closes in by the same distance, a third of the way each.
+    const steps = down.slice(1).map((f, i) => Math.log(down[i]?.dist ?? 1) - Math.log(f.dist));
+    // Every gesture closes in by the same factor (the distance runs on a log scale down to A),
+    // a third of the way each.
     for (const s of steps) expect(s).toBeCloseTo(steps[0] ?? 0, 5);
     expect(steps.reduce((a, b) => a + b, 0)).toBeCloseTo(
-      (down[0]?.dist ?? 0) - (down[3]?.dist ?? 0),
+      Math.log(down[0]?.dist ?? 1) - Math.log(down[3]?.dist ?? 1),
     );
     expect(HORIZON_STOPS).toEqual(expect.arrayContaining(DESCENT_Q.map(atQ)));
   });
