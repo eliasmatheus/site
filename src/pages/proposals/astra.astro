@@ -84,11 +84,11 @@ const scenes = [
     ))}
     <script>
       import { light } from '../../proposals/astra/light';
-      const canvas = document.querySelector('canvas')!;
+      const canvas = document.querySelector('canvas') as HTMLCanvasElement;
       const draw = light(canvas);
       const articles = [...document.querySelectorAll('article')];
       const dots = [...document.querySelectorAll('nav button')];
-      const next = document.querySelector('#next')!;
+      const next = document.querySelector('#next') as HTMLButtonElement;
       const reduced = matchMedia('(prefers-reduced-motion: reduce)');
       let current = -1,
         x = 0,
@@ -129,10 +129,10 @@ const scenes = [
           current = i;
           articles.forEach((el, j) => {
             el.setAttribute('aria-hidden', String(j !== i));
-            dots[j]!.setAttribute('aria-current', String(i === j));
+            dots[j]?.setAttribute('aria-current', String(i === j));
           });
-          document.querySelector('output')!.value = '0' + (i + 1) + ' / 04';
-          next.textContent = ['Scroll to begin ↓', 'Next ↓', 'Next ↓', 'Begin again ↑'][i]!;
+          (document.querySelector('output') as HTMLOutputElement).value = '0' + (i + 1) + ' / 04';
+          next.textContent = ['Scroll to begin ↓', 'Next ↓', 'Next ↓', 'Begin again ↑'][i] ?? '';
         }
         x += (tx - x) * 0.09;
         y += (ty - y) * 0.09;

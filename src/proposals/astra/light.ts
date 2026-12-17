@@ -20,7 +20,7 @@ void main() {
  point.y-=.27;
  point.xz=turn(-.65-.65*a)*point.xz;
  point.yz=turn(.30+.13*a)*point.yz;
- point.xyz*=.88-.25*a;
+ point.xyz*=.73-.21*a;
  point=mix(mix(point,type,b),feather,c);
  float fly=4.*(b*(1.-b)+c*(1.-c));
  point.xz=turn(fly*3.8+view.y+view.w*.12)*point.xz;
@@ -32,7 +32,7 @@ void main() {
  point.x+=drop*sin(s*36.)*2.;
  float depth=7./(7.-point.z);
  gl_Position=vec4(point.xy*scale*depth,-point.z*.13,1.);
- gl_PointSize=view.w*0.+clamp(scale.y*4.,1.,2.)*(1.12+s*1.34+c*1.1)*depth;
+ gl_PointSize=clamp(scale.y*4.,1.,2.)*(1.12+s*1.34+c*1.1)*depth;
  vec3 color=mix(vec3(.68,.87,1.),vec3(1.,.53,.25),max(c,step(.979,w)));
  tint=color*point.w*(.8+.17*point.z)*(1.-fly*.51);
 }`;
@@ -48,16 +48,18 @@ export function light(canvas: HTMLCanvasElement) {
   const gl = canvas.getContext('webgl2', { alpha: true, antialias: false });
   if (!gl) return;
   const count = innerWidth < 700 ? 88000 : 185000;
-  const program = gl.createProgram()!;
+  const program = gl.createProgram();
+  if (!program) return;
   for (const [kind, source] of [
     [gl.VERTEX_SHADER, vertex],
     [gl.FRAGMENT_SHADER, fragment],
   ] as const) {
-    const shader = gl.createShader(kind)!;
+    const shader = gl.createShader(kind);
+    if (!shader) return;
     gl.shaderSource(shader, source);
     gl.compileShader(shader);
     if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS))
-      throw Error(gl.getShaderInfoLog(shader)!);
+      throw Error(gl.getShaderInfoLog(shader) ?? 'Shader compilation failed');
     gl.attachShader(program, shader);
   }
   gl.linkProgram(program);
@@ -73,14 +75,14 @@ export function light(canvas: HTMLCanvasElement) {
   gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   const view = gl.getUniformLocation(program, 'view'),
     scale = gl.getUniformLocation(program, 'scale');
-  function size() {
+  const size = () => {
     const ratio = Math.min(devicePixelRatio, 1.6);
     canvas.width = canvas.clientWidth * ratio;
     canvas.height = canvas.clientHeight * ratio;
-    gl!.viewport(0, 0, canvas.width, canvas.height);
+    gl.viewport(0, 0, canvas.width, canvas.height);
     const unit = Math.min(canvas.width, canvas.height) * 0.47;
-    gl!.uniform2f(scale, unit / canvas.width, unit / canvas.height);
-  }
+    gl.uniform2f(scale, unit / canvas.width, unit / canvas.height);
+  };
   size();
   window.addEventListener('resize', size);
   return (progress: number, x: number, y: number, time: number) => {

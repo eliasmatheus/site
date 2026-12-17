@@ -14,7 +14,7 @@ export function forms(count: number) {
         c = random() - 0.5;
       const face = random() * (w * h + w * d + h * d);
       const side = random() < 0.5 ? -0.5 : 0.5;
-      let shade = 1;
+      let shade: number;
       if (face < w * h) {
         c = side;
         shade = 0.93;
@@ -91,7 +91,8 @@ export function forms(count: number) {
   const paper = document.createElement('canvas');
   paper.width = 960;
   paper.height = 400;
-  const ink = paper.getContext('2d')!;
+  const ink = paper.getContext('2d');
+  if (!ink) throw Error('Canvas unavailable');
   ink.font = 'italic bold 196px Times New Roman, serif';
   ink.textAlign = 'center';
   ink.fillText('Olá,', 480, 154);
@@ -100,8 +101,8 @@ export function forms(count: number) {
   for (let i = 0; i < count; i++) {
     const k = 4 * i,
       j = 4 * Math.floor((random() * stone.length) / 4);
-    for (let m = 0; m < 4; m++) building[k + m] = stone[j + m]!;
-    let p = 0;
+    for (let m = 0; m < 4; m++) building[k + m] = stone[j + m] ?? 0;
+    let p: number;
     do {
       p = Math.floor(random() * 960 * 400);
     } while (!pixels[p * 4 + 3]);
