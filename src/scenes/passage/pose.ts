@@ -12,7 +12,7 @@
  */
 import { monotone } from './curve';
 import { S, T } from './stops';
-import { NAV_DIR, SHAFT } from '../the-fall/path';
+import { NAV_DIR, PORTRAIT_LEAN, SHAFT } from '../the-fall/path';
 
 export type V3 = readonly [number, number, number];
 export type Quat = readonly [number, number, number, number];
@@ -215,11 +215,14 @@ export interface Reflection {
 
 export function reflectAt(t: number): readonly Reflection[] {
   const out: Reflection[] = [];
-  if (t > 4.5 && t < 6.3) {
+  // The wide one waits at B2 in the top right corner, where the arc left (faint, but there
+  // at rest), then crosses the window as the last ray goes.
+  if (t > 3.2 && t < 6.3) {
+    const wait = smooth(3.2, T.B2, t);
     out.push({
-      at: smooth(4.6, 6.2, t),
+      at: 0.12 * wait + 0.88 * smooth(4.6, 6.2, t),
       width: 0.14,
-      alpha: smooth(4.6, 5.0, t) * (1 - smooth(5.7, 6.2, t)) * 0.22,
+      alpha: (0.1 * wait + 0.12 * smooth(4.6, 5.0, t)) * (1 - smooth(5.7, 6.2, t)),
     });
   }
   if (t > 6.2 && t < 8.4) {
@@ -364,6 +367,15 @@ const downView = (spin: number): Quat =>
  */
 export const NAV_VIEW: Quat = (() => {
   const fw = norm([NAV_DIR.x * 20, -2.2, NAV_DIR.z * 20]);
+  return lookRotation(fw, [0, 1, 0]);
+})();
+/** Upright, leaning towards the first memory (PORTRAIT_LEAN, against the sideways axis). */
+const NAV_VIEW_TALL: Quat = (() => {
+  const fw = norm([
+    NAV_DIR.x * 20 - Math.SQRT1_2 * PORTRAIT_LEAN,
+    -2.2,
+    NAV_DIR.z * 20 + Math.SQRT1_2 * PORTRAIT_LEAN,
+  ]);
   return lookRotation(fw, [0, 1, 0]);
 })();
 
@@ -569,7 +581,10 @@ export function tesseractPose(s0: number, aspect: number): TesseractPose {
   } else {
     pos = [0, heightAt(s), 0];
     if (s <= LEVEL_FROM) quat = downView(spinAt(s));
-    else quat = slerp(downView(spinAt(LEVEL_FROM)), NAV_VIEW, smooth(LEVEL_FROM, LEVEL_TO, s));
+    else {
+      const level = tall ? NAV_VIEW_TALL : NAV_VIEW;
+      quat = slerp(downView(spinAt(LEVEL_FROM)), level, smooth(LEVEL_FROM, LEVEL_TO, s));
+    }
     const sw = swayAt(s);
     if (sw !== 0) {
       pos = [pos[0], pos[1] + 0.6 * sw, pos[2]];

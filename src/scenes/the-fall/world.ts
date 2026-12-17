@@ -46,11 +46,12 @@ import {
 } from 'three';
 import { latticeFor, room, type Box } from './lattice';
 import { createMemories } from './memories';
-import { COMPUTER, MEMORY_T, memoryAt, pathAt } from './path';
+import { COMPUTER, FREE, LEAN_TO, MEMORY_T, memoryAt, pathAt } from './path';
 import { aim, createView } from './view';
 import { createLegs } from '../passage/legs';
 import { loseLater } from '../gl-slot';
 import { CENTER, D_DIR, RS, SHELL_LIGHT, SLIT_NORMAL, type TesseractPose } from '../passage/pose';
+import { smooth } from './beats';
 import { TEST_HOOKS } from '../../testing/hooks';
 
 export interface Frame {
@@ -816,8 +817,8 @@ export function createWorld({ canvas, coarse, still }: Options): World | null {
     if (!code) return;
     const c = codeColor.clone().lerp(warmColor, k);
     code.light?.color.copy(c);
-    if (code.light) code.light.intensity = codePower * (1 + 0.8 * k);
-    uniforms.uLC.value[0]?.set(c.r, c.g, c.b).multiplyScalar(1 + 0.8 * k);
+    if (code.light) code.light.intensity = codePower * (1 + 1.6 * k);
+    uniforms.uLC.value[0]?.set(c.r, c.g, c.b).multiplyScalar(1 + 1.6 * k);
   };
 
   // The lens: the frame is drawn into a texture, then bent a little outward (barrel), with a
@@ -863,6 +864,16 @@ export function createWorld({ canvas, coarse, still }: Options): World | null {
   disposables.push(dustGeo, dustMat);
   const dust = new Points(dustGeo, dustMat);
   scene.add(dust);
+  /**
+   * Afloat at G the specks go pale and dim, so the first memory is the one warm place in view
+   * (review of #137); they warm up again as the glide leaves G (`k` 1 at G, 0 away from it).
+   */
+  const dustWarm = dustMat.color.clone();
+  const dustPale = new Color(0xb9b6ae);
+  const quietDust = (k: number): void => {
+    dustMat.color.copy(dustWarm).lerp(dustPale, k);
+    dustMat.opacity = 0.85 - 0.4 * k;
+  };
 
   /** Set what a level of detail draws. */
   const apply = (l: Level): void => {
@@ -950,6 +961,7 @@ export function createWorld({ canvas, coarse, still }: Options): World | null {
         memoryGroup.visible = pose.memories;
         dust.visible = pose.memories;
         warmCode(pose.warm);
+        quietDust(pose.warm);
       } else {
         uniforms.uFlat.value = 1e4;
         uniforms.uReveal.value = 1e5;
@@ -963,6 +975,7 @@ export function createWorld({ canvas, coarse, still }: Options): World | null {
         memoryGroup.visible = true;
         dust.visible = true;
         warmCode(1);
+        quietDust(1 - smooth(FREE, LEAN_TO, frame.fall));
         const a = aim(cam, frame, w, h, still);
         portrait = a.portrait;
         k = a.nav * (frame.lens ?? 1);
