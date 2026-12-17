@@ -4,7 +4,6 @@ export const theFall = {
   label:
     'Inside a vast lattice of long, streaked beams. Through gaps between them, glowing windows show moments from the past.',
   title: 'Here, the past is a place you can visit.',
-  kicker: 'Scroll to fall through it',
   glimpse: 'Through a gap',
   // Seen through gaps on the way down, newest first.
   moments: [
@@ -21,5 +20,7 @@ export const theFall = {
     menu: ['CONTINUE', 'NEW GAME'],
     hint: 'Keep scrolling to continue',
   },
+  // The scroll cue at F and G (made by the controller: none of it rides the landing).
+  cue: 'Scroll',
   noWebgl: 'This browser cannot draw the lattice. The story goes on below.',
 } as const;

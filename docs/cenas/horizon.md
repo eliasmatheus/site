@@ -11,8 +11,8 @@ Abrir a jornada com algo de tirar o fôlego e que mostre o tom do site: um burac
 1. **Saturno e o wormhole** (atualizado em 13/12/2026, ver "Saturno devolve a escala à viagem" no fim): a cena abre em Saturno contra a luz, já aceso, com a nave da Terra. "The long version starts far from here." só fica na primeira parada. A câmera passa pelo anel, por baixo dele e segue até um ponto que vira a esfera do wormhole. O buraco negro não aparece aqui: o que vem depois é surpresa. A esfera enche a tela e a câmera entra num túnel azul-escuro com faíscas quentes.
 2. **Parada brusca:** tranco e clarão, longe do buraco negro.
 3. **Chegada ao hoje:** a câmera se aproxima até o enquadramento Off-axis e aparece "Meet Elias.".
-4. "Every story has a point of no return." A câmera começa a descer.
-5. **Queda em primeira pessoa:** tremor crescente, vinheta vermelha, instrumentos (distância, dilatação do tempo, integridade do casco) e alertas ("Tidal stress rising", "Hull integrity critical", "Navigation offline", "Signal lost"). "Past this line, there is only forward." Clarão e corte para The fall.
+4. "Every story has a point of no return." A câmera desce até a órbita sobre o disco (quadro 12).
+5. **A passagem** (desde 15/12/2026, ver "Prova de movimento" no fim): da órbita (A) à queda sobre o tesseract (E), cinco paradas com pilotos. Os instrumentos, os alertas, a vinheta vermelha e o clarão saíram. O voo depois de E é a costura com The fall, sem corte.
 
 ## Visual
 
@@ -349,3 +349,145 @@ Diferenças do plano:
 - **O giro do anel segue o progresso, não o relógio.** `ringPhase` é do relógio da página; preso a ele, a câmera nunca congelaria numa parada e a 09 e a 10 teriam luz diferente a cada visita. A nave pequena dos anéis e do limbo continua girando com `ringPhase`.
 
 Capturas e vídeos de ida e volta em `reference/journal/capturas/2026-12-15/casco-e-wormhole/casco/`.
+
+## Wormhole, entrada e saída (15/12/2026, plano do Astra em `reference/handoff/2026-12-15-casco-e-wormhole/PLANO.md`)
+
+O Elias reportou que a entrada era abrupta (num quadro fora, no seguinte dentro) e que a saída pedia vários gestos até o buraco negro aparecer.
+
+- **Uma coordenada radial só.** O mergulho deixou de ser uma mistura de 0,013 de progresso entre duas projeções. O raio da esfera segue uma cúbica monotônica em log R pelas marcas do plano (`worm.ts`, `ENTRY_P`): 0,35 a esfera na boca (0,26/0,17 da altura), 0,362 (0,34/0,23), 0,378 (0,58/0,36) e 0,393 o raio de `mouthFor`, quando a borda sai da tela. O centro anda com a mesma fração (`entryAt`). O túnel é desenhado no referencial da esfera (`uTube` acompanha o círculo, a borda de perto na mesma fração do raio que na boca) e o fundo dele nasce ancorado no núcleo visto pelo vidro, indo para o lugar final junto com a borda. A abertura se espalha do centro para fora com uma máscara radial suave; entre ela e a borda ficam o vidro e o céu do outro lado. No piloto automático isso dá cerca de 1,65 s de expansão no desktop, com uns 16 quadros em que vidro e parede aparecem juntos.
+- **Nave, barras e cabine pelo mesmo progresso.** A nave desce pelo rodapé de 0,35 a 0,372 (`aboard`), as barras de cinema saem com ela pela variável `--bars-out`, sem transição de relógio, e o quadro da janela da cabine sobe de baixo (`cabin`) em vez de aparecer por fade. O tremor começa quando o último canto é engolido e para em 0,42. O ganho E (`gain`, antes do tone mapping) segue as marcas do plano.
+- **Um catálogo só.** O catálogo de Saturno é desenhado uma vez num cube map (`starfield.ts`, `bake`; 1024 px por face, 512 em toque) e os dois programas o leem por direção em `skyDir`: pelo vidro, na calmaria, no céu parado e atrás do buraco negro. Uma rotação fixa (`skyTurn` no controller) leva o referencial do buraco negro ao do planeta, com a câmera do céu parado olhando para onde a câmera do planeta olhava ao entrar. Fora da esfera continuam os pontos do catálogo com a lente local, agora escondidos só sob a cabine. As estrelas procedurais (`stars`) ficam só até o cube map existir; a poeira, as estrelas finas sub-pixel e os riscos continuam.
+- **Saída em dois gestos até OFF e três até A.** `DEPARTURE_END` saiu das paradas (a constante fica para `atQ`). Depois do piloto: 0,46 → 0,55, a distância segura até a troca de programas (`SKY_SWAP`, 0,49) e cai em log de 12000 a 60 raios, já com sombra e arco dourado (`GLOW_DIST` passou de 350 para 60); os riscos somem no primeiro quinto. 0,55 → 0,60, de 60 a 15 raios, "Meet Elias." no quadro nítido. Depois as duas `DESCENT_Q` e A (`ORBIT_Q`, 0,6875), com o enquadramento de A intocado.
+- **Revisão do Astra na #135.** O ponto distante e o risco anamórfico somem quando o raio da sombra chega a 1,5 pixel renderizado (`pointLeft`, no TypeScript e no shader), não só pelo `focus`, então não brilham mais dentro da sombra. As estrelas do catálogo que a lente colocaria dentro da borda da esfera (as que ficam a menos de 0,15 R do centro) são escondidas, contando o tamanho do sprite. O tremor começa em 0,393 e a ampliação que esconde a borda acompanha a amplitude dele, sem degrau de 3%.
+
+## Prova de movimento (15/12/2026, #32, #34 e #35)
+
+Plano do Astra em `reference/handoff/2026-12-14-prova-de-movimento/PLANO.md` (fora do repositório, com os animatics 1440x900 e 390x844), aprovado pelo Elias. Da órbita sobre o disco (quadro 12) ao primeiro instante em zero G dentro do tesseract (quadro 17), em sete paradas, uma por gesto. A a E fecham a Horizon; F e G abrem The fall (`docs/cenas/the-fall.md`).
+
+### As paradas e o relógio
+
+- `src/scenes/passage/stops.ts` guarda as paradas no tempo do plano (segundos com gestos seguidos): A 0, B 1, C 3, D 5,5, E 7,5, F 8,5, G 12,5. A Horizon ganhou `PASSAGE_AT` (A é a antiga parada da órbita, `atQ(ORBIT_Q)`; E é o fim da cena, progresso 1). Depois do merge com a #135, a descida até A segue a lente (1,3) e o fluxo dela e, no último passo, interpola até a lente responsiva de A (62° no largo, 78° no retrato) e o fluxo V = 5 e saíram as paradas do mergulho, do alerta e da última fala.
+- A→B é um beat de 1 s. B→C (2 s), C→D (2,5 s) e D→E (2 s) são pilotos (`HORIZON_AUTOPILOTS` em `beats.ts`, junto com o do túnel). Os pontos do meio não recebem parada.
+- `src/scenes/passage/timing.ts` traduz o progresso da cena (e o deslocamento do voo, `offset`) para segundos. A engine suaviza cada deslize e cada piloto (smoothstep a partir do repouso), então o progresso é "dessuavizado" entre duas paradas: os 300 ms de preto são 300 ms de relógio, não de scroll.
+- Uma curva só de fluxo (V, de 0 a 10) e uma de exposição (E, ganho linear antes do tone mapping) cobrem os dois atos, por cúbica monotônica (`curve.ts`, Fritsch e Carlson, sem passar dos extremos), com os pontos da tabela.
+- A luz mostrada segue a curva pelo tempo real (`chaseExposure`): na ida acompanha cada rampa; na volta (o rewind dura um beat, mais curto que o piloto) escurece e clareia no máximo no ritmo das rampas da tabela espelhadas. Uma inversão rápida não pisca: o próximo pulso espera a luz assentar.
+
+### O que cada trecho desenha
+
+- **A a C, o ray marcher de sempre.** `holeFraming` em `src/scenes/passage/pose.ts` dá o enquadramento do buraco por segundo: A herda a pose da órbita (com os campos de visão de referência 62/78), B rente ao disco com o olhar 14° para baixo e roll de 6° (68/84), o mergulho a 35° em 1,35 s e o exterior fechando em 1,96 s. O shader do buraco recebeu `uGain` (E). Depois de 2,04 s ele só limpa a tela de preto.
+- **A cabine** (`cabin.ts`, 2D sobre o shader): o arco inferior da janela panorâmica, os pilares laterais a partir de B, os colchetes vermelhos de instrumento em B e só um filete deles no exterior preto. A silhueta segura a escala no preto de 2 s e a cabine cai no escuro antes de D.
+- **O spray de C** (`spray.ts`, 2D): névoa âmbar em faixa subindo da esquerda para a direita e brasas passando pela lente, mais rápidas com V. Parado, só a névoa deriva. 480 pontos e 64 brasas no celular, 1400 e 160 no desktop. "Eject" fica no arco da janela de 2,65 s a 3,32 s.
+- **O preto de 300 ms** entre 3,98 s e 4,28 s é onde a Horizon troca o ray marcher pelo renderer do tesseract (`SWAP_DOWN` 4,18 s na ida, `SWAP_UP` 4,08 s na volta, os dois dentro do preto). A troca só acontece com a luz apagada: num rewind rápido a luz cai primeiro e só então troca. Num corte (âncora, barra de rolagem, reduced motion) troca na hora.
+- **D e E, o renderer do tesseract** (`src/scenes/the-fall/world.ts`, o mesmo de The fall): a esfera carvão com a fenda marfim a 69% da largura no desktop e no meio no celular, três raios longe; a fenda abre, a casca some e a malha aparece dobrada como um domo sob as botas do visitante (E, 30 unidades sobre a boca, olhar para baixo, roll de 16°). Detalhes em `docs/cenas/the-fall.md`.
+
+### A costura E → F
+
+- O voo de E para F é uma costura (`seam: true` em The fall, `src/engine/layers.ts`): as duas camadas ficam em tela cheia, paradas e inteiras o voo todo, sem cartão, flash ou fade. O clarão do palco não é mais usado por nenhuma cena.
+- Os dois lados leem o mesmo segundo do voo (`seamS`) e avaliam a mesma pose (`tesseractPose`), projeção, ganho, semente e os mesmos quatro nós em volta do vão. Mais que isso: é o mesmo renderer. Quando a engine passa o contexto WebGL para The fall, a Horizon estaciona o renderer e The fall o adota, com canvas e tudo (`src/scenes/passage/session.ts`, `exchange` em `src/scenes/gl-slot.ts`: os dois canvas trocam de lugar no DOM e de atributos, e o contexto vivo vai junto). Nada é reconstruído, então o último quadro fica na tela até o primeiro desenho seguinte e nenhum quadro se perde. Na volta, o caminho é o inverso. Um renderer estacionado que ninguém adota (um salto para longe) é liberado do jeito de sempre, com o still.
+- Da troca no preto em diante a camada da Horizon fica transparente (`data-tesseract`), pela posição da passagem e não pelo renderer: num link direto para `#the-fall`, quem desenha a costura é The fall.
+
+### Textos
+
+"Every story has a point of no return." em A, sai até 0,25 s. "Past this line, there is only forward." aparece no caminho para B, na sombra, e sai até 1,18 s. "Eject" de 2,65 s a 3,32 s. As três vêm do relógio da passagem (`passageLines` em `frame.ts`). Os kickers dessas falas saíram. Nenhum aviso nem fala fora dessas.
+
+### Degradação
+
+- **Sem GPU ou WebGL por software:** um WebP por letra e forma (`public/images/passage/<letra>-<wide|tall>.webp`, gerados por `scripts/passage-stills.mjs` a partir da própria cena numa GPU, até 160 KB cada), carregado só quando o visitante chega à passagem e só no formato atual, mantendo o anterior até o decode e descartando resposta atrasada (`createStills`, agora com nomes por chave). Texto no DOM por cima. Nada é marchado embaixo dos stills.
+- **Movimento reduzido:** a engine corta entre as sete poses; C mostra "Eject" e o spray parado; sem voo, giro, tremor, fagulhas, flash, apagão ou balanço.
+- **Celular:** ver os níveis de detalhe em `docs/cenas/the-fall.md`.
+
+### Medidas (15/12/2026)
+
+- Gravações de ida, volta e segunda ida em 1440×900 (roda na ida, teclado na volta e na segunda ida) e 390×844 (swipe), com GPU, sem GPU e com reduced motion, em `reference/journal/capturas/2026-12-15/prova-de-movimento/` (fora do repositório), com o log de scrollY, texto ativo e fps a cada 100 ms. Os pilotos duram o previsto, 54 a 60 fps no Chromium com GPU do Mac (com a máquina carregada). O preto (luma abaixo de 16,9) aparece só em C→D, por 0,28 s, nas duas idas; na volta a luz limitada não deixa preto. Sem quadro perdido na costura; os únicos intervalos entre quadros acima de 40 ms (50 a 100 ms) caem no preto, na troca do renderer. A malha (cerca de 0,2 s de CPU) é calculada com a página parada numa parada da passagem (`onRest`), nunca dentro de um piloto.
+- Lighthouse mobile da landing (`/`, mediana de 5): 100 antes e depois, LCP 904 → 903 ms, TBT 0, CLS 0,007, 142,2 → 142,0 KB. Nada da passagem carrega em `/`.
+- Simulador iOS (iPhone 17, Safari): F → G, a volta até C passando pela costura e pelo preto e a segunda ida até G, com swipes sintéticos.
+
+### Diferenças do plano
+
+- O preto de 1,96 s a 2,04 s fica um pouco mais longo que a tabela à vista (a rampa de E cai desde 1,35 s); o exterior é preto, mas a silhueta da cabine e o filete continuam.
+- Na volta a engine encurta os pilotos para um beat por parada; a luz preserva as rampas da tabela espelhadas e, por isso, chega depois da câmera.
+- As botas e as pernas são geometria simples (cápsulas) num cinza de traje; o quadro 15b é a referência de enquadramento, não de modelo.
+- O tremor de B→C é pequeno (até cerca de 3 px no pico de V) e some com reduced motion.
+
+### Revisão do Astra na #137, rodada 1 (15/12/2026)
+
+- **Sem clarão na troca C/D, nos dois sentidos.** O quadro branco vinha do `loseContext()` chamado no mesmo quadro em que o canvas saía da página: o Chromium compunha um quadro da página sem as camadas. Agora o gl slot tira o canvas da página e só perde o contexto dois quadros depois (`loseLater` em `src/scenes/gl-slot.ts`; o renderer do tesseract usa o mesmo caminho em vez de `forceContextLoss`). Durante a troca, o still do quadro que sai fica por cima e o canvas novo fica escondido até o renderer novo ter desenhado e o quadro estar na tela (dois quadros depois do primeiro desenho). Uma capa CSS opaca separada foi testada e descartada: ela própria aparecia como um quadro branco.
+- **"Eject" na troca real.** As falas da passagem seguem a imagem que está na tela (`passageCopy`), chamadas também pelo loop: na volta, "Eject" não aparece sobre a esfera enquanto a luz ainda cai, e a rampa de recuperação continua depois que a rolagem para.
+- **Movimento reduzido.** No corte de C para D, a parte 2D de C (spray, cabine, "Eject") fica no segundo em que saiu até D aparecer; nenhum quadro escuro. As falas não têm mais transição com reduced motion: saem com o corte, e B e "Eject" nunca aparecem juntos.
+- **Contraste de B.** No desktop a linha fica na moldura escura da cabine, embaixo do arco da janela, com um campo escuro sob o texto. No celular ela continua na sombra, com o mesmo campo.
+- **Merge com a #135 (wormhole).** Esta PR depende da #135. A descida até A segue a lente (1,3) e o fluxo dela e, no último passo, interpola até a lente responsiva de A e o fluxo V = 5 (`toA` em `frame.ts`). O ganho de antes da órbita é o da #135 (`gainAt`), desenhado como vem; da órbita em diante, o E da passagem com o limitador.
+
+### Revisão do Astra na #137, rodada 2 (15/12/2026)
+
+- **Salto de volta de The fall para antes de A.** Num link direto para `#the-fall` a Horizon adota o renderer do tesseract na volta e nunca tinha desenhado antes, então um salto para a boca do wormhole não contava como corte e a troca esperava a luz cair, que antes de A não cai: a esfera de D ficava na tela até A. Agora, antes de A, a troca de volta para o ray marcher é sempre um corte.
+- **Uma fala de cada vez na descida.** "Every story has a point of no return." esperava a fala anterior só pelo progresso e entrava opaca enquanto "Meet Elias." ainda saía (0,7 s de fade). Agora a fala nova espera o fim do fade da que sai (`LINE_FADE_MS`); com reduced motion não há fade nem espera.
+
+
+## Queda, fresta e traje (15/12/2026, pedido do Elias e plano do Astra em `reference/handoff/2026-12-15-queda-refino/PLANO.md`)
+
+O Elias pediu mais quadros entre o disco rasante e o preto ("essa entrada deve ser suavizada assim como a entrada no wormhole"), um tesseract de longe menos estranho e pernas de qualidade final.
+
+### A queda no buraco negro em três gestos
+
+- **Duas paradas novas, B1 e B2.** A Horizon agora tem sete paradas na passagem: A, B, B1, B2, C, D e E. B→C foi dividido em três partes iguais de progresso, e cada uma é um piloto: B→B1 (1,4 s), B1→B2 (1,6 s) e B2→C (2 s). A, B, C, D e E mantêm o progresso de antes.
+- **Dois relógios.** O relógio do plano (`T` em `src/scenes/passage/stops.ts`) ganhou três segundos: C em 6, D em 8,5, E em 10,5, F em 11,5, G em 15,5. Tudo o que já existia a partir do último raio (o spray, o apagão, a troca de renderer, a esfera, a queda, o balanço) continua escrito no relógio antigo (`S`) e lê `s = T − 3` (`legacy` e `planT` em `timing.ts`), aplicado uma vez só. As curvas de V e E seguem a tabela nova em T; "Eject" fica de 5,65 a 6,32.
+- **A sombra cresce a partir do recorte do disco.** Entre B e o último raio (4,96 s) o enquadramento do ray marcher (`holeFraming`, `fallTrack` em `pose.ts`) é calculado pela área da janela que a sombra cobre: 35% em B1, 55% em 3,1 s, 78% em B2, 94% em 4,55 s. O raio aparente da sombra é interpolado em log por cúbica monotônica, com tangente zero nas paradas, e a distância da câmera sai dele pela lente (o parâmetro de impacto crítico). O centro da sombra vai para (54%, 42%) em B1 e (50%, 49%) em B2; o campo de visão abre de 68/84° para 70/86°, 72/88° e 74/90°. A câmera sobe sobre o disco enquanto cai, então o gás próximo escorre para baixo e a borda inferior da sombra se revela aos poucos. Como o anel de luz em volta da sombra ocupa área, o modelo plano mira um pouco acima de cada marca (`aimFor`); medido na imagem desenhada, a sombra fica a 38/58/77/95% no desktop e 39/56/79/91% no retrato.
+- **O céu e o disco escapam pela própria óptica.** O mesmo ray marcher e o mesmo catálogo de estrelas da #135: chegando perto, a lente leva o céu e os veios contra a borda e para os cantos. Nada de preto multiplicado na tela inteira para simular o avanço; o ganho E da tabela cai só no fim (0,60 em 4,55 s, zero de 4,96 a 5,04 s).
+- **A cabine reflete menos** conforme a sombra toma a vista (`shadowCover` em `cabinAt`).
+- **A volta pela mesma curva, no mesmo tempo.** Um piloto pode pedir `back` no registro (`Autopilot.back` em `src/engine/timeline.ts`): a volta por ele leva a fração do tempo do próprio piloto, não um beat (`backPace` em `src/engine/pacing.ts`). Só os três pilotos da queda usam; o túnel e a Start continuam com a volta de um beat.
+
+### Diferenças do plano nesta rodada
+
+- As marcas de área da sombra foram calibradas no desenho, não analiticamente; a tolerância de 5 pontos é respeitada em todas, mas em 4,55 s o retrato fica em 91% (3 pontos abaixo).
+- O ray marcher já desvia as estrelas e o disco pela lente; não há um campo de estrelas extra nem um efeito separado para "levar os últimos pontos aos cantos".
+
+### Conformidade do Astra na rodada 4 (15/12/2026)
+
+- **Sem círculo cortando as faixas do disco em B1.** A borda vinha da mancha de nuvens próximas da câmera (`uNear`), um círculo de raio 8 em volta dela no plano do disco. Apagar a mancha só mostrava o círculo no meio do caminho; agora ela se alarga com a queda (`uNear` acima de 1 multiplica o raio, até seis vezes em B1), e a borda fica sempre fora do quadro.
+- **A borda externa do disco fecha durante a queda** (`uOuter`, de 14 para 6,5 raios em B1 e 5 em B2), o que abre céu escuro dos lados a partir de B2. Antes disso a câmera está dentro do próprio disco e quase toda direção ainda vê gás ou a imagem dobrada dele: seguir duas estrelas sumindo, como no wormhole, continua difícil entre B e B1.
+- **/journey isolado.** Cinco rodadas do Lighthouse mobile em cada build, sem nada mais rodando na máquina: main (ec248cf) 78 de mediana, TBT de 111 a 171 ms; esta branch 78 de mediana, TBT de 110 a 148 ms. As tarefas longas da entrada são as mesmas nos dois (o controller da Start, o `main` dela e trabalho não atribuído); a queda de 73 para 69 da rodada anterior veio de medições feitas com outras tarefas na máquina.
+
+## A queda depois do corte do Elias (16/12/2026, análise do Astra em `reference/handoff/2026-12-16-queda-filme/ANALISE.md`)
+
+O Elias reprovou a queda da rodada 4 ("bem diferente do que imaginei") e mandou um corte de uma cena de filme como referência. Nenhum quadro, som ou elemento do filme entra no repositório. Do corte ficam só as forças: perder a luz e continuar caindo, trocar a unidade de medida, o silêncio no corpo, a luz passando de uma superfície a outra e a profundidade descoberta tarde. Mesmas paradas e durações (A a G, `T` em `stops.ts`).
+
+### O rasante (A a B2)
+
+- **Três curvas separadas** (`SKIM` em `src/scenes/passage/pose.ts`): onde a câmera está (altura sobre o gás e lugar na órbita), para onde olha (`lookX`/`lookY`, o olhar desviado do buraco, e o roll) e quão perto está (a distância em log, o tamanho da sombra). O shader ganhou `uLook`: a câmera do ray marcher não precisa mais encarar o centro do buraco. Repouso em cada parada (cúbicas monotônicas com tangente zero).
+- **A**: o buraco fica em cima à esquerda, fora do quadro; a sombra corta o alto à esquerda, o horizonte do gás fica em cerca de 70% da altura e o arco encontra o gás em x ≈ 55% (retrato ≈ 48%). Os dois passos de descida anteriores já levam a câmera para lá (distância em log, olhar e ganho).
+- **B** desliza rente com roll de 5° e a junção vai a ≈ 62%; **B1** dobra o plano, que sobe pela direita, e o arco vai para o canto; **B2** a sombra toma quase toda a janela e o arco sai pelo canto superior direito; no último raio (4,96 s) céu e disco somem por oclusão.
+- **O gás** (`uVein`): um ganho local tira o creme dos topos e abre os canais escuros entre os veios. **A imagem dobrada do disco** (`uBent`) continua abraçando o horizonte de eventos, só mais fina: a luz que realmente contornou o buraco (parâmetro de impacto pequeno) fica a 20%, com o anel de fótons inteiro; a luz que passa longe dele não muda.
+- **Sem escada no horizonte do gás.** Decidir "antes ou depois da virada" pelo passo da marcha desenhava degraus na borda distante do gás quando a luz dobrada era atenuada; agora decide pelo próprio ponto de impacto (contínuo). Raios que acabam os passos antes do disco encontram o plano em linha reta. As correções do arco (635ba29) e da emenda das nuvens (6d90560) continuam.
+- O céu é o catálogo de Saturno de sempre, a órbita escolhida para que a nebulosa do quadro 10 não fique atrás do rasante; as estrelas reais ficam à direita do arco até a oclusão.
+
+### O intervalo escuro (C e D)
+
+- **Um só escuro.** Saíram o segundo apagão e o jato dourado central. Depois do último raio passam poeira fria e poucos riscos oblíquos de cima à direita para baixo à esquerda, o fluxo sobe a 9 e alivia a 6 em C, e os últimos riscos acabam em 6,8 s (`dustAt`, `src/scenes/passage/spray.ts`). Um reflexo largo atravessa a janela no mesmo sentido (4,6 a 6,2 s) e depois o último, um filete, atravessa o escuro de 6,2 a 8,3 s e termina sobre o tecido das botas (`reflectAt`).
+- **Sementes congeladas, rastros pelo relógio**: a posição de cada grão é a semente mais o caminho integrado de V no relógio da passagem. Uma volta desenha a mesma poeira; nada dispara de novo ao cruzar C. Parado, só uma deriva mínima pelo tempo real (nenhuma com movimento reduzido).
+- **Dois ganhos** (`timing.ts`): `exposureAt` é o E da tabela do Astra (A 0,82, B 0,76, B1 0,68, B2 0,48, C 0,32, D 0,26, E 0,52, F 0,72, G 0,90) e vale para a luz próxima (cabine, poeira, reflexo, traje); `worldAt` é o do mundo distante, igual até C, 0,08 no segurar e zero só na janela da troca (6,98 a 7,3 s). A troca de renderer espera só o mundo apagar; a luz próxima nunca apaga. A poeira e o reflexo ficam no canvas 2D da Horizon, a camada leve que os dois renderers compartilham, então a troca nunca é uma tela vazia. Se o renderer novo atrasar, o filete fica parado no segundo da troca (o mesmo `holding`) e a volta continua livre.
+- **V**: A 3, B 5, B1 7, B2 8, 9 logo depois do último raio, C 6, 0,8 em 6,8 s, 0,3 no segurar, D 0,5, E 3, F 6 e a freada de G como antes.
+
+### Textos e indicador
+
+- Só "Every story has a point of no return." em A. Saíram a repetição em B ("Past this line, there is only forward.") e "Eject". Work e o título em G ficam.
+- **Indicador de rolagem em toda parada** (`src/scenes/passage/cue.ts`): parado numa parada de A a G, o "Scroll" começa a voltar em 100 ms e está inteiro em 600 ms (o fade de 0,5 s de sempre), e some assim que a página anda. Na Horizon é o `.hint` de sempre, com a opacidade inline como antes (nenhuma regra nova no CSS que a landing carrega); o da The fall é criado pelo controller (`cueElement`), porque o markup da jornada também vai na landing e `/` não pode ganhar nenhum byte da passagem.
+
+### Diferenças da direção do Astra
+
+- Os ângulos da tabela (mergulho de 12°, olhar 30° abaixo do rasante em B2) foram tratados como intenção. Olhar 30° para baixo em B2 enche a janela de gás; para a sombra ocupar a maior parte da janela com a curva saindo pelo canto, B2 olha um pouco acima do buraco e a distância cai para 2,5 raios. O roll segue a tabela (5°, 12°, 20°).
+- O "resto de luz pela moldura" em B2 é o reflexo largo e o brilho da cabine; não há luz nova na moldura.
+- Não medi em iPhone real (só Chromium com GPU do Mac, emulação de 390 × 844 e sem GPU). A meta de p95 ≤ 33 ms fica para o aparelho.
+
+### Conformidade do Astra, rodada 1 (17/12/2026)
+
+- **Sem WebGL, nada de tela vazia nem corte seco.** A camada de stills da passagem só sobe quando a primeira imagem decodifica, e sobe por cima do que havia (o still em CSS sem WebGL, ou o último quadro do canvas com WebGL por software): `data-passage-still` mostra a camada (acima do canvas) e `data-passage-covered` esconde o canvas e o 2D só quando ela já está inteira. Saindo da passagem por cima de A, a camada desce de volta sobre o que fica. Entre uma imagem e outra, a nova entra por cima em 0,6 s e a de baixo só sai quando coberta (`src/scenes/the-fall/stills.ts`, `FADE_MS`); voltando no meio da dissolução, a de cima é que sai. Com movimento reduzido, tudo corta na hora. A última imagem da The fall só substitui a da Horizon perto da costura (D e E); em A, partindo de `#the-fall`, ela aparecia no lugar do disco.
+- **O reflexo largo espera em B2**: fraco (0,1), parado no canto superior direito por onde o arco saiu, e de 4,6 s em diante atravessa a janela como antes.
+- **As duas estrelas do rasante.** O par duplo acima do arco é o mesmo de A até sair da janela pela borda direita, antes de B1 e com o arco ainda longe, não por oclusão: em 1440 px ele passa de x ≈ 990 em A a 1209 em B, 1287 em 1,25 e 1374 em 1,5, e em 1,75 já saiu (separação constante de 32 a 34 px, quadros em `capturas/2026-12-16/nova-queda/r2/estrelas/`, trajetória marcada em `capturas/2026-12-16/nova-queda/astra/r2/trajetoria.png`). A estrela clara de baixo sai pela borda direita da janela logo depois de B, não por oclusão. O enquadramento aceito não foi mexido por isso.
+
+### Gestos durante os pilotos (17/12/2026)
+
+- No simulador iOS, com um gesto a cada ~1,6 s, a ida perdia gestos e a volta não: durante um piloto (de B a C, C a D, D a E, F a G) um gesto para baixo era descartado, e na volta os gestos entravam na fila do glide. Cada ida e volta rápida terminava uma parada acima de A. O descarte vem do pacer de main (`if (down) return` durante um autopiloto), então main tem a mesma assimetria no túnel e na caminhada da Start, só que lá não há pilotos em sequência.
+- Agora os pilotos da passagem (`queue` em `src/scenes/horizon/beats.ts` e `FALL_AUTOPILOT`) seguram um gesto, para cima ou para baixo, e o aplicam quando terminam; um gesto no sentido oposto cancela o que está na fila. O mesmo vale para a volta por dentro deles. Com um gesto esperando, o piloto toca o resto em no máximo 600 ms (`HURRY_MS`): sem isso, com pilotos de 2 a 4 s e um gesto a cada 1,6 s, dois gestos caíam no mesmo piloto e o segundo se perdia. O túnel e a Start continuam como eram (um gesto para cima rebobina na hora). Movimento reduzido continua cortando uma parada por gesto.
+- O engine montava os spans dos pilotos só com `from`, `to` e `ms` e descartava `back` e `queue`, então nem a volta no ritmo próprio (desde a rodada 4) nem a fila chegavam ao pacer na página. Agora `autopilotSpans(tl, origin)` leva tudo, e o teste de `timeline.test.ts` cobre isso.
+- No simulador iOS (iPhone 17), com o build de `e29a5b3`: uma ida e volta rápida (um gesto a cada ~2 s) e uma lenta (~4 s) passam por todas as paradas até a malha e voltam exatamente a A, com cerca de 61 fps. Gravações em `capturas/2026-12-16/nova-queda/r2/ios/fix/`.
+- **A pausa na primeira descida fria** (0,43 s no começo de D para E e 0,33 s na chegada a F, só na primeira vez; nenhuma na volta lenta seguinte) não aparece em Chromium. A suspeita é a primeira compilação dos programas do mundo do tesserato no WebKit, que acontece quando o mundo é criado no escuro entre C e D. A volta seguinte reaproveita o que o Safari guardou. Adiantar isso exigiria o contexto WebGL em A, onde ele desenha o disco, então não é uma correção barata e ficou como está.

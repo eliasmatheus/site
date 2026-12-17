@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GAPS, fallState } from './beats';
+import { GAPS, G_AT, fallState } from './beats';
 import { clearings, createLattice, cuts } from './lattice';
 import { FREE, MEMORY_T, NAV_DIR, pathAt } from './path';
 
@@ -54,7 +54,7 @@ describe('fall beats', () => {
   });
 
   it('names nothing during the free fall', () => {
-    for (let p = 0.05; p < 0.3; p += 0.01) expect(fallState(p).glimpse).toBe(-1);
+    for (let p = 0; p <= G_AT; p += 0.01) expect(fallState(p).glimpse).toBe(-1);
   });
 
   it('opens the iris in hard steps', () => {

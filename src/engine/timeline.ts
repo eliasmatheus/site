@@ -50,6 +50,13 @@ export interface ScenePlacement {
    * flash, only the crossfade (src/engine/layers.ts, `flashAt`).
    */
   flash?: boolean;
+  /**
+   * The flight into this scene is a seam: the two scenes draw the same picture there (one
+   * renderer handed from one to the other, src/scenes/passage/session.ts), so both layers stay
+   * full screen, still and whole the whole way, in every staging mode, the one before on top
+   * until its picture moves under it. No card, no flash, no fade.
+   */
+  seam?: boolean;
 }
 
 export interface Autopilot {
@@ -59,6 +66,17 @@ export interface Autopilot {
   to: number;
   /** How long it plays (ms). */
   ms: number;
+  /**
+   * Going back up through it takes its own pace too, from where the page is to `from`,
+   * instead of one beat (the fall into the hole, review of #137). Off by default.
+   */
+  back?: boolean;
+  /**
+   * A pilot of one gesture (the passage, A to G): a gesture during it, up or down, waits for it
+   * to end instead of being dropped or rewinding it, and so does one while the way back through
+   * it plays (src/engine/pacing.ts, `AutopilotSpan.queue`). Off by default.
+   */
+  queue?: boolean;
 }
 
 export interface TimelineConfig {
@@ -244,15 +262,23 @@ export interface AutopilotSpan {
   from: number;
   to: number;
   ms: number;
+  back?: boolean;
+  queue?: boolean;
 }
 
-/** Every autopilot of the journey, in scroll px, in order. */
-export function autopilotSpans(tl: Timeline): AutopilotSpan[] {
+/**
+ * Every autopilot of the journey, in scroll px, in order, with all it says about gestures.
+ * `origin` is where the journey starts in the document (px): the spans are rounded there.
+ */
+export function autopilotSpans(tl: Timeline, origin = 0): AutopilotSpan[] {
+  const at = (y: number): number => (origin ? Math.round(origin + y) : y);
   return tl.scenes.flatMap((s, j) =>
     (s.autopilot ?? []).map((a) => ({
-      from: ((tl.first[j] ?? 0) + s.stops.indexOf(a.from)) * tl.config.step,
-      to: ((tl.first[j] ?? 0) + s.stops.indexOf(a.to)) * tl.config.step,
+      from: at(((tl.first[j] ?? 0) + s.stops.indexOf(a.from)) * tl.config.step),
+      to: at(((tl.first[j] ?? 0) + s.stops.indexOf(a.to)) * tl.config.step),
       ms: a.ms,
+      ...(a.back ? { back: true } : {}),
+      ...(a.queue ? { queue: true } : {}),
     })),
   );
 }

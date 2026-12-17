@@ -428,12 +428,9 @@ export function createEngine(opts: EngineOptions): Engine {
   const pacer = createPacer(
     () => stopPositions(tl).map((y) => Math.round(origin + y)),
     () => mode === 'fade',
-    () =>
-      autopilotSpans(tl).map((a) => ({
-        from: Math.round(origin + a.from),
-        to: Math.round(origin + a.to),
-        ms: a.ms,
-      })),
+    // Everything each span says (`back`, `queue`), not only where it runs: dropping them here
+    // once left the passage's pilots without their pace back and their held gestures.
+    () => autopilotSpans(tl, origin),
     {
       glide(on) {
         gliding = on;

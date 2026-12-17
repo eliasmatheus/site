@@ -35,6 +35,52 @@ export interface GlSlot {
   drawn(): void;
 }
 
+/** How each slot puts a canvas in its place (DOM and its own reference). */
+const setters = new WeakMap<GlSlot, (c: HTMLCanvasElement) => void>();
+
+/** Attributes that stay with a canvas element when it changes scenes. */
+const OWN = new Set(['style', 'width', 'height']);
+
+/** The scene's attributes (class, scoped style, label) as a list. */
+const sceneAttributes = (c: HTMLCanvasElement): [string, string][] =>
+  [...c.attributes].filter((a) => !OWN.has(a.name)).map((a) => [a.name, a.value]);
+
+const setAttributes = (c: HTMLCanvasElement, list: [string, string][]): void => {
+  for (const a of [...c.attributes]) if (!OWN.has(a.name)) c.removeAttribute(a.name);
+  for (const [name, value] of list) c.setAttribute(name, value);
+};
+
+/**
+ * Two scenes trade canvases, live context and all (src/scenes/passage/session.ts): a moved
+ * canvas keeps its WebGL context and its last frame, so a renderer goes on drawing in the
+ * other scene's layer without a rebuild. Each canvas takes the attributes of the place it goes
+ * to (the scene's class, scoped style and label), so each scene's CSS still applies to it, and
+ * each slot then holds the other's canvas. A scene that takes a canvas marks itself ready
+ * first: its CSS shows a ready canvas at once, with no fade.
+ */
+export function exchange(a: GlSlot, b: GlSlot): void {
+  const ca = a.canvas;
+  const cb = b.canvas;
+  if (ca === cb) return;
+  const attrsA = sceneAttributes(ca);
+  const attrsB = sceneAttributes(cb);
+  const mark = document.createComment('');
+  ca.replaceWith(mark);
+  cb.replaceWith(ca);
+  mark.replaceWith(cb);
+  setAttributes(ca, attrsB);
+  setAttributes(cb, attrsA);
+  setters.get(a)?.(cb);
+  setters.get(b)?.(ca);
+}
+
+/** Lose a context once the page has shown two frames without its canvas. */
+export const loseLater = (gl: WebGLRenderingContext | WebGL2RenderingContext): void => {
+  const lose = (): void => void gl.getExtension('WEBGL_lose_context')?.loseContext();
+  if (typeof requestAnimationFrame === 'undefined') return lose();
+  requestAnimationFrame(() => requestAnimationFrame(lose));
+};
+
 export function createGlSlot(first: HTMLCanvasElement): GlSlot {
   let canvas = first;
   let still: HTMLCanvasElement | null = null;
@@ -83,13 +129,12 @@ export function createGlSlot(first: HTMLCanvasElement): GlSlot {
     canvas.after(copy);
   };
 
-  return {
+  const slot: GlSlot = {
     get canvas() {
       return canvas;
     },
     free(drew, gl) {
       if (drew) freeze();
-      gl?.getExtension('WEBGL_lose_context')?.loseContext();
       const old = canvas;
       const fresh = old.cloneNode(false) as HTMLCanvasElement;
       watch(fresh);
@@ -109,10 +154,19 @@ export function createGlSlot(first: HTMLCanvasElement): GlSlot {
         old.addEventListener('touchend', gone);
         old.addEventListener('touchcancel', gone);
       } else old.replaceWith(fresh);
+      // The context goes two frames later, the canvas off the page by then: lost in the same
+      // frame, Chromium composited one frame of the whole page without its layers (a white
+      // sheet, review of #137).
+      if (gl) loseLater(gl);
     },
     drawn() {
       still?.remove();
       still = null;
     },
   };
+  setters.set(slot, (c) => {
+    canvas = c;
+    watch(c);
+  });
+  return slot;
 }

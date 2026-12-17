@@ -130,13 +130,19 @@ describe('every transition of the journey', () => {
         });
 
         it(`${name}: nothing the visitor sees pops from one frame to the next`, () => {
+          // A seam (ScenePlacement.seam): both scenes draw one and the same picture, handed
+          // from one layer to the other at the end of the flight (src/scenes/passage/session.ts).
+          // The layer that shows it may change from one frame to the next; the picture may not.
+          const seam = SCENES[a + 1]?.seam === true;
+          const shown = (pic: ReturnType<typeof picture>, j: number): number =>
+            seam && (j === a || j === a + 1) ? seen(pic, a) + seen(pic, a + 1) : seen(pic, j);
           let last = picture(mode, a);
           for (const f of [...flight(a), a + 1]) {
             const now = picture(mode, f);
             for (const j of SCENES.keys()) {
               // A cut through white swaps the scenes where the flash is all white, and a scene
               // behind a whole one may change unseen: what counts is what shows through.
-              const jump = Math.abs(seen(now, j) - seen(last, j));
+              const jump = Math.abs(shown(now, j) - shown(last, j));
               const at = `${SCENES[j]?.id} from ${(f - STEP).toFixed(3)} to ${f.toFixed(3)}`;
               expect(jump, at).toBeLessThan(0.05);
             }

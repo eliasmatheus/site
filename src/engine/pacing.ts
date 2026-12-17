@@ -28,6 +28,12 @@ const MIN_GLIDE_MS = 300;
 /** How many stops a glide can run ahead of the picture when gestures pile up. */
 export const MAX_AHEAD = 2;
 /**
+ * A pilot that holds a gesture (`AutopilotSpan.queue`) plays the rest of its run in at most
+ * this long (ms): a fast visitor goes faster through it, and the next gesture finds the held
+ * one already taken instead of a second one waiting behind it.
+ */
+export const HURRY_MS = 600;
+/**
  * The longest frame a glide counts (ms). A slow frame (a renderer being built, a slow phone)
  * slows the glide down instead of jumping it ahead, so every beat still gets drawn.
  */
@@ -116,6 +122,15 @@ export interface AutopilotSpan {
   from: number;
   to: number;
   ms: number;
+  /** Rewound at its own pace, not in one beat (timeline.ts, `Autopilot.back`). */
+  back?: boolean;
+  /**
+   * A pilot of one gesture (timeline.ts, `Autopilot.queue`). While it plays, or while the way
+   * back through it plays, a gesture in either direction is held, one at most, and taken when
+   * the glide ends; a later one the other way cancels it. Every gesture counts the same going
+   * down and going up, so as many swipes back as forward land where the visitor set off.
+   */
+  queue?: boolean;
 }
 
 /**
@@ -264,8 +279,12 @@ export function createPacer(
         last: number;
         /** Past a point of no return: the story plays by itself (src/engine/timeline.ts). */
         auto?: AutopilotSpan | undefined;
+        /** Through a pilot that holds gestures (`AutopilotSpan.queue`), either way. */
+        pilot: boolean;
       }
     | undefined;
+  /** The gesture held during a pilot: +1 down, -1 up, 0 none. */
+  let queued = 0;
   /** Where the glide ends (px). */
   let aim: number | undefined;
   /** The last scroll position the glide wrote: anything else means the visitor took over. */
@@ -356,6 +375,7 @@ export function createPacer(
   const stop = (): void => {
     cancelAnimationFrame(raf);
     raf = 0;
+    queued = 0;
     glide = undefined;
     aim = undefined;
     tell();
@@ -384,6 +404,11 @@ export function createPacer(
     if (done) {
       glide = undefined;
       aim = undefined;
+      const q = queued;
+      queued = 0;
+      // The gesture held during a pilot is taken now, from the stop the pilot reached.
+      const next = q ? stopFor(st, window.scrollY, q) : undefined;
+      if (next !== undefined) step(next);
       tell();
     } else raf = requestAnimationFrame(tick);
   };
@@ -394,6 +419,39 @@ export function createPacer(
    * `start` is where the page is when the caller just moved it (px): iOS may not report a
    * scroll written during momentum yet, and the glide must not take that for the visitor's.
    */
+  /** How long going back from `at` to `target` (stop units) takes inside such spans (ms). */
+  const backPace = (st: Stops, at: number, target: number): number => {
+    let ms = 0;
+    for (const a of autopilots()) {
+      if (!a.back) continue;
+      const from = stopIndex(st, a.from);
+      const to = stopIndex(st, a.to);
+      const lo = Math.max(from, target);
+      const hi = Math.min(to, at);
+      if (hi > lo) ms += ((hi - lo) / (to - from || 1)) * a.ms;
+    }
+    return Math.round(ms);
+  };
+
+  /** The glide plays what is left of it in HURRY_MS at most, from where it is, at its speed. */
+  const hurry = (st: Stops): void => {
+    if (!glide || glide.ms - glide.t <= HURRY_MS) return;
+    const { at, speed } = glideNow(st);
+    glide = { ...glide, from: at, speed, ms: HURRY_MS, t: 0 };
+  };
+
+  /** A glide from `at` to `target` (stop units) runs through a pilot that holds gestures. */
+  const holds = (st: Stops, at: number, target: number, auto?: AutopilotSpan): boolean => {
+    if (auto) return auto.queue === true;
+    const lo = Math.min(at, target);
+    const hi = Math.max(at, target);
+    return autopilots().some(
+      (a) =>
+        a.queue === true &&
+        Math.max(lo, stopIndex(st, a.from)) < Math.min(hi, stopIndex(st, a.to)) - 0.01,
+    );
+  };
+
   const glideTo = (to: number, fling = 0, auto?: AutopilotSpan, start?: number): void => {
     if (auto) tookAuto = true;
     const st = stops();
@@ -412,8 +470,19 @@ export function createPacer(
       return;
     }
     const last = glide?.last ?? performance.now();
-    const ms = auto ? autopilotMs(st, auto, at) : glideMs(target - at);
-    glide = { from: at, speed, to: target, ms, t: 0, last, auto };
+    // Back up through a span that rewinds at its own pace: the share of it left to undo.
+    const pace = !auto && target < at ? backPace(st, at, target) : 0;
+    const ms = auto ? autopilotMs(st, auto, at) : Math.max(glideMs(target - at), pace);
+    glide = {
+      from: at,
+      speed,
+      to: target,
+      ms,
+      t: 0,
+      last,
+      auto,
+      pilot: holds(st, at, target, auto),
+    };
     aim = to;
     tell();
     if (!raf) {
@@ -427,10 +496,18 @@ export function createPacer(
    * Past a point of no return the story plays by itself: a step down sets the autopilot off,
    * more steps down wait for it, and a step up rewinds to the point.
    */
-  const step = (to: number): void => gesture(() => take(to));
-  const take = (to: number): void => {
+  const step = (to: number, now = false): void => gesture(() => take(to, now));
+  /** `now`: the same swipe changed its mind, it is not a new gesture to hold. */
+  const take = (to: number, now = false): void => {
     const st = stops();
     const down = to > here();
+    if (glide?.pilot && !now) {
+      // One gesture held at most; one the other way cancels it.
+      const dir = down ? 1 : -1;
+      queued = queued === 0 ? dir : queued === dir ? queued : 0;
+      if (queued !== 0) hurry(st);
+      return;
+    }
     if (glide?.auto) {
       if (down) return;
       // Up: rewind to the point once past it. A run queued on the way there (it has not
@@ -537,7 +614,7 @@ export function createPacer(
         // The finger turned back before letting go: the same as a swipe up, once per swipe.
         if (touch.peak - dy > SWIPE_ON) {
           touch.peak = undefined;
-          if (glide?.auto) step(touch.s0);
+          if (glide?.auto) step(touch.s0, true);
         }
       }
       return;

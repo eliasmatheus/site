@@ -10,7 +10,17 @@
  */
 import type { PerspectiveCamera } from 'three';
 import { smooth } from './beats';
-import { COMPUTER, FREE, MEMORY_T, NAV_DIR, memoryAt, pathAt } from './path';
+import {
+  COMPUTER,
+  FREE,
+  LEAN_FROM,
+  LEAN_TO,
+  MEMORY_T,
+  NAV_DIR,
+  PORTRAIT_LEAN,
+  memoryAt,
+  pathAt,
+} from './path';
 import type { Frame } from './world';
 
 /** What a renderer has to offer to be fitted: three's WebGLRenderer. */
@@ -57,7 +67,9 @@ export function aim(
   still: boolean,
 ): Aim {
   const p = pathAt(fall);
-  const nav = smooth(FREE - 0.05, FREE + 0.06, fall);
+  // The free fall is the passage's now (src/scenes/passage/pose.ts): from its end, at FREE,
+  // the camera is levelled and navigating.
+  const nav = fall >= FREE - 1e-6 ? 1 : smooth(FREE - 0.05, FREE + 0.06, fall);
   const ahead = { x: NAV_DIR.x, z: NAV_DIR.z };
   const side = { x: Math.SQRT1_2, z: -Math.SQRT1_2 };
   // Through the end: on into the first computer's screen.
@@ -73,11 +85,14 @@ export function aim(
   const fallUp = { x: Math.sin(roll), y: 0, z: Math.cos(roll) };
 
   // Navigation: level, looking along the diagonal, a little down. The grid runs to two
-  // vanishing points, one each side.
+  // vanishing points, one each side. Upright, afloat at G, it leans towards the first memory
+  // (the pose at G leans the same, src/scenes/passage/pose.ts) until the gaze swings to it.
+  const portrait = w / h < 0.8;
+  const lean = portrait ? PORTRAIT_LEAN * (1 - smooth(LEAN_FROM, LEAN_TO, fall)) : 0;
   const navLook = {
-    x: px + ahead.x * 20 + side.x * lookX * 3,
+    x: px + ahead.x * 20 + side.x * (lookX * 3 - lean),
     y: py - 2.2 - lookY * 2,
-    z: pz + ahead.z * 20 + side.z * lookX * 3,
+    z: pz + ahead.z * 20 + side.z * (lookX * 3 - lean),
   };
   let gx = fallLook.x + (navLook.x - fallLook.x) * nav;
   let gy = fallLook.y + (navLook.y - fallLook.y) * nav;
@@ -99,7 +114,6 @@ export function aim(
   cam.lookAt(gx, gy, gz);
   // The shaft through a normal lens; the glide through an ultra-wide one. Speed opens it
   // a little more, like a jump.
-  const portrait = w / h < 0.8;
   const shaftFov = portrait ? 82 : 62;
   const wideFov = portrait ? 104 : 84;
   cam.fov = shaftFov + (wideFov - shaftFov) * nav + through * 16 + (still ? 0 : speed * 8);
