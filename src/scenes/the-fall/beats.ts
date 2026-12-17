@@ -69,9 +69,10 @@ export const FALL_STOPS: readonly number[] = [
 
 /**
  * F to G plays by itself, about four seconds: through the mouth, down the shaft, the turn, the
- * brake and the sway. A step up rewinds to F; Work, an anchor, Home or End let go at once.
+ * brake and the sway. A gesture while it plays waits for it to end, as in the passage
+ * (src/scenes/horizon/beats.ts); Work, an anchor, Home or End let go at once.
  */
-export const FALL_AUTOPILOT = { from: 0, to: G_AT, ms: pilotMs(S.F, S.G) } as const;
+export const FALL_AUTOPILOT = { from: 0, to: G_AT, ms: pilotMs(S.F, S.G), queue: true } as const;
 
 /** How far along the path (0 to 1, src/scenes/the-fall/path.ts) the camera is. */
 export const fallAt = (p: number): number => smooth(FALL_START, FALL_END, course(p));

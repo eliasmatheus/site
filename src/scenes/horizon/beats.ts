@@ -118,6 +118,7 @@ const pilot = (a: number, b: number, back = false) =>
     from: PASSAGE_AT[a] ?? 1,
     to: PASSAGE_AT[b] ?? 1,
     ms: pilotMs(PASSAGE_S[a] ?? 0, PASSAGE_S[b] ?? 0),
+    queue: true,
     ...(back ? { back } : {}),
   }) as const;
 
@@ -127,8 +128,9 @@ export const PASSAGE_S: readonly number[] = [T.A, T.B, T.B1, T.B2, T.C, T.D, T.E
 /**
  * Past the line there is only forward: B to B1 (1.4 s), B1 to B2 (1.6 s) and B2 to C (2 s)
  * into the hole and out in the spray, C to D (the dark and the sphere, 2.5 s) and D to E (onto
- * the tesseract, 2 s) each play by themselves, one gesture each. A step up rewinds to where
- * the pilot set off; Work, an anchor, Home or End let go at once.
+ * the tesseract, 2 s) each play by themselves, one gesture each. A gesture while one plays
+ * (or while the way back through one plays), up or down, waits for it to end, one at most, and
+ * one the other way cancels it; Work, an anchor, Home or End let go at once.
  */
 export const HORIZON_AUTOPILOTS = [
   HORIZON_AUTOPILOT,
