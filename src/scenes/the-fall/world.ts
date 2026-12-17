@@ -46,7 +46,7 @@ import {
 } from 'three';
 import { latticeFor, room, type Box } from './lattice';
 import { createMemories } from './memories';
-import { COMPUTER, FREE, LEAN_TO, MEMORY_T, memoryAt, pathAt } from './path';
+import { COMPUTER, LEAN_FROM, LEAN_TO, MEMORY_T, memoryAt, pathAt } from './path';
 import { aim, createView } from './view';
 import { createLegs } from '../passage/legs';
 import { loseLater } from '../gl-slot';
@@ -975,7 +975,7 @@ export function createWorld({ canvas, coarse, still }: Options): World | null {
         memoryGroup.visible = true;
         dust.visible = true;
         warmCode(1);
-        quietDust(1 - smooth(FREE, LEAN_TO, frame.fall));
+        quietDust(1 - smooth(LEAN_FROM, LEAN_TO, frame.fall));
         const a = aim(cam, frame, w, h, still);
         portrait = a.portrait;
         k = a.nav * (frame.lens ?? 1);

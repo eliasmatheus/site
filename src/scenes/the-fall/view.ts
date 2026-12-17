@@ -13,6 +13,7 @@ import { smooth } from './beats';
 import {
   COMPUTER,
   FREE,
+  LEAN_FROM,
   LEAN_TO,
   MEMORY_T,
   NAV_DIR,
@@ -87,7 +88,7 @@ export function aim(
   // vanishing points, one each side. Upright, afloat at G, it leans towards the first memory
   // (the pose at G leans the same, src/scenes/passage/pose.ts) until the gaze swings to it.
   const portrait = w / h < 0.8;
-  const lean = portrait ? PORTRAIT_LEAN * (1 - smooth(FREE, LEAN_TO, fall)) : 0;
+  const lean = portrait ? PORTRAIT_LEAN * (1 - smooth(LEAN_FROM, LEAN_TO, fall)) : 0;
   const navLook = {
     x: px + ahead.x * 20 + side.x * (lookX * 3 - lean),
     y: py - 2.2 - lookY * 2,

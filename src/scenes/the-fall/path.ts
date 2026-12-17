@@ -69,10 +69,12 @@ export const COMPUTER: Point = (() => {
 /**
  * Upright, afloat at G the gaze leans this far (world units at 20 ahead) towards the first
  * memory, which stands on the screen's right of the way: in a phone's narrow view it would
- * be out of frame. The lean is gone by the time the gaze swings to it (view.ts).
+ * be out of frame. The lean holds until the gaze swings to the memory itself (view.ts, from
+ * 0.07 before it) and is gone as it gets there, so the memory never leaves the view between.
  */
 export const PORTRAIT_LEAN = 5;
-export const LEAN_TO = (MEMORY_T[0] ?? FREE) - 0.06;
+export const LEAN_FROM = (MEMORY_T[0] ?? FREE) - 0.06;
+export const LEAN_TO = MEMORY_T[0] ?? FREE;
 
 /** Half-width of the room the camera needs (pointer parallax plus margin). */
 export const CAMERA_ROOM = 3.6;
