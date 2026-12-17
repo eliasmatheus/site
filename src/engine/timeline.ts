@@ -71,6 +71,12 @@ export interface Autopilot {
    * instead of one beat (the fall into the hole, review of #137). Off by default.
    */
   back?: boolean;
+  /**
+   * A pilot of one gesture (the passage, A to G): a gesture during it, up or down, waits for it
+   * to end instead of being dropped or rewinding it, and so does one while the way back through
+   * it plays (src/engine/pacing.ts, `AutopilotSpan.queue`). Off by default.
+   */
+  queue?: boolean;
 }
 
 export interface TimelineConfig {
@@ -266,6 +272,7 @@ export function autopilotSpans(tl: Timeline): AutopilotSpan[] {
       to: ((tl.first[j] ?? 0) + s.stops.indexOf(a.to)) * tl.config.step,
       ms: a.ms,
       ...(a.back ? { back: true } : {}),
+      ...(a.queue ? { queue: true } : {}),
     })),
   );
 }

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createPacer, type AutopilotSpan, type Pacer } from './pacing';
+import { createPacer, HURRY_MS, type AutopilotSpan, type Pacer } from './pacing';
 
 // createPacer against a fake window: a scroll position, listeners, and a frame clock the test
 // turns by hand, 16 ms a frame. Every frame records where the page was drawn.
@@ -415,5 +415,141 @@ describe('with reduced motion a swipe is one cut on release', () => {
     expect(w.writes).toEqual([]);
     w.fire('touchend', { touches: [] });
     expect(w.y).toBe(2200);
+  });
+});
+
+describe('pilots that hold gestures (the passage, A to G)', () => {
+  // Three plain stops (the orbit) then A, B, B1, B2, C, D, E, F, G: one gesture each. A to B
+  // and E to F are plain glides; the rest play by themselves, at the passage's pace, and B to C
+  // rewinds at that pace too. at(-1) is the stop above A, where a swipe too many would land.
+  const P = [-3, -2, -1, 0, 1, 2, 3, 4, 5, 6, 7, 8].map((i) => 10000 + i * 900);
+  const at = (i: number): number => 10000 + i * 900;
+  const span = (a: number, b: number, ms: number, back = false): AutopilotSpan => ({
+    from: at(a),
+    to: at(b),
+    ms,
+    queue: true,
+    ...(back ? { back } : {}),
+  });
+  const PILOTS = [
+    span(1, 2, 1400, true),
+    span(2, 3, 1600, true),
+    span(3, 4, 2000, true),
+    span(4, 5, 2500),
+    span(5, 6, 2000),
+    span(7, 8, 4000),
+  ];
+  const run = (start: number): Fake => {
+    const w = fakeWindow(start);
+    pacer = createPacer(
+      () => P,
+      () => reduce,
+      () => PILOTS,
+    );
+    return w;
+  };
+  /** One swipe every `ms` (the swipe itself takes 12 frames). */
+  const swipes = (w: Fake, dir: number, n: number, ms: number): void => {
+    for (let i = 0; i < n; i++) {
+      swipe(w, dir * 300);
+      for (let f = 12 * FRAME; f < ms; f += FRAME) w.frame();
+    }
+  };
+
+  for (const ms of [700, 1000, 1600, 2400]) {
+    it(`five round trips, a swipe every ${ms} ms, end on A`, () => {
+      const w = run(at(0));
+      for (let trip = 0; trip < 5; trip++) {
+        swipes(w, 1, 8, ms);
+        swipes(w, -1, 8, ms);
+      }
+      w.until(at(0), 3000);
+      expect(w.y).toBe(at(0));
+    });
+  }
+
+  it('slow swipes go A to G through every stop, and back', () => {
+    const w = run(at(0));
+    for (let i = 1; i <= 8; i++) {
+      swipe(w, 300);
+      w.until(at(i), 1000);
+      expect(w.y).toBe(at(i));
+    }
+    for (let i = 7; i >= 0; i--) {
+      swipe(w, -300);
+      w.until(at(i), 1000);
+      expect(w.y).toBe(at(i));
+    }
+  });
+
+  it('a swipe down while a pilot plays is taken when it ends', () => {
+    const w = run(at(4));
+    swipe(w, 300);
+    for (let i = 0; i < 40; i++) w.frame();
+    swipe(w, 300);
+    w.until(at(6), 1000);
+    expect(w.y).toBe(at(6));
+  });
+
+  it('one held at most: more swipes the same way wait for nothing more', () => {
+    const w = run(at(4));
+    swipe(w, 300);
+    for (let i = 0; i < 20; i++) w.frame();
+    swipe(w, 300);
+    swipe(w, 300);
+    w.until(at(6), 1000);
+    for (let i = 0; i < 400; i++) w.frame();
+    expect(w.y).toBe(at(6));
+  });
+
+  it('a pilot holding a swipe plays the rest of its run in HURRY_MS at most', () => {
+    const w = run(at(4));
+    swipe(w, 300);
+    for (let i = 0; i < 20; i++) w.frame();
+    // C to D plays 2.5 s; with a swipe held, it is at D within HURRY_MS, then on to E.
+    swipe(w, 300);
+    let frames = 0;
+    while (w.y < at(5) && frames < 1000) {
+      w.frame();
+      frames++;
+    }
+    expect(frames * FRAME).toBeLessThanOrEqual(HURRY_MS + 2 * FRAME);
+    w.until(at(6), 1000);
+    expect(w.y).toBe(at(6));
+    for (let i = 1; i < w.writes.length; i++) {
+      expect(Math.abs((w.writes[i] ?? 0) - (w.writes[i - 1] ?? 0)), 'no jump').toBeLessThan(120);
+    }
+  });
+
+  it('a swipe the other way cancels the one held', () => {
+    const w = run(at(4));
+    swipe(w, 300);
+    for (let i = 0; i < 20; i++) w.frame();
+    swipe(w, 300);
+    swipe(w, -300);
+    w.until(at(5), 1000);
+    for (let i = 0; i < 400; i++) w.frame();
+    expect(w.y).toBe(at(5));
+  });
+
+  it('a swipe up while a pilot plays goes back once it ends', () => {
+    const w = run(at(4));
+    swipe(w, 300);
+    for (let i = 0; i < 40; i++) w.frame();
+    expect(w.y).toBeGreaterThan(at(4));
+    swipe(w, -300);
+    w.until(at(5), 1000);
+    w.until(at(4), 1000);
+    expect(w.y).toBe(at(4));
+  });
+
+  it('with reduced motion every swipe is a cut, one stop each', () => {
+    reduce = true;
+    const w = run(at(0));
+    for (let i = 1; i <= 8; i++) {
+      swipe(w, 300);
+      w.frame();
+      expect(w.y).toBe(at(i));
+    }
   });
 });
