@@ -51,7 +51,7 @@ import { chaseExposure, DARK, flowAt, planT, SWAP_DOWN, SWAP_UP } from '../passa
 import { adopt, park, worldModule } from '../passage/session';
 import { createCue, onStop } from '../passage/cue';
 import { T } from '../passage/stops';
-import { createStills } from '../the-fall/stills';
+import { createStills, fadeMs } from '../the-fall/stills';
 import type { Frame, World } from '../the-fall/world';
 import { onboardLayer } from './onboard';
 import {
@@ -720,13 +720,45 @@ const horizonScene: SceneController = ({ el, mode }) => {
         passageViews,
         () => showPassageView(),
         (letter, shape) => `/images/passage/${letter}-${shape}.webp`,
+        () => coverWithStills(true),
       )
     : null;
+  /**
+   * The stills' layer over the live picture (or the CSS still without WebGL): it comes up only
+   * once its first picture is decoded, fading in over what was there, and that one is hidden
+   * only when the layer is whole; leaving the passage, the layer fades out over it again.
+   */
+  let stillsWanted = false;
+  let stillsUp = false;
+  let stillsTimer = 0;
+  function coverWithStills(on: boolean): void {
+    const views = passageViews;
+    if ((on && !stillsWanted) || on === stillsUp || !views) return;
+    stillsUp = on;
+    const ms = fadeMs();
+    window.clearTimeout(stillsTimer);
+    views.style.transition = ms ? `opacity ${ms}ms ease` : 'none';
+    if (on) {
+      // From transparent, unless it is still fading out (then on from where it is).
+      if (!el.hasAttribute('data-passage-still')) {
+        views.style.opacity = '0';
+        el.toggleAttribute('data-passage-still', true);
+        if (ms) void views.offsetWidth;
+      }
+      views.style.opacity = '1';
+      stillsTimer = window.setTimeout(() => el.toggleAttribute('data-passage-covered', true), ms);
+    } else {
+      el.toggleAttribute('data-passage-covered', false);
+      views.style.opacity = '0';
+      stillsTimer = window.setTimeout(() => el.toggleAttribute('data-passage-still', false), ms);
+    }
+  }
   /** The passage's still for the nearest of its stops, A to E, only once the visitor is there. */
   function showPassageView(): void {
     const s = horizonS();
     const on = s >= 0 && passageStills();
-    el.toggleAttribute('data-passage-still', on);
+    stillsWanted = on;
+    if (!on) coverWithStills(false);
     if (!on || !pictures) return;
     const at = [T.A, T.B, T.B1, T.B2, T.C, T.D, T.E];
     let best = 0;
@@ -734,6 +766,8 @@ const horizonScene: SceneController = ({ el, mode }) => {
       if (Math.abs(t - s) < Math.abs((at[best] ?? 0) - s)) best = i;
     });
     pictures.show(LETTERS[best] ?? 'a', isTall(size.w / Math.max(1, size.h)) ? 'tall' : 'wide');
+    // Back in the passage with a picture already on: the layer comes up over it again.
+    if (pictures.has()) coverWithStills(true);
   }
   const horizonS = (): number => horizonFrame(p, size.w / Math.max(1, size.h), offset).s;
 
@@ -1318,7 +1352,7 @@ const horizonScene: SceneController = ({ el, mode }) => {
         // Coming close to the dark: three.js, ready before it is needed (the lattice waits for
         // a stop, onRest: building it takes a fifth of a second).
         if (!passageStills()) void worldModule();
-      } else if (el.hasAttribute('data-passage-still')) showPassageView();
+      } else if (stillsWanted) showPassageView();
       // The cue: at the opening, and at rest on each of the passage's stops (A to E).
       cue.set(p < 0.02 || (offset === 0 && onStop(p, PASSAGE_AT)));
       // Which still stands behind the text without the shader: the ringed planet, the star,

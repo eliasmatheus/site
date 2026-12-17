@@ -279,7 +279,11 @@ const first = new Set([0]);
     display: none;
   }
 
-  /* Without a GPU, the passage's stills, one per stop (A to E), under the copy. */
+  /*
+   * Without a GPU, the passage's stills, one per stop (A to E), under the copy: over the
+   * picture that was there (it fades in once its first still is decoded), which is hidden only
+   * once covered (controller.ts).
+   */
   .views {
     display: none;
   }
@@ -287,8 +291,8 @@ const first = new Set([0]);
   .horizon[data-passage-still] .views {
     position: absolute;
     inset: 0;
+    z-index: 1;
     display: block;
-    background: #000;
   }
 
   .views :global(img) {
@@ -304,8 +308,8 @@ const first = new Set([0]);
     opacity: 1;
   }
 
-  .horizon[data-passage-still] .gl,
-  .horizon[data-passage-still] .fx {
+  .horizon[data-passage-covered] .gl,
+  .horizon[data-passage-covered] .fx {
     visibility: hidden;
   }
 

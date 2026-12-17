@@ -16,9 +16,20 @@ export const stillSrc = (i: number, shape: Shape): string =>
 /** How long a failed picture waits before it is asked for again (ms). */
 export const RETRY_MS = 2000;
 
+/**
+ * How long one picture takes to dissolve into the next (ms): the new one fades in on top and
+ * the one under it stays whole until it is covered, so the screen never dips in between.
+ * Nothing moves with reduced motion: the cut is immediate.
+ */
+export const FADE_MS = 600;
+export const fadeMs = (): number =>
+  window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : FADE_MS;
+
 export interface Stills {
   /** Show the view of stop i in this cut, once it is ready. */
   show(i: number | string, shape: Shape): void;
+  /** A picture is on (decoded and shown, ours or a stand-in). */
+  has(): boolean;
 }
 
 /**
@@ -37,6 +48,8 @@ export function createStills(
   host: HTMLElement,
   again: () => void,
   src: (i: number | string, shape: Shape) => string = (i, shape) => stillSrc(Number(i), shape),
+  /** Called each time a picture is put on (the first one tells the scene it may cover). */
+  onShown?: () => void,
 ): Stills {
   const now = (): number => performance.now();
   const ready = new Map<string, Promise<HTMLImageElement>>();
@@ -45,6 +58,49 @@ export function createStills(
   let shown: HTMLImageElement | null = null;
   /** The pictures this one asked for (a carried one is not). */
   const owned = new Set<HTMLImageElement>();
+  /** Pictures covered by a newer one, waiting for its fade to end before they go off. */
+  const leaving = new Map<HTMLImageElement, number>();
+
+  /** Put `img` on top of the others and fade it in; the one under it goes off once covered. */
+  const put = (img: HTMLImageElement): void => {
+    const ms = fadeMs();
+    const under = shown;
+    if (leaving.has(img)) {
+      // Turned back mid-fade: it is still whole under the newer ones, which fade out again.
+      window.clearTimeout(leaving.get(img));
+      leaving.delete(img);
+      shown = img;
+      lastShown = img;
+      for (let next = img.nextElementSibling; next; next = next.nextElementSibling) {
+        const over = next as HTMLImageElement;
+        window.clearTimeout(leaving.get(over));
+        leaving.delete(over);
+        over.removeAttribute('data-on');
+        if (!owned.has(over)) window.setTimeout(() => over.remove(), ms);
+      }
+      return;
+    }
+    img.style.transition = ms ? `opacity ${ms}ms ease` : 'none';
+    if (img.parentElement !== host || host.lastElementChild !== img) {
+      host.append(img);
+      // Read layout once, so the moved or new picture starts its fade from transparent.
+      if (ms && !img.hasAttribute('data-on')) void img.offsetWidth;
+    }
+    img.setAttribute('data-on', '');
+    shown = img;
+    lastShown = img;
+    if (!under || under === img) return;
+    leaving.set(
+      under,
+      window.setTimeout(() => {
+        leaving.delete(under);
+        if (shown === under) return;
+        under.removeAttribute('data-on');
+        // The stand-in goes once ours is on.
+        if (!owned.has(under)) under.remove();
+      }, ms),
+    );
+  };
 
   const load = (key: string, src: string): Promise<HTMLImageElement> | null => {
     const hit = ready.get(key);
@@ -65,6 +121,7 @@ export function createStills(
   };
 
   return {
+    has: () => shown !== null,
     show(i, shape) {
       const key = `${i}-${shape}`;
       if (key === wanted) return;
@@ -83,15 +140,8 @@ export function createStills(
         (img) => {
           // The visitor moved on (or turned the screen) while it loaded.
           if (wanted !== key) return;
-          if (!img.isConnected) host.append(img);
-          img.setAttribute('data-on', '');
-          if (shown && shown !== img) {
-            shown.removeAttribute('data-on');
-            // The stand-in goes once ours is on.
-            if (!owned.has(shown)) shown.remove();
-          }
-          shown = img;
-          lastShown = img;
+          if (shown !== img) put(img);
+          onShown?.();
         },
         () => {
           if (wanted !== key) return;
