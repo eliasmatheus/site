@@ -262,14 +262,20 @@ export interface AutopilotSpan {
   from: number;
   to: number;
   ms: number;
+  back?: boolean;
+  queue?: boolean;
 }
 
-/** Every autopilot of the journey, in scroll px, in order. */
-export function autopilotSpans(tl: Timeline): AutopilotSpan[] {
+/**
+ * Every autopilot of the journey, in scroll px, in order, with all it says about gestures.
+ * `origin` is where the journey starts in the document (px): the spans are rounded there.
+ */
+export function autopilotSpans(tl: Timeline, origin = 0): AutopilotSpan[] {
+  const at = (y: number): number => (origin ? Math.round(origin + y) : y);
   return tl.scenes.flatMap((s, j) =>
     (s.autopilot ?? []).map((a) => ({
-      from: ((tl.first[j] ?? 0) + s.stops.indexOf(a.from)) * tl.config.step,
-      to: ((tl.first[j] ?? 0) + s.stops.indexOf(a.to)) * tl.config.step,
+      from: at(((tl.first[j] ?? 0) + s.stops.indexOf(a.from)) * tl.config.step),
+      to: at(((tl.first[j] ?? 0) + s.stops.indexOf(a.to)) * tl.config.step),
       ms: a.ms,
       ...(a.back ? { back: true } : {}),
       ...(a.queue ? { queue: true } : {}),

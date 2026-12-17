@@ -160,6 +160,19 @@ describe('autopilot', () => {
     expect(autopilotSpans(tl)).toEqual([{ from: 1000, to: 3000, ms: 5000 }]);
   });
 
+  it('keeps how each one takes gestures, placed below the landing', () => {
+    const tl = createTimeline(
+      scenes.map((s) =>
+        s.id === 'b'
+          ? { ...s, autopilot: [{ from: 0.2, to: 0.8, ms: 1400, back: true, queue: true }] }
+          : s,
+      ),
+    );
+    expect(autopilotSpans(tl, 250.4)).toEqual([
+      { from: 1250, to: 3250, ms: 1400, back: true, queue: true },
+    ]);
+  });
+
   it('runs only from a stop of the scene to a later one', () => {
     const bad =
       (from: number, to: number, ms = 5000) =>

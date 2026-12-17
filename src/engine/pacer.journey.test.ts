@@ -20,11 +20,7 @@ const HEIGHT = 844;
 const journey = (mode: StageMode) => {
   const tl = createTimeline(SCENES, MODE_CONFIG[mode]);
   const stops = stopPositions(tl).map((y) => ORIGIN + y);
-  const spans: AutopilotSpan[] = autopilotSpans(tl).map((a) => ({
-    from: ORIGIN + a.from,
-    to: ORIGIN + a.to,
-    ms: a.ms,
-  }));
+  const spans: AutopilotSpan[] = autopilotSpans(tl, ORIGIN);
   /** Each autopilot as stop indices. */
   const autos = spans.map((a) => ({ from: stops.indexOf(a.from), to: stops.indexOf(a.to) }));
   return { stops, spans, autos };
@@ -353,7 +349,8 @@ describe('an autopilot, on any frame time', () => {
   for (const frameMs of FRAMES) {
     it(`${frameMs} ms frames: gestures down while it plays are absorbed, one up rewinds`, () => {
       const { spans, w, stops } = setup('fly', 0, frameMs);
-      const ap = spans.at(-1) as AutopilotSpan;
+      // A run that drops gestures (the tunnel), not one of the passage's pilots that hold them.
+      const ap = spans.filter((a) => !a.queue).at(-1) as AutopilotSpan;
       w.scrollBy(ap.from);
       w.settle();
       INPUTS['keys']?.(w, 1, w.now);
