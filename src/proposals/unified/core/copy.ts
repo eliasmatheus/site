@@ -41,11 +41,9 @@ export const copy: StopCopy[] = [
     kicker: '02',
     label: 'The click',
     title: '<em>That is when</em> I knew.',
-    // The first line of Python is in the scene, not tied to this course: Elias will say when it
-    // was (it was not the Harvard course).
     body: [
-      'Before the course started, I took an online course from Harvard so I would not show up green.',
-      'I understood it, did every challenge and loved the process.',
+      'To learn programming logic, I started a free Python course on YouTube. My first line failed. I added two parentheses. It ran.',
+      'That course made me fall in love with this work.',
     ],
   },
   {
@@ -64,7 +62,7 @@ export const copy: StopCopy[] = [
     label: 'A hundred pages',
     title: 'Over 100 pages of design. <em>One frontend dev.</em>',
     body: [
-      'A four month contract, remote, for much less than I earned before. I barely knew React.',
+      'A four month contract on a new agritech platform, remote, for much less than I earned before. I barely knew React.',
       'I set it up from zero, linting and all, and shipped almost half the pages, pixel perfect.',
     ],
   },
@@ -93,7 +91,9 @@ export const copy: StopCopy[] = [
     kicker: '07',
     label: 'The conductor',
     title: 'I don’t write code anymore. <em>The old way died.</em>',
-    body: ['I conduct an orchestra of AI agents. They play the lines; I set the tempo.'],
+    body: [
+      'I conduct an orchestra of AI agents. When two of them disagree, I decide case by case.',
+    ],
   },
   {
     id: 'photograph',
@@ -121,13 +121,12 @@ export const chapters: { id: StopId; title: string }[] = copy
 /** The year on the film for each stop (null prints today's date; '' prints nothing). */
 export const years: Record<StopId, string | null> = {
   portrait: null,
-  circles: "'11",
+  circles: "'11 '20",
   click: "'20",
   months: "'20",
   pages: "'20 '21",
   inside: "'21 '26",
-  // When he started at the dental software company is a question for Elias.
-  rigor: '',
+  rigor: "'24",
   conductor: null,
   photograph: null,
   next: null,
@@ -156,6 +155,13 @@ export const captions: Caption[] = [
     text: 'Then a post: learn to code, pay only once you are working in tech.',
   },
   { knot: 'cloud', offset: 0.6, span: 0.35, text: 'I signed up. I took the test. I got in.' },
+  // The Harvard course, a different one, after the click and before the four months.
+  {
+    knot: 'burst',
+    offset: 0.4,
+    span: 0.6,
+    text: 'While I waited for the course, an online course from Harvard. I did every challenge.',
+  },
   // The test, between the contract and the new job.
   {
     knot: 'pages',
