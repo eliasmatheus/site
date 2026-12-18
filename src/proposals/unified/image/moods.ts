@@ -115,11 +115,21 @@ export const MOODS: Record<string, Partial<Mood>> = {
   },
   above: { dawn: 0.35, clouds: 0.85, fov: 46 },
   gate1: { clouds: 0.5, fog: 0.002, dawn: 0.4, fov: 52 },
-  liftoff: { clouds: 0.1, fov: 54 },
+  liftoff: { clouds: 0.1, fov: 54, bloom: 0.46, fogColor: [0.17, 0.049, 0.028] },
   gate3: { clouds: 0, fov: 52 },
+  pages: { fov: 50, fogColor: [0.015, 0.056, 0.23], fog: 0.009, bloom: 0.39, exposure: 1.12 },
+  test: { fov: 52, fogColor: [0.008, 0.098, 0.075], fog: 0.005, bloom: 0.18 },
   rebuildIn: { fog: 0.0015, dawn: 0.5, fov: 50 },
-  rebuild: { fov: 48, bloom: 1 },
+  rebuild: { fov: 48, bloom: 0.59, exposure: 1.19 },
   rebuildOut: { fov: 50 },
+  rigor: {
+    fov: 44,
+    bloom: 0.31,
+    exposure: 1,
+    fogColor: [0.022, 0.013, 0.061],
+    fog: 0.012,
+    stars: 0.35,
+  },
   dawnIn: { dawn: 0.8, exposure: 1.25 },
   dawn: { dawn: 1, exposure: 1.3, bloom: 0.56, sat: 1.15, fov: 46 },
   photograph: {
@@ -132,11 +142,7 @@ export const MOODS: Record<string, Partial<Mood>> = {
     lamp: 0.9,
     bloom: 0.53,
   },
-  // Round 4 knots (first values by Opus; Astra's colours to come).
 
-  pages: { fov: 50 },
-  test: { fov: 52 },
-  rigor: { fov: 44, bloom: 0.6 },
   scale: { fov: 50, bloom: 0.9 },
   descent: { water: 1, clouds: 0, dawn: 1, storm: 0, fog: 0.002, fly: 1, lamp: 0.8, fov: 46 },
   home: {

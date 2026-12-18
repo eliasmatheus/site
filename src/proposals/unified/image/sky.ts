@@ -7,6 +7,8 @@
  * Owner: Astra (the image). First version by Opus: a dome, so the sky survives a camera that
  * climbs and turns (the flat matte of round 2 did not).
  */
+import { bandAt } from '../core/bands';
+import { knotIndex } from '../core/journey';
 import { naveLight } from './look';
 import * as THREE from 'three';
 import panorama from './storm.webp?url';
@@ -50,7 +52,8 @@ void main() {
 const FRAGMENT = /* glsl */ `
 uniform mat3 uLocalToGal;
 uniform sampler2D uClouds;
-uniform vec3 uSun;
+uniform vec3 uSun, uBand;
+uniform float uStrength;
 uniform vec3 uFog;
 uniform float uNave, uStorm, uDawn, uStars, uFogMix, uTime;
 varying vec3 vDir;
@@ -91,6 +94,14 @@ void main() {
   dawn += rise * (vec3(.96,.32,.12)*exp(-angle*6.) + vec3(1.,.64,.29)*exp(-angle*28.)*3. +
     vec3(5.,4.,2.)*(1.-smoothstep(.014,.016,angle)));
   vec3 col = mix(storm, dawn, uDawn)*(0.28 + .72*max(uStorm,uDawn));
+
+  // Grazing light catches the underside of the same banks we flew through.
+  // The active exposure band supplies the hue, leaving dark sky above.
+  float veil = exp(-abs(e - .09 - .13 * hz.x) * 4.6);
+  vec3 vapour = texture2D(uClouds, vec2(longitude + drift, .09 + .8 * abs(e-.06))).rgb;
+  float ridge = dot(vapour, vec3(.21,.72,.07));
+  vec3 ink = vec3(.003,.005,.018) + uBand * (.018 + veil * (.092 + .58 * ridge));
+  col = mix(col, ink, uStrength);
 
   // The Milky Way, through the gaps.
   vec3 g = uLocalToGal * d;
@@ -153,6 +164,8 @@ export const sky: StageModule = {
       uClouds: { value: texture },
       uSun: { value: new THREE.Vector3() },
       uFog: { value: new THREE.Color() },
+      uBand: { value: new THREE.Color() },
+      uStrength: { value: 0 },
       uNave: { value: 0 },
       uStorm: { value: 1 },
       uDawn: { value: 0 },
@@ -219,6 +232,9 @@ export const sky: StageModule = {
         group.position.copy(f.camera.position);
         const m = f.mood;
         uniforms.uSun.value.set(-260, 409, -860).sub(f.camera.position).normalize();
+        bandAt(f.k, uniforms.uBand.value);
+        uniforms.uStrength.value =
+          f.colour * (1 - THREE.MathUtils.smoothstep(f.k, knotIndex('scale'), knotIndex('dawnIn')));
         uniforms.uNave.value = naveLight(f.k);
         uniforms.uStorm.value = m.storm;
         uniforms.uDawn.value = m.dawn;

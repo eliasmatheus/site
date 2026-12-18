@@ -1,7 +1,7 @@
 /**
  * Rigor: a dead-straight locked corridor for the dental software company's strict code standards,
  * mandatory unit tests and pull request gates. Three mechanical nine-blade iris diaphragms stand
- * closed in crimson-amber ahead of Elias; each gate flashes emerald-green as tests pass and its
+ * closed in lilac ahead of Elias; each gate flashes emerald-green as tests pass and its
  * overlapping blades rotate smoothly open just in time for him to fly through.
  *
  * Blade polar overlap math informed by glsl-studies optics/lib/11_overlapping_blades_of_a_variable_iris.glsl
@@ -131,6 +131,15 @@ export const rigor: StageModule = {
             const float TAU = 6.2831853;
             const float BLADES = 9.0;
 
+            // Each projection carries the same concentric gauge and etched ticks.
+            float gauge(vec2 p) {
+              float radius = length(p);
+              float tick = abs(fract(atan(p.y,p.x) * 36. / TAU + .5) - .5);
+              float line = abs(radius - .69);
+              float aa = max(.003, fwidth(radius));
+              return max(1. - smoothstep(.004,.004+aa,line),
+                (1.-smoothstep(.035,.09,tick)) * (1.-smoothstep(.035,.045,line)));
+            }
             void main() {
               float r = length(vP);
               if (r > 1.0) discard;
@@ -151,24 +160,23 @@ export const rigor: StageModule = {
               float innerRim = exp(-pow((r - aperture) / 0.024, 2.0));
               float inBlades = smoothstep(aperture - 0.015, aperture + 0.012, r) * (1.0 - smoothstep(0.96, 1.0, r));
 
-              // Two slightly displaced registration crosshairs converging to cold white as tests pass.
-              float shift = (1.0 - uPass) * 0.06;
-              float crossA = (1.0 - smoothstep(0.004, 0.012, abs(vP.x - shift))) + (1.0 - smoothstep(0.004, 0.012, abs(vP.y + shift)));
-              float crossB = (1.0 - smoothstep(0.004, 0.012, abs(vP.x + shift))) + (1.0 - smoothstep(0.004, 0.012, abs(vP.y - shift)));
-              float reticle = clamp(max(crossA, crossB), 0.0, 1.0) * smoothstep(0.55, 0.12, r) * (1.0 - uOpen * 0.85);
-
-              // Palette: dark lilac-slate blade metal; crimson-amber when locked, emerald-green on pass.
-              vec3 lockCol = vec3(1.0, 0.34, 0.28);
+              // The violet and blue gauges register in white before the iris opens.
+              vec2 shift = vec2(.095,-.042) * (1. - smoothstep(0.,.75,uPass));
+              float a = gauge(vP - shift);
+              float b = gauge(vP + shift);
+              vec3 marks = vec3(.69,.29,1.) * a + vec3(.23,.62,1.) * b;
+              marks = mix(marks, vec3(1.4,1.55,1.7), min(a,b));
+              vec3 lockCol = vec3(.56,.29,.94);
               vec3 passCol = vec3(0.24, 0.96, 0.56);
               vec3 signal = mix(lockCol, passCol, uPass);
 
-              vec3 bladeMetal = vec3(0.08, 0.07, 0.14) + vec3(0.04, 0.03, 0.08) * (localA / sector);
+              vec3 bladeMetal = vec3(0.015, 0.009, 0.046) + vec3(0.065, 0.044, 0.13) * (localA / sector);
               float scan = 0.78 + 0.22 * sin(r * 24.0 - uTime * 3.5);
               vec3 col = bladeMetal * inBlades
                 + signal * (innerRim * 1.45 + bezel * 0.85 + seam * 0.55 * inBlades) * scan
-                + mix(vec3(0.75, 0.68, 1.0), vec3(0.96, 0.99, 1.0), uPass) * reticle * 0.65;
+                + marks * (1. - .86 * uOpen);
 
-              float alpha = clamp(inBlades * 0.82 + innerRim * 0.95 + bezel * 0.9 + reticle * 0.45, 0.0, 0.95);
+              float alpha = clamp(inBlades * 0.82 + innerRim * 0.95 + bezel * 0.9 + max(a,b) * (1. - .86 * uOpen), 0.0, 0.95);
               if (alpha < 0.01) discard;
               gl_FragColor = vec4(col, alpha);
             }
