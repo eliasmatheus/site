@@ -27,18 +27,18 @@ void main() {
   vec2 c = vUv - 0.5;
   float r2 = dot(c * vec2(uAspect, 1.0), c * vec2(uAspect, 1.0));
   // Lens fringe: the channels part a little towards the corners.
-  vec2 off = c * r2 * 0.012 * uFringe;
+  vec2 off = c * r2 * 0.003 * uFringe;
   vec3 col;
   col.r = texture2D(tDiffuse, vUv + off).r;
   col.g = texture2D(tDiffuse, vUv).g;
   col.b = texture2D(tDiffuse, vUv - off).b;
   float l = dot(col, vec3(0.299, 0.587, 0.114));
   // Black and white the way a film does it: a touch of contrast, a cold shadow.
-  vec3 mono = vec3(l) * vec3(0.98, 1.0, 1.04);
+  vec3 mono = vec3(l) * vec3(0.953, 1.0, 1.061);
   mono = mix(mono, smoothstep(0.0, 1.0, mono), 0.25);
   col = mix(mono, mix(vec3(l), col, uSat), smoothstep(0.0, 0.25, uSat));
   // Vignette.
-  col *= mix(1.0, 0.55, smoothstep(0.15, 0.85, r2 * 1.6));
+  col *= mix(1.0, 0.61, smoothstep(0.12, 0.85, r2 * 1.35));
   // Grain, strongest in the mid tones, as film has it.
   float g = h(vUv * vec2(1931.0, 1187.0) + fract(uTime * 7.3) * 91.0) - 0.5;
   col += g * uGrain * 0.11 * (0.35 + l * (1.0 - l) * 2.4);

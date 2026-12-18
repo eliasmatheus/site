@@ -2,7 +2,7 @@
  * The portrait: the flat stone he stands on in the mirror. The face, the helmet and the light on
  * him are elsewhere (image/face.ts, image/look.ts); the sea and the sky are environment layers.
  *
- * Owner: Astra (the image). Blockout by Opus.
+ * Owner: Astra (the image). Wet basalt and spray on the way out.
  */
 import * as THREE from 'three';
 import { HelmetGesture } from '../image/gesture';
@@ -11,25 +11,67 @@ import type { StageModule } from '../core/stage';
 export const portrait: StageModule = {
   id: 'portrait',
   owner: 'astra',
-  create({ scene }) {
+  create({ scene, mobile, reduced }) {
     let gesture: HelmetGesture | null | undefined;
     const group = new THREE.Group();
-    const g = new THREE.CylinderGeometry(1.3, 1.6, 0.9, 9, 1);
-    const p = g.attributes['position'] as THREE.BufferAttribute;
+    const basalt = new THREE.MeshStandardMaterial({
+      color: 0x212937,
+      roughness: 0.38,
+      flatShading: true,
+    });
+    // A level centre under the boots, a broken edge that catches the rim light.
+    const rock = new THREE.IcosahedronGeometry(1, 6);
+    const p = rock.getAttribute('position');
     for (let i = 0; i < p.count; i++) {
-      const a = Math.atan2(p.getZ(i), p.getX(i));
-      const k = 1 + 0.12 * Math.sin(a * 3 + 1) + 0.06 * Math.sin(a * 7);
-      p.setX(i, p.getX(i) * k);
-      p.setZ(i, p.getZ(i) * k);
+      const x = p.getX(i),
+        y = p.getY(i),
+        z = p.getZ(i);
+      const k = 1 + 0.12 * Math.sin(x * 6 + z * 4) + 0.038 * Math.cos(y * 16 + z * 17);
+      p.setXYZ(i, x * k, Math.min(0.735, y * k), z * k);
     }
-    g.computeVertexNormals();
-    const stone = new THREE.Mesh(
-      g,
-      new THREE.MeshStandardMaterial({ color: 0x1c2025, roughness: 0.45, flatShading: true }),
-    );
-    // Its top is where his boots are: waist 1.95, legs about 0.95.
-    stone.position.set(0, 0.55, 0.05);
+    rock.computeVertexNormals();
+    const stone = new THREE.Mesh(rock, basalt);
+    stone.scale.set(1.48, 1.25, 1.14);
+    stone.position.set(0, 0.085, 0);
     group.add(stone);
+    const count = reduced ? 0 : mobile ? 900 : 2100;
+    const grains = new Float32Array(count * 3);
+    let seed = 127;
+    for (let i = 0; i < grains.length; i++) {
+      seed = (seed * 16807) % 2147483647;
+      grains[i] = seed / 2147483647;
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(grains, 3));
+    const uniforms = { clock: { value: 0 }, strength: { value: 0 } };
+    const spray = new THREE.Points(
+      geometry,
+      new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        uniforms,
+        vertexShader: `
+        uniform float clock, strength;
+        varying vec3 glint;
+        void main(){
+          vec3 p=position*vec3(32.,8.,112.)-vec3(16.,0.,111.);
+          p.x+=.37*sin(clock*.51+p.z);
+          p.y+=.15*sin(clock*.92+p.x);
+          vec4 eye=modelViewMatrix*vec4(p,1.);
+          gl_Position=projectionMatrix*eye;
+          gl_PointSize=clamp(49./max(.1,-eye.z),1.,15.);
+          glint=mix(vec3(.36,.61,1.),vec3(1.,.29,.08),step(.8,fract(position.x*570.)));
+          glint*=strength*smoothstep(1.,4.,-eye.z)*(1.-smoothstep(26.,65.,-eye.z))*(.48+.45*sin(clock+p.z*17.));
+        }`,
+        fragmentShader: `
+        varying vec3 glint;
+        void main(){vec2 p=gl_PointCoord-.5;gl_FragColor=vec4(glint,exp(-dot(p,p)*17.));}
+      `,
+      }),
+    );
+    spray.frustumCulled = false;
+    group.add(spray);
     return {
       group,
       update(f) {
@@ -38,6 +80,9 @@ export const portrait: StageModule = {
           gesture = grip instanceof HelmetGesture ? grip : null;
         }
         gesture?.pose(f.k);
+        spray.visible = count > 0 && f.k < 5;
+        uniforms.clock.value = f.time;
+        uniforms.strength.value = 1 - THREE.MathUtils.smoothstep(f.k, 3, 5);
         group.visible = f.camera.position.y < 60 || f.mood.water > 0.5;
       },
     };
