@@ -365,7 +365,10 @@ export const rebuild: StageModule = {
         });
         void guts;
 
-        const visible = f.k > kIn - 1.6 && f.k < kDawn + 0.6;
+        // Keep Five years in flight shards hidden until after Opus's Laravel test table clears
+        // (test finishes at kTest + 0.95 -> right before rebuildIn), so no rebuild plates ever
+        // occlude the test table in flight.
+        const visible = f.k > kIn - 0.15 && f.k < kDawn + 0.6;
         group.visible = visible;
 
         // Progress normalized across rebuildIn..rebuildOut (0..1)

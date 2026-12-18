@@ -190,9 +190,14 @@ export const pages: StageModule = {
     return {
       group,
       update(f) {
-        group.visible = f.k > kPages - 1.5 && f.k < kTest + 1.1;
+        // Part and dissolve the artboard field cleanly before kPages + 0.45 so Opus's Laravel
+        // test table (stages/test.ts) enters in completely unobstructed open space.
+        const clearOut = THREE.MathUtils.smoothstep(f.k, kPages + 0.08, kPages + 0.42);
+        const fade = 1 - THREE.MathUtils.smoothstep(f.k, kPages + 0.16, kPages + 0.44);
+        group.visible = f.k > kPages - 1.5 && f.k < kPages + 0.45 && fade > 0.01;
         if (!group.visible) return;
 
+        mat.opacity = 0.96 * fade;
         const t = reduced ? 0 : f.time;
         for (let i = 0; i < count; i++) {
           const sp = specs[i];
@@ -207,7 +212,8 @@ export const pages: StageModule = {
           compileArr[i] = compiled;
 
           const hoverY = Math.sin(t * 0.9 + sp.seed * 12) * 0.14 * (1 - compiled * 0.8);
-          dummy.position.set(sp.basePos.x, sp.basePos.y + hoverY, sp.basePos.z);
+          const sidePush = (sp.basePos.x >= pMid.x ? 1 : -1) * clearOut * 14.0;
+          dummy.position.set(sp.basePos.x + sidePush, sp.basePos.y + hoverY, sp.basePos.z);
           dummy.rotation.set(
             THREE.MathUtils.lerp(sp.chaosRot.x, sp.alignedRot.x, compiled),
             THREE.MathUtils.lerp(sp.chaosRot.y, sp.alignedRot.y, compiled),

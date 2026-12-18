@@ -337,12 +337,12 @@ export const liftoff: StageModule = {
     group.add(heralds);
 
     const from = knotIndex('above');
-    const to = knotIndex('rebuildIn');
+    const to = knotIndex('pages');
 
     return {
       group,
       update(f) {
-        group.visible = f.k > from - 1.2 && f.k < to + 1.4;
+        group.visible = f.k > from - 1.2 && f.k < to + 0.25;
         if (!group.visible) return;
         const t = reduced ? 1 : f.time;
         const speedMag = Math.min(1.4, Math.abs(f.speed) * 14);
