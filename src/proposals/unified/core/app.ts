@@ -11,8 +11,8 @@ import { createAstronaut } from './astronaut';
 import { disposeObject } from './dispose';
 import { silhouette } from './shadow';
 import { engraveShadow } from '../stages/structures';
-import { bandAt, lampOutAt, trailHeadAt } from './bands';
-import { captions, years } from './copy';
+import { REJOIN_K, bandAt, lampOutAt, trailHeadAt } from './bands';
+import { captions, stretches, years } from './copy';
 import { newPose, poseAt } from './flight';
 import { createScroll } from './input';
 import {
@@ -82,8 +82,9 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
     to: number;
     lazy: boolean;
     loading: boolean;
-    /** Since when the flight has wanted it (s), so a fast pass does not build it for nothing. */
-    wanted: number;
+    /** Made but not yet shown, and the steps left before it is (one per frame). */
+    pending: StageInstance | null;
+    steps: (() => void)[];
   }
   const slots: Slot[] = [];
   for (const m of MODULES) {
@@ -95,7 +96,8 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
       to: w ? knotIndex(w[2]) + w[3] : Infinity,
       lazy: !!w,
       loading: false,
-      wanted: -1,
+      pending: null,
+      steps: [],
     };
     // Every stage is made once at the gate so its shaders compile there, never in flight.
     slot.inst = await m.create(ctx);
@@ -104,57 +106,147 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
   }
   o.onProgress(0.25);
 
+  /**
+   * Shaders are compiled for where they will be drawn: into the post chain's half float target
+   * (core/post.ts), where three.js leaves tone mapping and colour space to the output pass. Compiled
+   * for the canvas instead, every program would be built again on its first real frame.
+   */
+  const compileTarget = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });
+  const compileFor = (object: THREE.Object3D): Promise<unknown> => {
+    const before = renderer.getRenderTarget();
+    renderer.setRenderTarget(compileTarget);
+    // The programs are chosen now, synchronously; only the wait for them is asynchronous.
+    const done = renderer.compileAsync(object, camera, scene).catch(() => undefined);
+    renderer.setRenderTarget(before);
+    return done;
+  };
   /** How far `k` is from where a stage can be seen (0 inside), in knots. */
   const reach = (sl: Slot, k: number): number => Math.max(0, sl.from - k, k - sl.to);
+  /** Ahead in the way he is flying: knots until the window begins (Infinity if behind). */
+  const ahead = (sl: Slot, k: number, dir: number): number =>
+    dir >= 0 ? (sl.from >= k ? sl.from - k : Infinity) : sl.to <= k ? k - sl.to : Infinity;
   const MAX_LAZY = 3;
-  const LEAD = 0.6;
+  /** Within this many knots a stage must be ready: built now, whatever the moment. */
+  const MUST = 0.6;
+  /** Within this many knots ahead it is built early, but only in a quiet moment. */
+  const EARLY = 2;
   const KEEP = 1.1;
   /** Materials kept from the gate, so their compiled programs stay (core/dispose.ts). */
   const warm: THREE.Material[] = [];
   const free = (sl: Slot, keep?: THREE.Material[]): void => {
-    if (!sl.inst) return;
-    sl.inst.dispose?.();
-    scene.remove(sl.inst.group);
-    disposeObject(sl.inst.group, keep);
-    sl.inst = null;
-  };
-  const build = async (sl: Slot): Promise<void> => {
-    sl.loading = true;
-    try {
-      const inst = await sl.module.create(ctx);
-      // Compile off the frame where the platform allows it, before it is ever drawn.
-      await renderer.compileAsync(inst.group, camera, scene).catch(() => undefined);
-      sl.inst = inst;
-      scene.add(inst.group);
-    } finally {
-      sl.loading = false;
+    for (const x of [sl.inst, sl.pending]) {
+      if (!x) continue;
+      x.dispose?.();
+      scene.remove(x.group);
+      disposeObject(x.group, keep);
     }
+    sl.inst = null;
+    sl.pending = null;
+    sl.steps = [];
   };
-  const lifecycle = (k: number, now: number, eager: boolean): void => {
-    const lazy = slots.filter((sl) => sl.lazy);
-    // The ones to keep: the nearest few within reach.
-    const want = lazy
-      .filter((sl) => reach(sl, k) <= LEAD)
-      .sort((a, b) => reach(a, k) - reach(b, k))
-      .slice(0, MAX_LAZY);
-    for (const sl of lazy) {
-      const wanted = want.includes(sl);
-      if (wanted && sl.wanted < 0) sl.wanted = now;
-      if (!wanted) sl.wanted = -1;
-      const alive = lazy.filter((x) => x.inst || x.loading).length;
-      if (wanted && !sl.inst && !sl.loading && (eager || now - sl.wanted > 0.15)) {
-        if (alive >= MAX_LAZY) {
-          // Make room: the farthest one that is not wanted goes.
-          const out = lazy
-            .filter((x) => x.inst && !want.includes(x))
-            .sort((a, b) => reach(b, k) - reach(a, k))[0];
-          if (out) free(out);
-          else continue;
-        }
-        void build(sl);
-      } else if (!wanted && sl.inst && reach(sl, k) > KEEP) {
-        free(sl);
+  /**
+   * Compiles every program a stage will use, including the parts it keeps hidden until their
+   * moment: one update so its materials take their real state, everything shown for the compile,
+   * then put back as it was.
+   */
+  const compileAll = async (inst: StageInstance): Promise<void> => {
+    inst.update(frame);
+    const hidden: THREE.Object3D[] = [];
+    inst.group.traverse((o) => {
+      if (!o.visible) {
+        hidden.push(o);
+        o.visible = true;
       }
+    });
+    const done = compileFor(inst.group);
+    for (const o of hidden) o.visible = false;
+    await done;
+  };
+  /**
+   * Making a stage is split into steps, one per frame: create it, compile it (programs are warm
+   * from the gate, so this is quick), send its textures to the GPU a few at a time, then show it.
+   */
+  const plan = (sl: Slot): void => {
+    sl.steps = [
+      () => {
+        const made = sl.module.create(ctx);
+        if (made instanceof Promise) {
+          sl.loading = true;
+          void made.then((inst) => {
+            sl.pending = inst;
+            sl.loading = false;
+          });
+        } else sl.pending = made;
+      },
+      () => {
+        if (!sl.pending) return;
+        sl.loading = true;
+        void compileAll(sl.pending).finally(() => {
+          sl.loading = false;
+        });
+        // Then the textures, a few per frame.
+        const textures = new Set<THREE.Texture>();
+        sl.pending.group.traverse((o) => {
+          const m = (o as Partial<THREE.Mesh>).material;
+          for (const mat of m === undefined ? [] : [m].flat()) {
+            for (const v of Object.values(mat)) if (v instanceof THREE.Texture) textures.add(v);
+            if (mat instanceof THREE.ShaderMaterial) {
+              for (const u of Object.values(mat.uniforms)) {
+                const v: unknown = (u as { value?: unknown }).value;
+                if (v instanceof THREE.Texture) textures.add(v);
+              }
+            }
+          }
+        });
+        const list = [...textures];
+        const uploads: (() => void)[] = [];
+        for (let i = 0; i < list.length; i += 3) {
+          const batch = list.slice(i, i + 3);
+          uploads.push(() => {
+            for (const t of batch) renderer.initTexture(t);
+          });
+        }
+        sl.steps.splice(0, 0, ...uploads);
+      },
+      () => {
+        if (!sl.pending) return;
+        sl.inst = sl.pending;
+        sl.pending = null;
+        scene.add(sl.inst.group);
+      },
+    ];
+  };
+  const lifecycle = (k: number, dir: number, quiet: boolean, eager: boolean): void => {
+    const lazy = slots.filter((sl) => sl.lazy);
+    const busy = (x: Slot): boolean => !!(x.inst || x.pending || x.steps.length || x.loading);
+    // Free what is far behind.
+    for (const sl of lazy) {
+      if (busy(sl) && reach(sl, k) > KEEP && ahead(sl, k, dir) > EARLY) free(sl);
+    }
+    // What should exist: what must be ready now, then what comes next, nearest first.
+    const must = lazy.filter((sl) => reach(sl, k) <= MUST);
+    const early = lazy
+      .filter((sl) => !must.includes(sl) && ahead(sl, k, dir) <= EARLY)
+      .sort((a, b) => ahead(a, k, dir) - ahead(b, k, dir));
+    const want = [...must, ...early].slice(0, MAX_LAZY);
+    for (const sl of lazy) {
+      if (busy(sl) && !want.includes(sl) && reach(sl, k) > MUST) {
+        // Over the limit: the one not wanted goes, unless it is still in sight.
+        if (lazy.filter(busy).length > MAX_LAZY) free(sl);
+      }
+    }
+    // One step of one stage per frame (all at once when capturing).
+    for (const sl of want) {
+      if (sl.inst || sl.loading) continue;
+      const urgent = must.includes(sl);
+      if (!urgent && !quiet && !eager) return;
+      if (!sl.pending && !sl.steps.length) {
+        if (lazy.filter(busy).length >= MAX_LAZY) continue;
+        plan(sl);
+      }
+      do sl.steps.shift()?.();
+      while (eager && sl.steps.length && !sl.loading);
+      return;
     }
   };
 
@@ -185,7 +277,17 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
   // His shadow from the first pass through the nave, printed on the beam of the second.
   engraveShadow(silhouette(renderer, astronaut.root, astronaut.setHelmet, !astronaut.hasFace));
   scene.add(trail.object);
-  await renderer.compileAsync(scene, camera).catch(() => undefined);
+  // Compile everything, the parts kept hidden until their moment included.
+  const hiddenAtGate: THREE.Object3D[] = [];
+  scene.traverse((o) => {
+    if (!o.visible) {
+      hiddenAtGate.push(o);
+      o.visible = true;
+    }
+  });
+  const compiled = compileFor(scene);
+  for (const x of hiddenAtGate) x.visible = false;
+  await compiled;
   // Compiled: now the stages that live only near the flight let go of the rest until needed.
   for (const sl of slots) if (sl.lazy) free(sl, warm);
   o.onProgress(1);
@@ -202,6 +304,11 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
   const captionEl = q<HTMLElement>('[data-caption]');
   const captionAt = captions.map((c) => knotIndex(c.knot) + c.offset);
   let captionShown = -1;
+  const stretchAt = stretches.map((st) => ({
+    from: knotIndex(st.from[0]) + st.from[1],
+    to: REJOIN_K,
+    stamp: st.stamp,
+  }));
   const hintEl = q<HTMLElement>('[data-hint]');
   const fixEl = q<HTMLButtonElement>('[data-fix]');
   const againEl = q<HTMLElement>('[data-again]');
@@ -387,7 +494,9 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
     frame.click = click;
     frame.lamp = lamp;
     frame.fog = mood.fog;
-    lifecycle(k, time, shot !== null);
+    // Stages are made in quiet moments: not while the words of a stop are on, not in a fast flight.
+    const near = stopNear(s);
+    lifecycle(k, scroll.speed, near.presence < 0.5 && Math.abs(scroll.speed) < 0.03, shot !== null);
     for (const sl of slots) sl.inst?.update(frame);
     const head = trailHeadAt(k);
     trail.update({
@@ -435,16 +544,18 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
     });
 
     // Interface.
-    const near = stopNear(s);
     const live = root.dataset['state'] === 'live';
     for (const [id, el] of articles) {
-      const on = live && id === near.stop.id && near.presence > 0.5;
+      // The conductor's words wait until he has caught up with his light (core/bands.ts).
+      const on =
+        live && id === near.stop.id && near.presence > 0.5 && !(id === 'conductor' && k < REJOIN_K);
       if (el.classList.contains('on') !== on) {
         el.classList.toggle('on', on);
         el.setAttribute('aria-hidden', String(!on));
       }
     }
-    if (near.stop.id !== lastStopId && near.presence > 0.5) {
+    const waiting = near.stop.id === 'conductor' && k < REJOIN_K;
+    if (near.stop.id !== lastStopId && near.presence > 0.5 && !waiting) {
       lastStopId = near.stop.id;
       if (frameEl) frameEl.textContent = String(Math.max(0, near.index)).padStart(2, '0');
       for (const b of chapterButtons) {
@@ -476,7 +587,9 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
       captionEl.classList.toggle('on', !!c && live);
     }
     if (stampEl) {
-      const override = captions[caption]?.stamp;
+      const settled = near.presence > 0.5 && near.stop.id !== 'conductor';
+      const stretch = settled ? undefined : stretchAt.find((st) => k >= st.from && k < st.to);
+      const override = captions[caption]?.stamp ?? stretch?.stamp;
       let text = override ?? years[near.stop.id] ?? todayStamp;
       const flying = !override && Math.abs(scroll.speed) > 0.01 && near.presence < 0.4;
       if (flying && Math.random() < 0.4) {

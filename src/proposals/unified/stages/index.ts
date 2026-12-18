@@ -64,5 +64,5 @@ export const WINDOWS: Readonly<Record<string, readonly [string, number, string, 
   test: ['pages', 0.1, 'test', 1],
   rigor: ['rigor', -1.5, 'scale', 1.1],
   scale: ['rigor', 0.15, 'scale', 1.15],
-  dawn: ['rebuild', 0.4, 'photograph', 0],
+  dawn: ['scale', -0.12, 'photograph', 0],
 };
