@@ -5,6 +5,7 @@
 import { copy, stops, strata, type Stop, type StopId } from './content';
 import { Stage, type Poke } from './stage';
 import { Sound } from './sound';
+import { TEST_HOOKS } from '../../testing/hooks';
 
 const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const touchFirst = window.matchMedia('(hover: none) and (pointer: coarse)').matches;
@@ -85,7 +86,30 @@ export function start(): void {
   let shake = 0;
   let shakeAt = -10;
   const clock0 = performance.now();
-  const now = (): number => (performance.now() - clock0) / 1000;
+  // Film mode (test builds only, ?film): a virtual clock that a script advances frame by frame,
+  // so a recording stays smooth however slow the machine is.
+  const film = TEST_HOOKS && new URLSearchParams(window.location.search).has('film');
+  let filmT = 0;
+  const now = (): number => (film ? filmT : (performance.now() - clock0) / 1000);
+
+  // Timers on the same clock as the camera.
+  const timers: { at: number; id: number; fn: () => void }[] = [];
+  let timerId = 0;
+  const later = (fn: () => void, seconds: number): number => {
+    timers.push({ at: now() + seconds, id: ++timerId, fn });
+    return timerId;
+  };
+  const cancel = (id: number): void => {
+    const i = timers.findIndex((t) => t.id === id);
+    if (i >= 0) timers.splice(i, 1);
+  };
+  const runTimers = (): void => {
+    const t = now();
+    for (const timer of timers.filter((x) => x.at <= t)) {
+      cancel(timer.id);
+      timer.fn();
+    }
+  };
 
   // ---- lamp ----
   let lampX = lampRest(from)[0];
@@ -134,16 +158,16 @@ export function start(): void {
     const hash = target === 0 ? ' ' : `#${to.id}`;
     window.history.replaceState(null, '', hash === ' ' ? window.location.pathname : hash);
     if (to.id === 'click' && !clickTriggered) {
-      window.clearTimeout(clickTimer);
-      clickTimer = window.setTimeout(() => triggerClick(), (dur + 2.4) * 1000);
+      cancel(clickTimer);
+      clickTimer = later(() => triggerClick(), dur + 2.4);
     }
     document.documentElement.classList.toggle('gt-plunged', plunge);
     if (plunge) {
-      window.setTimeout(() => {
+      later(() => {
         shakeAt = now();
         shake = reduced ? 0 : 0.07;
         sound.land();
-      }, dur * 1000);
+      }, dur);
     }
   }
 
@@ -184,9 +208,9 @@ export function start(): void {
     if (clickTriggered) return;
     clickTriggered = true;
     document.documentElement.classList.add('gt-clicked');
-    window.clearTimeout(clickTimer);
+    cancel(clickTimer);
     code?.classList.add('is-error');
-    window.setTimeout(
+    later(
       () => {
         code?.classList.remove('is-error');
         code?.classList.add('is-fixed');
@@ -195,7 +219,7 @@ export function start(): void {
         sound.strike();
         clickRampAt = t;
       },
-      reduced ? 200 : 1300,
+      reduced ? 0.2 : 1.3,
     );
   }
   let clickRampAt = -1;
@@ -315,7 +339,7 @@ export function start(): void {
   stage?.resize();
   setCards();
   if (stopAt(index).id === 'click') {
-    clickTimer = window.setTimeout(() => triggerClick(), 2400);
+    clickTimer = later(() => triggerClick(), 2.4);
   }
   document.documentElement.classList.add('gt-ready');
 
@@ -341,7 +365,8 @@ export function start(): void {
     const t = now();
     const dt = Math.min(0.1, t - last);
     last = t;
-    stage?.adapt(dt);
+    runTimers();
+    if (!film) stage?.adapt(dt);
 
     const k = Math.min(1, (t - t0) / dur);
     const plunging = from.id === 'surface' && to.id === 'bedrock';
@@ -419,7 +444,46 @@ export function start(): void {
       world.style.width = `${(8 * s).toFixed(1)}px`;
       world.style.height = `${(20 * s).toFixed(1)}px`;
     }
-    requestAnimationFrame(frame);
+    if (!film) requestAnimationFrame(frame);
   }
-  requestAnimationFrame(frame);
+
+  if (!film) {
+    requestAnimationFrame(frame);
+    return;
+  }
+  // CSS transitions and animations follow the virtual clock too.
+  const started = new WeakMap<Animation, number>();
+  const sync = (): void => {
+    for (const a of document.getAnimations()) {
+      let s = started.get(a);
+      if (s === undefined) {
+        s = filmT;
+        started.set(a, s);
+        a.pause();
+      }
+      a.currentTime = (filmT - s) * 1000;
+    }
+  };
+  (window as { __gtFilm?: unknown }).__gtFilm = {
+    /** Advances the clock, applies the inputs given in screen pixels, draws one frame. */
+    step(
+      dt: number,
+      input: { lamp?: [number, number]; poke?: [number, number]; go?: number } = {},
+    ) {
+      filmT += dt;
+      if (input.lamp) {
+        lampTarget = toWorld(input.lamp[0], input.lamp[1]);
+        lampActiveAt = filmT;
+      }
+      if (input.go !== undefined) go(index + input.go);
+      if (input.poke) {
+        const [x, y] = toWorld(input.poke[0], input.poke[1]);
+        poke(x, y);
+      }
+      sync();
+      frame();
+      sync();
+    },
+  };
+  frame();
 }
