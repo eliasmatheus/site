@@ -56,6 +56,11 @@ export interface StageInstance {
   group: THREE.Object3D;
   /** Called every frame, before the render. Hide what is far away: `group.visible = ...`. */
   update(f: Frame): void;
+  /**
+   * Optional, called every frame right after the final image is drawn, while the canvas still
+   * holds it (core/stage.ts `ctx.renderer.domElement`): the photograph copies it from here.
+   */
+  afterRender?(f: Frame): void;
 }
 
 export interface StageModule {

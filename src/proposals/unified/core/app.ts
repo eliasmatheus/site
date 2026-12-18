@@ -264,7 +264,15 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
     fog.density = mood.fog;
     renderer.toneMappingExposure = mood.exposure * (0.05 + 0.95 * intro);
 
-    astronaut.update({ dt, fly: mood.fly, lamp, color: lampColor, fog: mood.fog, time });
+    astronaut.update({
+      dt,
+      fly: mood.fly,
+      lamp,
+      color: lampColor,
+      fog: mood.fog,
+      time,
+      eye: camera.position,
+    });
     frame.s = s;
     frame.k = k;
     frame.time = time;
@@ -297,6 +305,7 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
       fade: 0,
     });
     post.render();
+    for (const inst of instances) inst.afterRender?.(frame);
 
     // Sound.
     if (click >= 0.3 && lastClick < 0.3) sound.error();
