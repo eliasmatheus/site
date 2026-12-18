@@ -1,61 +1,214 @@
 /**
- * A hundred pages: the four month React contract. A field of over a hundred design boards in
- * wireframe; each one he passes takes on colour and depth, as the designs became real screens.
+ * A hundred pages: the four-month React contract. Elias parachutes into a vertical field of over
+ * a hundred Adobe XD wireframe artboards; each board within his path snaps straight into pixel
+ * alignment, gains dimensional thickness and lights up as a real electric-blue UI screen (almost
+ * half of the field becomes real, the rest stays wireframe).
  *
- * Owner: Neon (the field and the dive), Astra (the registration and colour). BLOCKOUT by Opus.
+ * Owner: Neon (the field, dive and GPU-instanced compilation shader), Astra (electric-blue light).
  */
 import * as THREE from 'three';
 import type { StageModule } from '../core/stage';
-import { at, near } from './blockout';
+import { knotIndex } from '../core/journey';
+import { KNOTS } from '../flight/route';
+import { attachInsideOutside } from './inside-outside';
+
+interface BoardSpec {
+  basePos: THREE.Vector3;
+  chaosRot: THREE.Euler;
+  alignedRot: THREE.Euler;
+  scaleXY: readonly [number, number];
+  /** Almost half (~45%) of the boards compile into real screens as he passes. */
+  ships: boolean;
+  seed: number;
+}
 
 export const pages: StageModule = {
   id: 'pages',
   owner: 'neon',
-  create({ mobile }) {
+  create({ mobile, reduced }) {
     const group = new THREE.Group();
-    const n = mobile ? 64 : 112;
-    const mesh = new THREE.InstancedMesh(
-      new THREE.PlaneGeometry(1.6, 1.0),
-      new THREE.MeshBasicMaterial({
-        color: 0xffffff,
-        side: THREE.DoubleSide,
-        transparent: true,
-        opacity: 0.85,
-      }),
-      n,
-    );
-    const centre = at('pages');
-    const spots: THREE.Vector3[] = [];
-    const m = new THREE.Matrix4();
-    let r = 3;
-    const rand = (): number => {
-      r = (r * 16807) % 2147483647;
-      return r / 2147483647;
+    const count = mobile ? 64 : 112;
+
+    const kGate3 = knotIndex('gate3');
+    const kPages = knotIndex('pages');
+    const kTest = knotIndex('test');
+
+    const pStart = new THREE.Vector3(...(KNOTS[kGate3]?.at ?? [6, 148, -212]));
+    const pMid = new THREE.Vector3(...(KNOTS[kPages]?.at ?? [1.8, 138, -228]));
+    const pEnd = new THREE.Vector3(...(KNOTS[kTest]?.at ?? [-3.2, 158, -238]));
+    const diveCurve = new THREE.CatmullRomCurve3([pStart, pMid, pEnd], false, 'centripetal');
+
+    // Box geometry gives each board physical depth that thickens as it compiles into a real screen.
+    const geo = new THREE.BoxGeometry(1.9, 1.22, 0.12);
+    const compileArr = new Float32Array(count);
+    const seedArr = new Float32Array(count);
+    const compileAttr = new THREE.InstancedBufferAttribute(compileArr, 1);
+    compileAttr.setUsage(THREE.DynamicDrawUsage);
+    geo.setAttribute('aCompile', compileAttr);
+
+    const mat = new THREE.MeshStandardMaterial({
+      color: '#e2f1ff',
+      roughness: 0.28,
+      metalness: 0.42,
+      transparent: true,
+      opacity: 0.96,
+    });
+
+    const prevCompile = mat.onBeforeCompile;
+    mat.onBeforeCompile = (shader, renderer) => {
+      prevCompile.call(mat, shader, renderer);
+      shader.vertexShader = shader.vertexShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+          attribute float aCompile;
+          attribute float aSeed;
+          varying float vCompile;
+          varying float vSeed;
+          varying vec2 vBoardUv;`,
+        )
+        .replace(
+          '#include <uv_vertex>',
+          `#include <uv_vertex>
+          vCompile = aCompile;
+          vSeed = aSeed;
+          vBoardUv = uv;`,
+        );
+
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          '#include <common>',
+          `#include <common>
+          varying float vCompile;
+          varying float vSeed;
+          varying vec2 vBoardUv;`,
+        )
+        .replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
+          vec2 p = vBoardUv;
+          float bX = min(p.x, 1.0 - p.x);
+          float bY = min(p.y, 1.0 - p.y);
+          float border = 1.0 - smoothstep(0.018, 0.036, min(bX, bY));
+
+          // Wireframe Adobe XD layout skeleton: header bar, sidebar, two cards, crop marks.
+          float headerLine = 1.0 - smoothstep(0.008, 0.02, abs(p.y - 0.80));
+          float sideLine = (1.0 - smoothstep(0.008, 0.02, abs(p.x - 0.24))) * step(p.y, 0.80);
+          float cardSplit = (1.0 - smoothstep(0.008, 0.02, abs(p.x - 0.62))) * step(0.18, p.y) * step(p.y, 0.68);
+          float cardRow = (1.0 - smoothstep(0.008, 0.02, abs(p.y - 0.44))) * step(0.28, p.x) * step(p.x, 0.94);
+          float wireLines = clamp(border + headerLine * 0.8 + sideLine * 0.7 + cardSplit * 0.55 + cardRow * 0.5, 0.0, 1.0);
+
+          // Compiled electric-blue pixel-perfect UI fill blocks.
+          float inHeader = step(0.81, p.y) * step(0.03, p.x) * step(p.x, 0.97);
+          float inSide = step(0.03, p.x) * step(p.x, 0.22) * step(0.05, p.y) * step(p.y, 0.78);
+          float inCardA = step(0.27, p.x) * step(p.x, 0.59) * step(0.47, p.y) * step(p.y, 0.75);
+          float inCardB = step(0.64, p.x) * step(p.x, 0.95) * step(0.47, p.y) * step(p.y, 0.75);
+          float inChart = step(0.27, p.x) * step(p.x, 0.95) * step(0.08, p.y) * step(p.y, 0.40);
+          float uiBlocks = clamp(inHeader * 0.9 + inSide * 0.55 + (inCardA + inCardB) * 0.75 + inChart * 0.6, 0.0, 1.0);
+
+          vec3 wireCol = mix(vec3(0.04, 0.08, 0.13), vec3(0.38, 0.54, 0.68), wireLines);
+          vec3 compiledBase = mix(vec3(0.03, 0.12, 0.28), vec3(0.16, 0.54, 1.0), uiBlocks);
+          vec3 compiledCol = compiledBase + vec3(0.48, 0.85, 1.0) * (border * 0.95 + inHeader * 0.35);
+
+          // Bright electric registration flash right as a board snaps from wireframe to real screen.
+          float snapFlash = exp(-pow((vCompile - 0.55) / 0.22, 2.0));
+          diffuseColor.rgb = mix(wireCol, compiledCol, vCompile) + vec3(0.35, 0.78, 1.0) * snapFlash * 0.85;
+          diffuseColor.a = mix(0.38 + wireLines * 0.52, 0.98, vCompile);`,
+        )
+        .replace(
+          '#include <emissivemap_fragment>',
+          `#include <emissivemap_fragment>
+          totalEmissiveRadiance += mix(vec3(0.05, 0.1, 0.16), vec3(0.12, 0.45, 0.95), vCompile) * (0.32 + 0.58 * vCompile);`,
+        );
     };
-    for (let i = 0; i < n; i++) {
-      const p = centre
+    attachInsideOutside(mat);
+
+    const specs: BoardSpec[] = [];
+    let seed = 1004;
+    const rand = (): number => {
+      seed = (seed * 16807) % 2147483647;
+      return (seed - 1) / 2147483646;
+    };
+
+    const tmpP = new THREE.Vector3();
+    const tmpT = new THREE.Vector3();
+    const tmpR = new THREE.Vector3();
+    const tmpU = new THREE.Vector3();
+    const worldUp = new THREE.Vector3(0, 1, 0);
+
+    for (let i = 0; i < count; i++) {
+      const frac = 0.08 + (i / count) * 0.84;
+      diveCurve.getPointAt(frac, tmpP);
+      diveCurve.getTangentAt(frac, tmpT);
+      tmpR.crossVectors(tmpT, worldUp).normalize();
+      tmpU.crossVectors(tmpR, tmpT).normalize();
+
+      // Spiral gallery walls around the diving shaft, leaving a clear central chute for Elias.
+      const ang = i * 2.39996;
+      const rad = 4.6 + (i % 5) * 2.1 + rand() * 1.4;
+      const basePos = tmpP
         .clone()
-        .add(new THREE.Vector3((rand() - 0.5) * 22, (rand() - 0.5) * 22, (rand() - 0.5) * 18));
-      spots.push(p);
-      m.makeRotationY((rand() - 0.5) * 0.6).setPosition(p);
-      mesh.setMatrixAt(i, m);
-      mesh.setColorAt(i, new THREE.Color(0.25, 0.3, 0.36));
+        .addScaledVector(tmpR, Math.cos(ang) * rad)
+        .addScaledVector(tmpU, Math.sin(ang) * rad * 0.78);
+
+      const ships = i % 11 < 5; // ~45% of the 100+ artboards ship pixel-perfect.
+      const sVal = rand();
+      seedArr[i] = sVal;
+
+      specs.push({
+        basePos,
+        chaosRot: new THREE.Euler(
+          (rand() - 0.5) * 0.9,
+          (rand() - 0.5) * 1.1,
+          (rand() - 0.5) * 0.55,
+        ),
+        alignedRot: new THREE.Euler(0, -Math.cos(ang) * 0.22, 0),
+        scaleXY: [0.82 + rand() * 0.42, 0.82 + rand() * 0.42],
+        ships,
+        seed: sVal,
+      });
     }
+
+    geo.setAttribute('aSeed', new THREE.InstancedBufferAttribute(seedArr, 1));
+    const mesh = new THREE.InstancedMesh(geo, mat, count);
+    mesh.frustumCulled = false;
     group.add(mesh);
-    const done = new THREE.Color(0.22, 0.49, 1.0);
-    const wire = new THREE.Color(0.25, 0.3, 0.36);
-    const c = new THREE.Color();
+
+    const dummy = new THREE.Object3D();
+
     return {
       group,
       update(f) {
-        group.visible = near(f.k, 'pages', 1.4, 1.2);
+        group.visible = f.k > kPages - 1.5 && f.k < kTest + 1.1;
         if (!group.visible) return;
-        spots.forEach((p, i) => {
-          // Almost half of them become real: the ones he passes close to.
-          const real = i % 9 < 4 ? 1 - THREE.MathUtils.smoothstep(p.distanceTo(f.body), 4, 9) : 0;
-          mesh.setColorAt(i, c.copy(wire).lerp(done, real));
-        });
-        if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+
+        const t = reduced ? 0 : f.time;
+        for (let i = 0; i < count; i++) {
+          const sp = specs[i];
+          if (!sp) continue;
+
+          // Boards in the ~45% shipped cohort compile as Elias dives past them (and stay compiled
+          // behind him so looking back shows the finished screens).
+          const dist = sp.basePos.distanceTo(f.body);
+          const behind = sp.basePos.z > f.body.z - 2 ? 1 : 0;
+          const prox = 1 - THREE.MathUtils.smoothstep(dist, 5.5, 13.5);
+          const compiled = sp.ships ? Math.max(prox, behind * 0.92) : 0;
+          compileArr[i] = compiled;
+
+          const hoverY = Math.sin(t * 0.9 + sp.seed * 12) * 0.14 * (1 - compiled * 0.8);
+          dummy.position.set(sp.basePos.x, sp.basePos.y + hoverY, sp.basePos.z);
+          dummy.rotation.set(
+            THREE.MathUtils.lerp(sp.chaosRot.x, sp.alignedRot.x, compiled),
+            THREE.MathUtils.lerp(sp.chaosRot.y, sp.alignedRot.y, compiled),
+            THREE.MathUtils.lerp(sp.chaosRot.z, sp.alignedRot.z, compiled),
+          );
+          // Physically thicken from flat wireframe sheet into solid dimensional UI card.
+          dummy.scale.set(sp.scaleXY[0], sp.scaleXY[1], 0.18 + compiled * 0.95);
+          dummy.updateMatrix();
+          mesh.setMatrixAt(i, dummy.matrix);
+        }
+        mesh.instanceMatrix.needsUpdate = true;
+        compileAttr.needsUpdate = true;
       },
     };
   },

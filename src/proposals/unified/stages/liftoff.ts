@@ -23,21 +23,21 @@ const GATES: readonly GateSpec[] = [
   {
     knot: 'gate1',
     step: '2020 / 01',
-    title: 'Intro to computing',
+    title: 'Four months of nights',
     colorHex: '#ffb347',
     radius: 4.8,
   },
   {
     knot: 'liftoff',
     step: '2020 / 02',
-    title: 'Frontend bootcamp',
+    title: 'The second mile',
     colorHex: '#ff633d',
     radius: 5.4,
   },
   {
     knot: 'gate3',
     step: '2020 / 03',
-    title: 'First job in tech',
+    title: 'The offer arrived',
     colorHex: '#51e4dc',
     radius: 5.8,
   },
@@ -88,6 +88,9 @@ export const liftoff: StageModule = {
       knot: number;
       root: THREE.Group;
       outer: THREE.Mesh;
+      ghostA: THREE.Mesh;
+      ghostB: THREE.Mesh;
+      ghostMat: THREE.MeshBasicMaterial;
       label: THREE.Mesh;
     }> = [];
 
@@ -183,14 +186,35 @@ export const liftoff: StageModule = {
         }),
       );
 
+      // Double offset registration contours that converge into sharp coincidence as he passes
+      // (refining every design until it snaps right).
+      const ghostMat = new THREE.MeshBasicMaterial({
+        color: color.clone().lerp(new THREE.Color('#fff4df'), 0.45),
+        transparent: true,
+        opacity: 0.7,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const ghostGeo = new THREE.TorusGeometry(spec.radius * 1.01, 0.032, 8, 96);
+      const ghostA = new THREE.Mesh(ghostGeo, ghostMat);
+      const ghostB = new THREE.Mesh(ghostGeo, ghostMat);
+
       // Floating holographic milestone label tucked inside the upper-left rim (local +X is
       // screen-left along the climb) so it stays 100% framed on desktop and narrow mobile screens.
       const label = createLabelPlate(spec.step, spec.title, spec.colorHex);
       label.position.set(spec.radius * 0.46, spec.radius * 0.52, 0.5);
 
-      gateRoot.add(coreRing, outerHalo, label);
+      gateRoot.add(coreRing, outerHalo, ghostA, ghostB, label);
       group.add(gateRoot);
-      gateGroups.push({ knot: k, root: gateRoot, outer: outerHalo, label });
+      gateGroups.push({
+        knot: k,
+        root: gateRoot,
+        outer: outerHalo,
+        ghostA,
+        ghostB,
+        ghostMat,
+        label,
+      });
     }
 
     // 2. Ascending velocity light-drop streaks streaming upward along the 2020 climb.
@@ -335,6 +359,13 @@ export const liftoff: StageModule = {
           if (!reduced) {
             g.outer.rotation.z = t * (i % 2 === 0 ? 0.16 : -0.14);
           }
+          // Double contours pull together from +/-0.95 m into exact coincidence as Elias arrives.
+          const align = THREE.MathUtils.smoothstep(f.k, g.knot - 1.25, g.knot - 0.06);
+          const sep = (1 - align) * 0.95;
+          g.ghostA.position.set(sep, sep * 0.45, sep * 0.6);
+          g.ghostB.position.set(-sep, -sep * 0.45, -sep * 0.6);
+          const lockFlash = Math.exp(-Math.pow((align - 0.96) / 0.12, 2));
+          g.ghostMat.opacity = 0.28 + 0.48 * (1 - align) + 0.35 * lockFlash;
           // Keep milestone labels readable from the camera approach without occluding the center.
           g.label.lookAt(f.camera.position);
           const labelVis =
