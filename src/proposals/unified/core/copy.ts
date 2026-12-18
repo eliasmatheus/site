@@ -133,6 +133,14 @@ export const years: Record<StopId, string | null> = {
 };
 
 /**
+ * A stretch with a stamp of its own between the captions. The AI scale has no dates we know for
+ * each tool, so the film shows a neutral stamp, steady, until he reaches the conductor.
+ */
+export const stretches: { from: [string, number]; to: 'rejoin'; stamp: string }[] = [
+  { from: ['rigor', 0.3], to: 'rejoin', stamp: '·· ·· ··' },
+];
+
+/**
  * Captions for the moments that happen in flight, between stops. Each shows while the flight is
  * within `span` knots of `knot` + `offset`; `stamp` overrides the date on the film meanwhile.
  */

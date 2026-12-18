@@ -79,15 +79,15 @@ export function bandTexture(from: number, to: number, width = 512): THREE.DataTe
  * and where the head of the trail is (never behind him, never going back as he flies on).
  */
 const OUT_K = knotIndex('scale') + 0.5;
-/** His lamp comes back, gold, as he reaches the planet. */
-const BACK_K = knotIndex('dawnIn') + 0.15;
-/** Where the light waits for him. */
+/** Where the light waits for him; reaching it, his lamp comes back, gold. */
 const WAIT_K = knotIndex('dawn') - 0.25;
+/** The knot where he has caught up with his light again (the conductor's words wait for it). */
+export const REJOIN_K = WAIT_K;
 
 export function lampOutAt(k: number): number {
   return (
     THREE.MathUtils.smoothstep(k, OUT_K - 0.06, OUT_K + 0.08) *
-    (1 - THREE.MathUtils.smoothstep(k, BACK_K - 0.3, BACK_K))
+    (1 - THREE.MathUtils.smoothstep(k, WAIT_K - 0.22, WAIT_K))
   );
 }
 
