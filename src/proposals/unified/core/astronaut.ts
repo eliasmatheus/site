@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { dressSuit } from '../image/look';
+import { attachInsideOutside } from '../stages/inside-outside';
 import { fitFace, loadFaceAssets, type FaceRig } from '../image/face';
 
 interface Limb {
@@ -149,6 +150,16 @@ export function createAstronaut(renderer: THREE.WebGLRenderer): Astronaut {
           void faceAssets.then((assets) => {
             const model = gltf.scene;
             dressSuit(model);
+            // Inside / Outside reaches the suit too: its seams and grid under the fabric.
+            const wired = new Set<THREE.Material>();
+            model.traverse((o) => {
+              if (!(o instanceof THREE.Mesh)) return;
+              const m = o.material as THREE.Material;
+              if (m instanceof THREE.MeshStandardMaterial && !wired.has(m)) {
+                wired.add(m);
+                attachInsideOutside(m);
+              }
+            });
             // The face goes on in the rest pose, before any clip moves the bones.
             if (assets) {
               face = fitFace(model, assets);
