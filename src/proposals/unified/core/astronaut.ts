@@ -48,7 +48,7 @@ void main() {
   float dust = 0.85 + 0.15 * sin(vWorld.x * 3.1 + uTime * 0.7) * sin(vWorld.y * 2.7 - uTime * 0.5) * sin(vWorld.z * 3.3);
   // Looking into the lamp, the beam would be a wall of light: only its edge shows.
   float facing = max(dot(uLampDir, normalize(cameraPosition - uLampPos)), 0.0);
-  float a = along * edge * uStrength * dust * (1.0 - 0.9 * facing * facing);
+  float a = along * edge * uStrength * dust * (1.0 - 0.97 * pow(facing, 1.2));
   gl_FragColor = vec4(uColor * a, 1.0);
 }`;
 
@@ -73,6 +73,9 @@ export interface Astronaut {
     time: number;
     /** The camera's position: lamps seen head-on are held back so the helmet keeps its outline. */
     eye: THREE.Vector3;
+    /** Where a stage wants the lamps to point (world direction), and how much (0 to 1). */
+    aim?: THREE.Vector3;
+    aimWeight?: number;
   }): void;
 }
 
@@ -219,7 +222,10 @@ export function createAstronaut(renderer: THREE.WebGLRenderer): Astronaut {
               .applyQuaternion(wq);
             anchor.add(aimAt);
             aimAt.position.copy(f);
+            restAim.copy(f);
             anchor.add(spot);
+            // The light starts a little ahead of the helmet, so it never burns his own suit.
+            spot.position.copy(f).multiplyScalar(0.55);
             spot.target = aimAt;
             anchor.add(glow);
             glow.position.copy(f).multiplyScalar(0.06);
@@ -288,6 +294,10 @@ export function createAstronaut(renderer: THREE.WebGLRenderer): Astronaut {
   });
 
   const toEye = new THREE.Vector3();
+  const restAim = new THREE.Vector3(0, 0, 1);
+  const localAim = new THREE.Vector3();
+  const anchorQ = new THREE.Quaternion();
+  const Z = new THREE.Vector3(0, 0, 1);
   const cur = new THREE.Vector3();
   const want = new THREE.Vector3();
   const bw = new THREE.Vector3();
@@ -310,7 +320,7 @@ export function createAstronaut(renderer: THREE.WebGLRenderer): Astronaut {
     setHelmet(on) {
       face?.setHelmet(on);
     },
-    update({ dt, fly, lamp, color, fog, time, eye }) {
+    update({ dt, fly, lamp, color, fog, time, eye, aim, aimWeight = 0 }) {
       mixer?.update(dt);
       root.updateMatrixWorld(true);
       // Ease the limbs into the float, as far as he flies.
@@ -340,13 +350,14 @@ export function createAstronaut(renderer: THREE.WebGLRenderer): Astronaut {
       // Seen head-on, and more so in fog, the lamps would bloom over the whole helmet.
       toEye.subVectors(eye, lampPos).normalize();
       const facing = Math.max(0, lampDir.dot(toEye));
-      const glare = facing * facing * (0.45 + 0.55 * Math.min(1, fog * 18));
+      const glare = Math.pow(facing, 1.5) * (0.8 + 0.2 * Math.min(1, fog * 18));
       for (const m of lampMats) {
         m.emissive.copy(color);
-        m.emissiveIntensity = 0.1 + lamp * 3.5 * (1 - 0.75 * glare);
+        m.emissiveIntensity = 0.1 + lamp * 3.5 * (1 - 0.8 * glare);
       }
       spot.color.copy(color);
-      spot.intensity = lamp * 2600;
+      // Aimed at the frame a few metres away, the same lamp would burn it white.
+      spot.intensity = lamp * 2600 * (1 - 0.7 * Math.min(1, aimWeight));
       beamUniforms.uColor.value.copy(color);
       beamUniforms.uStrength.value = lamp * (0.2 + fog * 5);
       beamUniforms.uTime.value = time;
@@ -354,7 +365,21 @@ export function createAstronaut(renderer: THREE.WebGLRenderer): Astronaut {
       glow.material.opacity = Math.min(1, lamp) * (1 - 0.9 * glare);
       glow.scale.setScalar(0.3 * (1 - 0.5 * glare));
       anchor.getWorldPosition(lampPos);
-      aimAt.getWorldPosition(lampDir).sub(lampPos).normalize();
+      // The lamps point where the helmet faces, or, when a stage asks, where it asks.
+      anchor.updateMatrixWorld(true);
+      anchor.getWorldQuaternion(anchorQ);
+      lampDir.copy(restAim).applyQuaternion(anchorQ).normalize();
+      if (aim && aimWeight > 0.001) {
+        lampDir.lerp(aim, Math.min(1, aimWeight)).normalize();
+        localAim.copy(lampDir).applyQuaternion(anchorQ.invert());
+        aimAt.position.copy(localAim);
+        spot.position.copy(localAim).multiplyScalar(0.55);
+        beam.quaternion.setFromUnitVectors(Z, localAim);
+      } else if (!aimAt.position.equals(restAim)) {
+        aimAt.position.copy(restAim);
+        spot.position.copy(restAim).multiplyScalar(0.55);
+        beam.quaternion.setFromUnitVectors(Z, restAim);
+      }
       beamUniforms.uLampPos.value.copy(lampPos);
       beamUniforms.uLampDir.value.copy(lampDir);
     },

@@ -165,6 +165,11 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
   const kDawn = knotIndex('dawn');
   const kPhoto = knotIndex('photograph');
   const kHelmet = knotIndex('helmet');
+  const kDoor = knotIndex('door');
+  const kNave = knotIndex('nave');
+  const kNave2 = knotIndex('nave2');
+  const kApse = knotIndex('apse');
+  const naveAim = new THREE.Vector3(0.1, 0.65, -0.76).normalize();
 
   const frame: Frame = {
     s: 0,
@@ -274,6 +279,9 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
       fog: mood.fog,
       time,
       eye: camera.position,
+      // In the nave the lamps look up at the beam ahead, so the light reaches the chords at 12 m.
+      aim: naveAim,
+      aimWeight: smooth(kDoor - 0.3, kNave - 0.2, k) * (1 - smooth(kNave2 - 0.2, kApse, k)),
     });
     frame.s = s;
     frame.k = k;
