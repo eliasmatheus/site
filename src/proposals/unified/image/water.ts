@@ -27,7 +27,7 @@ export const water: StageModule = {
       uFog: { value: 0 },
       uFogColor: { value: new THREE.Color() },
     };
-    const sea = new Reflector(new THREE.PlaneGeometry(1400, 1400), {
+    const sea = new Reflector(new THREE.PlaneGeometry(4400, 4400), {
       textureWidth: mobile ? 320 : 800,
       textureHeight: mobile ? 540 : 500,
       multisample: 0,

@@ -42,7 +42,7 @@ const VERTEX = /* glsl */ `
 varying vec3 vDir;
 void main() {
   vDir = normalize(position);
-  vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  vec4 p = projectionMatrix * vec4(mat3(modelViewMatrix) * position, 1.0);
   gl_Position = p.xyww;
 }`;
 
@@ -78,12 +78,12 @@ void main() {
   float gaps = smoothstep(.11, .37, lat);
   vec3 night = vec3(.002,.005,.014);
   vec3 storm = mix(cloud * vec3(.57,.72,.83) + night * .65,night,gaps);
-  storm += vec3(.22,.05,.017) * exp(-abs(e - .003)*230.) * pow(ahead,4.);
+  storm += vec3(.099,.024,.008) * exp(-abs(e - .003)*230.) * pow(ahead,4.);
 
   // Narrow hot core inside a much wider aureole, offset from the limb.
   float angle = length(d-uSun);
-  vec3 dusk = mix(vec3(.29,.13,.24),vec3(.008,.008,.046),smoothstep(-.09,.48,e));
-  dusk += vec3(.085,.015,.094)*exp(-abs(e-.09)*7.);
+  vec3 dusk = mix(vec3(.16,.11,.18),vec3(.008,.008,.046),smoothstep(-.09,.48,e));
+  dusk += vec3(.05,.015,.057)*exp(-abs(e-.09)*7.);
   float rise = smoothstep(.45,1.,uDawn);
   vec3 dawn = dusk + vec3(1.,.36,.123)*exp(-abs(e)*23.)*(.24+.74*ahead);
   dawn += rise * (vec3(.96,.32,.12)*exp(-angle*6.) + vec3(1.,.64,.29)*exp(-angle*28.)*3. +
@@ -114,7 +114,7 @@ varying vec3 vCol;
 varying float vA;
 void main() {
   vec3 local = normalize((modelMatrix * vec4(position, 0.0)).xyz);
-  vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  vec4 p = projectionMatrix * vec4(mat3(modelViewMatrix) * position, 1.0);
   gl_Position = p.xyww;
   float flux = pow(10.0, -0.4 * (aMag - 1.0));
   float air = smoothstep(-0.01, 0.2, local.y);

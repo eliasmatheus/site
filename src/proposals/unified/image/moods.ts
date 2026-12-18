@@ -47,7 +47,7 @@ export const BASE: Mood = {
   fogColor: [0.018, 0.032, 0.058],
   lamp: 0,
   stars: 0.55,
-  bloom: 0.39,
+  bloom: 0.27,
   grain: 0.23,
   colour: 0,
   fly: 0,
@@ -59,9 +59,9 @@ export const BASE: Mood = {
 };
 
 export const MOODS: Record<string, Partial<Mood>> = {
-  portrait: {},
-  helmet: { lamp: 1, fov: 38, fly: 0.15 },
-  lift: { fly: 0.7, fov: 42 },
+  portrait: { fog: 0.013 },
+  helmet: { fog: 0.005, lamp: 1, fov: 38, fly: 0.15 },
+  lift: { fog: 0.0026, fly: 0.7, fov: 42 },
   bay: { fly: 1, fov: 44 },
   shore: { sat: 0.45, fog: 0.008 },
   door: { sat: 0.3, fog: 0.01, fov: 46 },
@@ -101,7 +101,7 @@ export const MOODS: Record<string, Partial<Mood>> = {
     lamp: 1.05,
     clouds: 0.9,
     stars: 1,
-    bloom: 0.95,
+    bloom: 0.72,
     grain: 0.3,
     colour: 1,
     fly: 1,
@@ -126,6 +126,6 @@ export const MOODS: Record<string, Partial<Mood>> = {
     fog: 0.0006,
     fly: 0.3,
     lamp: 0.9,
-    bloom: 0.9,
+    bloom: 0.53,
   },
 };
