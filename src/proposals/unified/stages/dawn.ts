@@ -266,14 +266,15 @@ export const dawn: StageModule = {
       group.add(trail);
     }
 
-    const from = knotIndex('rebuild');
+    const kScale = knotIndex('scale');
 
     return {
       group,
       update(f) {
-        // Foreshadow the planet softly while leaving Five years in flight, full brilliance at Dawn,
-        // and fade out cleanly as the camera pulls back to the distant full-exposure Photograph.
-        const appear = THREE.MathUtils.smoothstep(f.k, from + 0.4, kIn + 0.5);
+        // Keep the planet completely hidden through Rigor's iris corridor; reveal it only after
+        // exiting the last diaphragm into the AI scale, full brilliance at The conductor, and fade
+        // out cleanly before the distant Photograph.
+        const appear = THREE.MathUtils.smoothstep(f.k, kScale - 0.12, kIn + 0.45);
         const photoFade = 1 - THREE.MathUtils.smoothstep(f.k, kDawn + 0.45, kPhoto - 0.12);
         const reveal = appear * photoFade;
 

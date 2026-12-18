@@ -43,31 +43,55 @@ export const rigor: StageModule = {
     const dir = axis.clone().normalize();
     const mid = pOut.clone().lerp(pScale, 0.5);
 
-    // 1. Four razor-straight orthogonal guide rails framing the locked corridor.
+    // 1. Four razor-straight orthogonal guide rails + periodic rectangular ribs framing the
+    // locked zero-slack corridor so the strict straight rail reads clearly around the irises.
     const railGroup = new THREE.Group();
     railGroup.position.copy(mid);
     railGroup.lookAt(pScale);
 
     const railMat = new THREE.MeshStandardMaterial({
-      color: '#a89ec8',
-      roughness: 0.3,
-      metalness: 0.78,
-      emissive: '#22183b',
-      emissiveIntensity: 0.55,
+      color: '#d8cef6',
+      roughness: 0.22,
+      metalness: 0.72,
+      emissive: '#6e52c8',
+      emissiveIntensity: 1.15,
     });
     attachInsideOutside(railMat);
 
-    const railGeo = new THREE.BoxGeometry(0.06, 0.06, len * 0.92);
+    const railGeo = new THREE.BoxGeometry(0.1, 0.1, len * 0.96);
     const corners: readonly (readonly [number, number])[] = [
-      [-3.8, 3.2],
-      [3.8, 3.2],
-      [-3.8, -3.2],
-      [3.8, -3.2],
+      [-3.9, 3.2],
+      [3.9, 3.2],
+      [-3.9, -3.2],
+      [3.9, -3.2],
     ];
     for (const [cx, cy] of corners) {
       const rail = new THREE.Mesh(railGeo, railMat);
       rail.position.set(cx, cy, 0);
       railGroup.add(rail);
+    }
+
+    // Orthogonal structural ribs linking the four rails into an unmistakable rigid tunnel.
+    const ribMat = new THREE.MeshBasicMaterial({
+      color: '#b8a2f8',
+      transparent: true,
+      opacity: 0.48,
+      depthWrite: false,
+    });
+    const hRibGeo = new THREE.BoxGeometry(7.8, 0.045, 0.045);
+    const vRibGeo = new THREE.BoxGeometry(0.045, 6.4, 0.045);
+    const ribCount = 7;
+    for (let i = 0; i < ribCount; i++) {
+      const z = (i / (ribCount - 1) - 0.5) * len * 0.88;
+      const top = new THREE.Mesh(hRibGeo, ribMat);
+      top.position.set(0, 3.2, z);
+      const bot = new THREE.Mesh(hRibGeo, ribMat);
+      bot.position.set(0, -3.2, z);
+      const left = new THREE.Mesh(vRibGeo, ribMat);
+      left.position.set(-3.9, 0, z);
+      const right = new THREE.Mesh(vRibGeo, ribMat);
+      right.position.set(3.9, 0, z);
+      railGroup.add(top, bot, left, right);
     }
     group.add(railGroup);
 
