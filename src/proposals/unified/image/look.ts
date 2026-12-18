@@ -7,6 +7,7 @@
  * him along the whole trip.
  */
 import * as THREE from 'three';
+import { bandAt } from '../core/bands';
 import { knotIndex } from '../core/journey';
 import panorama from './storm.webp?url';
 import type { StageModule } from '../core/stage';
@@ -64,7 +65,7 @@ export const rig: StageModule = {
     const bounce = new THREE.DirectionalLight(0x6f8fb0, 0.7);
     const sky = new THREE.HemisphereLight(0xc3dfff, 0x526077, 0.64);
     for (const l of [rim, moon, bounce]) l.target = target;
-    const silver = new THREE.Color(0xc4e3ff);
+    const band = new THREE.Color();
     group.add(target, rim, moon, bounce, sky);
     return {
       group,
@@ -85,10 +86,20 @@ export const rig: StageModule = {
         moon.position.set(3, 4, 1 + portrait * 2.5).add(f.body);
         bounce.position.set(0, -4, 1.5).add(f.body);
         rim.color.setRGB(1, 0.19 + 0.25 * sunrise, 0.068 + 0.11 * sunrise);
-        rim.color.lerp(silver, nave);
-        rim.intensity = fill * (5.2 + sunrise * 5) * veil;
+        // The slit in the cloud is the only warm source until the line runs.
+        bandAt(f.k, band);
+        const slit = 1 - THREE.MathUtils.smoothstep(Math.abs(f.k - knotIndex('cloud')), 0.12, 0.87);
+        const dusk = THREE.MathUtils.smoothstep(f.k, knotIndex('lift'), knotIndex('bay'));
+        rim.color.lerp(band, dusk);
+        rim.position.x += 3 * slit;
+        rim.intensity = fill * (5.2 + sunrise * 5) * veil + 4 * slit;
         moon.color.setRGB(0.32 + 0.29 * portrait, 0.68 + 0.19 * portrait, 1);
-        moon.intensity = fill * (1.72 + 0.9 * nave - 0.15 * portrait) * veil * (1 - 0.34 * sunrise);
+        moon.intensity =
+          (1 - 0.66 * slit) *
+          fill *
+          (1.72 + 0.9 * nave - 0.15 * portrait) *
+          veil *
+          (1 - 0.34 * sunrise);
         bounce.intensity = 0.46 * m.water + 0.74 * nave;
         sky.intensity = fill * (0.63 * nave + 0.68 * veil + 0.26 * sunrise);
       },

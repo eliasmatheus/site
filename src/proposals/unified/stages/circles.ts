@@ -33,32 +33,31 @@ function createRoadPlate(label: string): THREE.CanvasTexture {
   canvas.height = 128;
   const ctx = canvas.getContext('2d');
   if (ctx) {
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.fillStyle = 'rgba(7, 15, 24, 0.72)';
-    ctx.strokeStyle = 'rgba(154, 182, 206, 0.34)';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.roundRect(10, 12, canvas.width - 20, canvas.height - 24, 10);
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.font = '500 32px "Space Grotesk Variable", system-ui, sans-serif';
-    const textW = ctx.measureText(label).width;
-    const dotGap = 24;
-    const totalW = dotGap + textW;
-    const startX = (canvas.width - totalW) * 0.5;
-
-    // Centered unlit status dot + label so no marker ever has an empty half-card.
-    ctx.strokeStyle = 'rgba(154, 182, 206, 0.52)';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(startX + 7, 64, 6.5, 0, Math.PI * 2);
-    ctx.stroke();
-
-    ctx.fillStyle = 'rgba(198, 214, 228, 0.88)';
+    // Weathered enamel, a folded edge and rivets on a pair of sea posts.
+    const metal = ctx.createLinearGradient(0, 8, 0, 120);
+    metal.addColorStop(0, '#728896');
+    metal.addColorStop(0.06, '#34485b');
+    metal.addColorStop(0.66, '#192b39');
+    metal.addColorStop(1, '#0a121b');
+    ctx.fillStyle = metal;
+    ctx.fillRect(1, 8, 510, 112);
+    for (let x = 0; x < 510; x += 3) {
+      ctx.fillStyle = 'rgba(6,17,24,0.12)';
+      ctx.fillRect(x, 15, 1, 45 + 40 * Math.sin(14 * x));
+    }
+    for (const x of [14, 498]) {
+      for (const y of [24, 103]) {
+        ctx.fillStyle = '#91a4ad';
+        ctx.beginPath();
+        ctx.arc(x, y, 4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.font = '600 44px "Space Grotesk Variable", system-ui, sans-serif';
+    ctx.fillStyle = '#d4e2ed';
     ctx.textBaseline = 'middle';
-    ctx.textAlign = 'left';
-    ctx.fillText(label, startX + dotGap, 65);
+    ctx.textAlign = 'center';
+    ctx.fillText(label, 256, 66, 448);
   }
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -125,11 +124,11 @@ export const circles: StageModule = {
         side: THREE.DoubleSide,
       });
       const sign = new THREE.Mesh(signGeo, signMat);
-      sign.position.set(world.x, 5.45, world.z);
+      sign.position.set(world.x, 5.16, world.z);
 
       group.add(pylon, sign);
       markers.push({
-        pos: world.clone().setY(5.45),
+        pos: world.clone().setY(5.16),
         pylon,
         sign,
         mat: signMat,
@@ -206,11 +205,11 @@ export const circles: StageModule = {
           m.pylon.visible = inWin > 0.01;
           if (!m.sign.visible) continue;
 
-          m.sign.lookAt(f.camera.position);
+          m.sign.lookAt(f.camera.position.x, m.pos.y, f.camera.position.z);
           const dist = m.pos.distanceTo(f.body);
           const sheen = 1 - THREE.MathUtils.smoothstep(dist, 8, 26);
           // Unlit by default, catching a cool muted sheen as Elias sweeps past.
-          m.mat.opacity = inWin * (0.48 + sheen * 0.42);
+          m.mat.opacity = inWin * (0.83 + sheen * 0.17);
           m.mat.color.setScalar(0.72 + sheen * 0.36);
         }
       },
