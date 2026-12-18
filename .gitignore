@@ -20,3 +20,6 @@ public/models/lab/
 scroll.json
 verdict.json
 attempts.md
+
+# Private assets (the owner's face and anything derived from it): local only, never committed
+public/private/
