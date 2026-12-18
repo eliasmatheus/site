@@ -11,7 +11,7 @@
 export const STOP_AT: Record<string, number> = {
   portrait: 0,
   circles: 0.12,
-  click: 0.25,
+  click: 0.26,
   months: 0.355,
   pages: 0.455,
   inside: 0.57,

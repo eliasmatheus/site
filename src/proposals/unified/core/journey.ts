@@ -57,20 +57,56 @@ export const STOP_KNOT: readonly number[] = STOPS.map((st) => indexOf(st.knot));
 const clamp01 = (x: number): number => Math.min(1, Math.max(0, x));
 const smooth = (x: number): number => x * x * (3 - 2 * x);
 
+/**
+ * Flight moments that need scroll room of their own, without being stops (no settle, no copy):
+ * a knot position pinned to a scroll position. The post needs time to be read in the cloud.
+ */
+const BEATS: readonly { k: number; s: number }[] = [
+  { k: indexOf('roof') + 0.2, s: 0.17 },
+  { k: indexOf('cloud') + 0.65, s: 0.215 },
+];
+
+interface Anchor {
+  k: number;
+  s: number;
+  stop: boolean;
+}
+
+const ANCHORS: Anchor[] = [
+  ...STOPS.map((st, i) => ({ k: STOP_KNOT[i] ?? 0, s: st.s, stop: true })),
+  ...BEATS.map((b) => ({ ...b, stop: false })),
+].sort((a, b) => a.s - b.s);
+
+/**
+ * How fast the knots go by at each anchor, in knots per scroll: slow (DRIFT of the mean) at a
+ * stop, the mean of both sides at a beat, so the flight runs through a beat without a bump.
+ */
+const RATE: number[] = ANCHORS.map((a, i) => {
+  const prev = ANCHORS[i - 1];
+  const next = ANCHORS[i + 1];
+  const left = prev ? (a.k - prev.k) / (a.s - prev.s) : 0;
+  const right = next ? (next.k - a.k) / (next.s - a.s) : 0;
+  return a.stop ? 0 : prev && next ? (left + right) / 2 : left || right;
+});
+
 /** Scroll position to knot position (0 to KNOTS.length - 1, fractional). */
 export function knotAt(s: number): number {
   const x = clamp01(s);
-  for (let i = 0; i < STOPS.length - 1; i++) {
-    const a = STOPS[i];
-    const b = STOPS[i + 1];
-    const ka = STOP_KNOT[i];
-    const kb = STOP_KNOT[i + 1];
-    if (!a || !b || ka === undefined || kb === undefined) continue;
-    if (x <= b.s) {
-      const t = (x - a.s) / (b.s - a.s);
-      const e = DRIFT * t + (1 - DRIFT) * smooth(t);
-      return ka + (kb - ka) * e;
-    }
+  for (let i = 0; i < ANCHORS.length - 1; i++) {
+    const a = ANCHORS[i];
+    const b = ANCHORS[i + 1];
+    if (!a || !b || x > b.s) continue;
+    const t = clamp01((x - a.s) / (b.s - a.s));
+    const span = b.k - a.k;
+    if (span === 0) return a.k;
+    // Tangents in units of the segment: DRIFT at a stop (the old ease exactly), matched at a beat.
+    const per = (b.s - a.s) / span;
+    const m0 = a.stop ? DRIFT : Math.min(3, (RATE[i] ?? 0) * per);
+    const m1 = b.stop ? DRIFT : Math.min(3, (RATE[i + 1] ?? 0) * per);
+    const t2 = t * t;
+    const t3 = t2 * t;
+    const e = (t3 - 2 * t2 + t) * m0 + (3 * t2 - 2 * t3) + (t3 - t2) * m1;
+    return a.k + span * e;
   }
   return KNOTS.length - 1;
 }
@@ -137,12 +173,15 @@ const CLICK_S = STOPS.find((st) => st.id === 'click')?.s ?? 0.4;
  * Where the click's line of code is, 0 to 1, across its stop. Typed by 0.3, the error from 0.3 and
  * held over the stop (0.54), fixed by 0.75, run by 0.9, and the light breaks out at 1.
  */
+const CLICK_FROM = CLICK_S - 0.045;
+const CLICK_SPAN = 0.09;
+
 export function clickPhase(s: number): number {
-  return clamp01((s - (CLICK_S - 0.055)) / 0.1);
+  return clamp01((s - CLICK_FROM) / CLICK_SPAN);
 }
 
 /** The scroll position where the line has just been fixed and runs. */
-export const CLICK_FIXED_S = CLICK_S - 0.055 + 0.1 * 0.86;
+export const CLICK_FIXED_S = CLICK_FROM + CLICK_SPAN * 0.86;
 
 const HOME_K = KNOTS.findIndex((k) => k.id === 'home');
 
