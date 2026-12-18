@@ -1,6 +1,7 @@
 /**
- * The words of the trip. Plain English, first person, short, no dashes. Facts only from the
- * brief: what is missing is a question for Elias, not a guess.
+ * The words of the trip (round 4: the story of the reinventions). Plain English, first person,
+ * short, no dashes. Every line comes from something Elias said; the sources, and the alternative
+ * versions he is choosing between, are in the round's COPY.md (outside the repository).
  *
  * Owner: Opus (the script).
  */
@@ -20,69 +21,93 @@ export const copy: StopCopy[] = [
     id: 'portrait',
     kicker: 'Elias Matheus',
     label: 'Software engineer',
-    title: 'I reinvent myself <em>at the right time.</em>',
-    body: ['This is a long exposure. Hold the shutter open and my light draws the way I came.'],
-  },
-  {
-    id: 'structures',
-    kicker: '01',
-    label: 'Structures',
-    title: 'Built to <em>carry weight.</em>',
+    title: 'I keep starting over. <em>On purpose.</em>',
     body: [
-      'In 2011 I chose civil engineering. Computing was the other option.',
-      'I became a structural engineer and designed buildings, churches too. I was good at it.',
+      'Civil engineer, then frontend, then a conductor of AI agents. Next: AI and security. Keep scrolling and my light draws the whole way.',
     ],
   },
   {
-    id: 'distance',
-    kicker: '02',
-    label: 'The distance',
-    title: 'Then the lights <em>went low.</em>',
+    id: 'circles',
+    kicker: '01',
+    label: 'In circles',
+    title: '<em>Walking</em> in circles.',
     body: [
-      '2019 and 2020. What I did best and what I did all day drifted apart.',
-      'I had a feeling I could do more.',
+      'I was a structural engineer. I liked some of it. Some of it, not so much.',
+      'Another engineering? Medicine? A public exam? A bank? Every road came back here.',
     ],
   },
   {
     id: 'click',
-    kicker: '03',
+    kicker: '02',
     label: 'The click',
-    title: '<em>I can make the machine</em> do this?',
-    body: ['2020. My first line of Python failed. I added two parentheses, and it ran.'],
-  },
-  {
-    id: 'liftoff',
-    kicker: '04',
-    label: 'Take-off',
-    title: 'Then I <em>took off.</em>',
-    body: ['Still 2020: an intro to computing course, a frontend bootcamp, my first job in tech.'],
-  },
-  {
-    id: 'rebuild',
-    kicker: '05',
-    label: 'Five years in flight',
-    title: 'One product, <em>rebuilt in flight.</em>',
+    title: '<em>That is when</em> I knew.',
     body: [
-      'From 2021 to 2026, Agility Networks, then Rainforest: I rebuilt a frontend in production, with people using it.',
+      'Before the course started, I took an online course from Harvard so I would not show up green. I did every challenge and loved the process.',
+      'My first line of Python failed. I added two parentheses. It ran.',
+    ],
+  },
+  {
+    id: 'months',
+    kicker: '03',
+    label: 'Four months',
+    title: 'My head was frying. <em>In a good way.</em>',
+    body: [
+      'Four months of nights and afternoons learning things I had never seen. I went the second mile and refined every design until it was right.',
+      'Then the course director called with an offer.',
+    ],
+  },
+  {
+    id: 'pages',
+    kicker: '04',
+    label: 'A hundred pages',
+    title: 'Over 100 pages of design. <em>One frontend dev.</em>',
+    body: [
+      'A four month contract, remote, for much less than I earned before. I barely knew React.',
+      'I set it up from zero, linting and all, and shipped almost half the pages, pixel perfect.',
+    ],
+  },
+  {
+    id: 'inside',
+    kicker: '05',
+    label: 'Inside and out',
+    title: 'Prettier <em>inside and out.</em>',
+    body: [
+      'Agility Networks, then Rainforest. Angular, which I had to learn and then stand out in. I became the only one on the team touching the frontend.',
       'Initial download from 1.22 MB to 81 kB. Tests from 0 to 2,960. Four button systems became one.',
     ],
   },
   {
-    id: 'dawn',
+    id: 'rigor',
     kicker: '06',
-    label: 'Now',
-    title: 'Now I build <em>with AI.</em>',
+    label: 'Rigor',
+    title: 'No test, <em>no merge.</em>',
     body: [
-      'Full stack first, then AI engineer. Instead of refusing it, I embraced it.',
-      'I am not afraid of the next reinvention.',
+      'Then frontend at a dental software company. Strict code standards, mandatory unit tests and a strict pull request process.',
+      'The first codebase that held me to that.',
     ],
   },
   {
-    id: 'photograph',
+    id: 'conductor',
     kicker: '07',
+    label: 'The conductor',
+    title: 'I don’t write code anymore. <em>The old way died.</em>',
+    body: ['I conduct an orchestra of AI agents. They play the lines; I set the tempo.'],
+  },
+  {
+    id: 'photograph',
+    kicker: '08',
     label: 'The photograph',
     title: 'The whole way, <em>one exposure.</em>',
-    body: ['Want the short version? My work is one click away.'],
+    body: ['Each color is a time I started over.'],
+  },
+  {
+    id: 'next',
+    kicker: '09',
+    label: 'Next',
+    title: 'Next: <em>AI and security.</em>',
+    body: [
+      'I am going to reinvent myself again. Want the short version first? My work is one click away.',
+    ],
   },
 ];
 
@@ -91,14 +116,69 @@ export const chapters: { id: StopId; title: string }[] = copy
   .filter((c) => c.id !== 'portrait')
   .map((c) => ({ id: c.id, title: c.label }));
 
-/** The year on the film for each stop (null prints today's date). */
+/** The year on the film for each stop (null prints today's date; '' prints nothing). */
 export const years: Record<StopId, string | null> = {
   portrait: null,
-  structures: "'11",
-  distance: "'19",
+  circles: "'11",
   click: "'20",
-  liftoff: "'20",
-  rebuild: "'21 '26",
-  dawn: null,
+  months: "'20",
+  pages: "'20 '21",
+  inside: "'21 '26",
+  // When he started at the dental software company is a question for Elias.
+  rigor: '',
+  conductor: null,
   photograph: null,
+  next: null,
 };
+
+/**
+ * Captions for the moments that happen in flight, between stops. Each shows while the flight is
+ * within `span` knots of `knot` + `offset`; `stamp` overrides the date on the film meanwhile.
+ */
+export interface Caption {
+  knot: string;
+  offset: number;
+  span: number;
+  text: string;
+  stamp?: string;
+}
+
+export const captions: Caption[] = [
+  // The post, in the cloud.
+  { knot: 'roof', offset: 0.35, span: 0.55, text: '2020. Fewer hours. Less pay.', stamp: "'20" },
+  { knot: 'cloud', offset: -0.3, span: 0.5, text: 'A long search for a new field.' },
+  {
+    knot: 'cloud',
+    offset: 0.2,
+    span: 0.45,
+    text: 'Then a post: learn to code, pay only once you are working in tech.',
+  },
+  { knot: 'cloud', offset: 0.6, span: 0.35, text: 'I signed up. I took the test. I got in.' },
+  // The test, between the contract and the new job.
+  {
+    knot: 'pages',
+    offset: 0.45,
+    span: 0.4,
+    text: 'The test: read an endpoint, show a table, in Laravel. I had never touched a backend.',
+    stamp: "'21 02 28",
+  },
+  {
+    knot: 'test',
+    offset: 0.05,
+    span: 0.35,
+    text: 'So I dressed my table in the company’s colors. It was the most beautiful one.',
+    stamp: "'21 02 28",
+  },
+  {
+    knot: 'test',
+    offset: 0.5,
+    span: 0.4,
+    text: 'Contract over on February 28. New job on March 1. Not one day without work.',
+    stamp: "'21 03 01",
+  },
+  // The AI scale, one beat each.
+  { knot: 'rigor', offset: 0.45, span: 0.22, text: 'Tabnine: whole lines.' },
+  { knot: 'scale', offset: -0.25, span: 0.22, text: 'Copilot: whole blocks.' },
+  { knot: 'scale', offset: 0.15, span: 0.22, text: 'Cursor: whole files.' },
+  { knot: 'scale', offset: 0.55, span: 0.22, text: 'Claude Code: whole features.' },
+];

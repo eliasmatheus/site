@@ -99,7 +99,8 @@ export const photograph: StageModule = {
     return {
       group: new THREE.Group(),
       update(f) {
-        const atEnd = f.k > kPhoto - 0.004;
+        // At the photograph, and not yet on the way home to the second portrait.
+        const atEnd = f.k > kPhoto - 0.004 && f.k < kPhoto + 0.25;
         if (!atEnd) {
           if (taken || want) release();
           return;

@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { MODULES } from '../stages';
 import { applyCamera } from '../flight/camera';
 import { createAstronaut } from './astronaut';
-import { years } from './copy';
+import { captions, years } from './copy';
 import { newPose, poseAt } from './flight';
 import { createScroll } from './input';
 import {
@@ -113,6 +113,9 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
   const chapterButtons = [...root.querySelectorAll<HTMLButtonElement>('[data-chapter]')];
   const frameEl = q<HTMLElement>('[data-frame]');
   const stampEl = q<HTMLElement>('[data-stamp]');
+  const captionEl = q<HTMLElement>('[data-caption]');
+  const captionAt = captions.map((c) => knotIndex(c.knot) + c.offset);
+  let captionShown = -1;
   const hintEl = q<HTMLElement>('[data-hint]');
   const fixEl = q<HTMLButtonElement>('[data-fix]');
   const againEl = q<HTMLElement>('[data-again]');
@@ -302,7 +305,8 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
       fogColor,
       gain: 0.9 + 0.6 * colour + flash,
       time,
-      wide: smooth(kDawn + 0.2, kPhoto, k),
+      // A hairline at the photograph, gone again as he flies home.
+      wide: smooth(kDawn + 0.2, kPhoto, k) * (1 - smooth(kPhoto + 0.15, kPhoto + 0.6, k)),
     });
 
     const sat = mood.sat + (1.12 - mood.sat) * colour;
@@ -351,15 +355,34 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
         b.setAttribute('aria-current', String(b.dataset['chapter'] === near.stop.id));
       }
     }
-    const photo = k > kPhoto - 0.08;
+    const photo = k > kPhoto - 0.08 && k < kPhoto + 0.3;
     if (photo && !lastPhoto && started) {
       blink();
       sound.shutter();
     }
     lastPhoto = photo;
+    // Captions for the moments that happen in flight (the post, the test, the AI scale).
+    let caption = -1;
+    if (near.presence < 0.5) {
+      let best = Infinity;
+      captions.forEach((c, i) => {
+        const d = Math.abs(k - (captionAt[i] ?? 0));
+        if (d < c.span / 2 && d < best) {
+          best = d;
+          caption = i;
+        }
+      });
+    }
+    if (captionEl && caption !== captionShown) {
+      captionShown = caption;
+      const c = captions[caption];
+      if (c) captionEl.textContent = c.text;
+      captionEl.classList.toggle('on', !!c && live);
+    }
     if (stampEl) {
-      let text = years[near.stop.id] ?? todayStamp;
-      const flying = Math.abs(scroll.speed) > 0.01 && near.presence < 0.4;
+      const override = captions[caption]?.stamp;
+      let text = override ?? years[near.stop.id] ?? todayStamp;
+      const flying = !override && Math.abs(scroll.speed) > 0.01 && near.presence < 0.4;
       if (flying && Math.random() < 0.4) {
         const r = (n: number): number => Math.floor(Math.random() * n);
         text = `'${r(10)}${r(10)} ${pad2(r(12) + 1)} ${pad2(r(28) + 1)}`;

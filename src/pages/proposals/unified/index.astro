@@ -89,6 +89,7 @@ import { copy, chapters } from '../../../proposals/unified/core/copy';
       </button>
     </div>
 
+    <p class="caption" data-caption aria-live="polite"></p>
     <p class="stamp" data-stamp aria-hidden="true"></p>
     <p class="hint" data-hint aria-hidden="true">
       <span>Scroll to fly</span>
@@ -333,6 +334,32 @@ import { copy, chapters } from '../../../proposals/unified/core/copy';
   }
   .body + .body {
     margin-top: 8px;
+  }
+
+  /* Captions: the moments that happen in flight, between stops. */
+  .caption {
+    position: absolute;
+    left: var(--pad);
+    bottom: calc(var(--pad) + 30px);
+    width: min(620px, calc(100vw - 2 * var(--pad)));
+    margin: 0;
+    z-index: 2;
+    pointer-events: none;
+    font:
+      300 italic clamp(22px, 2.2vw, 32px) / 1.2 'Fraunces Variable',
+      Georgia,
+      serif;
+    color: var(--ink);
+    text-wrap: balance;
+    opacity: 0;
+    transform: translateY(10px);
+    transition:
+      opacity 0.5s ease,
+      transform 0.7s cubic-bezier(0.2, 0.7, 0.1, 1);
+  }
+  .caption.on {
+    opacity: 1;
+    transform: none;
   }
 
   .stamp {
@@ -594,6 +621,10 @@ import { copy, chapters } from '../../../proposals/unified/core/copy';
   }
 
   @media (max-width: 767px), (pointer: coarse) and (max-width: 1024px) {
+    .caption {
+      bottom: calc(var(--pad) + 40px + env(safe-area-inset-bottom));
+      font-size: clamp(21px, 6vw, 26px);
+    }
     .chapters,
     .frame {
       display: none;
