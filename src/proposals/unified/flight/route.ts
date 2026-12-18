@@ -32,8 +32,8 @@ export const KNOTS: readonly Knot[] = [
     at: [0, 1.95, 0],
     cam: [0.32, 0.56, 2.38],
     look: [-0.46, 0.5, 0],
-    camTall: [0.06, 0.62, 2.62],
-    lookTall: [0.0, 0.36, 0],
+    camTall: [-0.04, 0.56, 1.9],
+    lookTall: [-0.04, 0.46, 0],
     turn: -Math.PI + 0.28,
   },
   // Holds the same frontal portrait angle past k = 0.43 while the helmet closes, then begins
@@ -43,8 +43,8 @@ export const KNOTS: readonly Knot[] = [
     at: [0, 1.98, -0.35],
     cam: [0.16, 0.54, 2.55],
     look: [-0.36, 0.5, -0.6],
-    camTall: [0.02, 0.6, 2.75],
-    lookTall: [0.0, 0.38, -0.6],
+    camTall: [-0.02, 0.58, 2.08],
+    lookTall: [-0.02, 0.46, -0.6],
     turn: -Math.PI + 0.25,
   },
   // Orbit behind his shoulder and skim low over the mirror bay toward the church island.
