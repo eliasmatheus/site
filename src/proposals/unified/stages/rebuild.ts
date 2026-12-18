@@ -33,32 +33,32 @@ const METRIC_PINS: readonly MetricPin[] = [
     id: 'bundle',
     value: '1.22 MB -> 81 kB',
     label: 'Initial transfer, 93% smaller',
-    frac: 0.34,
-    offset: [-11.5, 5.2],
-    window: [0.05, 0.2, 0.62, 0.78],
+    frac: 0.28,
+    offset: [-10.5, 5.6],
+    window: [0.05, 0.18, 0.56, 0.68],
   },
   {
     id: 'tests',
     value: '0 -> 2,960 tests',
     label: '66.4% line coverage, under a minute',
-    frac: 0.54,
-    offset: [10.5, 6.8],
-    window: [0.18, 0.34, 0.78, 0.92],
+    frac: 0.5,
+    offset: [10.5, 6.4],
+    window: [0.18, 0.32, 0.76, 0.9],
   },
   {
     id: 'upgrade',
     value: 'v8 -> v22 live',
     label: '4,686 commits, 4 button systems to 1',
-    frac: 0.66,
-    offset: [-9.5, 6.2],
+    frac: 0.62,
+    offset: [-9.8, 1.8],
     window: [0.34, 0.48, 0.9, 1.02],
   },
   {
     id: 'ai-docs',
     value: '26 docs, 12 rules',
     label: 'Maintained alongside AI agents',
-    frac: 0.82,
-    offset: [8.8, 5.0],
+    frac: 0.8,
+    offset: [9.0, 4.2],
     window: [0.54, 0.68, 0.96, 1.08],
   },
 ];
@@ -346,12 +346,16 @@ export const rebuild: StageModule = {
     const goldColor = new THREE.Color('#ffb85c');
     const tealColor = new THREE.Color('#51e4dc');
     const projVec = new THREE.Vector3();
+    let gutsEverUnlocked = false;
 
     return {
       group,
       update(f) {
-        // Inside / Outside unlocks once entering Five years in flight and stays available through Dawn.
-        const canUnlock = f.k >= kIn - 0.35 && f.k < kPhoto - 0.35;
+        // Inside / Outside unlocks once entering Five years in flight and stays available on the
+        // return flight (all the way back to the church and portrait) so visitors can inspect the
+        // structures and suit from the inside. Hide only on the final photograph print.
+        if (f.k >= kIn - 0.35) gutsEverUnlocked = true;
+        const canUnlock = gutsEverUnlocked && f.k < kPhoto - 0.35;
         const guts = updateInsideOutside({
           dt: f.dt,
           time: f.time,
@@ -407,11 +411,13 @@ export const rebuild: StageModule = {
           if (shards.instanceColor) shards.instanceColor.needsUpdate = true;
         }
 
-        // Synchronize audited metric pins (projected on desktop, safe non-overlapping stack on mobile).
+        // Synchronize audited metric pins (projected on desktop with guaranteed anti-overlap
+        // separation, and safe non-overlapping stack on mobile).
         const w = window.innerWidth;
         const h = window.innerHeight;
         const narrow = w < 768;
         const live = document.querySelector<HTMLElement>('[data-lx]')?.dataset['state'] === 'live';
+        const desktopPlaced: Array<{ el: HTMLElement; sx: number; sy: number; idx: number }> = [];
 
         for (let i = 0; i < METRIC_PINS.length; i++) {
           const pin = METRIC_PINS[i];
@@ -441,8 +447,30 @@ export const rebuild: StageModule = {
             // the bottom-left story text, right-side chapters list, or the astronaut's silhouette.
             const sx = Math.max(250, Math.min(w - 390, (projVec.x * 0.5 + 0.5) * w));
             const sy = Math.max(126, Math.min(h - 400, (-projVec.y * 0.5 + 0.5) * h));
-            el.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -50%)`;
+            desktopPlaced.push({ el, sx, sy, idx: i });
           }
+        }
+
+        if (!narrow && desktopPlaced.length > 1) {
+          desktopPlaced.sort((a, b) => a.sy - b.sy || a.idx - b.idx);
+          const minXGap = 310;
+          const minYGap = 78;
+          const maxY = Math.max(220, h - 380);
+          for (let i = 0; i < desktopPlaced.length; i++) {
+            const cur = desktopPlaced[i];
+            if (!cur) continue;
+            for (let j = 0; j < i; j++) {
+              const prev = desktopPlaced[j];
+              if (!prev) continue;
+              if (Math.abs(cur.sx - prev.sx) < minXGap && Math.abs(cur.sy - prev.sy) < minYGap) {
+                cur.sy = Math.min(maxY, prev.sy + minYGap);
+              }
+            }
+          }
+        }
+
+        for (const placed of desktopPlaced) {
+          placed.el.style.transform = `translate3d(${placed.sx.toFixed(1)}px, ${placed.sy.toFixed(1)}px, 0) translate(-50%, -50%)`;
         }
       },
     };
