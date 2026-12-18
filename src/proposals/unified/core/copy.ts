@@ -41,9 +41,11 @@ export const copy: StopCopy[] = [
     kicker: '02',
     label: 'The click',
     title: '<em>That is when</em> I knew.',
+    // The first line of Python is in the scene, not tied to this course: Elias will say when it
+    // was (it was not the Harvard course).
     body: [
-      'Before the course started, I took an online course from Harvard so I would not show up green. I did every challenge and loved the process.',
-      'My first line of Python failed. I added two parentheses. It ran.',
+      'Before the course started, I took an online course from Harvard so I would not show up green.',
+      'I understood it, did every challenge and loved the process.',
     ],
   },
   {
