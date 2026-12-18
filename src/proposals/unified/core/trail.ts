@@ -1,10 +1,11 @@
 /**
  * The light trail: what a long exposure records when someone walks through the dark with a lamp.
  * It is drawn ahead of time from the poses he will take (flight.ts), as one tube, and revealed up
- * to where he is, so scrolling back rewinds it. White while his life is black and white; from the
- * click on, the new stretch of it is colour.
+ * to where he is, so scrolling back rewinds it. Each stretch keeps the colour his light had there
+ * (core/bands.ts): the photograph at the end is those bands side by side.
  */
 import * as THREE from 'three';
+import { bandAt, bandTexture } from './bands';
 import { newPose, poseAt, KNOT_COUNT } from './flight';
 import { knotIndex } from './journey';
 
@@ -20,18 +21,11 @@ void main() {
 }`;
 
 const FRAGMENT = /* glsl */ `
-uniform float uHead, uFrom, uClickK, uColour, uFogDensity, uGain, uTime;
-uniform vec3 uFogColor, uWhite;
+uniform float uHead, uFrom, uTo, uClickK, uColour, uFogDensity, uGain, uTime;
+uniform vec3 uFogColor;
+uniform sampler2D uBands;
 varying float vK;
 varying vec3 vWorld;
-vec3 spectrum(float x) {
-  // Amber, coral, violet, cyan: the colours the light breaks into.
-  vec3 a = vec3(1.0, 0.62, 0.22), b = vec3(1.0, 0.3, 0.35), c = vec3(0.55, 0.32, 1.0), d = vec3(0.25, 0.8, 1.0);
-  x = fract(x);
-  if (x < 0.33) return mix(a, b, x / 0.33);
-  if (x < 0.66) return mix(b, c, (x - 0.33) / 0.33);
-  return mix(c, d, (x - 0.66) / 0.34);
-}
 float h1(float x) { return fract(sin(x * 91.7) * 43758.5453); }
 float n1(float x) { float i = floor(x); float f = fract(x); return mix(h1(i), h1(i + 1.0), f * f * (3.0 - 2.0 * f)); }
 void main() {
@@ -42,9 +36,10 @@ void main() {
   float breath = 0.72 + 0.28 * n1(vK * 38.0) + 0.12 * n1(vK * 140.0);
   // The newest part of the line glows hottest.
   float hot = 1.0 + 0.6 * exp(-(uHead - vK) * 3.0);
-  vec3 col = uWhite;
+  // The colour he had there; from the click on, the light is fuller.
+  vec3 band = texture2D(uBands, vec2((vK - uFrom) / (uTo - uFrom), 0.5)).rgb;
   float coloured = smoothstep(uClickK, uClickK + 0.15, vK) * uColour;
-  col = mix(col, spectrum(vK * 0.45 + 0.05) * 1.6, coloured);
+  vec3 col = band * (1.0 + 0.6 * coloured);
   float a = start * head * breath * hot * uGain;
   float fd = length(cameraPosition - vWorld);
   float fog = exp(-(uFogDensity * fd * 0.8) * (uFogDensity * fd * 0.8));
@@ -64,6 +59,8 @@ export interface Trail {
     fogColor: THREE.Color;
     gain: number;
     time: number;
+    /** The head of the light on its own, ahead of him (the AI scale): a spark where it is. */
+    spark: number;
   }): void;
 }
 
@@ -100,7 +97,7 @@ export function createTrail(lampLocal: THREE.Vector3, mobile: boolean): Trail {
     uGain: { value: 1 },
     uTime: { value: 0 },
     uFogColor: { value: new THREE.Color() },
-    uWhite: { value: new THREE.Color(0.8, 0.85, 0.95) },
+    uBands: { value: bandTexture(FROM, to) },
   };
   const mesh = new THREE.Mesh(
     geo,
@@ -138,11 +135,39 @@ export function createTrail(lampLocal: THREE.Vector3, mobile: boolean): Trail {
   );
   line.frustumCulled = false;
   line.renderOrder = 4;
+  // The spark: the head of the light when it runs on without him.
+  const glow = document.createElement('canvas');
+  glow.width = glow.height = 64;
+  const g2 = glow.getContext('2d');
+  if (g2) {
+    const rg = g2.createRadialGradient(32, 32, 0, 32, 32, 32);
+    rg.addColorStop(0, 'rgba(255,255,255,1)');
+    rg.addColorStop(0.25, 'rgba(255,255,255,0.35)');
+    rg.addColorStop(1, 'rgba(255,255,255,0)');
+    g2.fillStyle = rg;
+    g2.fillRect(0, 0, 64, 64);
+  }
+  const sparkMat = new THREE.SpriteMaterial({
+    map: new THREE.CanvasTexture(glow),
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    fog: false,
+  });
+  const spark = new THREE.Sprite(sparkMat);
+  spark.renderOrder = 5;
+  const sparkColour = new THREE.Color();
   const object = new THREE.Group();
-  object.add(mesh, line);
+  object.add(mesh, line, spark);
   return {
     object,
     update(o) {
+      spark.visible = o.spark > 0.01;
+      if (spark.visible) {
+        curve.getPoint(THREE.MathUtils.clamp((o.head - FROM) / (to - FROM), 0, 1), spark.position);
+        bandAt(o.head, sparkColour);
+        sparkMat.color.copy(sparkColour).multiplyScalar(2.2 * o.spark);
+        spark.scale.setScalar(1.1 + 0.25 * Math.sin(o.time * 9));
+      }
       lineUniforms.uGain.value = o.gain * 2.2 * o.wide;
       line.visible = o.wide > 0.01;
       uniforms.uHead.value = o.head;
