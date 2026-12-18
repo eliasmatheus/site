@@ -129,6 +129,15 @@ export interface Church {
   }): void;
 }
 
+/** His shadow from the first pass (core/shadow.ts), handed over once the suit has loaded. */
+let shadowMap: THREE.Texture | null = null;
+export function engraveShadow(map: THREE.Texture): void {
+  shadowMap = map;
+}
+
+/** The beam he passes the second time: the last tie beam, the same section as the first (V 28×55). */
+const SHADOW_Z = FRAMES[FRAMES.length - 1] ?? -150;
+
 export function createChurch(): Church {
   const group = new THREE.Group();
   const beams = frame();
@@ -440,10 +449,33 @@ varying vec2 vRevealUv;`,
     return !(x < 0.48 && y > 0.6) && !(x > 0.8 && y < 0.32);
   };
   const order: { t: Tag; d: number }[] = [];
+  let shadow: THREE.Mesh | null = null;
   return {
     group,
     update({ lampPos, lampDir, camera, presence, dt, emerge, fogColor }) {
       viewer = camera;
+      if (shadowMap && !shadow) {
+        // His size (the texture is 2 by 3), in ink, under the beam, beside where he will pass.
+        shadow = new THREE.Mesh(
+          new THREE.PlaneGeometry(1.45, 2.18),
+          new THREE.MeshBasicMaterial({
+            color: 0x102334,
+            alphaMap: shadowMap,
+            transparent: true,
+            depthWrite: false,
+          }),
+        );
+        shadow.position.set(-1.7, 8.3, SHADOW_Z - 1.2);
+        group.add(shadow);
+      }
+      if (shadow) {
+        // Turned to whoever looks, upright.
+        shadow.rotation.y = Math.atan2(
+          camera.position.x - shadow.position.x,
+          camera.position.z - shadow.position.z,
+        );
+        (shadow.material as THREE.MeshBasicMaterial).opacity = 0.88 * emerge;
+      }
       lineUniforms.uLampPos.value.copy(lampPos);
       lineUniforms.uOn.value = presence;
       reveal.uLampPos.value.copy(lampPos);

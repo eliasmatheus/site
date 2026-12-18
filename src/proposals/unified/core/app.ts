@@ -9,6 +9,8 @@ import { MODULES, WINDOWS } from '../stages';
 import { applyCamera } from '../flight/camera';
 import { createAstronaut } from './astronaut';
 import { disposeObject } from './dispose';
+import { silhouette } from './shadow';
+import { engraveShadow } from '../stages/structures';
 import { bandAt, lampOutAt, trailHeadAt } from './bands';
 import { captions, years } from './copy';
 import { newPose, poseAt } from './flight';
@@ -180,6 +182,8 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
   }, 120);
   await astronaut.ready.finally(() => clearInterval(tick));
   const trail = createTrail(astronaut.lampLocal, mobile);
+  // His shadow from the first pass through the nave, printed on the beam of the second.
+  engraveShadow(silhouette(renderer, astronaut.root, astronaut.setHelmet, !astronaut.hasFace));
   scene.add(trail.object);
   await renderer.compileAsync(scene, camera).catch(() => undefined);
   // Compiled: now the stages that live only near the flight let go of the rest until needed.
