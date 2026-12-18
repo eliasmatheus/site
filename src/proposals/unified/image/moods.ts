@@ -64,8 +64,8 @@ export const MOODS: Record<string, Partial<Mood>> = {
   lift: { fog: 0.0026, fly: 0.7, fov: 42 },
   bay: { fly: 1, fov: 44 },
   shore: { sat: 0.45, fog: 0.008 },
-  door: { sat: 0.3, fog: 0.01, fov: 46 },
-  nave: { sat: 0.22, exposure: 0.96, fog: 0.012, fov: 48, fly: 0.85 },
+  door: { sat: 0.36, fogColor: [0.067, 0.096, 0.13], fog: 0.014, fov: 46 },
+  nave: { sat: 0.32, exposure: 1.13, fog: 0.016, fov: 48, fly: 0.85 },
   nave2: { fov: 50, fly: 1 },
   apse: { sat: 0.18, fog: 0.018, exposure: 1.05, fov: 52 },
   roof: {

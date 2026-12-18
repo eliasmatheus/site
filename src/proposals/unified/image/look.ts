@@ -7,6 +7,7 @@
  * him along the whole trip.
  */
 import * as THREE from 'three';
+import { knotIndex } from '../core/journey';
 import panorama from './storm.webp?url';
 import type { StageModule } from '../core/stage';
 
@@ -43,6 +44,14 @@ outgoingLight = vec3(.004,.009,.018) + vec3(.3,.6,1.)*rim +
   });
 }
 
+/** The silver overcast arrives at the shore and disappears into the cloud. */
+export function naveLight(k: number): number {
+  return (
+    THREE.MathUtils.smoothstep(k, knotIndex('bay'), knotIndex('door')) *
+    (1 - THREE.MathUtils.smoothstep(k, knotIndex('apse'), knotIndex('cloud')))
+  );
+}
+
 /** The light that travels with him. */
 export const rig: StageModule = {
   id: 'env:rig',
@@ -55,7 +64,10 @@ export const rig: StageModule = {
     const bounce = new THREE.DirectionalLight(0x6f8fb0, 0.7);
     const sky = new THREE.HemisphereLight(0xc3dfff, 0x526077, 0.64);
     for (const l of [rim, moon, bounce]) l.target = target;
-    group.add(target, rim, moon, bounce, sky);
+    // Spill from the beam lights the undersides even when the spot passes between trusses.
+    const silver = new THREE.Color(0xc4e3ff);
+    const spill = new THREE.PointLight(0xffe4be, 0, 10, 2);
+    group.add(target, rim, moon, bounce, sky, spill);
     return {
       group,
       update(f) {
@@ -63,16 +75,20 @@ export const rig: StageModule = {
         const m = f.mood;
         const portrait = 1 - THREE.MathUtils.smoothstep(f.k, 0, 1.8);
         const sunrise = THREE.MathUtils.smoothstep(m.dawn, 0.52, 1);
+        const nave = naveLight(f.k);
+        spill.position.copy(f.lampPos).addScaledVector(f.lampDir, 8);
+        spill.intensity = 225 * nave * f.lamp;
         const veil = 1 - 0.52 * m.clouds;
         rim.position.set(-5, 2 + sunrise * 2, -3).add(f.body);
         moon.position.set(3, 4, 1 + portrait * 2.5).add(f.body);
         bounce.position.set(0, -4, 1.5).add(f.body);
         rim.color.setRGB(1, 0.19 + 0.25 * sunrise, 0.068 + 0.11 * sunrise);
+        rim.color.lerp(silver, nave);
         rim.intensity = (5.2 + sunrise * 5) * veil;
         moon.color.setRGB(0.32 + 0.29 * portrait, 0.68 + 0.19 * portrait, 1);
-        moon.intensity = (1.72 - 0.15 * portrait) * veil * (1 - 0.34 * sunrise);
-        bounce.intensity = 0.46 * m.water;
-        sky.intensity = 0.68 * veil + 0.26 * sunrise;
+        moon.intensity = (1.72 + 0.9 * nave - 0.15 * portrait) * veil * (1 - 0.34 * sunrise);
+        bounce.intensity = 0.46 * m.water + 0.74 * nave;
+        sky.intensity = 0.63 * nave + 0.68 * veil + 0.26 * sunrise;
       },
     };
   },

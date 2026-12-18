@@ -7,6 +7,7 @@
  * Owner: Astra (the image). First version by Opus: a dome, so the sky survives a camera that
  * climbs and turns (the flat matte of round 2 did not).
  */
+import { naveLight } from './look';
 import * as THREE from 'three';
 import panorama from './storm.webp?url';
 import type { StageModule } from '../core/stage';
@@ -51,7 +52,7 @@ uniform mat3 uLocalToGal;
 uniform sampler2D uClouds;
 uniform vec3 uSun;
 uniform vec3 uFog;
-uniform float uStorm, uDawn, uStars, uFogMix, uTime;
+uniform float uNave, uStorm, uDawn, uStars, uFogMix, uTime;
 varying vec3 vDir;
 float hash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float noise(vec3 x) {
@@ -71,13 +72,14 @@ void main() {
   // cloud deck let the real star field take over, including at the pole.
   float az = atan(hz.x,-hz.y);
   float longitude = (az + 0.46) * (3.0 / 3.14159265) + 0.5;
-  float lat = asin(up);
+  float lat = asin(up) * mix(1., .39, uNave);
   float drift = sin(uTime * 0.055 + lat * 13.) * .004;
   vec2 uv = vec2(longitude + drift, 0.05 + lat * 1.75);
   vec3 cloud = texture2D(uClouds, uv).rgb;
   float gaps = smoothstep(.11, .37, lat);
   vec3 night = vec3(.002,.005,.014);
   vec3 storm = mix(cloud * vec3(.57,.72,.83) + night * .65,night,gaps);
+  storm += uNave * (vec3(.018,.034,.051) + cloud * (1. - gaps) * .32);
   storm += vec3(.099,.024,.008) * exp(-abs(e - .003)*230.) * pow(ahead,4.);
 
   // Narrow hot core inside a much wider aureole, offset from the limb.
@@ -151,6 +153,7 @@ export const sky: StageModule = {
       uClouds: { value: texture },
       uSun: { value: new THREE.Vector3() },
       uFog: { value: new THREE.Color() },
+      uNave: { value: 0 },
       uStorm: { value: 1 },
       uDawn: { value: 0 },
       uStars: { value: 1 },
@@ -216,6 +219,7 @@ export const sky: StageModule = {
         group.position.copy(f.camera.position);
         const m = f.mood;
         uniforms.uSun.value.set(-260, 409, -860).sub(f.camera.position).normalize();
+        uniforms.uNave.value = naveLight(f.k);
         uniforms.uStorm.value = m.storm;
         uniforms.uDawn.value = m.dawn;
         uniforms.uStars.value = m.stars;
