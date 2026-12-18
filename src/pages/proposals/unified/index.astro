@@ -631,14 +631,23 @@ import { copy, chapters } from '../../../proposals/unified/core/copy';
       top: 58%;
     }
     [data-final] .copy {
-      bottom: calc(var(--pad) + 96px + env(safe-area-inset-bottom));
+      bottom: calc(var(--pad) + 52px + env(safe-area-inset-bottom));
+    }
+    [data-final] .stamp {
+      display: none;
     }
     .print {
-      width: calc(100vw - 2 * var(--pad) - 8px);
+      width: min(calc(100vw - 2 * var(--pad) - 8px), calc(50svh * 0.8));
       top: calc(var(--pad) + 56px);
     }
     .again {
-      flex-wrap: wrap;
+      bottom: calc(var(--pad) + env(safe-area-inset-bottom));
+      gap: 6px;
+    }
+    .again .pill {
+      font-size: 12px;
+      padding: 9px 11px;
+      min-height: 40px;
     }
   }
 
