@@ -152,7 +152,7 @@ void main() {
     // A reflection: a thin broken vertical streak.
     a = exp(-(q.x / 0.06) * (q.x / 0.06)) * smoothstep(0.5, 0.0, abs(q.y)) * 0.5;
   } else {
-    a = exp(-dot(q, q) * 26.0) + 0.25 * exp(-dot(q, q) * 6.0);
+    a = (exp(-dot(q, q) * 26.0) + 0.25 * exp(-dot(q, q) * 6.0)) * smoothstep(0.5, 0.3, length(q));
   }
   gl_FragColor = vec4(vCol * a * vA, 1.0);
 }`;

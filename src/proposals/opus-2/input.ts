@@ -29,7 +29,7 @@ export interface Scroll {
 /** Wheel pixels for the whole flight. */
 const WHEEL_SPAN = 9000;
 /** Screen heights of finger travel for the whole flight. */
-const TOUCH_SPAN = 7;
+const TOUCH_SPAN = 5.5;
 /** How close to a stop the flight settles on it once the visitor stops. */
 const SETTLE = 0.045;
 

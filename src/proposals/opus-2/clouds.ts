@@ -35,7 +35,7 @@ void main() {
   a *= 1.0 - smoothstep(140.0, 380.0, length(vWorld.xz - cameraPosition.xz));
   a *= uOpacity;
   float dist = distance(vWorld, uLampPos);
-  float lit = uLamp * 1.1 / (1.0 + dist * dist * 0.08);
+  float lit = uLamp * 0.45 / (1.0 + dist * dist * 0.08);
   vec3 col = uBase + uLampColor * lit * (0.6 + 0.4 * d);
   col += uTop * uTopLight * smoothstep(0.4, 1.1, d);
   float fd = length(cameraPosition - vWorld);
@@ -70,7 +70,7 @@ varying float vLit;
 varying float vSeed;
 void main() {
   vec2 q = gl_PointCoord - 0.5;
-  float a = exp(-dot(q, q) * 9.0) * uOpacity * 0.32;
+  float a = exp(-dot(q, q) * 9.0) * smoothstep(0.5, 0.3, length(q)) * uOpacity * 0.32;
   vec3 col = uBase + uLampColor * uLamp * vLit * 0.9;
   gl_FragColor = vec4(col * a, a);
 }`;

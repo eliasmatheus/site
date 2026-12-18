@@ -40,8 +40,8 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
     antialias: false,
     powerPreference: 'high-performance',
     stencil: false,
-    // Capture mode reads the canvas back for screenshots.
-    preserveDrawingBuffer: o.shot !== null,
+    // Capture and recording modes read the canvas back.
+    preserveDrawingBuffer: o.shot !== null || new URLSearchParams(location.search).has('rec'),
   });
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
