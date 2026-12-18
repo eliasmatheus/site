@@ -88,6 +88,8 @@ export async function createSea(canvas: HTMLCanvasElement) {
     second.visible = p > 0.28;
     const bend = Math.sin(p * Math.PI);
     camera.fov = (narrow ? 62 : 50) + speed * 11;
+    // Keep the matte beyond the corners even at maximum bank and field of view.
+    clouds.scale.x = Math.max(1, camera.aspect / 1.6) * (1 + speed * 0.26);
     camera.updateProjectionMatrix();
     camera.position.set(
       -5 * Math.sin(Math.min(1, p) * Math.PI * 0.5) +
