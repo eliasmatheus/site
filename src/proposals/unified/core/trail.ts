@@ -1,0 +1,182 @@
+/**
+ * The light trail: what a long exposure records when someone walks through the dark with a lamp.
+ * It is drawn ahead of time from the poses he will take (flight.ts), as one tube, and revealed up
+ * to where he is, so scrolling back rewinds it. Each stretch keeps the colour his light had there
+ * (core/bands.ts): the photograph at the end is those bands side by side.
+ */
+import * as THREE from 'three';
+import { bandAt, bandTexture } from './bands';
+import { newPose, poseAt, KNOT_COUNT } from './flight';
+import { knotIndex } from './journey';
+
+const VERTEX = /* glsl */ `
+varying float vK;
+varying vec3 vWorld;
+uniform float uFrom, uTo;
+void main() {
+  vK = mix(uFrom, uTo, uv.x);
+  vec4 w = modelMatrix * vec4(position, 1.0);
+  vWorld = w.xyz;
+  gl_Position = projectionMatrix * viewMatrix * w;
+}`;
+
+const FRAGMENT = /* glsl */ `
+uniform float uHead, uFrom, uTo, uClickK, uColour, uFogDensity, uGain, uTime;
+uniform vec3 uFogColor;
+uniform sampler2D uBands;
+varying float vK;
+varying vec3 vWorld;
+float h1(float x) { return fract(sin(x * 91.7) * 43758.5453); }
+float n1(float x) { float i = floor(x); float f = fract(x); return mix(h1(i), h1(i + 1.0), f * f * (3.0 - 2.0 * f)); }
+void main() {
+  if (vK > uHead) discard;
+  float start = smoothstep(uFrom, uFrom + 0.35, vK);
+  float head = smoothstep(uHead, uHead - 0.04, vK);
+  // A hand-held light is never even: it breathes along the line.
+  float breath = 0.72 + 0.28 * n1(vK * 38.0) + 0.12 * n1(vK * 140.0);
+  // The newest part of the line glows hottest.
+  float hot = 1.0 + 0.6 * exp(-(uHead - vK) * 3.0);
+  // The colour he had there; from the click on, the light is fuller.
+  vec3 band = texture2D(uBands, vec2((vK - uFrom) / (uTo - uFrom), 0.5)).rgb;
+  float coloured = smoothstep(uClickK, uClickK + 0.15, vK) * uColour;
+  vec3 col = band * (1.0 + 0.6 * coloured);
+  float a = start * head * breath * hot * uGain;
+  float fd = length(cameraPosition - vWorld);
+  float fog = exp(-(uFogDensity * fd * 0.8) * (uFogDensity * fd * 0.8));
+  // Close to the lens a thin line would turn into a bar of light: let it go.
+  fog *= smoothstep(0.8, 9.0, fd);
+  gl_FragColor = vec4(col * a * fog, 1.0);
+}`;
+
+export interface Trail {
+  object: THREE.Object3D;
+  update(o: {
+    /** The whole exposure seen from far: a hairline that keeps one pixel at any distance. */
+    wide: number;
+    head: number;
+    colour: number;
+    fogDensity: number;
+    fogColor: THREE.Color;
+    gain: number;
+    time: number;
+    /** The head of the light on its own, ahead of him (the AI scale): a spark where it is. */
+    spark: number;
+  }): void;
+}
+
+/** The trail starts once the helmet is on and the shutter open. */
+const FROM = 0.6;
+/** Where the light turns to colour (just after the click's stop). */
+export const CLICK_K = knotIndex('click') + 0.12;
+
+export function createTrail(lampLocal: THREE.Vector3, mobile: boolean): Trail {
+  const pose = newPose();
+  const pts: THREE.Vector3[] = [];
+  const to = KNOT_COUNT - 1;
+  const steps = 700;
+  const off = new THREE.Vector3();
+  for (let i = 0; i <= steps; i++) {
+    const k = FROM + ((to - FROM) * i) / steps;
+    poseAt(k, pose);
+    off.copy(lampLocal).applyQuaternion(pose.quat);
+    pts.push(pose.pos.clone().add(off));
+  }
+  // Parametrised by sample, not by length: uv.x along the tube is then linear in the knot
+  // position, which the shader turns back into `k`.
+  const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal');
+  curve.getPointAt = (u, target) => curve.getPoint(u, target);
+  curve.getTangentAt = (u, target) => curve.getTangent(u, target);
+  const geo = new THREE.TubeGeometry(curve, mobile ? 1800 : 3000, 0.012, 5, false);
+  const uniforms = {
+    uHead: { value: 0 },
+    uFrom: { value: FROM },
+    uTo: { value: to },
+    uClickK: { value: CLICK_K },
+    uColour: { value: 0 },
+    uFogDensity: { value: 0 },
+    uGain: { value: 1 },
+    uTime: { value: 0 },
+    uFogColor: { value: new THREE.Color() },
+    uBands: { value: bandTexture(FROM, to) },
+  };
+  const mesh = new THREE.Mesh(
+    geo,
+    new THREE.ShaderMaterial({
+      vertexShader: VERTEX,
+      fragmentShader: FRAGMENT,
+      uniforms,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    }),
+  );
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 4;
+  // The same path as a line, for the photograph, where the tube would be thinner than a pixel.
+  const lg = new THREE.BufferGeometry().setFromPoints(pts);
+  lg.setAttribute(
+    'uv',
+    new THREE.Float32BufferAttribute(
+      pts.flatMap((_, i) => [i / steps, 0]),
+      2,
+    ),
+  );
+  const lineUniforms = { ...uniforms, uGain: { value: 0 } };
+  const line = new THREE.Line(
+    lg,
+    new THREE.ShaderMaterial({
+      vertexShader: VERTEX,
+      fragmentShader: FRAGMENT,
+      uniforms: lineUniforms,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    }),
+  );
+  line.frustumCulled = false;
+  line.renderOrder = 4;
+  // The spark: the head of the light when it runs on without him.
+  const glow = document.createElement('canvas');
+  glow.width = glow.height = 64;
+  const g2 = glow.getContext('2d');
+  if (g2) {
+    const rg = g2.createRadialGradient(32, 32, 0, 32, 32, 32);
+    rg.addColorStop(0, 'rgba(255,255,255,1)');
+    rg.addColorStop(0.25, 'rgba(255,255,255,0.35)');
+    rg.addColorStop(1, 'rgba(255,255,255,0)');
+    g2.fillStyle = rg;
+    g2.fillRect(0, 0, 64, 64);
+  }
+  const sparkMat = new THREE.SpriteMaterial({
+    map: new THREE.CanvasTexture(glow),
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    fog: false,
+  });
+  const spark = new THREE.Sprite(sparkMat);
+  spark.renderOrder = 5;
+  const sparkColour = new THREE.Color();
+  const object = new THREE.Group();
+  object.add(mesh, line, spark);
+  return {
+    object,
+    update(o) {
+      spark.visible = o.spark > 0.01;
+      if (spark.visible) {
+        curve.getPoint(THREE.MathUtils.clamp((o.head - FROM) / (to - FROM), 0, 1), spark.position);
+        bandAt(o.head, sparkColour);
+        sparkMat.color.copy(sparkColour).multiplyScalar(2.2 * o.spark);
+        spark.scale.setScalar(1.1 + 0.25 * Math.sin(o.time * 9));
+      }
+      lineUniforms.uGain.value = o.gain * 2.2 * o.wide;
+      line.visible = o.wide > 0.01;
+      uniforms.uHead.value = o.head;
+      uniforms.uColour.value = o.colour;
+      uniforms.uFogDensity.value = o.fogDensity;
+      uniforms.uFogColor.value.copy(o.fogColor);
+      uniforms.uGain.value = o.gain;
+      uniforms.uTime.value = o.time;
+      mesh.visible = o.head > FROM;
+    },
+  };
+}

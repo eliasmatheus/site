@@ -1,0 +1,97 @@
+/**
+ * The colours of the exposure: every time he started over, the light he carries changes colour,
+ * and the trail keeps each stretch in the colour it had. The photograph at the end is these bands
+ * side by side. Also: the stretch of the AI scale where his lamp goes out and the light goes on
+ * without him.
+ *
+ * Owner: Opus. The colours are Astra's (PEDIDOS.md, round 4): change them here, one place.
+ */
+import * as THREE from 'three';
+import { knotIndex } from './journey';
+
+/** Where each colour begins (a knot plus an offset, in knots), in the order they come. */
+const BANDS: readonly { knot: string; offset: number; hex: string }[] = [
+  // Coral at his boots, in the portrait.
+  { knot: 'portrait', offset: 0, hex: '#ff6741' },
+  // Silver blue over the bay and in the church: the engineer.
+  { knot: 'bay', offset: -0.6, hex: '#afcada' },
+  // Amber through the gap: the post.
+  { knot: 'roof', offset: 0.25, hex: '#ffb548' },
+  // Apricot as the line runs: the click and the four months.
+  { knot: 'click', offset: 0.12, hex: '#ff9766' },
+  // Electric blue: React, a hundred pages.
+  { knot: 'gate3', offset: 0.55, hex: '#397cff' },
+  // Jade: the test, then Agility and Rainforest.
+  { knot: 'pages', offset: 0.5, hex: '#36dcad' },
+  // Lilac on dark ink: rigor.
+  { knot: 'rebuildOut', offset: 0.45, hex: '#bea6ff' },
+  // Pink: the AI scale.
+  { knot: 'rigor', offset: 0.4, hex: '#ff5391' },
+  // Gold in his hand: the conductor.
+  { knot: 'dawnIn', offset: -0.35, hex: '#ffd47a' },
+  // Violet on the way home: what comes next.
+  { knot: 'photograph', offset: 0.3, hex: '#9075ff' },
+];
+
+/** How long one colour takes to become the next, in knots. */
+const BLEND = 0.22;
+
+const starts = BANDS.map((b) => knotIndex(b.knot) + b.offset);
+const colours = BANDS.map((b) => new THREE.Color(b.hex));
+
+/** The colour of the light at knot `k` (linear). */
+export function bandAt(k: number, out: THREE.Color): THREE.Color {
+  out.copy(colours[0] ?? out);
+  for (let i = 1; i < starts.length; i++) {
+    const at = starts[i] ?? Infinity;
+    const c = colours[i];
+    if (!c || k < at - BLEND / 2) break;
+    out.lerp(c, THREE.MathUtils.smoothstep(k, at - BLEND / 2, at + BLEND / 2));
+  }
+  return out;
+}
+
+/**
+ * The bands as a strip of texels from knot `from` to `to`, for the trail's shader. Linear colour,
+ * so the line and the tube read it the same way.
+ */
+export function bandTexture(from: number, to: number, width = 512): THREE.DataTexture {
+  const data = new Uint8Array(width * 4);
+  const c = new THREE.Color();
+  for (let i = 0; i < width; i++) {
+    bandAt(from + ((to - from) * i) / (width - 1), c);
+    data[i * 4] = Math.round(THREE.MathUtils.clamp(c.r, 0, 1) * 255);
+    data[i * 4 + 1] = Math.round(THREE.MathUtils.clamp(c.g, 0, 1) * 255);
+    data[i * 4 + 2] = Math.round(THREE.MathUtils.clamp(c.b, 0, 1) * 255);
+    data[i * 4 + 3] = 255;
+  }
+  const t = new THREE.DataTexture(data, width, 1, THREE.RGBAFormat);
+  t.magFilter = THREE.LinearFilter;
+  t.minFilter = THREE.LinearFilter;
+  t.wrapS = THREE.ClampToEdgeWrapping;
+  t.needsUpdate = true;
+  return t;
+}
+
+/**
+ * The AI scale's last beat: his lamp goes out and the light runs on ahead of him, to the planet,
+ * where it waits; he catches up with it as the conductor. Returns how far out his lamp is (0 to 1)
+ * and where the head of the trail is (never behind him, never going back as he flies on).
+ */
+const OUT_K = knotIndex('scale') + 0.5;
+/** Where the light waits for him; reaching it, his lamp comes back, gold. */
+const WAIT_K = knotIndex('dawn') - 0.25;
+/** The knot where he has caught up with his light again (the conductor's words wait for it). */
+export const REJOIN_K = WAIT_K;
+
+export function lampOutAt(k: number): number {
+  return (
+    THREE.MathUtils.smoothstep(k, OUT_K - 0.06, OUT_K + 0.08) *
+    (1 - THREE.MathUtils.smoothstep(k, WAIT_K - 0.22, WAIT_K))
+  );
+}
+
+export function trailHeadAt(k: number): number {
+  const ahead = k + (WAIT_K - OUT_K) * THREE.MathUtils.smoothstep(k, OUT_K, OUT_K + 0.5);
+  return Math.max(k, Math.min(WAIT_K, ahead));
+}

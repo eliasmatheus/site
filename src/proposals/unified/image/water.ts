@@ -1,0 +1,129 @@
+/**
+ * The sea as a mirror: the scene drawn a second time from the mirrored camera (three's Reflector),
+ * rippled in world space, with the glitter of his lamp on the facets. It switches itself off
+ * where the mood says there is no water to see (inside and above the cloud), which is where the
+ * second half spends its GPU.
+ *
+ * Owner: Astra (the image). The reflection and the ripple are Astra's round-2 shader; the lamp's
+ * glitter is Opus's.
+ */
+import * as THREE from 'three';
+import { knotIndex } from '../core/journey';
+import { loopGLSL } from './return';
+import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
+import type { StageModule } from '../core/stage';
+
+export const water: StageModule = {
+  id: 'env:water',
+  owner: 'astra',
+  create({ mobile }) {
+    const uniforms = {
+      textureMatrix: { value: null },
+      tDiffuse: { value: null },
+      color: { value: null },
+      uReturn: { value: 0 },
+      clock: { value: 0 },
+      uLampPos: { value: new THREE.Vector3() },
+      uLampDir: { value: new THREE.Vector3(0, -1, 0) },
+      uLampColor: { value: new THREE.Color() },
+      uLamp: { value: 0 },
+      uFog: { value: 0 },
+      uFogColor: { value: new THREE.Color() },
+    };
+    const sea = new Reflector(new THREE.PlaneGeometry(4400, 4400), {
+      textureWidth: mobile ? 320 : 800,
+      textureHeight: mobile ? 540 : 500,
+      multisample: 0,
+      shader: {
+        name: 'Mirror',
+        uniforms,
+        vertexShader: /* glsl */ `
+uniform mat4 textureMatrix;
+varying vec4 projected;
+varying vec3 world;
+void main() {
+  world = (modelMatrix * vec4(position, 1.0)).xyz;
+  projected = textureMatrix * vec4(position, 1.0);
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}`,
+        fragmentShader: /* glsl */ `
+uniform sampler2D tDiffuse;
+uniform float clock, uLamp, uFog, uReturn;
+${loopGLSL}
+uniform vec3 uLampPos, uLampDir, uLampColor, uFogColor;
+varying vec4 projected;
+varying vec3 world;
+float hash(vec2 p) { return fract(52.982 * fract(dot(p, vec2(0.06711, 0.005838)))); }
+float wave(vec2 p) {
+  vec2 f = fract(p), i = floor(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + 1.0), f.x), f.y) - 0.5;
+}
+float ripples(vec2 q, float t) { return wave(q + vec2(t, t)) + wave(q * 0.41 - t) * 0.75 + wave(q * 2.5 + t) * 0.38; }
+void main() {
+  vec2 p = world.xz * vec2(2.0, 15.0);
+  float t = clock * 0.65;
+  float ripple = ripples(p, t);
+  vec2 uv = projected.xy / projected.w;
+  float dist = length(cameraPosition - world);
+  uv += vec2(0.008, 0.073) * ripple / (1.0 + dist * 0.045);
+  vec3 c = texture2D(tDiffuse, uv).rgb;
+  vec3 col = mix(0.39, 0.73, smoothstep(0., 70., dist)) * c + vec3(0.002, 0.006, 0.012) * (1.0 + ripple);
+  // His lamp on the water: a soft pool where the beam lands, and glitter on the facets.
+  float e = 0.05;
+  float hx = ripples(p + vec2(e, 0.0), t) - ripples(p - vec2(e, 0.0), t);
+  float hz = ripples(p + vec2(0.0, e), t) - ripples(p - vec2(0.0, e), t);
+  vec3 n = normalize(vec3(-hx * 0.35, 1.0, -hz * 0.05));
+  vec3 toL = uLampPos - world;
+  float ld = length(toL);
+  vec3 l = toL / ld;
+  vec3 v = normalize(cameraPosition - world);
+  float cone = smoothstep(0.8, 0.97, dot(-l, uLampDir));
+  float fall = 1.0 / (1.0 + ld * ld * 0.02);
+  float spec = pow(max(dot(n, normalize(l + v)), 0.0), 160.0) * 10.0;
+  col += uLampColor * uLamp * fall * (0.2 * cone + spec * (0.2 + 0.8 * cone));
+  float f = uFog * dist * 0.38;
+  col = mix(col, uFogColor, 1.0 - exp(-f * f));
+  // Two streaks leave the old orbit and separate towards the horizon.
+  float run = max(0., -world.z);
+  float strand = world.x + .44 * run - .58 * sin(.24*run) + .17*ripple;
+  float gap = .57 + .13 * run;
+  float delta = abs(abs(strand) - gap);
+  float width = .021 + run * .0039;
+  float ray = exp(-delta/width) + .35*exp(-delta/(width*4.));
+  float fade = smoothstep(1.,5.,run) * (1.-smoothstep(70.,170.,run));
+  col *= 1. - .55*uReturn*ray*fade;
+  col += uReturn * (vec3(.52,.31,.09)*bayLoop(world.xz + .4*ripple) +
+    vec3(.54,.15,2.2)*ray*fade*(.91+.5*ripple));
+  gl_FragColor = vec4(col, 1.0);
+  #include <colorspace_fragment>
+}`,
+      },
+    });
+    sea.rotation.x = -Math.PI / 2;
+    const mat = sea.material as THREE.ShaderMaterial;
+    return {
+      group: sea,
+      update(f) {
+        const on = f.mood.water > 0.01;
+        sea.visible = on;
+        if (!on) return;
+        sea.position.set(f.camera.position.x, 0, f.camera.position.z);
+        const u = mat.uniforms;
+        if (u['uReturn'])
+          u['uReturn'].value = THREE.MathUtils.smoothstep(
+            f.k,
+            knotIndex('descent'),
+            knotIndex('home'),
+          );
+        if (u['clock']) u['clock'].value = f.time;
+        u['uLampPos']?.value.copy(f.lampPos);
+        u['uLampDir']?.value.copy(f.lampDir);
+        u['uLampColor']?.value.copy(f.lampColor);
+        if (u['uLamp']) u['uLamp'].value = f.lamp * f.mood.water;
+        if (u['uFog']) u['uFog'].value = f.fog;
+        u['uFogColor']?.value.copy(f.fogColor);
+      },
+    };
+  },
+};

@@ -1,0 +1,265 @@
+/**
+ * The sky: a storm over the sea at the start (blue, silver-edged cloud bands, a thin coral line on
+ * the horizon, stars in the gaps), and above the cloud a clear sky that turns to dawn. The real
+ * stars to magnitude 6.5 (the site's catalogue, public/data/stars-j2000.bin) and the Milky Way on
+ * the galactic plane, turned to a Brazilian latitude.
+ *
+ * Owner: Astra (the image). First version by Opus: a dome, so the sky survives a camera that
+ * climbs and turns (the flat matte of round 2 did not).
+ */
+import { bandAt } from '../core/bands';
+import { knotIndex } from '../core/journey';
+import { naveLight } from './look';
+import * as THREE from 'three';
+import panorama from './storm.webp?url';
+import type { StageModule } from '../core/stage';
+
+const DEG = Math.PI / 180;
+
+function equatorialToLocal(latDeg: number, lstHours: number, yawDeg: number): THREE.Matrix4 {
+  const phi = latDeg * DEG;
+  const th = lstHours * 15 * DEG;
+  const m = new THREE.Vector3(Math.cos(th), Math.sin(th), 0);
+  const e = new THREE.Vector3(-Math.sin(th), Math.cos(th), 0);
+  const z = new THREE.Vector3(0, 0, 1);
+  const up = m.clone().multiplyScalar(Math.cos(phi)).addScaledVector(z, Math.sin(phi));
+  const north = m.clone().multiplyScalar(-Math.sin(phi)).addScaledVector(z, Math.cos(phi));
+  const r = new THREE.Matrix4();
+  r.set(e.x, e.y, e.z, 0, up.x, up.y, up.z, 0, -north.x, -north.y, -north.z, 0, 0, 0, 0, 1);
+  return new THREE.Matrix4().makeRotationY(yawDeg * DEG).multiply(r);
+}
+
+const EQ_TO_GAL = new THREE.Matrix3().set(
+  -0.0548755604,
+  -0.8734370902,
+  -0.4838350155,
+  0.4941094279,
+  -0.44482963,
+  0.7469822445,
+  -0.867666149,
+  -0.1980763734,
+  0.4559837762,
+);
+
+const VERTEX = /* glsl */ `
+varying vec3 vDir;
+void main() {
+  vDir = normalize(position);
+  vec4 p = projectionMatrix * vec4(mat3(modelViewMatrix) * position, 1.0);
+  gl_Position = p.xyww;
+}`;
+
+const FRAGMENT = /* glsl */ `
+uniform mat3 uLocalToGal;
+uniform sampler2D uClouds;
+uniform vec3 uSun, uBand;
+uniform float uStrength, uHome;
+uniform vec3 uFog;
+uniform float uNave, uStorm, uDawn, uStars, uFogMix, uTime;
+varying vec3 vDir;
+float hash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float noise(vec3 x) {
+  vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(hash(i), hash(i + vec3(1,0,0)), f.x), mix(hash(i + vec3(0,1,0)), hash(i + vec3(1,1,0)), f.x), f.y),
+             mix(mix(hash(i + vec3(0,0,1)), hash(i + vec3(1,0,1)), f.x), mix(hash(i + vec3(0,1,1)), hash(i + vec3(1,1,1)), f.x), f.y), f.z);
+}
+float fbm(vec3 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 5; i++) { s += a * noise(p); p *= 2.03; a *= 0.5; } return s; }
+void main() {
+  vec3 d = normalize(vDir);
+  float e = d.y;
+  float up = clamp(e, 0.0, 1.0);
+  vec2 hz = normalize(vec2(d.x, d.z) + 1e-5);
+  float ahead = max(dot(hz, normalize(vec2(-0.2, -1.0))), 0.0);
+
+  // Six mirrored sectors meet continuously around the azimuth. Above the
+  // cloud deck let the real star field take over, including at the pole.
+  float az = atan(hz.x,-hz.y);
+  float longitude = (az + 0.46) * (3.0 / 3.14159265) + 0.5;
+  float lat = asin(up) * mix(1., .39, uNave);
+  float drift = sin(uTime * 0.055 + lat * 13.) * .004;
+  vec2 uv = vec2(longitude + drift, 0.05 + lat * 1.75);
+  vec3 cloud = texture2D(uClouds, uv).rgb;
+  float gaps = smoothstep(.11, .37, lat);
+  vec3 night = vec3(.002,.005,.014);
+  vec3 storm = mix(cloud * vec3(.57,.72,.83) + night * .65,night,gaps);
+  storm += uNave * (vec3(.018,.034,.051) + cloud * (1. - gaps) * .32);
+  storm += vec3(.099,.024,.008) * exp(-abs(e - .003)*230.) * pow(ahead,4.);
+
+  // Narrow hot core inside a much wider aureole, offset from the limb.
+  float angle = length(d-uSun);
+  vec3 dusk = mix(vec3(.16,.11,.18),vec3(.008,.008,.046),smoothstep(-.09,.48,e));
+  dusk += vec3(.05,.015,.057)*exp(-abs(e-.09)*7.);
+  float rise = smoothstep(.45,1.,uDawn);
+  vec3 dawn = dusk + vec3(1.,.36,.123)*exp(-abs(e)*23.)*(.24+.74*ahead);
+  dawn += rise * (vec3(.96,.32,.12)*exp(-angle*6.) + vec3(1.,.64,.29)*exp(-angle*28.)*3. +
+    vec3(5.,4.,2.)*(1.-smoothstep(.014,.016,angle)));
+  vec3 col = mix(storm, dawn, uDawn)*(0.28 + .72*max(uStorm,uDawn));
+
+  // Grazing light catches the underside of the same banks we flew through.
+  // The active exposure band supplies the hue, leaving dark sky above.
+  float veil = exp(-abs(e - .09 - .13 * hz.x) * 4.6);
+  vec3 vapour = texture2D(uClouds, vec2(longitude + drift, .09 + .8 * abs(e-.06))).rgb;
+  float ridge = dot(vapour, vec3(.21,.72,.07));
+  vec3 ink = vec3(.003,.005,.018) + uBand * (.018 + veil * (.092 + .58 * ridge));
+  col = mix(col, ink, uStrength);
+
+  // Same squall as the opening, now lit from below by the rising sun.
+  vec3 morning = mix(vec3(.89,.33,.126),vec3(.025,.072,.155),smoothstep(-.04,.36,e));
+  morning += vec3(1.,.73,.48) * ridge * (1. - smoothstep(.15,.68,e)) * 1.45;
+  morning += vec3(1.,.56,.21) * (1.5*exp(-angle*10.) + 4.*(1.-smoothstep(.017,.02,angle)));
+  col = mix(col,morning,uHome);
+
+  // The Milky Way, through the gaps.
+  vec3 g = uLocalToGal * d;
+  float b = asin(clamp(g.z, -1.0, 1.0));
+  float l = atan(g.y, g.x);
+  float core = exp(-l * l / 0.35);
+  float w = 0.09 + 0.06 * core;
+  float milky = exp(-(b / w) * (b / w)) * (0.35 + 0.65 * core);
+  milky *= (fbm(g * 12.0) * 0.6 + fbm(g * 34.0) * 0.5) * (0.55 + 0.9 * fbm(g * 140.0));
+  col += mix(vec3(0.6, 0.66, 0.9), vec3(1.0, 0.84, 0.7), core) * milky * 0.085 * uStars * smoothstep(0.0, 0.3, e) * mix(1.0, gaps, uStorm);
+
+  col = mix(col, uFog, 1.0 - smoothstep(-0.08, -0.006, e));
+  col = mix(col, uFog, uFogMix);
+  gl_FragColor = vec4(col, 1.0);
+  #include <colorspace_fragment>
+}`;
+
+const STAR_VERTEX = /* glsl */ `
+attribute float aMag;
+attribute float aBv;
+uniform float uPx, uGain;
+varying vec3 vCol;
+varying float vA;
+void main() {
+  vec3 local = normalize((modelMatrix * vec4(position, 0.0)).xyz);
+  vec4 p = projectionMatrix * vec4(mat3(modelViewMatrix) * position, 1.0);
+  gl_Position = p.xyww;
+  float flux = pow(10.0, -0.4 * (aMag - 1.0));
+  float air = smoothstep(-0.01, 0.2, local.y);
+  vA = clamp(pow(flux, 0.42) * 1.6, 0.0, 3.0) * air * uGain;
+  vA *= smoothstep(6.6, 4.2, aMag + (1.0 - air) * 2.0);
+  gl_PointSize = max(1.5, uPx * clamp(1.3 + log2(1.0 + flux), 1.3, 3.8));
+  float t = clamp((aBv + 0.3) / 1.9, 0.0, 1.0);
+  vCol = t < 0.3 ? mix(vec3(0.66, 0.76, 1.0), vec3(1.0, 0.98, 0.95), t / 0.3)
+                 : mix(vec3(1.0, 0.98, 0.95), vec3(1.0, 0.7, 0.42), (t - 0.3) / 0.7);
+}`;
+
+const STAR_FRAGMENT = /* glsl */ `
+varying vec3 vCol;
+varying float vA;
+void main() {
+  float d = length(gl_PointCoord - 0.5) * 2.0;
+  gl_FragColor = vec4(vCol * vA * (1.0 - smoothstep(0.35, 1.0, d)), 1.0);
+}`;
+
+export const sky: StageModule = {
+  id: 'env:sky',
+  owner: 'astra',
+  async create({ renderer }) {
+    const texture = await new THREE.TextureLoader().loadAsync(panorama);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.wrapS = THREE.MirroredRepeatWrapping;
+    const group = new THREE.Group();
+    const toLocal = equatorialToLocal(-13, 15.2, 168);
+    const localToGal = EQ_TO_GAL.clone().multiply(
+      new THREE.Matrix3().setFromMatrix4(toLocal).transpose(),
+    );
+    const uniforms = {
+      uLocalToGal: { value: localToGal },
+      uClouds: { value: texture },
+      uSun: { value: new THREE.Vector3() },
+      uFog: { value: new THREE.Color() },
+      uBand: { value: new THREE.Color() },
+      uHome: { value: 0 },
+      uStrength: { value: 0 },
+      uNave: { value: 0 },
+      uStorm: { value: 1 },
+      uDawn: { value: 0 },
+      uStars: { value: 1 },
+      uFogMix: { value: 0 },
+      uTime: { value: 0 },
+    };
+    const horizon = new THREE.Vector3(-0.38, 0.064, -1).normalize();
+    const dome = new THREE.Mesh(
+      new THREE.SphereGeometry(900, 48, 24),
+      new THREE.ShaderMaterial({
+        vertexShader: VERTEX,
+        fragmentShader: FRAGMENT,
+        side: THREE.BackSide,
+        depthWrite: false,
+        fog: false,
+        uniforms,
+      }),
+    );
+    dome.renderOrder = -2;
+    dome.frustumCulled = false;
+    group.add(dome);
+
+    const starUniforms = { uPx: { value: renderer.getPixelRatio() }, uGain: { value: 0.6 } };
+    const stars = new THREE.Points(
+      new THREE.BufferGeometry(),
+      new THREE.ShaderMaterial({
+        vertexShader: STAR_VERTEX,
+        fragmentShader: STAR_FRAGMENT,
+        uniforms: starUniforms,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        transparent: true,
+      }),
+    );
+    stars.renderOrder = -1;
+    stars.frustumCulled = false;
+    stars.matrixAutoUpdate = false;
+    stars.matrix.copy(toLocal);
+    group.add(stars);
+    void fetch('/data/stars-j2000.bin')
+      .then((r) => r.arrayBuffer())
+      .then((buf) => {
+        const f = new Float32Array(buf);
+        const n = Math.floor(f.length / 5);
+        const pos = new Float32Array(n * 3);
+        const mag = new Float32Array(n);
+        const bv = new Float32Array(n);
+        for (let i = 0; i < n; i++) {
+          pos[i * 3] = (f[i * 5] ?? 0) * 800;
+          pos[i * 3 + 1] = (f[i * 5 + 1] ?? 0) * 800;
+          pos[i * 3 + 2] = (f[i * 5 + 2] ?? 0) * 800;
+          mag[i] = f[i * 5 + 3] ?? 9;
+          bv[i] = f[i * 5 + 4] ?? 0.6;
+        }
+        stars.geometry.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+        stars.geometry.setAttribute('aMag', new THREE.BufferAttribute(mag, 1));
+        stars.geometry.setAttribute('aBv', new THREE.BufferAttribute(bv, 1));
+      })
+      .catch(() => undefined);
+
+    return {
+      group,
+      update(f) {
+        group.position.copy(f.camera.position);
+        const m = f.mood;
+        uniforms.uSun.value.set(-260, 409, -860).sub(f.camera.position).normalize();
+        const home = THREE.MathUtils.smoothstep(f.k, knotIndex('photograph'), knotIndex('descent'));
+        uniforms.uHome.value = home;
+        uniforms.uSun.value.lerp(horizon, home).normalize();
+        bandAt(f.k, uniforms.uBand.value);
+        uniforms.uStrength.value =
+          f.colour * (1 - THREE.MathUtils.smoothstep(f.k, knotIndex('scale'), knotIndex('dawnIn')));
+        uniforms.uNave.value = naveLight(f.k);
+        uniforms.uStorm.value = m.storm;
+        uniforms.uDawn.value = m.dawn;
+        uniforms.uStars.value = m.stars;
+        uniforms.uTime.value = f.time;
+        uniforms.uFog.value.copy(f.fogColor);
+        // Inside the cloud the sky is only fog.
+        const y = f.camera.position.y;
+        const inside =
+          THREE.MathUtils.smoothstep(y, 30, 42) * (1 - THREE.MathUtils.smoothstep(y, 64, 74));
+        uniforms.uFogMix.value = inside * m.clouds * 0.95;
+        starUniforms.uGain.value = (0.1 + 0.9 * m.stars) * (1 - 0.6 * m.storm);
+        stars.visible = m.stars > 0.01;
+      },
+    };
+  },
+};

@@ -1,0 +1,707 @@
+---
+/**
+ * Proposal, round 3: Long Exposure, by the three labs together. The whole trip, from the portrait
+ * on the sea to the photograph; stages still to be built stand in as blockouts. Not linked from
+ * anywhere and kept out of search.
+ */
+import '@fontsource-variable/fraunces';
+import Base from '../../../layouts/Base.astro';
+import { copy, chapters } from '../../../proposals/unified/core/copy';
+---
+
+<Base
+  title="Elias Matheus · Long Exposure"
+  description="A long exposure: a structural engineer's light draws his way into software, from the sea to orbit."
+>
+  <meta slot="head" name="robots" content="noindex, nofollow" />
+  <div class="lx" data-lx data-state="gate">
+    <canvas class="gl" data-gl aria-hidden="true"></canvas>
+
+    <header class="top">
+      <p class="who">Elias Matheus</p>
+      <p class="frame" aria-hidden="true">
+        <span data-frame>00</span>
+        <span class="of">/ 0{chapters.length}</span>
+      </p>
+      <div class="right">
+        <button class="pill sound" type="button" data-sound aria-pressed="false">
+          Sound <b data-sound-state>off</b>
+        </button>
+        <a class="pill" href="/">
+          Work <span aria-hidden="true">↗</span>
+        </a>
+      </div>
+    </header>
+
+    <nav class="chapters" aria-label="Chapters">
+      <ol>
+        {chapters.map((c, i) => (
+          <li>
+            <button type="button" data-chapter={c.id}>
+              <span class="n">0{i + 1}</span>
+              {c.title}
+            </button>
+          </li>
+        ))}
+      </ol>
+    </nav>
+
+    <main class="copy" data-copy>
+      {copy.map((c) => (
+        <article data-stop={c.id} aria-hidden="true">
+          <p class="kicker">
+            <span class="n">{c.kicker}</span>
+            <span class="rule" aria-hidden="true" />
+            <span>{c.label}</span>
+          </p>
+          <h1 set:html={c.title} />
+          {c.body.map((p) => (
+            <p class="body">{p}</p>
+          ))}
+        </article>
+      ))}
+    </main>
+
+    <button class="fix" type="button" data-fix data-tap hidden>
+      <span class="key" aria-hidden="true">
+        ( )
+      </span>{' '}
+      Fix the line
+    </button>
+
+    <div class="darkroom" aria-hidden="true"></div>
+    <div class="print" data-print data-state="off" aria-hidden="true">
+      <div class="paper">
+        <canvas data-print-canvas></canvas>
+        <p class="note" data-print-note></p>
+      </div>
+    </div>
+
+    <div class="again" data-again hidden>
+      <a class="pill solid" href="/">
+        See my work <span aria-hidden="true">↗</span>
+      </a>
+      <button class="pill" type="button" data-save data-tap hidden>
+        Keep the photo
+      </button>
+      <button class="pill" type="button" data-again-fly data-tap>
+        Fly again <span aria-hidden="true">↑</span>
+      </button>
+    </div>
+
+    <p class="caption" data-caption aria-live="polite"></p>
+    <p class="stamp" data-stamp aria-hidden="true"></p>
+    <p class="hint" data-hint aria-hidden="true">
+      <span>Scroll to fly</span>
+    </p>
+    <div class="shutter" data-shutter aria-hidden="true"></div>
+
+    <div class="gate" data-gate>
+      <p class="g-kicker">A long exposure</p>
+      <p class="g-note">Best with headphones</p>
+      <div class="g-buttons">
+        <button type="button" data-enter="sound">
+          Enter with sound
+        </button>
+        <button type="button" data-enter="muted" class="ghost">
+          Enter muted
+        </button>
+      </div>
+      <p class="g-load" data-load>
+        Developing <span data-load-n>0</span>%
+      </p>
+    </div>
+
+    <noscript>
+      <div class="nojs">
+        <p>This trip needs JavaScript and WebGL. The work is one click away.</p>
+        <a href="/">Work ↗</a>
+      </div>
+    </noscript>
+  </div>
+</Base>
+
+<script>
+  import { boot } from '../../../proposals/unified/core/boot';
+  boot();
+</script>
+
+<style is:global>
+  html,
+  body {
+    height: 100%;
+    overflow: hidden;
+    overscroll-behavior: none;
+    background: #071320;
+  }
+</style>
+
+<style>
+  .lx {
+    --coral: #ff633d;
+    --paper: #fff7ed;
+    --silver: #accee5;
+    --ink: #eef2f6;
+    --dim: rgba(238, 242, 246, 0.62);
+    --pad: clamp(16px, 2.6vw, 36px);
+    position: fixed;
+    inset: 0;
+    overflow: hidden;
+    color: var(--ink);
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .gl {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+  /* A soft floor under the words, so they read over any light. */
+  .lx::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 46%;
+    background: linear-gradient(transparent, rgba(4, 10, 18, 0.45));
+    pointer-events: none;
+    z-index: 1;
+  }
+
+  .top {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    padding: var(--pad) var(--pad) 0;
+    font: 500 13px/1 var(--font-sans);
+    z-index: 3;
+  }
+  .top p {
+    margin: 0;
+  }
+  .frame {
+    font: 500 11px/1 var(--font-mono);
+    color: var(--dim);
+    display: flex;
+    gap: 6px;
+  }
+  .frame [data-frame] {
+    color: var(--ink);
+  }
+  .right {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+  .pill {
+    font: 500 13px/1 var(--font-sans);
+    color: var(--ink);
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 999px;
+    padding: 10px 15px;
+    min-height: 36px;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    text-decoration: none;
+    cursor: pointer;
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+  }
+  .pill.solid {
+    background: var(--paper);
+    color: #0a0f16;
+    border-color: var(--paper);
+  }
+  .sound b {
+    font-weight: 500;
+    color: var(--dim);
+  }
+  .sound[aria-pressed='true'] b {
+    color: var(--coral);
+  }
+
+  .chapters {
+    position: absolute;
+    top: calc(var(--pad) + 52px);
+    right: var(--pad);
+    z-index: 3;
+    opacity: 0;
+    transition: opacity 1s ease;
+  }
+  [data-state='live'] .chapters {
+    opacity: 1;
+  }
+  .chapters ol {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    text-align: right;
+  }
+  .chapters button {
+    font: 400 12px/1 var(--font-sans);
+    color: var(--dim);
+    background: none;
+    border: 0;
+    padding: 5px 0;
+    cursor: pointer;
+    display: inline-flex;
+    gap: 10px;
+    align-items: baseline;
+  }
+  .chapters .n {
+    font: 500 9px/1 var(--font-mono);
+    color: var(--coral);
+  }
+  .chapters button[aria-current='true'] {
+    color: var(--ink);
+  }
+
+  .copy {
+    position: absolute;
+    left: var(--pad);
+    bottom: calc(var(--pad) + 30px);
+    width: min(580px, calc(100vw - 2 * var(--pad)));
+    z-index: 2;
+    pointer-events: none;
+  }
+  .copy article {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    width: 100%;
+    opacity: 0;
+    transform: translateY(14px);
+    filter: blur(6px);
+    transition:
+      opacity 0.7s ease,
+      transform 0.9s cubic-bezier(0.2, 0.7, 0.1, 1),
+      filter 0.7s ease;
+  }
+  .copy article.on {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+  .kicker {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 0 0 14px;
+    font: 500 11px/1 var(--font-mono);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--dim);
+  }
+  .kicker .n {
+    color: var(--coral);
+  }
+  .kicker .rule {
+    width: 40px;
+    height: 1px;
+    background: var(--coral);
+    opacity: 0.7;
+  }
+  .copy h1 {
+    margin: 0;
+    font:
+      400 clamp(34px, 4.4vw, 62px) / 1.04 'Fraunces Variable',
+      Georgia,
+      serif;
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+  }
+  .copy h1 :global(em) {
+    font-style: italic;
+    font-weight: 300;
+  }
+  .body {
+    margin: 14px 0 0;
+    max-width: 48ch;
+    font: 400 clamp(15px, 1.15vw, 17px) / 1.5 var(--font-sans);
+    color: rgba(238, 242, 246, 0.82);
+    text-wrap: pretty;
+  }
+  .body + .body {
+    margin-top: 8px;
+  }
+
+  /* Captions: the moments that happen in flight, between stops. */
+  .caption {
+    position: absolute;
+    left: var(--pad);
+    bottom: calc(var(--pad) + 30px);
+    width: min(620px, calc(100vw - 2 * var(--pad)));
+    margin: 0;
+    z-index: 2;
+    pointer-events: none;
+    font:
+      300 italic clamp(22px, 2.2vw, 32px) / 1.2 'Fraunces Variable',
+      Georgia,
+      serif;
+    color: var(--ink);
+    text-wrap: balance;
+    opacity: 0;
+    transform: translateY(10px);
+    transition:
+      opacity 0.5s ease,
+      transform 0.7s cubic-bezier(0.2, 0.7, 0.1, 1);
+  }
+  .caption.on {
+    opacity: 1;
+    transform: none;
+  }
+
+  .stamp {
+    position: absolute;
+    right: var(--pad);
+    bottom: calc(var(--pad) + 30px);
+    margin: 0;
+    z-index: 2;
+    font: 600 17px/1 var(--font-mono);
+    letter-spacing: 0.12em;
+    color: #ff8a3d;
+    text-shadow:
+      0 0 6px rgba(255, 110, 40, 0.9),
+      0 0 18px rgba(255, 90, 30, 0.45);
+    opacity: 0;
+    transition: opacity 1.2s ease 0.6s;
+  }
+  [data-state='live'] .stamp {
+    opacity: 0.9;
+  }
+
+  .hint {
+    position: absolute;
+    left: 50%;
+    bottom: calc(var(--pad) + 4px);
+    transform: translateX(-50%);
+    margin: 0;
+    font: 500 10px/1 var(--font-mono);
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--dim);
+    opacity: 0;
+    transition: opacity 0.8s ease;
+    z-index: 2;
+  }
+  .hint.on {
+    opacity: 1;
+  }
+
+  .fix {
+    position: absolute;
+    left: 50%;
+    top: 64%;
+    transform: translateX(-50%);
+    z-index: 4;
+    font: 500 13px/1 var(--font-sans);
+    color: #160c02;
+    background: #ffb347;
+    border: 0;
+    border-radius: 999px;
+    padding: 13px 20px;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    cursor: pointer;
+    box-shadow: 0 0 40px rgba(255, 179, 71, 0.35);
+  }
+  .fix .key {
+    font-family: var(--font-mono);
+    font-weight: 600;
+  }
+  .again {
+    position: absolute;
+    right: var(--pad);
+    bottom: calc(var(--pad) + 30px);
+    display: flex;
+    gap: 8px;
+    z-index: 4;
+  }
+  .fix[hidden],
+  .again[hidden] {
+    display: none;
+  }
+
+  /* The darkroom: the world dims behind the print while it develops. */
+  .darkroom {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    background: radial-gradient(ellipse at 50% 40%, rgba(70, 8, 6, 0.55), rgba(8, 3, 4, 0.92) 75%);
+    opacity: 0;
+    transition: opacity 1.4s ease;
+  }
+  [data-darkroom] .darkroom {
+    opacity: 1;
+  }
+
+  /* The print: the very frame of the end, on paper, developing out of white. */
+  .print {
+    position: absolute;
+    left: 50%;
+    top: calc(var(--pad) + 64px);
+    width: min(56vw, calc((100vh - 330px) * var(--ratio, 1.6)));
+    transform: translateX(-50%) rotate(-1.6deg);
+    z-index: 2;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.6s ease;
+  }
+  .print[data-state='develop'],
+  .print[data-state='done'] {
+    opacity: 1;
+  }
+  .paper {
+    background: #f4efe6;
+    padding: 2.2% 2.2% 0;
+    box-shadow:
+      0 30px 80px rgba(0, 0, 0, 0.55),
+      0 2px 6px rgba(0, 0, 0, 0.4);
+  }
+  .paper canvas {
+    display: block;
+    width: 100%;
+    height: auto;
+    background: #fbf8f2;
+  }
+  .note {
+    margin: 0;
+    padding: 0.9em 0 1.1em;
+    font: 500 clamp(9px, 0.8vw, 12px) / 1 var(--font-mono);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #6d665c;
+  }
+  .print[data-state='develop'] .paper {
+    animation: arrive 1.2s cubic-bezier(0.2, 0.7, 0.1, 1) both;
+  }
+  .print[data-state='develop'] canvas {
+    animation: develop 3.4s cubic-bezier(0.45, 0, 0.2, 1) both;
+  }
+  @keyframes arrive {
+    from {
+      transform: translateY(24px) rotate(-4deg);
+    }
+  }
+  /* Out of white paper: the shadows come up first, the highlights stay white longest. */
+  @keyframes develop {
+    0% {
+      filter: brightness(3.2) contrast(0.25) saturate(0) sepia(0.4);
+      opacity: 0.25;
+    }
+    35% {
+      filter: brightness(1.9) contrast(0.6) saturate(0.2) sepia(0.3);
+      opacity: 1;
+    }
+    100% {
+      filter: none;
+    }
+  }
+
+  /* The shutter: two curtains meeting in the middle for a moment. */
+  .shutter {
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+    pointer-events: none;
+  }
+  .shutter::before,
+  .shutter::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 50%;
+    background: #000;
+    transform: scaleY(0);
+  }
+  .shutter::before {
+    top: 0;
+    transform-origin: top;
+  }
+  .shutter::after {
+    bottom: 0;
+    transform-origin: bottom;
+  }
+  .shutter.blink::before,
+  .shutter.blink::after {
+    animation: curtain 0.34s cubic-bezier(0.6, 0, 0.3, 1);
+  }
+  @keyframes curtain {
+    45%,
+    55% {
+      transform: scaleY(1);
+    }
+  }
+
+  .gate {
+    position: absolute;
+    inset: 0;
+    z-index: 10;
+    background: #071320;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    text-align: center;
+    transition: opacity 1.2s ease;
+  }
+  [data-state='intro'] .gate,
+  [data-state='live'] .gate {
+    opacity: 0;
+    pointer-events: none;
+  }
+  /* Gone for good once live: nothing of it can show through later. */
+  [data-state='live'] .gate {
+    visibility: hidden;
+    transition:
+      opacity 1.2s ease,
+      visibility 0s linear 1.2s;
+  }
+  /* Capture mode (?shot) goes straight to the moment, with no fade. */
+  [data-shot] .gate {
+    display: none;
+  }
+  .gate p {
+    margin: 0;
+  }
+  .g-kicker {
+    font:
+      300 italic 24px/1 'Fraunces Variable',
+      Georgia,
+      serif;
+    margin-bottom: 6px !important;
+  }
+  .g-note {
+    font: 500 10px/1 var(--font-mono);
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--dim);
+  }
+  .g-buttons {
+    display: flex;
+    gap: 8px;
+    margin-top: 10px;
+  }
+  .g-buttons button {
+    font: 500 13px/1 var(--font-sans);
+    border-radius: 999px;
+    padding: 13px 20px;
+    min-height: 44px;
+    border: 1px solid var(--paper);
+    background: var(--paper);
+    color: #0a0f16;
+    cursor: pointer;
+  }
+  .g-buttons .ghost {
+    background: transparent;
+    color: var(--ink);
+    border-color: rgba(255, 255, 255, 0.22);
+  }
+  .g-load {
+    font: 500 10px/1 var(--font-mono);
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: rgba(238, 242, 246, 0.3);
+    margin-top: 8px !important;
+  }
+  .nojs {
+    position: absolute;
+    inset: 0;
+    z-index: 20;
+    background: #071320;
+    display: grid;
+    place-content: center;
+    gap: 12px;
+    text-align: center;
+  }
+
+  @media (max-width: 767px), (pointer: coarse) and (max-width: 1024px) {
+    .caption {
+      bottom: calc(var(--pad) + 40px + env(safe-area-inset-bottom));
+      font-size: clamp(21px, 6vw, 26px);
+    }
+    .chapters,
+    .frame {
+      display: none;
+    }
+    .top {
+      grid-template-columns: 1fr auto;
+    }
+    .copy {
+      bottom: calc(var(--pad) + 40px + env(safe-area-inset-bottom));
+    }
+    .copy h1 {
+      font-size: clamp(30px, 8.6vw, 40px);
+    }
+    .body {
+      font-size: 16px;
+    }
+    .stamp {
+      left: var(--pad);
+      right: auto;
+      bottom: calc(var(--pad) + env(safe-area-inset-bottom));
+      font-size: 14px;
+    }
+    .hint {
+      left: auto;
+      right: var(--pad);
+      transform: none;
+      bottom: calc(var(--pad) + env(safe-area-inset-bottom));
+    }
+    .again {
+      left: var(--pad);
+      right: var(--pad);
+      bottom: calc(var(--pad) + 34px + env(safe-area-inset-bottom));
+    }
+    /* Under the line of code, which sits above him on a phone, clear of the words below. */
+    .fix {
+      top: 36%;
+    }
+    [data-final] .copy {
+      bottom: calc(var(--pad) + 52px + env(safe-area-inset-bottom));
+    }
+    [data-final] .stamp {
+      display: none;
+    }
+    .print {
+      width: min(calc(100vw - 2 * var(--pad) - 8px), calc(50svh * 0.8));
+      top: calc(var(--pad) + 56px);
+    }
+    .again {
+      bottom: calc(var(--pad) + env(safe-area-inset-bottom));
+      gap: 6px;
+    }
+    .again .pill {
+      font-size: 12px;
+      padding: 9px 11px;
+      min-height: 40px;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .print canvas,
+    .print .paper {
+      animation: none !important;
+    }
+    .copy article {
+      transform: none;
+      filter: none;
+    }
+  }
+</style>

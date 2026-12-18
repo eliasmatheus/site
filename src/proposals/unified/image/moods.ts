@@ -1,0 +1,170 @@
+/**
+ * The look of each moment of the trip, keyed by knot id (flight/route.ts). A knot that does not
+ * set a value keeps the one before it; between knots everything eases.
+ *
+ * Owner: Astra (the image). First values by Opus, from the three readings: blue and coral from
+ * the portrait on, the church desaturated, the cloud silver and low, colour taking whole surfaces
+ * only after the click.
+ */
+
+export type Vec3 = readonly [number, number, number];
+
+export interface Mood {
+  /** Tone-mapping exposure. */
+  exposure: number;
+  /** Saturation of the final image: 0 is black and white. */
+  sat: number;
+  /** Exponential fog density, and its colour (linear RGB). */
+  fog: number;
+  fogColor: Vec3;
+  /** Helmet lamps, 0 (off) to 1; above 1 is the click's flash. */
+  lamp: number;
+  /** Stars and Milky Way, 0 to 1. */
+  stars: number;
+  /** Bloom strength, film grain. */
+  bloom: number;
+  grain: number;
+  /** Colour of the light (trail and lamp) before the click overrides it. */
+  colour: number;
+  /** How much he flies (0 stands, 1 flies). */
+  fly: number;
+  /** Camera vertical field of view, degrees (landscape). */
+  fov: number;
+  /** The sea: reflection and glitter, 0 to 1 (0 also switches the reflection off). */
+  water: number;
+  /** The cloud layers, 0 to 1. */
+  clouds: number;
+  /** The storm sky (silver-edged cloud bands, coral horizon), 0 to 1. */
+  storm: number;
+  /** The dawn sky (violet and gold, the sun's glow ahead), 0 to 1. */
+  dawn: number;
+}
+
+export const BASE: Mood = {
+  exposure: 1.04,
+  sat: 1,
+  fog: 0.0026,
+  fogColor: [0.018, 0.032, 0.058],
+  lamp: 0,
+  stars: 0.55,
+  bloom: 0.27,
+  grain: 0.23,
+  colour: 0,
+  fly: 0,
+  fov: 34,
+  water: 1,
+  clouds: 0,
+  storm: 1,
+  dawn: 0,
+};
+
+export const MOODS: Record<string, Partial<Mood>> = {
+  portrait: { fog: 0.013 },
+  helmet: { fog: 0.005, lamp: 1, fov: 38, fly: 0.15 },
+  lift: { fog: 0.0026, fly: 0.7, fov: 42 },
+  bay: { fly: 1, fov: 44, sat: 0.71, lamp: 0.33 },
+  loop1: { sat: 0.48, fog: 0.006, lamp: 0.19 },
+  loop3: { fog: 0.008, lamp: 0.24 },
+  shore: { sat: 0.45, fog: 0.008 },
+  door: { lamp: 0.32, bloom: 0.12, sat: 0.36, fogColor: [0.067, 0.096, 0.13], fog: 0.014, fov: 46 },
+  nave: { sat: 0.32, exposure: 1.13, fog: 0.016, fov: 48, fly: 0.85 },
+  nave2: { fov: 50, fly: 1 },
+  apse: { sat: 0.18, fog: 0.018, exposure: 1.05, fov: 52 },
+  roof: {
+    lamp: 1,
+    bloom: 0.27,
+    sat: 0.14,
+    fog: 0.03,
+    fogColor: [0.05, 0.062, 0.078],
+    clouds: 0.7,
+    water: 0.3,
+    stars: 0.2,
+    fov: 48,
+  },
+  cloud: {
+    sat: 0.6,
+    fog: 0.06,
+    fogColor: [0.045, 0.052, 0.064],
+    exposure: 0.95,
+    lamp: 0.13,
+    clouds: 1,
+    water: 0,
+    stars: 0,
+    grain: 0.6,
+    bloom: 0.29,
+    fov: 42,
+    fly: 0.6,
+  },
+  click: { sat: 0.19, lamp: 0.6, fov: 40, fly: 0.45 },
+  runs: { fogColor: [0.115, 0.062, 0.051], lamp: 0.8, fog: 0.045, fly: 0.75, fov: 42 },
+  burst: {
+    sat: 1.1,
+    fog: 0.004,
+    fogColor: [0.21, 0.088, 0.054],
+    exposure: 1.2,
+    lamp: 1.05,
+    clouds: 0.9,
+    stars: 1,
+    bloom: 0.72,
+    grain: 0.3,
+    colour: 1,
+    fly: 1,
+    fov: 50,
+    storm: 0,
+    dawn: 0.3,
+  },
+  above: { dawn: 0.35, clouds: 0.85, fov: 46 },
+  gate1: { clouds: 0.5, fog: 0.002, dawn: 0.4, fov: 52 },
+  liftoff: { clouds: 0.1, fov: 54, bloom: 0.46, fogColor: [0.17, 0.049, 0.028] },
+  gate3: { clouds: 0, fov: 52 },
+  pages: { fov: 50, fogColor: [0.015, 0.056, 0.23], fog: 0.009, bloom: 0.39, exposure: 1.12 },
+  test: { fov: 52, fogColor: [0.008, 0.098, 0.075], fog: 0.005, bloom: 0.18 },
+  rebuildIn: { fog: 0.0015, dawn: 0.5, fov: 50 },
+  rebuild: { fov: 48, bloom: 0.59, exposure: 1.19 },
+  rebuildOut: { fov: 50 },
+  rigor: {
+    fov: 44,
+    bloom: 0.31,
+    exposure: 1,
+    fogColor: [0.022, 0.013, 0.061],
+    fog: 0.012,
+    stars: 0.35,
+  },
+  scale: {
+    fov: 50,
+    bloom: 0.47,
+    exposure: 1.14,
+    stars: 0.84,
+    fog: 0.004,
+    fogColor: [0.12, 0.009, 0.052],
+  },
+  dawnIn: { dawn: 0.8, exposure: 1.21, stars: 1, fog: 0.0015, fogColor: [0.084, 0.057, 0.039] },
+  dawn: { dawn: 1, exposure: 1.3, bloom: 0.56, sat: 1.15, fov: 46 },
+  photograph: {
+    water: 1,
+    storm: 0.85,
+    dawn: 0.45,
+    fov: 46,
+    fog: 0.0006,
+    fly: 0.3,
+    lamp: 0.9,
+    bloom: 0.53,
+  },
+
+  descent: { water: 1, clouds: 0, dawn: 1, storm: 0, fog: 0.002, fly: 1, lamp: 0.8, fov: 46 },
+  home: {
+    water: 1,
+    clouds: 0,
+    dawn: 1,
+    storm: 0,
+    stars: 0.09,
+    fog: 0.002,
+    fly: 0,
+    lamp: 0,
+    fov: 34,
+    exposure: 1.2,
+    sat: 1.05,
+    fogColor: [0.21, 0.11, 0.094],
+    bloom: 0.32,
+  },
+};

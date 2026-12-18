@@ -1,0 +1,78 @@
+/**
+ * The contract every piece of the world signs. A stage (or an environment layer, like the sea or
+ * the sky) is created once, adds its objects to its own group, and is told every frame where the
+ * flight is. It never reads the scroll, the input or another stage: everything it needs comes in
+ * the frame. That is what lets three people build stages side by side without touching each
+ * other's files.
+ *
+ * Owners: this file is Opus's (the spine). Change it only by agreement.
+ */
+import type * as THREE from 'three';
+import type { Mood } from '../image/moods';
+
+export interface StageContext {
+  scene: THREE.Scene;
+  camera: THREE.PerspectiveCamera;
+  renderer: THREE.WebGLRenderer;
+  /** Narrow screen or coarse pointer: fewer particles, smaller targets. */
+  mobile: boolean;
+  /** prefers-reduced-motion: no particles flying, no drift. */
+  reduced: boolean;
+}
+
+/** Everything a stage may need to know about the moment. Read only. */
+export interface Frame {
+  /** Scroll position, 0 to 1. */
+  s: number;
+  /** Knot position, 0 to KNOTS.length - 1 (fractional). */
+  k: number;
+  /** Seconds since start, and since the last frame. */
+  time: number;
+  dt: number;
+  /** Speed of `s`, per second (signed). */
+  speed: number;
+  /** The look of this moment (image/moods.ts), already eased between knots. */
+  mood: Mood;
+  /** How far the light has turned to colour (0 before the click, 1 after it). */
+  colour: number;
+  /** The flash when the code runs (0 to 1, brief). */
+  flash: number;
+  /** The click's line of code, 0 to 1 across its stop (journey.ts, clickPhase). */
+  click: number;
+  /** The astronaut's waist, his lamps and where they point, the lamp colour and strength. */
+  body: THREE.Vector3;
+  lampPos: THREE.Vector3;
+  lampDir: THREE.Vector3;
+  lampColor: THREE.Color;
+  lamp: number;
+  camera: THREE.PerspectiveCamera;
+  /** Fog: density and colour (linear), as the scene's FogExp2 has them. */
+  fog: number;
+  fogColor: THREE.Color;
+}
+
+export interface StageInstance {
+  /** Everything the stage draws. The app adds it to the scene. */
+  group: THREE.Object3D;
+  /** Called every frame, before the render. Hide what is far away: `group.visible = ...`. */
+  update(f: Frame): void;
+  /**
+   * Optional, called every frame right after the final image is drawn, while the canvas still
+   * holds it (core/stage.ts `ctx.renderer.domElement`): the photograph copies it from here.
+   */
+  afterRender?(f: Frame): void;
+  /**
+   * Optional: stages are created as the flight comes near and freed when it is far (the cost plan,
+   * stages/index.ts WINDOWS). The app frees the group itself; free here only what the stage put
+   * elsewhere (on the camera, in the page).
+   */
+  dispose?(): void;
+}
+
+export interface StageModule {
+  /** Matches a stop id in core/journey.ts, or 'env:*' for layers that span the whole trip. */
+  id: string;
+  /** Who builds it (documentation only): 'opus' | 'astra' | 'neon'. */
+  owner: 'opus' | 'astra' | 'neon';
+  create(ctx: StageContext): StageInstance | Promise<StageInstance>;
+}
