@@ -537,7 +537,7 @@ export const structures: StageModule = {
     // The island it stands on: a low, wide slab of dark stone just above the water.
     const island = new THREE.Mesh(
       new THREE.CylinderGeometry(34, 38, 1.2, 64, 1),
-      new THREE.MeshStandardMaterial({ color: 0x24282d, roughness: 0.9, transparent: true }),
+      new THREE.MeshStandardMaterial({ color: 0x111e29, roughness: 1, transparent: true }),
     );
     const islandMat = island.material;
     island.position.set(0, 0.4, -140);
