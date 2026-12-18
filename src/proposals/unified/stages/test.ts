@@ -196,12 +196,20 @@ export const test: StageModule = {
       return { pivot, bare: bare.material, dressed: dressed.material };
     });
 
+    // The table and the sheet are what this moment is about: drawn over the field of boards
+    // around him (stages/pages.ts), never hidden by one passing in front.
+    for (const r of rows) {
+      r.bare.depthTest = false;
+      r.dressed.depthTest = false;
+    }
+
     // The last React sheet, where the header row will be.
     const sheetMat = basic(sheetTexture());
     const sheet = new THREE.Mesh(new THREE.PlaneGeometry(W * 0.62, W * 0.39), sheetMat);
     sheet.renderOrder = 6;
     const sheetPivot = new THREE.Group();
     sheetPivot.position.copy(rows[0]?.pivot.position ?? new THREE.Vector3());
+    sheetMat.depthTest = false;
     sheetPivot.add(sheet);
     rig.add(sheetPivot);
 
@@ -227,18 +235,18 @@ export const test: StageModule = {
         const fade = 1 - away;
 
         // The sheet turns edge on; the first row turns back from edge on in its place.
-        const sheetIn = smooth(k, kPages + 0.15, kPages + 0.3);
-        const turn = smooth(k, kPages + 0.35, kPages + 0.5);
+        const sheetIn = smooth(k, kPages + 0.1, kPages + 0.22);
+        const turn = smooth(k, kPages + 0.24, kPages + 0.36);
         sheetPivot.rotation.y = turn * Math.PI * 0.5;
         sheetMat.opacity = sheetIn * (1 - smooth(turn, 0.85, 1));
-        const back = smooth(k, kPages + 0.5, kPages + 0.62);
+        const back = smooth(k, kPages + 0.36, kPages + 0.44);
 
         // Then the rows load from the endpoint, and later take the colours of the facade.
         const facadeOn = smooth(k, kPages + 0.7, kTest - 0.1);
         facadeMat.opacity = facadeOn * 0.9 * fade;
         rows.forEach((r, i) => {
           const loaded =
-            i === 0 ? back : smooth(k, kPages + 0.55 + i * 0.05, kPages + 0.62 + i * 0.05);
+            i === 0 ? back : smooth(k, kPages + 0.42 + i * 0.04, kPages + 0.48 + i * 0.04);
           if (i === 0) r.pivot.rotation.y = (1 - back) * -Math.PI * 0.5;
           const dress = smooth(k, kTest - 0.12 + i * 0.06, kTest + i * 0.06);
           r.bare.opacity = loaded * (1 - dress) * fade;
