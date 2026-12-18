@@ -8,6 +8,8 @@
  * glitter is Opus's.
  */
 import * as THREE from 'three';
+import { knotIndex } from '../core/journey';
+import { loopGLSL } from './return';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import type { StageModule } from '../core/stage';
 
@@ -19,6 +21,7 @@ export const water: StageModule = {
       textureMatrix: { value: null },
       tDiffuse: { value: null },
       color: { value: null },
+      uReturn: { value: 0 },
       clock: { value: 0 },
       uLampPos: { value: new THREE.Vector3() },
       uLampDir: { value: new THREE.Vector3(0, -1, 0) },
@@ -45,7 +48,8 @@ void main() {
 }`,
         fragmentShader: /* glsl */ `
 uniform sampler2D tDiffuse;
-uniform float clock, uLamp, uFog;
+uniform float clock, uLamp, uFog, uReturn;
+${loopGLSL}
 uniform vec3 uLampPos, uLampDir, uLampColor, uFogColor;
 varying vec4 projected;
 varying vec3 world;
@@ -80,6 +84,17 @@ void main() {
   col += uLampColor * uLamp * fall * (0.2 * cone + spec * (0.2 + 0.8 * cone));
   float f = uFog * dist * 0.38;
   col = mix(col, uFogColor, 1.0 - exp(-f * f));
+  // Two streaks leave the old orbit and separate towards the horizon.
+  float run = max(0., -world.z);
+  float strand = world.x + .44 * run - .58 * sin(.24*run) + .17*ripple;
+  float gap = .57 + .13 * run;
+  float delta = abs(abs(strand) - gap);
+  float width = .021 + run * .0039;
+  float ray = exp(-delta/width) + .35*exp(-delta/(width*4.));
+  float fade = smoothstep(1.,5.,run) * (1.-smoothstep(70.,170.,run));
+  col *= 1. - .55*uReturn*ray*fade;
+  col += uReturn * (vec3(.52,.31,.09)*bayLoop(world.xz + .4*ripple) +
+    vec3(.54,.15,2.2)*ray*fade*(.91+.5*ripple));
   gl_FragColor = vec4(col, 1.0);
   #include <colorspace_fragment>
 }`,
@@ -95,6 +110,12 @@ void main() {
         if (!on) return;
         sea.position.set(f.camera.position.x, 0, f.camera.position.z);
         const u = mat.uniforms;
+        if (u['uReturn'])
+          u['uReturn'].value = THREE.MathUtils.smoothstep(
+            f.k,
+            knotIndex('descent'),
+            knotIndex('home'),
+          );
         if (u['clock']) u['clock'].value = f.time;
         u['uLampPos']?.value.copy(f.lampPos);
         u['uLampDir']?.value.copy(f.lampDir);

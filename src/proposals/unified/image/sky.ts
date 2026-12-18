@@ -53,7 +53,7 @@ const FRAGMENT = /* glsl */ `
 uniform mat3 uLocalToGal;
 uniform sampler2D uClouds;
 uniform vec3 uSun, uBand;
-uniform float uStrength;
+uniform float uStrength, uHome;
 uniform vec3 uFog;
 uniform float uNave, uStorm, uDawn, uStars, uFogMix, uTime;
 varying vec3 vDir;
@@ -102,6 +102,12 @@ void main() {
   float ridge = dot(vapour, vec3(.21,.72,.07));
   vec3 ink = vec3(.003,.005,.018) + uBand * (.018 + veil * (.092 + .58 * ridge));
   col = mix(col, ink, uStrength);
+
+  // Same squall as the opening, now lit from below by the rising sun.
+  vec3 morning = mix(vec3(.89,.33,.126),vec3(.025,.072,.155),smoothstep(-.04,.36,e));
+  morning += vec3(1.,.73,.48) * ridge * (1. - smoothstep(.15,.68,e)) * 1.45;
+  morning += vec3(1.,.56,.21) * (1.5*exp(-angle*10.) + 4.*(1.-smoothstep(.017,.02,angle)));
+  col = mix(col,morning,uHome);
 
   // The Milky Way, through the gaps.
   vec3 g = uLocalToGal * d;
@@ -165,6 +171,7 @@ export const sky: StageModule = {
       uSun: { value: new THREE.Vector3() },
       uFog: { value: new THREE.Color() },
       uBand: { value: new THREE.Color() },
+      uHome: { value: 0 },
       uStrength: { value: 0 },
       uNave: { value: 0 },
       uStorm: { value: 1 },
@@ -173,6 +180,7 @@ export const sky: StageModule = {
       uFogMix: { value: 0 },
       uTime: { value: 0 },
     };
+    const horizon = new THREE.Vector3(-0.38, 0.064, -1).normalize();
     const dome = new THREE.Mesh(
       new THREE.SphereGeometry(900, 48, 24),
       new THREE.ShaderMaterial({
@@ -232,6 +240,9 @@ export const sky: StageModule = {
         group.position.copy(f.camera.position);
         const m = f.mood;
         uniforms.uSun.value.set(-260, 409, -860).sub(f.camera.position).normalize();
+        const home = THREE.MathUtils.smoothstep(f.k, knotIndex('photograph'), knotIndex('descent'));
+        uniforms.uHome.value = home;
+        uniforms.uSun.value.lerp(horizon, home).normalize();
         bandAt(f.k, uniforms.uBand.value);
         uniforms.uStrength.value =
           f.colour * (1 - THREE.MathUtils.smoothstep(f.k, knotIndex('scale'), knotIndex('dawnIn')));

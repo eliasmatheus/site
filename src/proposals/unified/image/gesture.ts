@@ -96,6 +96,8 @@ export class HelmetGesture extends T.Group {
       head.quaternion.copy(this.rest);
       const eye = head.worldToLocal(this.gaze.copy(camera.position));
       const yaw = T.MathUtils.clamp(Math.atan2(eye.x, eye.z), -0.53, 0.53);
+      // Duck under the pressure seal as it clears the crown.
+      head.rotateX(0.21 * smooth(k, 0.17, 0.32));
       head.rotateY(yaw * 0.88 * (1 - smooth(k, 0.07, 0.27)));
     }
     const seated = helmetAt(k) >= 0.5;
@@ -106,7 +108,7 @@ export class HelmetGesture extends T.Group {
       seat = smooth(k, 0.32, 0.425);
     this.shell.position.set(
       0,
-      -0.45 + 0.69 * rise - 0.24 * seat,
+      -0.45 + 0.735 * rise - 0.285 * seat,
       0.345 + 0.06 * Math.sin(Math.PI * rise) - 0.345 * back,
     );
     this.shell.rotation.x = -0.35 * (1 - back) + 0.18 * Math.sin(Math.PI * back);

@@ -9,8 +9,12 @@
 import * as THREE from 'three';
 import { bandAt } from '../core/bands';
 import { knotIndex } from '../core/journey';
+import { PALETTE } from './palette';
+import { loopGLSL } from './return';
 import panorama from './storm.webp?url';
 import type { StageModule } from '../core/stage';
+
+const glassLight = { value: 0 };
 
 /** Dress the suit's materials once the model has loaded (called by core/astronaut.ts). */
 export function dressSuit(model: THREE.Object3D): void {
@@ -20,10 +24,13 @@ export function dressSuit(model: THREE.Object3D): void {
     if (!(m instanceof THREE.Mesh)) return;
     const mat = m.material as THREE.MeshStandardMaterial;
     if (!mat.name.includes('Visor')) return;
+    // The suit shares a blueprint hook. Keep the visor program distinct.
+    mat.customProgramCacheKey = () => 'storm-visor';
     mat.onBeforeCompile = (shader) => {
+      shader.uniforms['uGlassLight'] = glassLight;
       shader.uniforms['stormGlass'] = { value: sky };
       shader.fragmentShader =
-        'uniform sampler2D stormGlass;\n' +
+        `uniform sampler2D stormGlass; uniform float uGlassLight; ${loopGLSL}\n` +
         shader.fragmentShader.replace(
           '#include <opaque_fragment>',
           /* glsl */ `
@@ -39,6 +46,12 @@ vec3 neon = vec3(1.,.28,.056) * (exp(-arc * 110.)+.22*exp(-arc*18.));
 outgoingLight = vec3(.004,.009,.018) + vec3(.3,.6,1.)*rim +
   reflection * (sky * vec3(.58,.69,.78) + neon * smoothstep(.07,.13,abs(pane.x))) +
   vec3(.27,.064,.014)*exp(-abs(h)*42.);
+vec3 ray = inverseTransformDirection(-vViewPosition, viewMatrix);
+vec2 onSea = cameraPosition.xz + ray.xz * (cameraPosition.y / max(.001,-ray.y));
+float loop = bayLoop(onSea) * step(.001,-ray.y);
+vec3 gilt = vec3(.46,.17,.046)*exp(-abs(h)*10.) + sky*vec3(.73,.45,.27);
+outgoingLight = mix(outgoingLight, vec3(.026,.016,.023) + gilt + vec3(.65,.38,.19)*rim +
+  vec3(1.,.68,.24) * (loop * 2. + exp(-arc * 78.)), uGlassLight);
 #include <opaque_fragment>`,
         );
     };
@@ -57,7 +70,7 @@ export function naveLight(k: number): number {
 export const rig: StageModule = {
   id: 'env:rig',
   owner: 'astra',
-  create() {
+  create({ scene, reduced }) {
     const group = new THREE.Group();
     const target = new THREE.Object3D();
     const rim = new THREE.DirectionalLight(0xff8d45, 6);
@@ -66,13 +79,30 @@ export const rig: StageModule = {
     const sky = new THREE.HemisphereLight(0xc3dfff, 0x526077, 0.64);
     for (const l of [rim, moon, bounce]) l.target = target;
     const band = new THREE.Color();
-    group.add(target, rim, moon, bounce, sky);
+    const gold = new THREE.Color(PALETTE.gold);
+    const baton = new THREE.PointLight(gold, 0, 1.35);
+    let hand: THREE.Object3D | undefined;
+    group.add(target, rim, moon, bounce, sky, baton);
     return {
       group,
       update(f) {
         target.position.copy(f.body);
         const m = f.mood;
-        const portrait = 1 - THREE.MathUtils.smoothstep(f.k, 0, 1.8);
+        const home = THREE.MathUtils.smoothstep(f.k, knotIndex('descent'), knotIndex('home'));
+        glassLight.value = home;
+        const portrait = Math.max(home, 1 - THREE.MathUtils.smoothstep(f.k, 0, 1.8));
+        const conducting =
+          THREE.MathUtils.smoothstep(f.k, knotIndex('dawn') - 0.35, knotIndex('dawn')) *
+          (1 - THREE.MathUtils.smoothstep(f.k, knotIndex('dawn'), knotIndex('dawn') + 0.22));
+        baton.intensity = 0;
+        if (conducting > 0) {
+          hand ??= scene.getObjectByName('mixamorigRightHand');
+          if (hand) {
+            hand.getWorldPosition(baton.position);
+            baton.position.y += 0.16;
+            baton.intensity = conducting * (reduced ? 0.36 : 0.36 + 0.16 * Math.sin(f.time * 3.1));
+          }
+        }
         const sunrise = THREE.MathUtils.smoothstep(m.dawn, 0.52, 1);
         const nave = naveLight(f.k);
         // The aimed helmet spot now reaches the truss directly.
@@ -90,9 +120,9 @@ export const rig: StageModule = {
         bandAt(f.k, band);
         const slit = 1 - THREE.MathUtils.smoothstep(Math.abs(f.k - knotIndex('cloud')), 0.12, 0.87);
         const dusk = THREE.MathUtils.smoothstep(f.k, knotIndex('lift'), knotIndex('bay'));
-        rim.color.lerp(band, dusk);
+        rim.color.lerp(band, dusk).lerp(gold, home);
         rim.position.x += 3 * slit;
-        rim.intensity = fill * (5.2 + sunrise * 5) * veil + 4 * slit;
+        rim.intensity = fill * (5.2 + sunrise * 5 - 6.1 * home) * veil + 4 * slit;
         moon.color.setRGB(0.32 + 0.29 * portrait, 0.68 + 0.19 * portrait, 1);
         moon.intensity =
           (1 - 0.66 * slit) *
@@ -100,6 +130,8 @@ export const rig: StageModule = {
           (1.72 + 0.9 * nave - 0.15 * portrait) *
           veil *
           (1 - 0.34 * sunrise);
+        moon.color.lerp(gold, 0.73 * home);
+        moon.intensity += home * 0.72;
         bounce.intensity = 0.46 * m.water + 0.74 * nave;
         sky.intensity = fill * (0.63 * nave + 0.68 * veil + 0.26 * sunrise);
       },

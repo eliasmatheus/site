@@ -96,7 +96,9 @@ export function fitFace(model: THREE.Object3D, assets: FaceAssets): FaceRig {
   for (let i = 0; i < positions.count; i++) {
     const y = positions.getY(i);
     const crown = THREE.MathUtils.smoothstep(y, 0.081, 0.142);
-    positions.setY(i, y + 0.012 * crown);
+    // Extend only the neck into the seal, keeping the jaw above its rim.
+    const neck = THREE.MathUtils.smoothstep(-y, 0.084, 0.153);
+    positions.setY(i, y + 0.012 * crown - 0.026 * neck);
   }
   shape.computeVertexNormals();
   const skin = new THREE.MeshStandardMaterial({
@@ -120,7 +122,7 @@ export function fitFace(model: THREE.Object3D, assets: FaceAssets): FaceRig {
         `diffuseColor *= mix(texture2D(map, vMapUv), texture2D(lateral, blendUv.xy), smoothstep(0.0, 1.0, blendUv.z));
 // Cool skylight stays in the shadows. The pressure seal occludes the neck.
 float seal = smoothstep(.084, .128, -localPos.y) * (1. - smoothstep(.049,.083,localPos.z));
-diffuseColor.rgb *= mix(vec3(1.), vec3(.53,.56,.59), seal);`,
+diffuseColor.rgb *= mix(vec3(1.), vec3(.67,.69,.72), seal);`,
       );
     s.fragmentShader = s.fragmentShader.replace(
       '#include <opaque_fragment>',
@@ -130,14 +132,14 @@ diffuseColor.rgb *= mix(vec3(1.), vec3(.53,.56,.59), seal);`,
        float excess = max(0., outgoingLight.r - 2.35 * outgoingLight.g - .025);
        outgoingLight.r -= .84 * excess;
        float crown = smoothstep(.055,.12,localPos.y);
-       outgoingLight += vec3(.12,.26,.43) * grazing * (.14 + .86*crown) * (1.-seal);
+       outgoingLight += vec3(.075,.13,.18) * grazing * (.14 + .86*crown) * (1.-seal);
        #include <opaque_fragment>`,
     );
   };
   const head = new THREE.Group();
   const portrait = new THREE.Mesh(shape, skin);
   portrait.scale.setScalar(1.22);
-  portrait.position.y = 0.027;
+  portrait.position.y = 0.051;
   head.add(portrait);
   // The collar under the chin and the ring that seats the helmet.
   const collar = new THREE.Mesh(
