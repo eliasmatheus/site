@@ -549,6 +549,9 @@ export const structures: StageModule = {
     const kClear = knotIndex('bay');
     const from = knotIndex('shore');
     const to = knotIndex('roof');
+    // After the photograph it goes back into the haze: the second portrait has a clear ground.
+    const kGone = knotIndex('photograph');
+    const kHome = knotIndex('descent');
     return {
       group,
       update(f) {
@@ -556,7 +559,7 @@ export const structures: StageModule = {
           smooth(from - 0.5, from + 0.6, f.k) * (1 - smooth(to - 0.6, to + 0.4, f.k));
         // The frame stays in sight from the sea (it is the first thing he flies to) and from
         // the photograph; the drawing only near it.
-        const emerge = smooth(kAppear, kClear, f.k);
+        const emerge = smooth(kAppear, kClear, f.k) * (1 - smooth(kGone, kHome, f.k));
         group.visible = emerge > 0.01 && (f.camera.position.y < 80 || f.mood.water > 0.5);
         islandMat.opacity = emerge;
         islandMat.depthWrite = emerge > 0.98;
