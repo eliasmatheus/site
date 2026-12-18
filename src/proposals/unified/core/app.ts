@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { MODULES } from '../stages';
 import { applyCamera } from '../flight/camera';
 import { createAstronaut } from './astronaut';
+import { bandAt, lampOutAt, trailHeadAt } from './bands';
 import { captions, years } from './copy';
 import { newPose, poseAt } from './flight';
 import { createScroll } from './input';
@@ -155,7 +156,7 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
   const pose = newPose();
   const lampColor = new THREE.Color();
   const cold = new THREE.Color(0.82, 0.88, 1.0);
-  const warm = new THREE.Color(1.0, 0.72, 0.42);
+  const band = new THREE.Color();
   const fogColor = new THREE.Color();
   const pointer = new THREE.Vector2();
   addEventListener('pointermove', (e) => {
@@ -165,6 +166,7 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
 
   const kCloud = knotIndex('roof');
   const kRuns = knotIndex('runs');
+  const kClickK = knotIndex('click');
   const kDawn = knotIndex('dawn');
   const kPhoto = knotIndex('photograph');
   const kHelmet = knotIndex('helmet');
@@ -257,7 +259,10 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
       lamp *= n > 0.55 ? 0.3 : 0.85 + 0.15 * Math.sin(time * 40);
     }
     lamp += flash * 1.4;
-    lampColor.copy(cold).lerp(warm, colour);
+    // At the last beat of the AI scale his lamp goes out; the light goes on without him.
+    lamp *= 1 - lampOutAt(k);
+    // His light takes the colour of the stretch he is in (core/bands.ts), fuller after the click.
+    lampColor.copy(cold).lerp(bandAt(k, band), 0.3 + 0.45 * colour);
 
     // Him and the camera.
     poseAt(k, pose, camera.aspect < 1);
@@ -298,8 +303,10 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
     frame.lamp = lamp;
     frame.fog = mood.fog;
     for (const inst of instances) inst.update(frame);
+    const head = trailHeadAt(k);
     trail.update({
-      head: k,
+      head,
+      spark: smooth(0, 0.04, head - k),
       colour,
       fogDensity: mood.fog,
       fogColor,
@@ -309,7 +316,10 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
       wide: smooth(kDawn + 0.2, kPhoto, k) * (1 - smooth(kPhoto + 0.15, kPhoto + 0.6, k)),
     });
 
-    const sat = mood.sat + (1.12 - mood.sat) * colour;
+    // The post lets the first warmth into the grey before the click (stages/post.ts).
+    const postLight =
+      smooth(kCloud + 0.75, kCloud + 1.05, k) * (1 - smooth(kClickK - 0.3, kClickK, k));
+    const sat = Math.max(mood.sat + (1.12 - mood.sat) * colour, 0.5 * postLight);
     post.update({
       sat,
       grain: reduced ? 0 : mood.grain,
