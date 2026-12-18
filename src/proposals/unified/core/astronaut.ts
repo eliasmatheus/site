@@ -70,6 +70,8 @@ export interface Astronaut {
     color: THREE.Color;
     fog: number;
     time: number;
+    /** The camera's position: lamps seen head-on are held back so the helmet keeps its outline. */
+    eye: THREE.Vector3;
   }): void;
 }
 
@@ -274,6 +276,7 @@ export function createAstronaut(renderer: THREE.WebGLRenderer): Astronaut {
     load(3);
   });
 
+  const toEye = new THREE.Vector3();
   const cur = new THREE.Vector3();
   const want = new THREE.Vector3();
   const bw = new THREE.Vector3();
@@ -296,7 +299,7 @@ export function createAstronaut(renderer: THREE.WebGLRenderer): Astronaut {
     setHelmet(on) {
       face?.setHelmet(on);
     },
-    update({ dt, fly, lamp, color, fog, time }) {
+    update({ dt, fly, lamp, color, fog, time, eye }) {
       mixer?.update(dt);
       root.updateMatrixWorld(true);
       // Ease the limbs into the float, as far as he flies.
@@ -323,9 +326,13 @@ export function createAstronaut(renderer: THREE.WebGLRenderer): Astronaut {
           l.bone.updateMatrixWorld(true);
         }
       }
+      // Seen head-on, and more so in fog, the lamps would bloom over the whole helmet.
+      toEye.subVectors(eye, lampPos).normalize();
+      const facing = Math.max(0, lampDir.dot(toEye));
+      const glare = facing * facing * (0.45 + 0.55 * Math.min(1, fog * 18));
       for (const m of lampMats) {
         m.emissive.copy(color);
-        m.emissiveIntensity = 0.1 + lamp * 3.5;
+        m.emissiveIntensity = 0.1 + lamp * 3.5 * (1 - 0.75 * glare);
       }
       spot.color.copy(color);
       spot.intensity = lamp * 2600;
@@ -333,7 +340,8 @@ export function createAstronaut(renderer: THREE.WebGLRenderer): Astronaut {
       beamUniforms.uStrength.value = lamp * (0.2 + fog * 5);
       beamUniforms.uTime.value = time;
       glow.material.color.copy(color).multiplyScalar(0.5 + lamp * 1.2);
-      glow.material.opacity = Math.min(1, lamp);
+      glow.material.opacity = Math.min(1, lamp) * (1 - 0.9 * glare);
+      glow.scale.setScalar(0.3 * (1 - 0.5 * glare));
       anchor.getWorldPosition(lampPos);
       aimAt.getWorldPosition(lampDir).sub(lampPos).normalize();
       beamUniforms.uLampPos.value.copy(lampPos);
