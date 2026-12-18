@@ -28,8 +28,8 @@ export const water: StageModule = {
       uFogColor: { value: new THREE.Color() },
     };
     const sea = new Reflector(new THREE.PlaneGeometry(1400, 1400), {
-      textureWidth: mobile ? 360 : 720,
-      textureHeight: mobile ? 216 : 432,
+      textureWidth: mobile ? 320 : 800,
+      textureHeight: mobile ? 540 : 500,
       multisample: 0,
       shader: {
         name: 'Mirror',
@@ -62,9 +62,9 @@ void main() {
   float ripple = ripples(p, t);
   vec2 uv = projected.xy / projected.w;
   float dist = length(cameraPosition - world);
-  uv += vec2(0.006, 0.065) * ripple / (1.0 + dist * 0.045);
+  uv += vec2(0.008, 0.073) * ripple / (1.0 + dist * 0.045);
   vec3 c = texture2D(tDiffuse, uv).rgb;
-  vec3 col = 0.52 * c + vec3(0.002, 0.006, 0.012) * (1.0 + ripple);
+  vec3 col = mix(0.39, 0.73, smoothstep(0., 70., dist)) * c + vec3(0.002, 0.006, 0.012) * (1.0 + ripple);
   // His lamp on the water: a soft pool where the beam lands, and glitter on the facets.
   float e = 0.05;
   float hx = ripples(p + vec2(e, 0.0), t) - ripples(p - vec2(e, 0.0), t);
@@ -78,7 +78,7 @@ void main() {
   float fall = 1.0 / (1.0 + ld * ld * 0.02);
   float spec = pow(max(dot(n, normalize(l + v)), 0.0), 160.0) * 10.0;
   col += uLampColor * uLamp * fall * (0.2 * cone + spec * (0.2 + 0.8 * cone));
-  float f = uFog * dist;
+  float f = uFog * dist * 0.38;
   col = mix(col, uFogColor, 1.0 - exp(-f * f));
   gl_FragColor = vec4(col, 1.0);
   #include <colorspace_fragment>

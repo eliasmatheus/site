@@ -8,6 +8,7 @@
  * climbs and turns (the flat matte of round 2 did not).
  */
 import * as THREE from 'three';
+import panorama from './storm.webp?url';
 import type { StageModule } from '../core/stage';
 
 const DEG = Math.PI / 180;
@@ -47,6 +48,8 @@ void main() {
 
 const FRAGMENT = /* glsl */ `
 uniform mat3 uLocalToGal;
+uniform sampler2D uClouds;
+uniform vec3 uSun;
 uniform vec3 uFog;
 uniform float uStorm, uDawn, uStars, uFogMix, uTime;
 varying vec3 vDir;
@@ -64,29 +67,28 @@ void main() {
   vec2 hz = normalize(vec2(d.x, d.z) + 1e-5);
   float ahead = max(dot(hz, normalize(vec2(-0.2, -1.0))), 0.0);
 
-  // Storm: deep blue above, silver towards the horizon, a coral ember along it.
-  vec3 zen = vec3(0.012, 0.03, 0.06);
-  vec3 hor = vec3(0.16, 0.23, 0.32);
-  vec3 storm = mix(hor, zen, pow(up, 0.42));
-  // Cloud bands, stretched along the horizon, lit silver on their edges by a low moon ahead.
-  vec3 q = vec3(d.x * 1.2, d.y * 4.0, d.z * 1.2) * 3.0 + vec3(uTime * 0.004, 0.0, 0.0);
-  float c = fbm(q) + 0.45 * fbm(q * 2.7 + 7.0);
-  float band = smoothstep(0.02, 0.18, e) * (1.0 - smoothstep(0.45, 0.85, e));
-  float cloud = smoothstep(0.62, 1.05, c) * band;
-  float edge = smoothstep(0.62, 0.72, c) * (1.0 - smoothstep(0.72, 0.95, c)) * band;
-  vec3 silver = vec3(0.62, 0.78, 0.92);
-  storm = mix(storm, vec3(0.03, 0.05, 0.08), cloud * 0.85);
-  storm += silver * edge * (0.25 + 0.6 * pow(ahead, 3.0));
-  storm += vec3(1.0, 0.39, 0.24) * exp(-abs(e - 0.004) / 0.012) * (0.18 + 0.5 * pow(ahead, 4.0));
-  float gaps = 1.0 - cloud;
+  // Six mirrored sectors meet continuously around the azimuth. Above the
+  // cloud deck let the real star field take over, including at the pole.
+  float az = atan(hz.x,-hz.y);
+  float longitude = (az + 0.46) * (3.0 / 3.14159265) + 0.5;
+  float lat = asin(up);
+  float drift = sin(uTime * 0.055 + lat * 13.) * .004;
+  vec2 uv = vec2(longitude + drift, 0.05 + lat * 1.75);
+  vec3 cloud = texture2D(uClouds, uv).rgb;
+  float gaps = smoothstep(.11, .37, lat);
+  vec3 night = vec3(.002,.005,.014);
+  vec3 storm = mix(cloud * vec3(.57,.72,.83) + night * .65,night,gaps);
+  storm += vec3(.22,.05,.017) * exp(-abs(e - .003)*230.) * pow(ahead,4.);
 
-  // Dawn: indigo above, violet and gold on the horizon, the sun's glow ahead.
-  vec3 dz = vec3(0.02, 0.025, 0.09);
-  vec3 dh = vec3(0.55, 0.32, 0.55);
-  vec3 dawn = mix(dh, dz, pow(up, 0.32));
-  dawn += vec3(1.0, 0.62, 0.3) * exp(-max(e, 0.0) / 0.07) * pow(ahead, 6.0) * 0.9;
-  dawn += vec3(1.0, 0.8, 0.55) * pow(ahead, 60.0) * smoothstep(-0.05, 0.05, e) * 2.0;
-  vec3 col = mix(storm, dawn, uDawn) * (0.25 + 0.75 * max(uStorm, uDawn)) + vec3(0.004, 0.006, 0.015) * (1.0 - max(uStorm, uDawn));
+  // Narrow hot core inside a much wider aureole, offset from the limb.
+  float angle = length(d-uSun);
+  vec3 dusk = mix(vec3(.29,.13,.24),vec3(.008,.008,.046),smoothstep(-.09,.48,e));
+  dusk += vec3(.085,.015,.094)*exp(-abs(e-.09)*7.);
+  float rise = smoothstep(.45,1.,uDawn);
+  vec3 dawn = dusk + vec3(1.,.36,.123)*exp(-abs(e)*23.)*(.24+.74*ahead);
+  dawn += rise * (vec3(.96,.32,.12)*exp(-angle*6.) + vec3(1.,.64,.29)*exp(-angle*28.)*3. +
+    vec3(5.,4.,2.)*(1.-smoothstep(.014,.016,angle)));
+  vec3 col = mix(storm, dawn, uDawn)*(0.28 + .72*max(uStorm,uDawn));
 
   // The Milky Way, through the gaps.
   vec3 g = uLocalToGal * d;
@@ -96,9 +98,9 @@ void main() {
   float w = 0.09 + 0.06 * core;
   float milky = exp(-(b / w) * (b / w)) * (0.35 + 0.65 * core);
   milky *= (fbm(g * 12.0) * 0.6 + fbm(g * 34.0) * 0.5) * (0.55 + 0.9 * fbm(g * 140.0));
-  col += mix(vec3(0.6, 0.66, 0.9), vec3(1.0, 0.84, 0.7), core) * milky * 0.25 * uStars * smoothstep(0.0, 0.3, e) * mix(1.0, gaps, uStorm);
+  col += mix(vec3(0.6, 0.66, 0.9), vec3(1.0, 0.84, 0.7), core) * milky * 0.085 * uStars * smoothstep(0.0, 0.3, e) * mix(1.0, gaps, uStorm);
 
-  col = mix(col, uFog, smoothstep(0.03, -0.06, e));
+  col = mix(col, uFog, 1.0 - smoothstep(-0.08, -0.006, e));
   col = mix(col, uFog, uFogMix);
   gl_FragColor = vec4(col, 1.0);
   #include <colorspace_fragment>
@@ -135,7 +137,10 @@ void main() {
 export const sky: StageModule = {
   id: 'env:sky',
   owner: 'astra',
-  create({ renderer }) {
+  async create({ renderer }) {
+    const texture = await new THREE.TextureLoader().loadAsync(panorama);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    texture.wrapS = THREE.MirroredRepeatWrapping;
     const group = new THREE.Group();
     const toLocal = equatorialToLocal(-13, 15.2, 168);
     const localToGal = EQ_TO_GAL.clone().multiply(
@@ -143,6 +148,8 @@ export const sky: StageModule = {
     );
     const uniforms = {
       uLocalToGal: { value: localToGal },
+      uClouds: { value: texture },
+      uSun: { value: new THREE.Vector3() },
       uFog: { value: new THREE.Color() },
       uStorm: { value: 1 },
       uDawn: { value: 0 },
@@ -208,6 +215,7 @@ export const sky: StageModule = {
       update(f) {
         group.position.copy(f.camera.position);
         const m = f.mood;
+        uniforms.uSun.value.set(-260, 409, -860).sub(f.camera.position).normalize();
         uniforms.uStorm.value = m.storm;
         uniforms.uDawn.value = m.dawn;
         uniforms.uStars.value = m.stars;

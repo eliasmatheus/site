@@ -38,7 +38,7 @@ void main() {
   float hot = exp(-d * 1.25) + 2.0 * exp(-d * 7.0);
   float core = 1.0 - smoothstep(width, width + fwidth(d), d);
   float a = (1.0 - smoothstep(6.5, 7.8, y)) * (1.0 - smoothstep(4.0, 6.0, abs(v.x)));
-  gl_FragColor = vec4((vec3(1.0, 0.25, 0.065) * hot * 0.46 + vec3(1.0, 0.87, 0.58) * core * edge) * a * uGlow, 1.0);
+  gl_FragColor = vec4((vec3(1.0, 0.108, 0.033) * hot * 0.48 + vec3(2.8, 1.44, 0.71) * core * edge) * a * uGlow, 1.0);
 }`,
       }),
     );
