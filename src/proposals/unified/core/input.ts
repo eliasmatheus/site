@@ -144,12 +144,11 @@ export function createScroll(opts: { reduced: boolean }): Scroll {
   let vel = 0;
   let startY = 0;
   let touching = false;
-  const isControl = (t: EventTarget | null): boolean =>
-    t instanceof Element && !!t.closest('a, button, [data-tap]');
   addEventListener(
     'touchstart',
     (e) => {
-      if (!api.enabled || isControl(e.target)) return;
+      // A swipe that starts on a button still flies; a tap on it still presses it.
+      if (!api.enabled) return;
       const y = e.touches[0]?.clientY ?? 0;
       touching = true;
       lastY = y;
