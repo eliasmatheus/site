@@ -104,6 +104,9 @@ export const circles: StageModule = {
 
       const pylon = new THREE.Group();
       pylon.position.copy(world);
+      // Lift the later signs over his helmet as the loop turns behind him.
+      const lift = r.kCenterKnot === 'bay' ? 0 : 1.95;
+      pylon.scale.y = 1 + lift / 4.72;
 
       // Posts terminate cleanly beneath the sign plate so they never cross through the letters.
       const leftPost = new THREE.Mesh(postGeo, pylonMat);
@@ -124,11 +127,11 @@ export const circles: StageModule = {
         side: THREE.DoubleSide,
       });
       const sign = new THREE.Mesh(signGeo, signMat);
-      sign.position.set(world.x, 5.16, world.z);
+      sign.position.set(world.x, 5.16 + lift, world.z);
 
       group.add(pylon, sign);
       markers.push({
-        pos: world.clone().setY(5.16),
+        pos: world.clone().setY(5.16 + lift),
         pylon,
         sign,
         mat: signMat,
