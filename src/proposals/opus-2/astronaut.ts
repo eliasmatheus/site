@@ -313,7 +313,7 @@ export function createAstronaut(renderer: THREE.WebGLRenderer): Astronaut {
       spot.color.copy(color);
       spot.intensity = lamp * 2600;
       beamUniforms.uColor.value.copy(color);
-      beamUniforms.uStrength.value = lamp * (0.22 + fog * 9);
+      beamUniforms.uStrength.value = lamp * (0.2 + fog * 5);
       beamUniforms.uTime.value = time;
       glow.material.color.copy(color).multiplyScalar(0.5 + lamp * 1.2);
       glow.material.opacity = Math.min(1, lamp);

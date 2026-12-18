@@ -137,11 +137,8 @@ export function createCode(at: THREE.Vector3, facing: THREE.Vector3, mobile: boo
     if (phase >= 0.76) {
       y += 92;
       ctx.font = `600 ${px * 1.25}px ${font}`;
-      ctx.fillStyle = '#fff4dc';
-      ctx.shadowColor = '#ffb347';
-      ctx.shadowBlur = 24;
+      ctx.fillStyle = '#e8b878';
       ctx.fillText(OUTPUT, x0, y);
-      ctx.shadowBlur = 0;
     }
   };
 
@@ -161,7 +158,7 @@ export function createCode(at: THREE.Vector3, facing: THREE.Vector3, mobile: boo
       // In with the first letters, out in the flash.
       const inA = Math.min(1, phase / 0.06);
       const outA = 1 - Math.min(1, Math.max(0, (phase - 0.9) / 0.1));
-      uniforms.uGain.value = 1.1 * inA * outA * (phase >= 0.76 ? 1.15 : 1);
+      uniforms.uGain.value = 1.05 * inA * outA;
       uniforms.uTime.value = time;
       uniforms.uFogDensity.value = fogDensity;
     },

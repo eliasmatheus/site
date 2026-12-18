@@ -106,8 +106,9 @@ export function createScroll(opts: { reduced: boolean }): Scroll {
         if (pilot.t >= pilot.d) pilot = null;
       } else if (Math.abs(coast) > 1e-4) {
         target = clamp01(target + coast * dt);
-        coast *= Math.exp(-dt * 2.6);
-        if (target === 0 || target === 1) coast = 0;
+        coast *= Math.exp(-dt * 3.2);
+        // A spent flick hands over to the settle, so it ends on a stop.
+        if (target === 0 || target === 1 || Math.abs(coast) < 0.012) coast = 0;
       } else if (now - lastInput > 0.45 && !reduced) {
         // Let go near a stop: glide onto it.
         let best: number | null = null;
@@ -193,7 +194,7 @@ export function createScroll(opts: { reduced: boolean }): Scroll {
       return;
     }
     // A flick, unless the finger rested before lifting.
-    if (performance.now() - lastT < 80) coast = Math.max(-0.5, Math.min(0.5, vel)) * 0.85;
+    if (performance.now() - lastT < 80) coast = Math.max(-0.4, Math.min(0.4, vel)) * 0.6;
   });
 
   addEventListener('keydown', (e) => {
