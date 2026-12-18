@@ -12,7 +12,16 @@ import { BASE, MOODS, type Mood } from '../image/moods';
 import { DRIFT, STOP_AT } from '../flight/pace';
 
 export type StopId =
-  'portrait' | 'structures' | 'distance' | 'click' | 'liftoff' | 'rebuild' | 'dawn' | 'photograph';
+  | 'portrait'
+  | 'circles'
+  | 'click'
+  | 'months'
+  | 'pages'
+  | 'inside'
+  | 'rigor'
+  | 'conductor'
+  | 'photograph'
+  | 'next';
 
 export interface Stop {
   id: StopId;
@@ -22,15 +31,18 @@ export interface Stop {
   s: number;
 }
 
+/** The story's stops, in order (ROTEIRO.md, round 4). Flight moments between them are captions. */
 export const STOPS: readonly Stop[] = [
   { id: 'portrait', knot: 'portrait', s: STOP_AT['portrait'] ?? 0 },
-  { id: 'structures', knot: 'nave', s: STOP_AT['structures'] ?? 0 },
-  { id: 'distance', knot: 'cloud', s: STOP_AT['distance'] ?? 0 },
+  { id: 'circles', knot: 'nave', s: STOP_AT['circles'] ?? 0 },
   { id: 'click', knot: 'click', s: STOP_AT['click'] ?? 0 },
-  { id: 'liftoff', knot: 'liftoff', s: STOP_AT['liftoff'] ?? 0 },
-  { id: 'rebuild', knot: 'rebuild', s: STOP_AT['rebuild'] ?? 0 },
-  { id: 'dawn', knot: 'dawn', s: STOP_AT['dawn'] ?? 0 },
+  { id: 'months', knot: 'liftoff', s: STOP_AT['months'] ?? 0 },
+  { id: 'pages', knot: 'pages', s: STOP_AT['pages'] ?? 0 },
+  { id: 'inside', knot: 'rebuild', s: STOP_AT['inside'] ?? 0 },
+  { id: 'rigor', knot: 'rigor', s: STOP_AT['rigor'] ?? 0 },
+  { id: 'conductor', knot: 'dawn', s: STOP_AT['conductor'] ?? 0 },
   { id: 'photograph', knot: 'photograph', s: STOP_AT['photograph'] ?? 0 },
+  { id: 'next', knot: 'home', s: STOP_AT['next'] ?? 0 },
 ];
 
 const indexOf = (id: string): number => {
@@ -132,7 +144,14 @@ export function clickPhase(s: number): number {
 /** The scroll position where the line has just been fixed and runs. */
 export const CLICK_FIXED_S = CLICK_S - 0.055 + 0.1 * 0.86;
 
-/** The helmet goes on just after the portrait: 0 (off) to 1 (on), with its click at 0.5. */
+const HOME_K = KNOTS.findIndex((k) => k.id === 'home');
+
+/**
+ * The helmet goes on just after the portrait and comes off again on the stone at the end (the
+ * second portrait): 0 (off) to 1 (on), with its click at 0.5.
+ */
 export function helmetAt(k: number): number {
-  return clamp01((k - 0.25) / 0.35);
+  const on = clamp01((k - 0.25) / 0.35);
+  const off = HOME_K > 0 ? clamp01((HOME_K - 0.25 - k) / 0.35) : 1;
+  return Math.min(on, off);
 }

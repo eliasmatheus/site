@@ -10,13 +10,15 @@
 /** Scroll position of each stop, 0 to 1, in the order of core/journey.ts. */
 export const STOP_AT: Record<string, number> = {
   portrait: 0,
-  structures: 0.145,
-  distance: 0.275,
-  click: 0.385,
-  liftoff: 0.54,
-  rebuild: 0.71,
-  dawn: 0.855,
-  photograph: 1,
+  circles: 0.12,
+  click: 0.25,
+  months: 0.355,
+  pages: 0.455,
+  inside: 0.57,
+  rigor: 0.67,
+  conductor: 0.785,
+  photograph: 0.895,
+  next: 1,
 };
 
 /** At a stop the flight keeps this share of its mean speed: a slow drift, never a dead halt. */
