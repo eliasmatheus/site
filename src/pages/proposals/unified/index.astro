@@ -566,6 +566,17 @@ import { copy, chapters } from '../../../proposals/unified/core/copy';
     opacity: 0;
     pointer-events: none;
   }
+  /* Gone for good once live: nothing of it can show through later. */
+  [data-state='live'] .gate {
+    visibility: hidden;
+    transition:
+      opacity 1.2s ease,
+      visibility 0s linear 1.2s;
+  }
+  /* Capture mode (?shot) goes straight to the moment, with no fade. */
+  [data-shot] .gate {
+    display: none;
+  }
   .gate p {
     margin: 0;
   }

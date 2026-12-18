@@ -633,6 +633,7 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
       syncSound();
       void withSound;
       if (shot !== null || reduced) {
+        root.toggleAttribute('data-shot', shot !== null);
         root.dataset['state'] = 'live';
         introT = -1;
       } else {
