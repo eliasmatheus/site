@@ -1,9 +1,9 @@
 /**
- * How the camera behaves on top of the route: the portrait lens, the pulse of the field of view
- * with speed, a slight roll in open turns, the hand-held drift and the mouse parallax.
+ * How the camera behaves on top of the route: portrait lens widening, velocity-driven field of
+ * view pulse (up to +9.5 deg), gentle banking roll in open turns (at most 4 deg, zeroed on
+ * photographic stops so the sea horizon stays level), subtle handheld drift and mouse parallax.
  *
- * Owner: Neon (the flight). First version by Opus, with the readings' numbers: field of view up to
- * +9 degrees at full speed, roll at most 4 degrees.
+ * Owner: Neon (the flight).
  */
 import * as THREE from 'three';
 import type { Pose } from '../core/flight';
@@ -22,31 +22,64 @@ export interface CameraInput {
 
 const pointerS = new THREE.Vector2();
 const lastLook = new THREE.Vector3();
+const lastCam = new THREE.Vector3();
+const aim = new THREE.Vector3();
 let speedS = 0;
 let rollS = 0;
+let primed = false;
 
 export function applyCamera(camera: THREE.PerspectiveCamera, pose: Pose, c: CameraInput): void {
   const tall = camera.aspect < 1;
+  const dt = Math.min(0.05, Math.max(0.001, c.dt));
+
+  // Suppress handheld drift & roll on the stationary photographic extremes (portrait & full print)
+  // so the mirrored water horizon stays dead-level.
+  const camDist = pose.cam.distanceTo(pose.pos);
+  const photographic = camDist < 3.2 || camDist > 120;
+  const calm = photographic ? 0.18 : 1;
+
   camera.position.copy(pose.cam);
-  // Speed, smoothed: the lens opens a little as he accelerates.
-  const v = Math.min(1, Math.abs(c.speed) * 6);
-  speedS += (v - speedS) * (1 - Math.exp(-c.dt * 3));
+
+  // Smooth flight velocity into a responsive optical lens kick.
+  const v = Math.min(1, Math.abs(c.speed) * 6.5);
+  const speedRate = v > speedS ? 5.2 : 2.6;
+  speedS += (v - speedS) * (1 - Math.exp(-dt * speedRate));
+
   if (!c.reduced) {
-    pointerS.lerp(c.pointer, 1 - Math.exp(-c.dt * 2));
-    camera.position.x += Math.sin(c.time * 0.31) * 0.06 + pointerS.x * 0.25;
-    camera.position.y += Math.sin(c.time * 0.23 + 1) * 0.05 - pointerS.y * 0.15;
+    pointerS.lerp(c.pointer, 1 - Math.exp(-dt * 2.6));
+    const driftScale = photographic ? 0.25 : 1;
+    camera.position.x += (Math.sin(c.time * 0.31) * 0.055 + pointerS.x * 0.24) * driftScale;
+    camera.position.y += (Math.sin(c.time * 0.23 + 1.0) * 0.045 - pointerS.y * 0.14) * driftScale;
   }
-  // Portrait: aim a little closer to him, so a narrow frame keeps him in it.
-  if (tall) pose.look.lerp(pose.pos, 0.25 * (1 - camera.aspect));
+
+  // Portrait: gently favour the astronaut so narrow frames never lose his shoulders or flag.
+  aim.copy(pose.look);
+  if (tall && !photographic) {
+    aim.lerp(pose.pos, 0.22 * (1 - camera.aspect));
+  }
+
   camera.up.set(0, 1, 0);
-  camera.lookAt(pose.look);
-  // Roll into the turn the look point makes, never more than 4 degrees.
-  const turning = c.reduced ? 0 : lastLook.lengthSq() ? (pose.look.x - lastLook.x) * 0.02 : 0;
-  lastLook.copy(pose.look);
-  rollS += (THREE.MathUtils.clamp(-turning, -0.07, 0.07) - rollS) * (1 - Math.exp(-c.dt * 2));
-  camera.rotateZ(rollS);
-  const widen = tall ? Math.min(1.85, (1.15 / camera.aspect) ** 0.62) : 1;
-  const fov = c.fov + (c.reduced ? 0 : 9 * speedS);
+  camera.lookAt(aim);
+
+  // Compute curvature-based open-turn roll from lateral look/camera motion, capped at 4 deg (0.07 rad).
+  let targetRoll = 0;
+  if (!c.reduced && primed && !photographic) {
+    const dxLook = aim.x - lastLook.x;
+    const dxCam = pose.cam.x - lastCam.x;
+    const turnSignal = (dxLook - dxCam * 0.45) * 0.032;
+    targetRoll = THREE.MathUtils.clamp(-turnSignal, -0.07, 0.07) * calm;
+  }
+  lastLook.copy(aim);
+  lastCam.copy(pose.cam);
+  primed = true;
+
+  rollS += (targetRoll - rollS) * (1 - Math.exp(-dt * 2.8));
+  if (Math.abs(rollS) > 1e-4) camera.rotateZ(rollS);
+
+  // Portrait FOV widening + velocity FOV kick (up to +9.5 deg at full flight speed).
+  const widen = tall ? Math.min(1.85, (1.15 / Math.max(0.35, camera.aspect)) ** 0.62) : 1;
+  const fovKick = c.reduced || photographic ? 0 : 9.5 * speedS;
+  const fov = c.fov + fovKick;
   camera.fov = (2 * Math.atan(Math.tan((fov * Math.PI) / 360) * widen) * 180) / Math.PI;
   camera.updateProjectionMatrix();
 }
