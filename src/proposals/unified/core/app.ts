@@ -27,6 +27,7 @@ import { createPost } from './post';
 import type { Sound } from './sound';
 import type { Frame, StageInstance } from './stage';
 import { createTrail } from './trail';
+import { isInsideOutsideActive } from '../stages/inside-outside';
 
 interface Options {
   root: HTMLElement;
@@ -188,6 +189,7 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
   let started = false;
   let introT = -1;
   let lastClick = 0;
+  let lastGuts = false;
   let lastHelmet = !astronaut.hasFace;
   let lastPhoto = false;
   let lastStopId: StopId | null = null;
@@ -308,6 +310,11 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
     for (const inst of instances) inst.afterRender?.(frame);
 
     // Sound.
+    const guts = isInsideOutsideActive();
+    if (guts !== lastGuts) {
+      sound.guts(guts);
+      lastGuts = guts;
+    }
     if (click >= 0.3 && lastClick < 0.3) sound.error();
     if (click >= 0.76 && lastClick < 0.76) sound.fixed();
     lastClick = click;

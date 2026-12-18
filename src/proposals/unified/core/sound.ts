@@ -13,6 +13,8 @@ export interface Sound {
   lamp(): void;
   error(): void;
   fixed(): void;
+  /** Inside / Outside switched on (true) or off: a sweep that opens or closes. */
+  guts(on: boolean): void;
 }
 
 export function createSound(): Sound {
@@ -22,6 +24,7 @@ export function createSound(): Sound {
   let tone: BiquadFilterNode | null = null;
   let seaGain: GainNode | null = null;
   let windGain: GainNode | null = null;
+  let windSource: AudioBufferSourceNode | null = null;
   let windFilter: BiquadFilterNode | null = null;
   let droneFilter: BiquadFilterNode | null = null;
   let droneGain: GainNode | null = null;
@@ -88,6 +91,7 @@ export function createSound(): Sound {
     wind.buffer = noise;
     wind.loop = true;
     wind.playbackRate.value = 0.7;
+    windSource = wind;
     windFilter = c.createBiquadFilter();
     windFilter.type = 'bandpass';
     windFilter.frequency.value = 700;
@@ -232,9 +236,12 @@ export function createSound(): Sound {
       const t = ctx.currentTime;
       const low = Math.max(0, 1 - height / 40);
       seaGain.gain.setTargetAtTime(0.5 * sea * low, t, 0.3);
-      const v = Math.min(1, Math.abs(speed) * 9);
-      windGain.gain.setTargetAtTime(0.03 + 0.4 * v, t, 0.15);
-      windFilter.frequency.setTargetAtTime(500 + 1400 * v, t, 0.2);
+      // The wind is the flight's speed: louder, brighter and a little higher as he goes faster.
+      const v = Math.min(1, Math.abs(speed) * 11);
+      windGain.gain.setTargetAtTime(0.03 + 0.45 * v * v + 0.1 * v, t, 0.12);
+      windFilter.frequency.setTargetAtTime(450 + 2200 * v, t, 0.15);
+      windFilter.Q.setTargetAtTime(0.7 + 1.6 * v, t, 0.2);
+      windSource?.playbackRate.setTargetAtTime(0.65 + 0.45 * v, t, 0.25);
       droneGain.gain.setTargetAtTime(0.16 + 0.08 * dark + 0.06 * colour, t, 0.5);
       droneFilter.frequency.setTargetAtTime(160 + 300 * (1 - dark) + 1400 * colour, t, 0.6);
       tone.frequency.setTargetAtTime(1400 + 2400 * (1 - dark) + 14000 * colour, t, 0.5);
@@ -270,6 +277,23 @@ export function createSound(): Sound {
         o.start(t + i * 0.12);
         o.stop(t + i * 0.12 + 0.13);
       }
+    },
+    guts(on) {
+      if (!ctx || !api.on) return;
+      const t = ctx.currentTime + 0.01;
+      // A scan: a sine sweeping up (or down when it closes) through a band-passed shimmer.
+      const o = ctx.createOscillator();
+      o.type = 'sine';
+      o.frequency.setValueAtTime(on ? 180 : 900, t);
+      o.frequency.exponentialRampToValueAtTime(on ? 900 : 180, t + 0.7);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(0.09, t + 0.05);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.9);
+      o.connect(g).connect(ctx.destination);
+      o.start(t);
+      o.stop(t + 0.95);
+      burst(t, 0.6, on ? 4200 : 1800, 0.18);
     },
     fixed() {
       if (!ctx || !on) return;
