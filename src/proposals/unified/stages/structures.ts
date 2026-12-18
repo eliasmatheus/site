@@ -2,11 +2,16 @@
  * The frame of a church still being built, on the plateau over the bay: concrete columns, beams
  * and roof trusses, a bell tower, an open apse. Everything is a beam between two points, drawn as
  * one instanced box. Under it, the drawing it came from: the column grid in dash-dot lines with
- * its bubbles, and a few member labels, which only show where his lamp reaches.
+ * its bubbles, the bay dimensions, and a tag on every member (name and section, in cm). His lamp
+ * is what reveals it: the frame falls back to a dim silhouette outside its reach, the edges of
+ * what it touches draw themselves, and the tags come up where it points, readable at any size.
+ *
+ * Owner: Opus. Colours with Astra (moods and the values marked below).
  */
 import * as THREE from 'three';
 import type { StageModule } from '../core/stage';
 import { knotIndex } from '../core/journey';
+import { attachInsideOutside } from './inside-outside';
 
 type P = readonly [number, number, number];
 interface Beam {
@@ -25,7 +30,7 @@ const FRAMES = [-120, -126, -132, -138, -144, -150];
 
 function frame(): Beam[] {
   const beams: Beam[] = [];
-  const col = (x: number, z: number, top = TOP, s = 0.42): void => {
+  const col = (x: number, z: number, top = TOP, s = 0.4): void => {
     beams.push({ a: [x, GROUND, z], b: [x, top, z], w: s, d: s });
   };
   for (const z of FRAMES) {
@@ -112,7 +117,13 @@ void main() {
 
 export interface Church {
   group: THREE.Group;
-  update(lampPos: THREE.Vector3, presence: number): void;
+  update(o: {
+    lampPos: THREE.Vector3;
+    lampDir: THREE.Vector3;
+    camera: THREE.PerspectiveCamera;
+    presence: number;
+    dt: number;
+  }): void;
 }
 
 export function createChurch(): Church {
@@ -120,6 +131,60 @@ export function createChurch(): Church {
   const beams = frame();
   const box = new THREE.BoxGeometry(1, 1, 1);
   const mat = new THREE.MeshStandardMaterial({ color: 0x8e9ba5, roughness: 0.82, metalness: 0 });
+  // His lamp reveals the frame: outside its reach the concrete keeps only `uFloor` of its light;
+  // what it touches gets a cold edge of light and its arrises drawn, as on a drawing.
+  const reveal = {
+    uLampPos: { value: new THREE.Vector3() },
+    uLampDir: { value: new THREE.Vector3(0, 0, -1) },
+    uReach: { value: 20 },
+    uFloor: { value: 1 },
+    uInk: { value: new THREE.Color(0.62, 0.9, 1.2) },
+  };
+  mat.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, reveal);
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        '#include <common>\nvarying vec3 vRevealWorld;\nvarying vec2 vRevealUv;',
+      )
+      .replace(
+        '#include <worldpos_vertex>',
+        `#include <worldpos_vertex>
+vec4 revealWp = vec4(transformed, 1.0);
+#ifdef USE_INSTANCING
+  revealWp = instanceMatrix * revealWp;
+#endif
+vRevealWorld = (modelMatrix * revealWp).xyz;
+vRevealUv = uv;`,
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+uniform vec3 uLampPos, uLampDir, uInk;
+uniform float uReach, uFloor;
+varying vec3 vRevealWorld;
+varying vec2 vRevealUv;`,
+      )
+      .replace(
+        '#include <dithering_fragment>',
+        `{
+  vec3 toP = vRevealWorld - uLampPos;
+  float d = length(toP);
+  float cone = smoothstep(0.5, 0.86, dot(toP / max(d, 1e-3), uLampDir));
+  float near = 1.0 - smoothstep(uReach * 0.25, uReach * 0.5, d);
+  float lit = max(near, cone) * (1.0 - smoothstep(uReach * 0.55, uReach, d));
+  gl_FragColor.rgb *= mix(uFloor, 1.0, lit);
+  // The arrises of every face it touches, drawn in the drawing's ink.
+  vec2 e = min(vRevealUv, 1.0 - vRevealUv);
+  vec2 w = fwidth(vRevealUv) * 1.4;
+  float edge = 1.0 - smoothstep(0.0, 1.0, min(e.x / w.x, e.y / w.y));
+  gl_FragColor.rgb += uInk * edge * lit * (1.0 - uFloor * 0.6) * 0.95;
+}
+#include <dithering_fragment>`,
+      );
+  };
+  attachInsideOutside(mat);
   const mesh = new THREE.InstancedMesh(box, mat, beams.length);
   const m = new THREE.Matrix4();
   const q = new THREE.Quaternion();
@@ -218,71 +283,196 @@ export function createChurch(): Church {
   axes.frustumCulled = false;
   group.add(axes);
 
-  // Labels: the grid bubbles and a few members, as a draughtsman would letter them.
-  const labels: { sprite: THREE.Sprite; at: THREE.Vector3 }[] = [];
-  const label = (text: string, at: P, size: number, bubble = false): void => {
+  // The bay dimensions: a dimension line under each eave, ticks at the frames.
+  const dims: number[] = [];
+  const dimDist: number[] = [];
+  for (const x of [-HALF + 0.6, HALF - 0.6]) {
+    const y = TOP - 1.2;
+    const z0 = FRAMES[0] ?? -120;
+    const z1 = FRAMES[FRAMES.length - 1] ?? -150;
+    dims.push(x, y, z0, x, y, z1);
+    dimDist.push(0, 0.5);
+    for (const z of FRAMES) {
+      dims.push(x, y - 0.25, z + 0.25, x, y + 0.25, z - 0.25);
+      dimDist.push(0, 0.5);
+    }
+  }
+  const dg = new THREE.BufferGeometry();
+  dg.setAttribute('position', new THREE.Float32BufferAttribute(dims, 3));
+  dg.setAttribute('aDist', new THREE.Float32BufferAttribute(dimDist, 1));
+  group.add(
+    new THREE.LineSegments(
+      dg,
+      new THREE.ShaderMaterial({
+        vertexShader: LINE_VERTEX,
+        fragmentShader: LINE_FRAGMENT,
+        uniforms: lineUniforms,
+        transparent: true,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }),
+    ),
+  );
+
+  // Tags: every member near his way has one, its name and section as a draughtsman would letter
+  // them. They keep a readable size on screen at any distance and show only where the lamp is.
+  interface Tag {
+    sprite: THREE.Sprite;
+    at: THREE.Vector3;
+    /** Height on screen, CSS px, on a wide and on a narrow screen. */
+    px: [number, number];
+    shown: number;
+  }
+  const tags: Tag[] = [];
+  const font = '"JetBrains Mono Variable", ui-monospace, monospace';
+  const tag = (name: string, size: string, at: P, px: [number, number], bubble = false): void => {
     const c = document.createElement('canvas');
-    const font = 'JetBrains Mono Variable, ui-monospace, monospace';
-    const px = 44;
     const ctx = c.getContext('2d');
     if (!ctx) return;
-    ctx.font = `500 ${px}px ${font}`;
-    const w = bubble ? px * 1.7 : Math.ceil(ctx.measureText(text).width) + 16;
-    c.width = Math.ceil(w);
-    c.height = bubble ? Math.ceil(px * 1.7) : Math.ceil(px * 1.4);
-    ctx.font = `500 ${px}px ${font}`;
-    ctx.fillStyle = '#e7f6ff';
-    ctx.strokeStyle = '#e7f6ff';
-    ctx.textAlign = 'center';
+    const fs = 44;
+    ctx.font = `600 ${fs}px ${font}`;
+    const gap = size ? ctx.measureText('  ').width : 0;
+    const wName = ctx.measureText(name).width;
+    const wSize = size ? ctx.measureText(size).width : 0;
+    const padX = 18;
+    c.width = Math.ceil(bubble ? fs * 1.7 : wName + gap + wSize + padX * 2 + 8);
+    c.height = Math.ceil(bubble ? fs * 1.7 : fs * 1.6);
+    ctx.font = `600 ${fs}px ${font}`;
     ctx.textBaseline = 'middle';
     if (bubble) {
+      ctx.strokeStyle = '#e7f6ff';
+      ctx.lineWidth = 4;
+      ctx.fillStyle = 'rgba(5, 12, 20, 0.7)';
+      ctx.beginPath();
+      ctx.arc(c.width / 2, c.height / 2, c.width / 2 - 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#e7f6ff';
+      ctx.textAlign = 'center';
+      ctx.fillText(name, c.width / 2, c.height / 2 + 2);
+    } else {
+      // A dark plate with a hairline border and a notch pointing at the member.
+      const r = 10;
+      ctx.fillStyle = 'rgba(5, 12, 20, 0.78)';
+      ctx.strokeStyle = 'rgba(231, 246, 255, 0.55)';
       ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.arc(c.width / 2, c.height / 2, c.width / 2 - 3, 0, Math.PI * 2);
+      ctx.roundRect(8, 3, c.width - 11, c.height - 6, r);
+      ctx.fill();
       ctx.stroke();
+      ctx.fillStyle = '#ff9b6b';
+      ctx.fillRect(0, c.height / 2 - 3, 12, 6);
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#ffb08a';
+      ctx.fillText(name, 8 + padX, c.height / 2 + 2);
+      ctx.fillStyle = '#e7f6ff';
+      ctx.fillText(size, 8 + padX + wName + gap, c.height / 2 + 2);
     }
-    ctx.fillText(text, c.width / 2, c.height / 2 + 2);
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
     const sm = new THREE.SpriteMaterial({
       map: tex,
       transparent: true,
       depthWrite: false,
-      blending: THREE.AdditiveBlending,
+      depthTest: false,
       opacity: 0,
       fog: false,
     });
     const sprite = new THREE.Sprite(sm);
-    sprite.scale.set((size * c.width) / c.height, size, 1);
+    // Anchored at its notch (the left middle), so it points at the member.
+    if (!bubble) sprite.center.set(0, 0.5);
     sprite.position.set(...at);
+    sprite.renderOrder = 8;
+    sprite.userData['aspect'] = c.width / c.height;
     group.add(sprite);
-    labels.push({ sprite, at: sprite.position });
+    tags.push({ sprite, at: sprite.position, px, shown: 0 });
   };
   const build = (): void => {
-    FRAMES.forEach((z, i) => label(String(i + 1), [HALF + 7, GROUND + 0.6, z], 1.1, true));
-    label('A', [-HALF, GROUND + 0.6, -111], 1.1, true);
-    label('B', [HALF, GROUND + 0.6, -111], 1.1, true);
-    label('P4  40×40', [-HALF + 1.3, 4.2, -138 + 0.6], 0.22);
-    label('P5  40×40', [HALF - 1.3, 4.2, -144 + 0.6], 0.22);
-    label('V12  30×60', [-3, TOP - 0.9, -132 + 0.6], 0.22);
-    label('T3  L = 14.00', [2.8, TOP - 0.9, -126 + 0.6], 0.22);
-    label('V7  28×55', [3.2, TOP - 0.9, -144 + 0.6], 0.22);
+    FRAMES.forEach((z, i) => {
+      const n = i + 1;
+      // Bubbles of the column grid, on the ground beyond the right row.
+      tag(String(n), '', [HALF + 7, GROUND + 0.6, z], [24, 20], true);
+      // Columns, both rows, at his height.
+      tag(`P${2 * n - 1}`, '40×40', [-HALF + 0.3, 8.3, z + 0.3], [19, 16]);
+      tag(`P${2 * n}`, '40×40', [HALF - 0.3, 8.3, z + 0.3], [19, 16]);
+      // Tie beam, from below.
+      tag(`V${n}`, '28×55', [-1.6, TOP - 0.45, z], [19, 16]);
+      // Rafter and gallery beam on alternate sides.
+      if (n % 2) tag(`T${n}`, '26×42', [2.2, 14.2, z], [18, 15]);
+      else tag(`V${10 + n}`, '24×40', [-HALF + 1.4, 6.2, z], [18, 15]);
+    });
+    tag('A', '', [-HALF, GROUND + 0.6, -111], [24, 20], true);
+    tag('B', '', [HALF, GROUND + 0.6, -111], [24, 20], true);
+    tag('V20', '30×60', [-HALF + 0.4, TOP - 0.6, -129], [19, 16]);
+    tag('V21', '30×60', [HALF - 0.4, TOP - 0.6, -141], [19, 16]);
+    // Bay dimensions, centre of each bay, under the eaves.
+    for (let i = 0; i < FRAMES.length - 1; i++) {
+      const z = ((FRAMES[i] ?? 0) + (FRAMES[i + 1] ?? 0)) / 2;
+      tag('L', '6.00', [-HALF + 0.6, TOP - 1.7, z], [17, 14]);
+    }
   };
-  // The labels wait for the drawing font.
+  // The tags wait for the drawing font.
   if (document.fonts?.load) {
-    void document.fonts.load('500 44px "JetBrains Mono Variable"').then(build).catch(build);
+    void document.fonts.load('600 44px "JetBrains Mono Variable"').then(build).catch(build);
   } else build();
 
+  const toTag = new THREE.Vector3();
+  const ndc = new THREE.Vector3();
+  let viewer: THREE.PerspectiveCamera | null = null;
+  /** On screen, and not under the header or the words of the stop. */
+  const clear = (at: THREE.Vector3): boolean => {
+    if (!viewer) return false;
+    ndc.copy(at).project(viewer);
+    if (ndc.z > 1 || Math.abs(ndc.x) > 0.92 || Math.abs(ndc.y) > 0.92) return false;
+    const x = (ndc.x + 1) / 2;
+    const y = (1 - ndc.y) / 2;
+    if (y < 0.12) return false;
+    if (viewer.aspect < 1) return y < 0.64;
+    return !(x < 0.48 && y > 0.6) && !(x > 0.8 && y < 0.32);
+  };
+  const order: { t: Tag; d: number }[] = [];
   return {
     group,
-    update(lampPos, presence) {
+    update({ lampPos, lampDir, camera, presence, dt }) {
+      viewer = camera;
       lineUniforms.uLampPos.value.copy(lampPos);
       lineUniforms.uOn.value = presence;
-      for (const l of labels) {
-        const d = l.at.distanceTo(lampPos);
-        l.sprite.material.opacity = presence * (1 - THREE.MathUtils.smoothstep(d, 6, 15)) * 0.9;
-      }
+      reveal.uLampPos.value.copy(lampPos);
+      reveal.uLampDir.value.copy(lampDir);
+      // Inside the stage the frame is dim where the lamp is not; seen from the sea, it is whole.
+      reveal.uFloor.value = 1 - 0.8 * presence;
       group.visible = presence > 0.001 || lampPos.y < 70;
+      // Which tags the lamp reaches: near it, or in its cone; at most a few at once, nearest first.
+      const tall = camera.aspect < 1;
+      const limit = tall ? 4 : 7;
+      order.length = 0;
+      for (const t of tags) {
+        toTag.subVectors(t.at, lampPos);
+        const d = toTag.length();
+        const cone = toTag.dot(lampDir) / Math.max(d, 1e-3);
+        const reach = d < 7 || (cone > 0.45 && d < 19);
+        const cam = t.at.distanceTo(camera.position);
+        if (presence > 0.05 && reach && cam < 26 && clear(t.at)) order.push({ t, d });
+        else t.shown = Math.max(0, t.shown - dt * 3);
+      }
+      order.sort((x, y) => x.d - y.d);
+      order.forEach(({ t }, i) => {
+        t.shown = i < limit ? Math.min(1, t.shown + dt * 4) : Math.max(0, t.shown - dt * 3);
+      });
+      const tanH = Math.tan((camera.fov * Math.PI) / 360);
+      const screenH = Math.max(1, innerHeight);
+      for (const t of tags) {
+        const sm = t.sprite.material;
+        sm.opacity = presence * t.shown;
+        t.sprite.visible = sm.opacity > 0.01;
+        if (!t.sprite.visible) continue;
+        // Constant size on screen: the world height that makes px CSS pixels at this distance.
+        const d = t.at.distanceTo(camera.position);
+        const h = ((tall ? t.px[1] : t.px[0]) * 2 * d * tanH) / screenH;
+        const aspect = (t.sprite.userData['aspect'] as number | undefined) ?? 1;
+        t.sprite.scale.set(h * aspect, h, 1);
+      }
     },
   };
 }
@@ -314,7 +504,13 @@ export const structures: StageModule = {
         // The frame stays in sight from the sea (it is the first thing he flies to) and from
         // the photograph; the drawing only near it.
         group.visible = f.camera.position.y < 80 || f.mood.water > 0.5;
-        church.update(f.lampPos, presence);
+        church.update({
+          lampPos: f.lampPos,
+          lampDir: f.lampDir,
+          camera: f.camera,
+          presence,
+          dt: f.dt,
+        });
       },
     };
   },
