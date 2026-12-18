@@ -119,7 +119,7 @@ export function createChurch(): Church {
   const group = new THREE.Group();
   const beams = frame();
   const box = new THREE.BoxGeometry(1, 1, 1);
-  const mat = new THREE.MeshStandardMaterial({ color: 0xbab6ae, roughness: 0.82, metalness: 0 });
+  const mat = new THREE.MeshStandardMaterial({ color: 0x8e9ba5, roughness: 0.82, metalness: 0 });
   const mesh = new THREE.InstancedMesh(box, mat, beams.length);
   const m = new THREE.Matrix4();
   const q = new THREE.Quaternion();
@@ -162,7 +162,7 @@ export function createChurch(): Church {
   const rg = new THREE.BufferGeometry();
   rg.setAttribute('position', new THREE.Float32BufferAttribute(rebar, 3));
   group.add(
-    new THREE.LineSegments(rg, new THREE.LineBasicMaterial({ color: 0x55524e, fog: true })),
+    new THREE.LineSegments(rg, new THREE.LineBasicMaterial({ color: 0x494856, fog: true })),
   );
 
   // The drawing: column axes on the ground, dash-dot, one per row and one per frame.
@@ -200,7 +200,7 @@ export function createChurch(): Church {
   ag.setAttribute('aDist', new THREE.Float32BufferAttribute(dist, 1));
   const lineUniforms = {
     uLampPos: { value: new THREE.Vector3() },
-    uColor: { value: new THREE.Color(0.55, 0.85, 1.4) },
+    uColor: { value: new THREE.Color(0.74, 1.15, 1.62) },
     uReach: { value: 16 },
     uOn: { value: 0 },
   };
@@ -231,8 +231,8 @@ export function createChurch(): Church {
     c.width = Math.ceil(w);
     c.height = bubble ? Math.ceil(px * 1.7) : Math.ceil(px * 1.4);
     ctx.font = `500 ${px}px ${font}`;
-    ctx.fillStyle = '#cfe8ff';
-    ctx.strokeStyle = '#cfe8ff';
+    ctx.fillStyle = '#e7f6ff';
+    ctx.strokeStyle = '#e7f6ff';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     if (bubble) {
