@@ -183,7 +183,8 @@ export const rigor: StageModule = {
 
               float alpha = clamp(inBlades * 0.82 + innerRim * 0.95 + bezel * 0.9 + max(a,b) * (1. - .86 * uOpen), 0.0, 0.95);
               if (alpha < 0.01) discard;
-              gl_FragColor = vec4(col, alpha * uLight);
+              float clearance = smoothstep(1.7, 5.4, 1.0 / gl_FragCoord.w);
+              gl_FragColor = vec4(col, alpha * uLight * clearance);
             }
           `,
         }),
@@ -205,7 +206,7 @@ export const rigor: StageModule = {
         // Let the projections and rail light die away before the first AI line.
         const light = 1 - THREE.MathUtils.smoothstep(f.k, kRigor + 0.18, kRigor + 0.4);
         railMat.opacity = light;
-        ribMat.opacity = 0.48 * light;
+        ribMat.opacity = 0.26 * light;
         const along = tmp.copy(f.body).sub(pOut).dot(dir) / Math.max(0.01, len);
         const t = reduced ? 1 : f.time;
 
