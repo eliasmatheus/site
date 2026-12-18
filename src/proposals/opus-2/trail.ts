@@ -1,0 +1,127 @@
+/**
+ * The light trail: what a long exposure records when someone walks through the dark with a lamp.
+ * It is drawn ahead of time from the poses he will take (flight.ts), as one tube, and revealed up
+ * to where he is, so scrolling back rewinds it. White while his life is black and white; from the
+ * click on, the new stretch of it is colour.
+ */
+import * as THREE from 'three';
+import { newPose, poseAt, KNOT_COUNT } from './flight';
+
+const VERTEX = /* glsl */ `
+varying float vK;
+varying vec3 vWorld;
+uniform float uFrom, uTo;
+void main() {
+  vK = mix(uFrom, uTo, uv.x);
+  vec4 w = modelMatrix * vec4(position, 1.0);
+  vWorld = w.xyz;
+  gl_Position = projectionMatrix * viewMatrix * w;
+}`;
+
+const FRAGMENT = /* glsl */ `
+uniform float uHead, uFrom, uClickK, uColour, uFogDensity, uGain, uTime;
+uniform vec3 uFogColor, uWhite;
+varying float vK;
+varying vec3 vWorld;
+vec3 spectrum(float x) {
+  // Amber, coral, violet, cyan: the colours the light breaks into.
+  vec3 a = vec3(1.0, 0.62, 0.22), b = vec3(1.0, 0.3, 0.35), c = vec3(0.55, 0.32, 1.0), d = vec3(0.25, 0.8, 1.0);
+  x = fract(x);
+  if (x < 0.33) return mix(a, b, x / 0.33);
+  if (x < 0.66) return mix(b, c, (x - 0.33) / 0.33);
+  return mix(c, d, (x - 0.66) / 0.34);
+}
+float h1(float x) { return fract(sin(x * 91.7) * 43758.5453); }
+float n1(float x) { float i = floor(x); float f = fract(x); return mix(h1(i), h1(i + 1.0), f * f * (3.0 - 2.0 * f)); }
+void main() {
+  if (vK > uHead) discard;
+  float start = smoothstep(uFrom, uFrom + 0.35, vK);
+  float head = smoothstep(uHead, uHead - 0.04, vK);
+  // A hand-held light is never even: it breathes along the line.
+  float breath = 0.72 + 0.28 * n1(vK * 38.0) + 0.12 * n1(vK * 140.0);
+  // The newest part of the line glows hottest.
+  float hot = 1.0 + 0.6 * exp(-(uHead - vK) * 3.0);
+  vec3 col = uWhite;
+  float coloured = smoothstep(uClickK, uClickK + 0.15, vK) * uColour;
+  col = mix(col, spectrum(vK * 0.45 + 0.05) * 1.6, coloured);
+  float a = start * head * breath * hot * uGain;
+  float fd = length(cameraPosition - vWorld);
+  float fog = exp(-(uFogDensity * fd * 0.8) * (uFogDensity * fd * 0.8));
+  // Close to the lens a thin line would turn into a bar of light: let it go.
+  fog *= smoothstep(0.8, 9.0, fd);
+  gl_FragColor = vec4(col * a * fog, 1.0);
+}`;
+
+export interface Trail {
+  mesh: THREE.Mesh;
+  update(o: {
+    head: number;
+    colour: number;
+    fogDensity: number;
+    fogColor: THREE.Color;
+    gain: number;
+    time: number;
+  }): void;
+}
+
+/** The trail starts once he has left the rock. */
+const FROM = 0.1;
+/** Where the light turns to colour (just after the click's stop). */
+export const CLICK_K = 10.12;
+
+export function createTrail(lampLocal: THREE.Vector3, mobile: boolean): Trail {
+  const pose = newPose();
+  const pts: THREE.Vector3[] = [];
+  const to = KNOT_COUNT - 1;
+  const steps = 700;
+  const off = new THREE.Vector3();
+  for (let i = 0; i <= steps; i++) {
+    const k = FROM + ((to - FROM) * i) / steps;
+    poseAt(k, pose);
+    off.copy(lampLocal).applyQuaternion(pose.quat);
+    pts.push(pose.pos.clone().add(off));
+  }
+  // Parametrised by sample, not by length: uv.x along the tube is then linear in the knot
+  // position, which the shader turns back into `k`.
+  const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal');
+  curve.getPointAt = (u, target) => curve.getPoint(u, target);
+  curve.getTangentAt = (u, target) => curve.getTangent(u, target);
+  const geo = new THREE.TubeGeometry(curve, mobile ? 1800 : 3000, 0.012, 5, false);
+  const uniforms = {
+    uHead: { value: 0 },
+    uFrom: { value: FROM },
+    uTo: { value: to },
+    uClickK: { value: CLICK_K },
+    uColour: { value: 0 },
+    uFogDensity: { value: 0 },
+    uGain: { value: 1 },
+    uTime: { value: 0 },
+    uFogColor: { value: new THREE.Color() },
+    uWhite: { value: new THREE.Color(0.8, 0.85, 0.95) },
+  };
+  const mesh = new THREE.Mesh(
+    geo,
+    new THREE.ShaderMaterial({
+      vertexShader: VERTEX,
+      fragmentShader: FRAGMENT,
+      uniforms,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    }),
+  );
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 4;
+  return {
+    mesh,
+    update(o) {
+      uniforms.uHead.value = o.head;
+      uniforms.uColour.value = o.colour;
+      uniforms.uFogDensity.value = o.fogDensity;
+      uniforms.uFogColor.value.copy(o.fogColor);
+      uniforms.uGain.value = o.gain;
+      uniforms.uTime.value = o.time;
+      mesh.visible = o.head > FROM;
+    },
+  };
+}
