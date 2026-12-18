@@ -1,0 +1,544 @@
+---
+import '@fontsource-variable/fraunces';
+import '@fontsource-variable/space-grotesk';
+import '@fontsource-variable/jetbrains-mono';
+import '../../../proposals/neon/styles.css';
+import { CHAPTERS, COPY, RAINFOREST_METRICS, WORK_DRAWER } from '../../../proposals/neon/content';
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="description" content={COPY.meta.description} />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#090b0f" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <title>{COPY.meta.title}</title>
+  </head>
+  <body>
+    <div id="lp-root" data-gl="init">
+      <!-- Single persistent WebGL world -->
+      <canvas id="lp-canvas" aria-hidden="true"></canvas>
+      <div class="lp-vignette" aria-hidden="true"></div>
+
+      <!-- Restrained optical viewfinder registration corners -->
+      <div class="lp-reticle" aria-hidden="true">
+        <span></span>
+        <span></span>
+        <span></span>
+        <span></span>
+      </div>
+
+      <!-- Fixed top navigation & recruiter escape hatch -->
+      <header class="lp-header">
+        <a class="lp-brand" href="#datum" aria-label="Elias Matheus, return to top">
+          <span class="lp-mark" aria-hidden="true">
+            EM
+          </span>
+          <span class="lp-brand-name">Elias Matheus</span>
+        </a>
+
+        <div class="lp-telemetry" aria-live="polite">
+          <span id="lp-counter">01 / 05</span>
+          <span class="lp-telemetry-sep" aria-hidden="true"></span>
+          <span id="lp-elev">0.00 m</span>
+        </div>
+
+        <div class="lp-actions">
+          <button id="lp-sound-btn" class="lp-pill" type="button" aria-pressed="false">
+            Sound off
+          </button>
+          <button
+            id="lp-work-btn"
+            class="lp-pill lp-pill-primary"
+            type="button"
+            aria-expanded="false"
+            aria-controls="lp-drawer"
+          >
+            Work
+          </button>
+        </div>
+      </header>
+
+      <!-- Desktop vertical Plumb Line chapter rail -->
+      <nav class="lp-rail" aria-label="Story chapters">
+        <div class="lp-plumb-track" aria-hidden="true">
+          <i id="lp-plumb-fill"></i>
+        </div>
+        {CHAPTERS.map((ch, idx) => (
+          <button
+            type="button"
+            class="lp-rail-btn"
+            data-jump-anchor={String(ch.anchor)}
+            data-active={idx === 0 ? 'true' : 'false'}
+            aria-current={idx === 0 ? 'step' : 'false'}
+          >
+            <span class="lp-rail-label">{ch.label}</span>
+            <span class="lp-rail-dot" aria-hidden="true" />
+          </button>
+        ))}
+      </nav>
+
+      <!-- Five continuous narrative acts driven by native document scroll -->
+      <main class="lp-story">
+        <!-- ACT I: THE DATUM -->
+        <section id="datum" class="lp-act lp-act-opening" aria-label="Opening datum">
+          <p class="lp-lens-note">{COPY.opening.lensTag}</p>
+
+          <div class="lp-opening-bottom">
+            <div class="lp-opening-copy">
+              <p class="lp-meta-line">01 / Datum / 0.00 m</p>
+              <h1 class="lp-h1">{COPY.opening.headline}</h1>
+              <p class="lp-lead">{COPY.opening.sub}</p>
+            </div>
+            <div class="lp-scroll-cue" aria-hidden="true">
+              <span class="lp-scroll-line"></span>
+              <span>{COPY.opening.cue}</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- ACT II: SIGNATURE MOMENT 1 - LOAD PATH & REAL SPT FOOTING -->
+        <section id="footing" class="lp-act lp-act-footing" aria-label="Load path and footing">
+          <div class="lp-footing-grid">
+            <div class="lp-footing-copy">
+              <p class="lp-meta-line">
+                {COPY.footing.chapter} / {COPY.footing.years}
+              </p>
+              <h2 class="lp-h2">{COPY.footing.headline}</h2>
+              <p class="lp-lead">{COPY.footing.lead}</p>
+            </div>
+
+            <!-- Clear visual window for the 3D concrete footing & real-time Boussinesq stress bulb -->
+            <div class="lp-footing-window" aria-hidden="true"></div>
+
+            <!-- Interactive real SPT structural solver (src/models/footing.ts) -->
+            <aside class="lp-panel" aria-label="Structural footing solver">
+              <div class="lp-panel-head">
+                <p class="lp-panel-title">SP1 boring 480 kN</p>
+                <span id="lp-status-badge" class="lp-status" data-state="fail">
+                  Failing soil capacity
+                </span>
+              </div>
+
+              <div class="lp-readouts">
+                <div class="lp-stat">
+                  <span class="lp-stat-k">Applied pressure</span>
+                  <span id="lp-pressure-val" class="lp-stat-v">
+                    188 kPa
+                  </span>
+                </div>
+                <div class="lp-stat">
+                  <span class="lp-stat-k">Allowable (SPT)</span>
+                  <span id="lp-allow-val" class="lp-stat-v">
+                    150 kPa
+                  </span>
+                </div>
+                <div class="lp-stat">
+                  <span class="lp-stat-k">Soil stratum</span>
+                  <span id="lp-spt-val" class="lp-stat-v">
+                    N = 8
+                  </span>
+                </div>
+                <div class="lp-stat">
+                  <span class="lp-stat-k">Estimated cost</span>
+                  <span id="lp-cost-val" class="lp-stat-v">
+                    $497
+                  </span>
+                </div>
+              </div>
+
+              <div id="lp-pressure-bar" class="lp-meter" data-state="fail" aria-hidden="true"></div>
+
+              <label class="lp-control" for="lp-width">
+                <span class="lp-control-row">
+                  <span>Footing width (B)</span>
+                  <output id="lp-width-val" for="lp-width">
+                    1.60 m
+                  </output>
+                </span>
+                <input
+                  id="lp-width"
+                  class="lp-range"
+                  type="range"
+                  min="0.80"
+                  max="3.20"
+                  step="0.02"
+                  value="1.60"
+                />
+              </label>
+
+              <label class="lp-control" for="lp-depth">
+                <span class="lp-control-row">
+                  <span>Excavation depth (D)</span>
+                  <output id="lp-depth-val" for="lp-depth">
+                    -1.50 m
+                  </output>
+                </span>
+                <input
+                  id="lp-depth"
+                  class="lp-range"
+                  type="range"
+                  min="0.60"
+                  max="3.50"
+                  step="0.02"
+                  value="1.50"
+                />
+              </label>
+
+              <div class="lp-btn-row">
+                <button id="lp-solve-btn" class="lp-btn lp-btn-gold" type="button">
+                  Solve sweet spot
+                </button>
+                <button id="lp-reset-footing-btn" class="lp-btn" type="button">
+                  Reset
+                </button>
+              </div>
+
+              <p id="lp-solved-note" class="lp-solved-note" data-visible="false">
+                {COPY.footing.solvedNote}
+              </p>
+            </aside>
+          </div>
+        </section>
+
+        <!-- ACT III: DESERT STILLNESS TO THE CLICK -->
+        <section id="click" class="lp-act lp-act-click" aria-label="The desert and the click">
+          <div class="lp-click-inner">
+            <p class="lp-meta-line">
+              {COPY.click.chapter} / {COPY.click.years}
+            </p>
+            <p class="lp-lead">{COPY.click.desertLine}</p>
+
+            <div class="lp-code-strip">
+              <div class="lp-code-row">
+                <code class="lp-code-line">
+                  <span class="lp-code-prompt">&gt;</span>
+                  {COPY.click.codePrompt}
+                </code>
+                <button
+                  id="lp-run-code"
+                  class="lp-mini-btn lp-btn-gold"
+                  type="button"
+                  aria-pressed="false"
+                >
+                  Run line
+                </button>
+              </div>
+              <p id="lp-code-output" class="lp-code-out" data-visible="false">
+                {COPY.click.codeOutput}
+              </p>
+            </div>
+
+            <div id="lp-click-reveal" class="lp-click-reveal" data-visible="false">
+              <h2 class="lp-h2" style="margin-inline: auto">
+                {COPY.click.revelation}
+              </h2>
+              <p class="lp-lead" style="margin-inline: auto">
+                {COPY.click.sub}
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <!-- ACT IV: SIGNATURE MOMENT 2 - LIVE STRUCTURAL RETROFIT (2021 <-> 2026) -->
+        <section
+          id="retrofit"
+          class="lp-act lp-act-retrofit"
+          aria-label="Live retrofit 2021 to 2026"
+        >
+          <div class="lp-retrofit-header">
+            <div>
+              <p class="lp-meta-line">
+                {COPY.retrofit.chapter} / {COPY.retrofit.years}
+              </p>
+              <h2 class="lp-h2">{COPY.retrofit.headline}</h2>
+              <p class="lp-lead">{COPY.retrofit.lead}</p>
+            </div>
+            <span id="lp-retrofit-year" class="lp-year-tag" data-done="false">
+              2022 In progress
+            </span>
+          </div>
+
+          <!-- Direct horizontal drag window synced 1:1 with the 3D world-space clipping plane -->
+          <div
+            id="lp-retrofit-stage"
+            class="lp-retrofit-stage"
+            role="group"
+            aria-label="Drag horizontally to sweep the 2026 structural retrofit across 2021"
+          >
+            <div class="lp-retrofit-corners" aria-hidden="true">
+              <span>2026 Rebuilt</span>
+              <span>2021 Legacy</span>
+            </div>
+            <div id="lp-retrofit-handle" class="lp-retrofit-handle" aria-hidden="true">
+              <span class="lp-retrofit-knob">&lt;|&gt;</span>
+            </div>
+          </div>
+
+          <div class="lp-retrofit-dock">
+            <div class="lp-metrics-strip">
+              <div class="lp-stat">
+                <span class="lp-stat-k">Initial bundle</span>
+                <span id="lp-m-bundle" class="lp-stat-v">
+                  1.07 MB
+                </span>
+              </div>
+              <div class="lp-stat">
+                <span class="lp-stat-k">Automated tests</span>
+                <span id="lp-m-tests" class="lp-stat-v">
+                  482
+                </span>
+              </div>
+              <div class="lp-stat">
+                <span class="lp-stat-k">UI systems</span>
+                <span id="lp-m-ui" class="lp-stat-v">
+                  4 competing
+                </span>
+              </div>
+              <div class="lp-stat">
+                <span class="lp-stat-k">Framework</span>
+                <span id="lp-m-angular" class="lp-stat-v">
+                  Angular v11
+                </span>
+              </div>
+            </div>
+
+            <div class="lp-retrofit-controls">
+              <button id="lp-preset-2021" class="lp-mini-btn" type="button">
+                2021
+              </button>
+              <input
+                id="lp-retrofit-range"
+                class="lp-range"
+                type="range"
+                min="0"
+                max="100"
+                value="22"
+                aria-label="Retrofit timeline progress from 2021 to 2026"
+              />
+              <button id="lp-preset-2026" class="lp-mini-btn" type="button">
+                2026
+              </button>
+              <button id="lp-play-retrofit" class="lp-mini-btn lp-btn-gold" type="button">
+                Play retrofit
+              </button>
+            </div>
+
+            <p class="lp-retrofit-closing">{COPY.retrofit.closing}</p>
+          </div>
+        </section>
+
+        <!-- ACT V: THE NEXT FLOOR (AI ENGINEER) & CLOSING -->
+        <section id="horizon" class="lp-act lp-act-horizon" aria-label="Next floor and contact">
+          <div class="lp-horizon-card">
+            <p class="lp-meta-line">
+              {COPY.horizon.chapter} / {COPY.horizon.years}
+            </p>
+            <h2 class="lp-h2">{COPY.horizon.headline}</h2>
+            <p class="lp-lead">{COPY.horizon.sub}</p>
+
+            <div class="lp-horizon-actions">
+              <button
+                id="lp-horizon-work"
+                class="lp-btn lp-btn-gold"
+                type="button"
+                style="flex: 0 0 auto; padding-inline: 22px"
+              >
+                {COPY.horizon.ctaWork}
+              </button>
+              <button
+                id="lp-return-top"
+                class="lp-btn"
+                type="button"
+                style="flex: 0 0 auto; padding-inline: 18px"
+              >
+                {COPY.horizon.ctaTop}
+              </button>
+            </div>
+
+            <footer class="lp-horizon-footer">
+              <span>{WORK_DRAWER.email}</span>
+              <div class="lp-horizon-links">
+                <a href={`mailto:${WORK_DRAWER.email}`}>Email</a>
+                {WORK_DRAWER.links.map((l) => (
+                  <a href={l.href} target="_blank" rel="noopener noreferrer">
+                    {l.label}
+                  </a>
+                ))}
+              </div>
+            </footer>
+          </div>
+        </section>
+      </main>
+
+      <!-- Instant 10-second Recruiter Work Drawer -->
+      <div
+        id="lp-drawer"
+        class="lp-drawer"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="lp-drawer-title"
+        aria-hidden="true"
+        data-open="false"
+      >
+        <div class="lp-drawer-backdrop" data-close-drawer></div>
+        <article class="lp-drawer-sheet">
+          <div class="lp-drawer-top">
+            <span class="lp-meta-line" style="margin: 0">
+              Elias Matheus / {WORK_DRAWER.role}
+            </span>
+            <button
+              class="lp-mini-btn"
+              type="button"
+              data-close-drawer
+              aria-label="Close work drawer"
+            >
+              Close
+            </button>
+          </div>
+
+          <section class="lp-drawer-section">
+            <h2 id="lp-drawer-title" class="lp-h2" style="font-size: clamp(1.5rem, 2.6vw, 2.1rem)">
+              {WORK_DRAWER.headline}
+            </h2>
+            <p class="lp-lead" style="margin: 0">
+              {WORK_DRAWER.bio}
+            </p>
+          </section>
+
+          <section class="lp-drawer-section">
+            <h3 class="lp-drawer-h3">Rainforest audited record (2021 to 2026)</h3>
+            <div class="lp-case-visuals">
+              <!-- Abstract redesigned SVG: Git history linearity before/after (zero proprietary data) -->
+              <div class="lp-svg-card">
+                <svg viewBox="0 0 240 68" width="100%" aria-hidden="true">
+                  <path
+                    d="M8 22 C45 5, 65 44, 110 20"
+                    fill="none"
+                    stroke="#d94f38"
+                    stroke-width="1.6"
+                    opacity="0.8"
+                  />
+                  <path
+                    d="M8 42 C48 56, 72 10, 110 34"
+                    fill="none"
+                    stroke="#5fa3c2"
+                    stroke-width="1.6"
+                    opacity="0.8"
+                  />
+                  <path
+                    d="M8 32 C55 18, 78 52, 110 28"
+                    fill="none"
+                    stroke="#838079"
+                    stroke-width="1.4"
+                    opacity="0.7"
+                  />
+                  <line x1="126" y1="34" x2="232" y2="34" stroke="#e5a94c" stroke-width="2.2" />
+                  <circle cx="144" cy="34" r="3" fill="#e5a94c" />
+                  <circle cx="172" cy="34" r="3" fill="#e5a94c" />
+                  <circle cx="200" cy="34" r="3" fill="#e5a94c" />
+                  <circle cx="226" cy="34" r="3" fill="#e5a94c" />
+                </svg>
+                <p class="lp-svg-cap">4,627 merge commits to 3 straight months at 0</p>
+              </div>
+
+              <!-- Abstract redesigned SVG: Initial transfer bundle size drop -->
+              <div class="lp-svg-card">
+                <svg viewBox="0 0 240 68" width="100%" aria-hidden="true">
+                  <rect x="10" y="14" width="212" height="14" rx="3" fill="#3a404c" />
+                  <rect x="10" y="40" width="16" height="14" rx="3" fill="#e5a94c" />
+                  <text
+                    x="222"
+                    y="10"
+                    text-anchor="end"
+                    fill="#9a968e"
+                    font-size="9"
+                    font-family="monospace"
+                  >
+                    1.22 MB
+                  </text>
+                  <text x="34" y="51" fill="#e5a94c" font-size="10" font-family="monospace">
+                    81 kB (-93%)
+                  </text>
+                </svg>
+                <p class="lp-svg-cap">Initial transferred bundle (2025 to 2026)</p>
+              </div>
+            </div>
+
+            <div class="lp-audit-grid">
+              {RAINFOREST_METRICS.map((m) => (
+                <div class="lp-audit-item">
+                  <span class="lp-stat-k">{m.label}</span>
+                  <div class="lp-audit-nums">
+                    <span class="lp-audit-before">{m.before}</span>
+                    <span class="lp-audit-after">{m.after}</span>
+                  </div>
+                  <p class="lp-list-desc" style="font-size: 12px">
+                    {m.detail}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          <section class="lp-drawer-section">
+            <h3 class="lp-drawer-h3">Selected projects</h3>
+            <ul class="lp-list">
+              {WORK_DRAWER.projects.map((p) => (
+                <li class="lp-list-item">
+                  <div class="lp-list-head">
+                    <span class="lp-list-title">{p.title}</span>
+                    <span class="lp-list-meta">{p.status}</span>
+                  </div>
+                  <p class="lp-list-desc">{p.summary}</p>
+                </li>
+              ))}
+            </ul>
+          </section>
+
+          <section class="lp-drawer-section">
+            <h3 class="lp-drawer-h3">Experience</h3>
+            <ul class="lp-list">
+              {WORK_DRAWER.experience.map((job) => (
+                <li class="lp-list-item">
+                  <div class="lp-list-head">
+                    <span class="lp-list-title">{job.org}</span>
+                    <span class="lp-list-meta">{job.period}</span>
+                  </div>
+                  <p class="lp-list-desc">{job.note}</p>
+                </li>
+              ))}
+            </ul>
+          </section>
+
+          <section class="lp-drawer-section">
+            <h3 class="lp-drawer-h3">Direct contact</h3>
+            <div class="lp-email-box">
+              <span>{WORK_DRAWER.email}</span>
+              <button id="lp-copy-email" class="lp-mini-btn" type="button">
+                Copy
+              </button>
+            </div>
+            <div class="lp-horizon-links">
+              <a href={`mailto:${WORK_DRAWER.email}`}>Send email</a>
+              {WORK_DRAWER.links.map((l) => (
+                <a href={l.href} target="_blank" rel="noopener noreferrer">
+                  {l.label}
+                </a>
+              ))}
+            </div>
+          </section>
+        </article>
+      </div>
+    </div>
+
+    <script>
+      import { initLoadPath } from '../../../proposals/neon/controller';
+      initLoadPath();
+    </script>
+  </body>
+</html>
