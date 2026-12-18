@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import type { StageModule } from '../core/stage';
 import { knotIndex } from '../core/journey';
 import { KNOTS } from '../flight/route';
+import { createConductorLayer } from './conductor';
 import { getInsideOutsideUniforms } from './inside-outside';
 
 /** Shared planet geometry constants aligned with image/sky.ts uSun (-260, 409, -860). */
@@ -22,9 +23,11 @@ const SUN_POS = new THREE.Vector3(-260, 409, -860);
 export const dawn: StageModule = {
   id: 'dawn',
   owner: 'neon',
-  create({ reduced }) {
+  create({ mobile, reduced }) {
     const group = new THREE.Group();
     const guts = getInsideOutsideUniforms();
+    const conductor = createConductorLayer({ mobile, reduced });
+    group.add(conductor.group);
 
     // 1. Planet & backlit multi-band rings positioned at (-170, 330, -860).
     const planetGroup = new THREE.Group();
@@ -143,13 +146,16 @@ export const dawn: StageModule = {
             float u = clamp((r - ${RING_INNER.toFixed(1)}) / ${(RING_OUTER - RING_INNER).toFixed(1)}, 0.0, 1.0);
             float ang = atan(vRingLocal.y, vRingLocal.x);
 
-            // Multi-frequency planetary ring bands + Cassini-like division + fine optical grain.
+            // Multi-frequency planetary ring bands + Cassini/Encke divisions + shepherd-moon
+            // helical density wakes grazing the gap edges (informed by astronomy/03).
+            float wake = 0.012 * sin(ang * 8.0 - uTime * 0.55) * exp(-pow((u - 0.58) / 0.08, 2.0));
+            float uw = clamp(u + wake, 0.0, 1.0);
             float bands = 0.52
-              + 0.24 * sin(u * 54.0)
-              + 0.14 * sin(u * 136.0 + 0.9)
-              + 0.08 * cos(u * 290.0 - 0.5);
-            float cassini = 1.0 - 0.86 * exp(-pow((u - 0.58) / 0.032, 2.0));
-            float encke = 1.0 - 0.55 * exp(-pow((u - 0.84) / 0.012, 2.0));
+              + 0.24 * sin(uw * 54.0)
+              + 0.14 * sin(uw * 136.0 + 0.9)
+              + 0.08 * cos(uw * 290.0 - 0.5);
+            float cassini = 1.0 - 0.86 * exp(-pow((uw - 0.58) / 0.032, 2.0));
+            float encke = 1.0 - 0.55 * exp(-pow((uw - 0.84) / 0.012, 2.0));
             float envelope = smoothstep(0.0, 0.1, u) * smoothstep(1.0, 0.86, u);
             float sparkle = 0.9 + 0.1 * sin(ang * 22.0 - uTime * 0.45 + u * 34.0);
 
@@ -283,6 +289,9 @@ export const dawn: StageModule = {
         const agentProg = THREE.MathUtils.smoothstep(f.k, kIn - 0.2, kDawn + 0.25) * photoFade;
         agentUniforms.uProgress.value = agentProg;
         agentUniforms.uTime.value = t;
+
+        const sync = THREE.MathUtils.smoothstep(f.k, kIn - 0.1, kDawn - 0.05);
+        conductor.update({ time: f.time, sync, reveal: reveal * photoFade, body: f.body });
       },
     };
   },
