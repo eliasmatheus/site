@@ -57,13 +57,41 @@ export const KNOTS: readonly Knot[] = [
     lookTall: [0.1, 0.25, -12],
     turn: 0,
   },
-  { id: 'bay', at: [3.2, 5.5, -42], cam: [-3.6, 1.4, 9.0], look: [0.6, -1.1, -14] },
-  // In circles (round 4, Opus blockout for Neon): a nearly closed loop over the bay, past four
-  // unlit markers, before the church.
-  { id: 'loop1', at: [10, 6, -62], cam: [2, 1.6, 8], look: [-1, -0.5, -12] },
-  { id: 'loop2', at: [-4, 6.5, -76], cam: [8, 1.6, 1], look: [-12, -0.5, 0] },
-  { id: 'loop3', at: [-14, 6.2, -58], cam: [-1, 1.6, -8], look: [2, -0.5, 12] },
-  { id: 'shore', at: [1.2, 8.0, -90], cam: [2.6, 1.4, 9.5], look: [-0.6, 0.0, -16] },
+  {
+    id: 'bay',
+    at: [3.2, 5.2, -42],
+    cam: [-4.6, 1.4, 8.2],
+    look: [1.6, -0.7, -14],
+    camTall: [-2.8, 1.5, 9.2],
+    lookTall: [0.8, -0.5, -14],
+  },
+  // In circles: a nearly closed banked loop over the dark bay past four unlit road markers
+  // (another engineering, medicine, public exam, banking) before breaking toward the church.
+  {
+    id: 'loop1',
+    at: [15.5, 5.8, -58],
+    cam: [1.8, 1.7, 8.4],
+    look: [-4.5, -0.35, -11],
+    camTall: [1.2, 1.8, 9.4],
+    lookTall: [-2.8, -0.25, -11],
+  },
+  {
+    id: 'loop2',
+    at: [1.0, 6.4, -74],
+    cam: [8.2, 1.8, 1.2],
+    look: [-11.5, -0.35, 1.5],
+    camTall: [9.0, 1.9, 1.0],
+    lookTall: [-10.5, -0.25, 1.2],
+  },
+  {
+    id: 'loop3',
+    at: [-14.5, 5.9, -59],
+    cam: [-5.2, 1.8, 6.6],
+    look: [4.8, -0.2, -11],
+    camTall: [-3.8, 1.9, 7.8],
+    lookTall: [3.2, -0.15, -11],
+  },
+  { id: 'shore', at: [1.0, 7.9, -90], cam: [2.6, 1.4, 9.2], look: [-0.6, 0.0, -16] },
   { id: 'door', at: [0, 8.2, -116], cam: [0.6, 1.3, 7.5], look: [0, -0.2, -12] },
   // Stop: structures, gliding inside the church nave as the lamp lights structural dimensions.
   {
@@ -106,35 +134,50 @@ export const KNOTS: readonly Knot[] = [
   // Through the glowing parentheses and punching out above the cloud deck into full colour.
   { id: 'burst', at: [0.4, 76, -128], cam: [2.8, -3.4, 7.5], look: [-0.5, 3.5, -6] },
   { id: 'above', at: [0.8, 89, -142], cam: [-5.2, 1.1, 8.8], look: [1.4, 0.8, -11] },
-  // Take-off (2020): curving ascent through three luminous portals (course, bootcamp, first job).
+  // Four months (2020): tight climbing spiral through three luminous portals with converging contours.
   {
     id: 'gate1',
-    at: [5.2, 105, -165],
-    cam: [3.4, -1.8, 8.8],
-    look: [-0.8, 2.8, -12],
-    camTall: [2.2, -1.6, 9.6],
-    lookTall: [-0.4, 2.6, -12],
+    at: [6.4, 105, -165],
+    cam: [3.6, -1.8, 8.6],
+    look: [-1.0, 2.8, -12],
+    camTall: [2.4, -1.6, 9.5],
+    lookTall: [-0.5, 2.6, -12],
   },
   {
     id: 'liftoff',
-    at: [-5.4, 125, -188],
-    cam: [-5.4, -0.8, 8.2],
-    look: [1.5, 2.2, -10],
-    camTall: [-3.4, -0.9, 9.2],
-    lookTall: [0.8, 2.0, -10],
+    at: [-6.6, 125, -188],
+    cam: [-5.6, -0.8, 8.0],
+    look: [1.6, 2.2, -10],
+    camTall: [-3.6, -0.9, 9.1],
+    lookTall: [0.9, 2.0, -10],
   },
   {
     id: 'gate3',
-    at: [5.0, 149, -214],
-    cam: [3.8, -2.4, 8.8],
-    look: [-1.0, 3.6, -12],
-    camTall: [2.4, -2.0, 9.8],
-    lookTall: [-0.5, 3.2, -12],
+    at: [6.0, 148, -212],
+    cam: [4.0, -2.2, 8.6],
+    look: [-1.2, 3.2, -12],
+    camTall: [2.6, -1.9, 9.6],
+    lookTall: [-0.6, 2.9, -12],
   },
-  // A hundred pages (round 4, Opus blockout for Neon): a dive into the field of design boards,
-  // then the Laravel test as a short S-curve with no dead zone.
-  { id: 'pages', at: [2, 154, -228], cam: [-5, 1.5, 6], look: [2, -0.5, -6] },
-  { id: 'test', at: [-1, 165, -237], cam: [3, -1, 8], look: [0, 1.5, -12] },
+  // A hundred pages (four-month React contract): an exhilarating parachute dive through 100+
+  // wireframe design boards that compile into pixel-perfect screens as he passes, followed by a
+  // crisp S-snap through the Laravel test with zero dead zone into Agility / Rainforest.
+  {
+    id: 'pages',
+    at: [1.8, 138, -228],
+    cam: [-4.6, 3.1, 6.8],
+    look: [1.4, -2.3, -9.5],
+    camTall: [-3.0, 2.9, 8.2],
+    lookTall: [0.6, -1.9, -9.5],
+  },
+  {
+    id: 'test',
+    at: [-3.2, 158, -238],
+    cam: [4.0, -0.6, 7.6],
+    look: [-0.8, 1.0, -10.5],
+    camTall: [2.6, -0.5, 8.8],
+    lookTall: [-0.4, 0.9, -10.5],
+  },
   // Five years in flight (2021 to 2026): banking S-curve through the chaos-to-order corridor.
   {
     id: 'rebuildIn',
@@ -160,10 +203,24 @@ export const KNOTS: readonly Knot[] = [
     camTall: [2.0, -0.6, 10.2],
     lookTall: [-0.3, 2.0, -14],
   },
-  // Rigor (round 4, Opus blockout for Neon): a straight, locked rail through gates that open green,
-  // then the four beats of the AI scale.
-  { id: 'rigor', at: [-1, 222, -318], cam: [0, 0.6, 8], look: [0, 0.3, -14] },
-  { id: 'scale', at: [0.5, 229, -329], cam: [3, -0.5, 8], look: [-1, 1, -12] },
+  // Rigor (dental software company): dead-straight locked axial rail (zero roll, zero lateral
+  // drift) through mechanical iris diaphragms, opening parabolically through the four AI scales.
+  {
+    id: 'rigor',
+    at: [-1.0, 222, -319],
+    cam: [0, 0.55, 7.6],
+    look: [0, 0.25, -15],
+    camTall: [0, 0.55, 8.8],
+    lookTall: [0, 0.25, -15],
+  },
+  {
+    id: 'scale',
+    at: [1.8, 230, -332],
+    cam: [4.0, -0.4, 8.4],
+    look: [-1.4, 1.2, -13],
+    camTall: [2.8, -0.3, 9.6],
+    lookTall: [-0.8, 1.2, -13],
+  },
   // Dawn over the backlit ringed planet (-170, 330, -860) with Astra's sun on its upper-left limb.
   {
     id: 'dawnIn',
@@ -190,8 +247,15 @@ export const KNOTS: readonly Knot[] = [
     camTall: [760, -90, 194],
     lookTall: [0, -120, 194],
   },
-  // Back down to the water (round 4): the trail closes the circle on the stone it started from.
-  { id: 'descent', at: [0, 40, -40], cam: [6, 2, 12], look: [0, -6, -10] },
+  // Back down to the water: fast, clean swoop closing the circle on the starting stone at dawn.
+  {
+    id: 'descent',
+    at: [0, 42, -46],
+    cam: [5.4, 3.2, 11.5],
+    look: [0, -7.5, -12],
+    camTall: [3.8, 3.0, 12.8],
+    lookTall: [0, -6.5, -12],
+  },
   // The second portrait: the same stone at dawn; he takes the helmet off.
   {
     id: 'home',

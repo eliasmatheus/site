@@ -32,11 +32,15 @@ export function applyCamera(camera: THREE.PerspectiveCamera, pose: Pose, c: Came
   const tall = camera.aspect < 1;
   const dt = Math.min(0.05, Math.max(0.001, c.dt));
 
-  // Suppress handheld drift & roll on the stationary photographic extremes (portrait & full print)
-  // so the mirrored water horizon stays dead-level.
+  // Suppress handheld drift & roll on the stationary photographic extremes (portrait, home & full
+  // print) and lock the camera onto a dead-level rail when centered axially (Rigor).
   const camDist = pose.cam.distanceTo(pose.pos);
   const photographic = camDist < 3.2 || camDist > 120;
-  const calm = photographic ? 0.18 : 1;
+  const lockedRail =
+    !photographic &&
+    Math.abs(pose.cam.x - pose.pos.x) < 0.2 &&
+    Math.abs(pose.look.x - pose.pos.x) < 0.2;
+  const calm = photographic || lockedRail ? 0 : 1;
 
   camera.position.copy(pose.cam);
 
@@ -47,7 +51,7 @@ export function applyCamera(camera: THREE.PerspectiveCamera, pose: Pose, c: Came
 
   if (!c.reduced) {
     pointerS.lerp(c.pointer, 1 - Math.exp(-dt * 2.6));
-    const driftScale = photographic ? 0.25 : 1;
+    const driftScale = photographic ? 0.25 : lockedRail ? 0.16 : 1;
     camera.position.x += (Math.sin(c.time * 0.31) * 0.055 + pointerS.x * 0.24) * driftScale;
     camera.position.y += (Math.sin(c.time * 0.23 + 1.0) * 0.045 - pointerS.y * 0.14) * driftScale;
   }
@@ -63,7 +67,7 @@ export function applyCamera(camera: THREE.PerspectiveCamera, pose: Pose, c: Came
 
   // Compute curvature-based open-turn roll from lateral look/camera motion, capped at 4 deg (0.07 rad).
   let targetRoll = 0;
-  if (!c.reduced && primed && !photographic) {
+  if (!c.reduced && primed && !photographic && !lockedRail) {
     const dxLook = aim.x - lastLook.x;
     const dxCam = pose.cam.x - lastCam.x;
     const turnSignal = (dxLook - dxCam * 0.45) * 0.032;
