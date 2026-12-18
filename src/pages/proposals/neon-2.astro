@@ -1,0 +1,1049 @@
+---
+import Base from '../../layouts/Base.astro';
+import { CHAPTERS, STAGE_THREE_PINS } from '../../proposals/neon-2/chapters';
+import { work } from '../../content/work';
+
+const emailHref = work.contact.links.email.href;
+const linkedinHref = work.contact.links.linkedin.href;
+const githubHref = work.contact.links.github.href;
+---
+
+<Base
+  title="Elias Matheus | Out of Gravity (Proposal)"
+  description="An interactive 3D flight through Elias Matheus's story of reinvention, from civil engineering to frontend, full stack, and AI engineering."
+>
+  <Fragment slot="head">
+    <meta name="robots" content="noindex, nofollow" />
+  </Fragment>
+
+  <main
+    class="stage"
+    data-neon-root
+    data-entered="false"
+    data-guts="off"
+    data-chapter="coastal-edge"
+  >
+    <canvas
+      class="gl"
+      data-gl
+      aria-label="Interactive 3D flight through Elias Matheus's story"
+    ></canvas>
+
+    <div class="scrim-top" aria-hidden="true"></div>
+    <div class="scrim-bottom" aria-hidden="true"></div>
+
+    <!-- Top HUD bar -->
+    <header class="hud-top">
+      <button type="button" class="brand" data-jump="0" aria-label="Return to start">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <span class="brand-name">Elias Matheus</span>
+      </button>
+
+      <div class="counter" data-counter aria-live="polite">
+        01 / 04
+      </div>
+
+      <div class="top-controls">
+        <button
+          type="button"
+          class="hud-pill guts-btn"
+          data-guts-toggle
+          data-active="false"
+          aria-pressed="false"
+          title="Toggle Inside / Outside structural shader view (G)"
+        >
+          <span class="guts-icon" aria-hidden="true"></span>
+          <span>Inside / Outside</span>
+        </button>
+
+        <button
+          type="button"
+          class="hud-pill sound-btn"
+          data-sound-toggle
+          data-active="false"
+          aria-pressed="false"
+          title="Toggle ambient sound (M)"
+        >
+          <span class="eq" aria-hidden="true">
+            <i></i>
+            <i></i>
+            <i></i>
+          </span>
+          <span>Sound</span>
+          <span class="sound-state" data-sound-state>
+            off
+          </span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Right-side chapter index & vertical flight rail (desktop) -->
+    <aside class="hud-rail" aria-label="Flight chapters">
+      <nav class="chapter-list">
+        {CHAPTERS.map((ch, i) => (
+          <button
+            type="button"
+            class="chapter-btn"
+            data-jump={i}
+            data-active={i === 0 ? 'true' : 'false'}
+            aria-current={i === 0 ? 'step' : 'false'}
+          >
+            <span class="chapter-idx">{ch.number}</span>
+            <span class="chapter-lbl">{ch.label}</span>
+          </button>
+        ))}
+      </nav>
+
+      <div class="progress-rail" aria-hidden="true">
+        <span class="rail-label" data-rail-label>
+          01 The Coastal Edge
+        </span>
+        <div class="rail-track">
+          <div class="rail-fill" data-rail-fill></div>
+          <span class="tick" style="top: 0%"></span>
+          <span class="tick" style="top: 30%"></span>
+          <span class="tick" style="top: 67%"></span>
+          <span class="tick" style="top: 100%"></span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- 3D-projected Rainforest metrics (Stage 03) -->
+    <div class="pins-layer" aria-label="Engineering milestones">
+      {STAGE_THREE_PINS.map((pin) => (
+        <div class="metric-pin" data-pin={pin.id}>
+          <span class="pin-dot" aria-hidden="true" />
+          <span class="pin-stem" aria-hidden="true" />
+          <div class="pin-card">
+            <strong class="pin-value">{pin.value}</strong>
+            <span class="pin-label">{pin.label}</span>
+          </div>
+        </div>
+      ))}
+    </div>
+
+    <!-- Bottom HUD: story copy on left, quiet links on right -->
+    <section class="hud-bottom" aria-live="polite">
+      <div class="story-block">
+        <div class="story-meta">
+          <span class="story-num" data-chapter-num>
+            01
+          </span>
+          <span class="story-rule" aria-hidden="true"></span>
+          <span class="story-year" data-chapter-year>
+            Before the leap
+          </span>
+        </div>
+
+        <h1 class="story-title" data-chapter-title>
+          {CHAPTERS[0]?.title}
+        </h1>
+        <p class="story-whisper" data-chapter-whisper hidden></p>
+        <p class="story-body" data-chapter-body>
+          {CHAPTERS[0]?.body}
+        </p>
+        <p class="crack-hint" data-crack-hint>
+          Press <strong>G</strong> or tap <strong>Inside / Outside</strong> to inspect the
+          structural guts.
+        </p>
+      </div>
+
+      <div class="scroll-cue" data-scroll-cue aria-hidden="true">
+        <span>Scroll to fly</span>
+        <i class="cue-line"></i>
+      </div>
+
+      <nav class="action-links" aria-label="Portfolio and contact">
+        <button type="button" class="action-pill replay-btn" data-replay hidden>
+          Fly again
+        </button>
+        {githubHref && (
+          <a class="action-pill" href={githubHref} target="_blank" rel="noreferrer">
+            GitHub
+          </a>
+        )}
+        {linkedinHref && (
+          <a class="action-pill" href={linkedinHref} target="_blank" rel="noreferrer">
+            LinkedIn
+          </a>
+        )}
+        {emailHref && (
+          <a class="action-pill" href={emailHref}>
+            Email
+          </a>
+        )}
+        <a class="action-pill action-primary" href="/">
+          Basic portfolio
+        </a>
+      </nav>
+    </section>
+
+    <!-- Ritual Entry Gate (inspired by ysuriadesign.co) -->
+    <div
+      class="gate"
+      data-gate
+      role="dialog"
+      aria-modal="true"
+      aria-label="Enter flight experience"
+    >
+      <div class="gate-inner">
+        <p class="gate-name">Elias Matheus</p>
+        <p class="gate-note">Best with headphones</p>
+        <div class="gate-actions">
+          <button type="button" class="gate-btn gate-btn-solid" data-enter-sound>
+            Enter with sound
+          </button>
+          <button type="button" class="gate-btn gate-btn-ghost" data-enter-muted>
+            Enter muted
+          </button>
+        </div>
+        <div class="gate-loader" aria-live="polite">
+          <div class="loader-track">
+            <div class="loader-fill" data-load-fill></div>
+          </div>
+          <span class="loader-status" data-load-status>
+            Loading world 0%
+          </span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Fallback if WebGL is unavailable -->
+    <div class="fallback">
+      <h1>Elias Matheus</h1>
+      <p>
+        This proposal runs as a real-time 3D WebGL flight. WebGL is unavailable on this device, so
+        you can jump straight to the portfolio.
+      </p>
+      <a class="action-pill action-primary" href="/">
+        Open basic portfolio
+      </a>
+    </div>
+  </main>
+
+  <script>
+    import { mountNeonProposal } from '../../proposals/neon-2/experience';
+
+    const root = document.querySelector<HTMLElement>('[data-neon-root]');
+    if (root) {
+      const cleanup = mountNeonProposal(root);
+      window.addEventListener('pagehide', cleanup, { once: true });
+    }
+  </script>
+</Base>
+
+<style>
+  :global(html),
+  :global(body) {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #03070d;
+    color: #eef3f8;
+    overscroll-behavior: none;
+  }
+
+  .stage {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100dvh;
+    overflow: hidden;
+    background: #03070d;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .stage button:focus:not(:focus-visible) {
+    outline: none;
+  }
+
+  .stage [hidden] {
+    display: none !important;
+  }
+
+  .gl {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    touch-action: none;
+  }
+
+  .scrim-top,
+  .scrim-bottom {
+    position: absolute;
+    left: 0;
+    right: 0;
+    pointer-events: none;
+    z-index: 2;
+  }
+
+  .scrim-top {
+    top: 0;
+    height: 130px;
+    background: linear-gradient(to bottom, rgba(3, 8, 15, 0.72), rgba(3, 8, 15, 0));
+  }
+
+  .scrim-bottom {
+    bottom: 0;
+    height: 290px;
+    background: linear-gradient(
+      to top,
+      rgba(3, 9, 16, 0.84) 0%,
+      rgba(3, 9, 16, 0.36) 52%,
+      transparent 100%
+    );
+  }
+
+  /* Top HUD */
+  .hud-top {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 10;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: max(20px, env(safe-area-inset-top)) 28px 12px;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.7s ease;
+  }
+
+  .stage[data-entered='true'] .hud-top,
+  .stage[data-entered='true'] .hud-rail,
+  .stage[data-entered='true'] .hud-bottom {
+    opacity: 1;
+  }
+
+  .brand {
+    pointer-events: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    background: none;
+    border: 0;
+    padding: 6px 2px;
+    color: #f3f7fb;
+    font: 500 14px / 1 var(--font-sans);
+    letter-spacing: -0.01em;
+    cursor: pointer;
+  }
+
+  .brand-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 999px;
+    border: 1.5px solid #ffd085;
+    box-shadow: 0 0 12px rgba(255, 208, 133, 0.65);
+    transition:
+      border-color 0.4s ease,
+      box-shadow 0.4s ease;
+  }
+
+  .stage[data-chapter='into-the-light'] .brand-dot,
+  .stage[data-chapter='reinvention-again'] .brand-dot {
+    border-color: #5ce8ff;
+    box-shadow: 0 0 14px rgba(92, 232, 255, 0.8);
+  }
+
+  .counter {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    letter-spacing: 0.08em;
+    color: rgba(235, 243, 250, 0.76);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .top-controls {
+    pointer-events: auto;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .hud-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 36px;
+    padding: 0 13px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: rgba(6, 14, 24, 0.56);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    color: rgba(242, 247, 252, 0.9);
+    font: 500 12.5px / 1 var(--font-sans);
+    cursor: pointer;
+    transition:
+      border-color 0.25s ease,
+      background 0.25s ease,
+      color 0.25s ease;
+  }
+
+  .hud-pill:hover {
+    border-color: rgba(255, 255, 255, 0.36);
+    background: rgba(12, 25, 40, 0.74);
+  }
+
+  .hud-pill[data-active='true'] {
+    border-color: rgba(92, 232, 255, 0.75);
+    background: rgba(14, 48, 68, 0.72);
+    color: #e9fbff;
+  }
+
+  .guts-icon {
+    width: 11px;
+    height: 11px;
+    border: 1px solid currentColor;
+    transform: rotate(45deg);
+    position: relative;
+  }
+
+  .guts-icon::after {
+    content: '';
+    position: absolute;
+    inset: 2px;
+    background: currentColor;
+    opacity: 0;
+    transition: opacity 0.25s ease;
+  }
+
+  .guts-btn[data-active='true'] .guts-icon::after {
+    opacity: 1;
+  }
+
+  .eq {
+    display: inline-flex;
+    align-items: flex-end;
+    gap: 2px;
+    height: 10px;
+  }
+
+  .eq i {
+    display: block;
+    width: 2px;
+    height: 4px;
+    background: rgba(235, 244, 252, 0.5);
+    border-radius: 1px;
+    transition:
+      height 0.25s ease,
+      background 0.25s ease;
+  }
+
+  .sound-btn[data-active='true'] .eq i {
+    background: #ffd085;
+    animation: eq-bounce 1.1s ease-in-out infinite;
+  }
+
+  .sound-btn[data-active='true'] .eq i:nth-child(2) {
+    animation-delay: 0.2s;
+  }
+
+  .sound-btn[data-active='true'] .eq i:nth-child(3) {
+    animation-delay: 0.45s;
+  }
+
+  @keyframes eq-bounce {
+    0%,
+    100% {
+      height: 3px;
+    }
+    50% {
+      height: 10px;
+    }
+  }
+
+  .sound-state {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: #f4b86a;
+  }
+
+  .sound-btn[data-active='true'] .sound-state {
+    color: #6ceeff;
+  }
+
+  /* Right rail */
+  .hud-rail {
+    position: absolute;
+    top: 84px;
+    right: 28px;
+    bottom: 110px;
+    z-index: 9;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    justify-content: space-between;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.7s ease;
+  }
+
+  .chapter-list {
+    pointer-events: auto;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 6px;
+  }
+
+  .chapter-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    background: none;
+    border: 0;
+    padding: 4px 2px;
+    color: rgba(226, 236, 246, 0.42);
+    font: 400 12.5px / 1.2 var(--font-sans);
+    cursor: pointer;
+    transition: color 0.25s ease;
+  }
+
+  .chapter-btn:hover {
+    color: rgba(242, 248, 255, 0.85);
+  }
+
+  .chapter-btn[data-active='true'] {
+    color: #f6fbff;
+    font-weight: 500;
+  }
+
+  .chapter-idx {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    color: #e89a4a;
+    opacity: 0.65;
+  }
+
+  .chapter-btn[data-active='true'] .chapter-idx {
+    opacity: 1;
+    color: #6ceeff;
+  }
+
+  .progress-rail {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 18px;
+  }
+
+  .rail-label {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    color: rgba(230, 240, 250, 0.56);
+    white-space: nowrap;
+  }
+
+  .rail-track {
+    position: relative;
+    width: 2px;
+    height: 170px;
+    background: rgba(255, 255, 255, 0.16);
+    border-radius: 2px;
+  }
+
+  .rail-fill {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    transform-origin: top center;
+    transform: scaleY(0.02);
+    background: linear-gradient(to bottom, #e89a4a, #5ce8ff);
+    border-radius: 2px;
+  }
+
+  .tick {
+    position: absolute;
+    left: -3px;
+    width: 8px;
+    height: 1px;
+    background: rgba(255, 255, 255, 0.34);
+  }
+
+  /* 3D Metric Pins (Stage 03) */
+  .pins-layer {
+    position: absolute;
+    inset: 0;
+    z-index: 6;
+    pointer-events: none;
+  }
+
+  .metric-pin {
+    position: absolute;
+    top: 0;
+    left: 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    opacity: 0;
+    transition: opacity 0.25s ease;
+    will-change: transform, opacity;
+  }
+
+  .pin-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 999px;
+    background: #6ceeff;
+    box-shadow: 0 0 12px rgba(108, 238, 255, 0.9);
+    flex-shrink: 0;
+  }
+
+  .pin-stem {
+    width: 22px;
+    height: 1px;
+    background: linear-gradient(to right, rgba(108, 238, 255, 0.8), rgba(255, 255, 255, 0.2));
+    flex-shrink: 0;
+  }
+
+  .pin-card {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 8px 12px;
+    border-radius: 10px;
+    border: 1px solid rgba(114, 234, 255, 0.28);
+    background: rgba(5, 16, 28, 0.72);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+  }
+
+  .pin-value {
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #f4fbff;
+    white-space: nowrap;
+  }
+
+  .pin-label {
+    font-size: 11.5px;
+    color: rgba(215, 234, 246, 0.78);
+    white-space: nowrap;
+  }
+
+  /* Bottom HUD */
+  .hud-bottom {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 10;
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 24px;
+    padding: 16px 28px max(24px, env(safe-area-inset-bottom));
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.7s ease;
+  }
+
+  .story-block {
+    max-width: 500px;
+    pointer-events: auto;
+  }
+
+  .story-meta {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 10px;
+  }
+
+  .story-num {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: #f0a85a;
+  }
+
+  .stage[data-chapter='into-the-light'] .story-num,
+  .stage[data-chapter='reinvention-again'] .story-num {
+    color: #6ceeff;
+  }
+
+  .story-rule {
+    width: 34px;
+    height: 1px;
+    background: rgba(255, 255, 255, 0.28);
+  }
+
+  .story-year {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: rgba(232, 241, 250, 0.68);
+  }
+
+  .story-title {
+    margin: 0 0 10px;
+    font-family: var(--font-sans);
+    font-size: clamp(26px, 3.2vw, 44px);
+    font-weight: 500;
+    line-height: 1.08;
+    letter-spacing: -0.03em;
+    color: #f6f9fc;
+    text-wrap: balance;
+  }
+
+  .story-whisper {
+    margin: 0 0 8px;
+    font-family: var(--font-serif);
+    font-style: italic;
+    font-size: clamp(16px, 1.5vw, 20px);
+    color: #ffd996;
+  }
+
+  .story-body {
+    margin: 0;
+    max-width: 46ch;
+    font-size: 15px;
+    line-height: 1.52;
+    color: rgba(226, 236, 246, 0.84);
+  }
+
+  .crack-hint {
+    margin: 10px 0 0;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: rgba(145, 236, 255, 0.85);
+    opacity: 0;
+    transition: opacity 0.3s ease;
+  }
+
+  .crack-hint strong {
+    color: #ffffff;
+    font-weight: 600;
+  }
+
+  .scroll-cue {
+    position: absolute;
+    left: 50%;
+    bottom: 24px;
+    transform: translateX(-50%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: rgba(235, 243, 252, 0.68);
+    transition: opacity 0.35s ease;
+  }
+
+  .cue-line {
+    display: block;
+    width: 1px;
+    height: 26px;
+    background: linear-gradient(to bottom, rgba(240, 168, 90, 0.9), transparent);
+    animation: cue-pulse 2.2s ease-in-out infinite;
+  }
+
+  @keyframes cue-pulse {
+    0%,
+    100% {
+      transform: scaleY(0.65);
+      opacity: 0.45;
+    }
+    50% {
+      transform: scaleY(1);
+      opacity: 1;
+    }
+  }
+
+  .action-links {
+    pointer-events: auto;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+
+  .action-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 38px;
+    padding: 0 14px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: rgba(6, 14, 24, 0.58);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    color: rgba(242, 247, 252, 0.9);
+    text-decoration: none;
+    font: 500 13px / 1 var(--font-sans);
+    cursor: pointer;
+    transition:
+      border-color 0.25s ease,
+      background 0.25s ease,
+      color 0.25s ease;
+  }
+
+  .action-pill:hover {
+    border-color: rgba(255, 255, 255, 0.38);
+    background: rgba(14, 28, 44, 0.78);
+  }
+
+  .action-primary {
+    border-color: rgba(255, 214, 148, 0.45);
+    color: #fff6e5;
+  }
+
+  .replay-btn {
+    border-color: rgba(92, 232, 255, 0.55);
+    background: rgba(12, 42, 62, 0.72);
+    color: #e9fbff;
+  }
+
+  /* Entry Gate */
+  .gate {
+    position: absolute;
+    inset: 0;
+    z-index: 20;
+    display: grid;
+    place-items: center;
+    padding: 24px;
+    background: radial-gradient(circle at 50% 45%, rgba(8, 22, 36, 0.88), rgba(2, 6, 11, 0.98) 70%);
+    transition:
+      opacity 0.85s ease,
+      visibility 0.85s ease;
+  }
+
+  .stage[data-entered='true'] .gate {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+  }
+
+  .gate-inner {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 18px;
+    max-width: 380px;
+  }
+
+  .gate-name {
+    margin: 0;
+    font-family: var(--font-sans);
+    font-size: 16px;
+    font-weight: 500;
+    letter-spacing: -0.01em;
+    color: #f3f7fb;
+  }
+
+  .gate-note {
+    margin: -8px 0 4px;
+    font-size: 13.5px;
+    color: rgba(214, 228, 240, 0.62);
+  }
+
+  .gate-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 10px;
+  }
+
+  .gate-btn {
+    min-height: 44px;
+    padding: 0 22px;
+    border-radius: 999px;
+    font: 500 14px / 1 var(--font-sans);
+    cursor: pointer;
+    transition:
+      transform 0.2s ease,
+      background 0.25s ease,
+      border-color 0.25s ease;
+  }
+
+  .gate-btn:active {
+    transform: scale(0.98);
+  }
+
+  .gate-btn-solid {
+    border: 1px solid #f2eee6;
+    background: #f2eee6;
+    color: #071019;
+  }
+
+  .gate-btn-solid:hover {
+    background: #ffffff;
+  }
+
+  .gate-btn-ghost {
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    background: rgba(8, 18, 30, 0.5);
+    color: #e8f1f8;
+  }
+
+  .gate-btn-ghost:hover {
+    border-color: rgba(255, 255, 255, 0.42);
+  }
+
+  .gate-loader {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    width: 190px;
+    margin-top: 6px;
+  }
+
+  .loader-track {
+    width: 100%;
+    height: 2px;
+    background: rgba(255, 255, 255, 0.14);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+
+  .loader-fill {
+    width: 100%;
+    height: 100%;
+    transform-origin: left center;
+    transform: scaleX(0.08);
+    background: linear-gradient(to right, #e89a4a, #5ce8ff);
+    transition: transform 0.2s ease;
+  }
+
+  .loader-status {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: rgba(210, 226, 240, 0.54);
+  }
+
+  /* Fallback */
+  .fallback {
+    display: none;
+    position: absolute;
+    inset: 0;
+    z-index: 30;
+    padding: 32px;
+    background: #040a12;
+    place-content: center;
+    justify-items: start;
+    gap: 14px;
+  }
+
+  .stage[data-fallback='true'] .fallback {
+    display: grid;
+  }
+
+  /* Mobile layout (390x844 first-class) */
+  @media (max-width: 767px) {
+    .hud-top {
+      padding: max(14px, env(safe-area-inset-top)) 16px 10px;
+    }
+
+    .brand-name {
+      font-size: 13px;
+    }
+
+    .counter {
+      display: none;
+    }
+
+    .hud-pill {
+      min-height: 40px;
+      padding: 0 11px;
+      font-size: 12px;
+    }
+
+    .hud-rail {
+      display: none;
+    }
+
+    /* Non-overlapping clean stack in the upper safe zone on narrow screens */
+    .pins-layer {
+      top: 70px;
+      left: 16px;
+      right: 16px;
+      bottom: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      align-items: flex-start;
+    }
+
+    .metric-pin {
+      position: relative;
+      transform: none !important;
+    }
+
+    .pin-stem {
+      display: none;
+    }
+
+    .pin-card {
+      padding: 6px 10px;
+    }
+
+    .pin-value {
+      font-size: 12px;
+    }
+
+    .pin-label {
+      font-size: 11px;
+      white-space: normal;
+    }
+
+    .hud-bottom {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 14px;
+      padding: 12px 16px max(18px, env(safe-area-inset-bottom));
+    }
+
+    .story-title {
+      font-size: 25px;
+      margin-bottom: 6px;
+    }
+
+    .story-body {
+      font-size: 14px;
+      line-height: 1.46;
+    }
+
+    .crack-hint {
+      display: none;
+    }
+
+    .scroll-cue {
+      display: none;
+    }
+
+    .action-links {
+      justify-content: flex-start;
+      gap: 6px;
+    }
+
+    .action-pill {
+      min-height: 40px;
+      padding: 0 12px;
+      font-size: 12px;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .cue-line,
+    .sound-btn[data-active='true'] .eq i {
+      animation: none;
+    }
+    .gate,
+    .hud-top,
+    .hud-rail,
+    .hud-bottom {
+      transition: none;
+    }
+  }
+</style>
