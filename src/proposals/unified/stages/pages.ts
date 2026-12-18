@@ -135,22 +135,32 @@ export const pages: StageModule = {
     const tmpR = new THREE.Vector3();
     const tmpU = new THREE.Vector3();
     const worldUp = new THREE.Vector3(0, 1, 0);
+    const camSpot = pMid.clone().add(new THREE.Vector3(-4.6, 3.1, 6.8));
 
     for (let i = 0; i < count; i++) {
-      const frac = 0.08 + (i / count) * 0.84;
+      // Arrange the 100+ artboards across a layered architectural diving canyon ahead of Elias so
+      // dozens of wireframe and compiled electric-blue screens fill the vista without blocking the lens.
+      const frac = 0.25 + (i / count) * 0.72;
       diveCurve.getPointAt(frac, tmpP);
       diveCurve.getTangentAt(frac, tmpT);
       tmpR.crossVectors(tmpT, worldUp).normalize();
       tmpU.crossVectors(tmpR, tmpT).normalize();
 
-      // Spiral gallery walls around the diving shaft, leaving a wide clear central chute for Elias
-      // and the trailing camera so no artboard blocks the lens.
-      const ang = i * 2.39996;
-      const rad = 7.2 + (i % 5) * 2.2 + rand() * 1.6;
-      const basePos = tmpP
+      const col = (i % 7) - 3;
+      const row = (Math.floor(i / 7) % 4) - 1.5;
+      const depth = -3.5 - (i / count) * 28.0 + (rand() - 0.5) * 3.5;
+      const basePos = pMid
         .clone()
-        .addScaledVector(tmpR, Math.cos(ang) * rad)
-        .addScaledVector(tmpU, Math.sin(ang) * rad * 0.78);
+        .add(
+          new THREE.Vector3(
+            col * 3.2 + (rand() - 0.5) * 1.8 + 1.5,
+            row * 2.8 + (rand() - 0.5) * 2.2 - 3.2,
+            depth,
+          ),
+        );
+      // Keep a guaranteed clear buffer around the camera lens and Elias's immediate spine.
+      if (basePos.distanceTo(camSpot) < 5.5) basePos.z -= 7.5;
+      if (basePos.distanceTo(pMid) < 3.4) basePos.x += basePos.x >= pMid.x ? 3.5 : -3.5;
 
       const ships = i % 11 < 5; // ~45% of the 100+ artboards ship pixel-perfect.
       const sVal = rand();
@@ -159,12 +169,12 @@ export const pages: StageModule = {
       specs.push({
         basePos,
         chaosRot: new THREE.Euler(
-          (rand() - 0.5) * 0.9,
-          (rand() - 0.5) * 1.1,
-          (rand() - 0.5) * 0.55,
+          (rand() - 0.5) * 0.65,
+          (rand() - 0.5) * 0.75,
+          (rand() - 0.5) * 0.4,
         ),
-        alignedRot: new THREE.Euler(0, -Math.cos(ang) * 0.22, 0),
-        scaleXY: [0.82 + rand() * 0.42, 0.82 + rand() * 0.42],
+        alignedRot: new THREE.Euler(0, -col * 0.05, 0),
+        scaleXY: [0.85 + rand() * 0.45, 0.85 + rand() * 0.45],
         ships,
         seed: sVal,
       });
@@ -192,7 +202,7 @@ export const pages: StageModule = {
           // behind him so looking back shows the finished screens).
           const dist = sp.basePos.distanceTo(f.body);
           const behind = sp.basePos.z > f.body.z - 2 ? 1 : 0;
-          const prox = 1 - THREE.MathUtils.smoothstep(dist, 5.5, 13.5);
+          const prox = 1 - THREE.MathUtils.smoothstep(dist, 11.5, 21.5);
           const compiled = sp.ships ? Math.max(prox, behind * 0.92) : 0;
           compileArr[i] = compiled;
 
