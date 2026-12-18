@@ -9,6 +9,7 @@
  */
 import { KNOTS } from '../flight/route';
 import { BASE, MOODS, type Mood } from '../image/moods';
+import { DRIFT, STOP_AT } from '../flight/pace';
 
 export type StopId =
   'portrait' | 'structures' | 'distance' | 'click' | 'liftoff' | 'rebuild' | 'dawn' | 'photograph';
@@ -22,14 +23,14 @@ export interface Stop {
 }
 
 export const STOPS: readonly Stop[] = [
-  { id: 'portrait', knot: 'portrait', s: 0 },
-  { id: 'structures', knot: 'nave', s: 0.15 },
-  { id: 'distance', knot: 'cloud', s: 0.29 },
-  { id: 'click', knot: 'click', s: 0.4 },
-  { id: 'liftoff', knot: 'liftoff', s: 0.55 },
-  { id: 'rebuild', knot: 'rebuild', s: 0.7 },
-  { id: 'dawn', knot: 'dawn', s: 0.84 },
-  { id: 'photograph', knot: 'photograph', s: 1 },
+  { id: 'portrait', knot: 'portrait', s: STOP_AT['portrait'] ?? 0 },
+  { id: 'structures', knot: 'nave', s: STOP_AT['structures'] ?? 0 },
+  { id: 'distance', knot: 'cloud', s: STOP_AT['distance'] ?? 0 },
+  { id: 'click', knot: 'click', s: STOP_AT['click'] ?? 0 },
+  { id: 'liftoff', knot: 'liftoff', s: STOP_AT['liftoff'] ?? 0 },
+  { id: 'rebuild', knot: 'rebuild', s: STOP_AT['rebuild'] ?? 0 },
+  { id: 'dawn', knot: 'dawn', s: STOP_AT['dawn'] ?? 0 },
+  { id: 'photograph', knot: 'photograph', s: STOP_AT['photograph'] ?? 0 },
 ];
 
 const indexOf = (id: string): number => {
@@ -40,9 +41,6 @@ const indexOf = (id: string): number => {
 
 /** Knot index of each stop. */
 export const STOP_KNOT: readonly number[] = STOPS.map((st) => indexOf(st.knot));
-
-/** At a stop the flight keeps this share of its mean speed: a slow drift, never a dead halt. */
-const DRIFT = 0.22;
 
 const clamp01 = (x: number): number => Math.min(1, Math.max(0, x));
 const smooth = (x: number): number => x * x * (3 - 2 * x);
@@ -103,7 +101,7 @@ export function moodAt(k: number): Mood {
   return m;
 }
 
-const FIRST: Stop = { id: 'portrait', knot: 'portrait', s: 0 };
+const FIRST: Stop = { id: 'portrait', knot: 'portrait', s: STOP_AT['portrait'] ?? 0 };
 
 /** The stop nearest to `s`, and how present it is (1 at the stop, 0 far from it). */
 export function stopNear(s: number): { stop: Stop; index: number; presence: number } {

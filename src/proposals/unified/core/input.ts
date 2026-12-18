@@ -4,6 +4,7 @@
  * once the visitor lets go, it settles on the stop. Keys and the chapter list fly to a stop.
  */
 import { STOPS } from './journey';
+import { SETTLE, TOUCH_SPAN, WHEEL_SPAN } from '../flight/pace';
 
 const clamp01 = (x: number): number => Math.min(1, Math.max(0, x));
 const easeInOut = (t: number): number => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
@@ -25,13 +26,6 @@ export interface Scroll {
   readonly idle: number;
   enabled: boolean;
 }
-
-/** Wheel pixels for the whole flight. */
-const WHEEL_SPAN = 9000;
-/** Screen heights of finger travel for the whole flight. */
-const TOUCH_SPAN = 5.5;
-/** How close to a stop the flight settles on it once the visitor stops. */
-const SETTLE = 0.045;
 
 export function createScroll(opts: { reduced: boolean }): Scroll {
   let target = 0;
