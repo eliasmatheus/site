@@ -5,12 +5,14 @@
  * Owner: Astra (the image). Blockout by Opus.
  */
 import * as THREE from 'three';
+import { HelmetGesture } from '../image/gesture';
 import type { StageModule } from '../core/stage';
 
 export const portrait: StageModule = {
   id: 'portrait',
   owner: 'astra',
-  create() {
+  create({ scene }) {
+    let gesture: HelmetGesture | null | undefined;
     const group = new THREE.Group();
     const g = new THREE.CylinderGeometry(1.3, 1.6, 0.9, 9, 1);
     const p = g.attributes['position'] as THREE.BufferAttribute;
@@ -31,6 +33,11 @@ export const portrait: StageModule = {
     return {
       group,
       update(f) {
+        if (gesture === undefined) {
+          const grip = scene.getObjectByName('PortraitGrip');
+          gesture = grip instanceof HelmetGesture ? grip : null;
+        }
+        gesture?.pose(f.k);
         group.visible = f.camera.position.y < 60 || f.mood.water > 0.5;
       },
     };

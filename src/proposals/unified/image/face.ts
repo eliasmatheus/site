@@ -11,6 +11,7 @@
  * Owner: Astra (the face in the scene). Loader and helmet switch by Opus.
  */
 import * as THREE from 'three';
+import { carryPart, HelmetGesture } from './gesture';
 
 const BASE = '/private/face/';
 
@@ -46,6 +47,7 @@ export async function loadFaceAssets(): Promise<FaceAssets | null> {
 export function fitFace(model: THREE.Object3D, assets: FaceAssets): FaceRig {
   model.updateMatrixWorld(true);
   // The helmet shell: every connected piece of the suit with a vertex inside the helmet's box.
+  const gesture = new HelmetGesture(model);
   const parts: [THREE.BufferGeometry, THREE.BufferAttribute, THREE.BufferAttribute][] = [];
   model.traverse((m) => {
     if (!(m instanceof THREE.SkinnedMesh)) return;
@@ -70,10 +72,13 @@ export function fitFace(model: THREE.Object3D, assets: FaceAssets): FaceRig {
       if (p.getY(k) > 1.535 && p.getZ(k) > -0.043 && Math.abs(p.getX(k)) < 0.18) shell.add(root(k));
     }
     if (!shell.size) return;
-    const keep: number[] = [];
+    const keep: number[] = [],
+      carried: number[] = [];
     for (let i = 0; i < original.count; i += 3) {
-      if (!shell.has(root(arr[i] ?? 0))) keep.push(arr[i] ?? 0, arr[i + 1] ?? 0, arr[i + 2] ?? 0);
+      const dest = shell.has(root(arr[i] ?? 0)) ? carried : keep;
+      dest.push(arr[i] ?? 0, arr[i + 1] ?? 0, arr[i + 2] ?? 0);
     }
+    carryPart(gesture.shell, m, carried);
     const open = new THREE.BufferAttribute(new Uint32Array(keep), 1);
     parts.push([geo, original, open]);
   });
