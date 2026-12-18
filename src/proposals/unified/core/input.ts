@@ -4,10 +4,38 @@
  * once the visitor lets go, it settles on the stop. Keys and the chapter list fly to a stop.
  */
 import { STOPS } from './journey';
-import { SETTLE, TOUCH_SPAN, WHEEL_SPAN } from '../flight/pace';
+import { MAX_STOPS_PER_SEC, SETTLE, TOUCH_SPAN, WHEEL_SPAN } from '../flight/pace';
 
 const clamp01 = (x: number): number => Math.min(1, Math.max(0, x));
 const easeInOut = (t: number): number => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
+
+/** Distance in `s` between the neighbouring stops flanking `x` in direction `dir`. */
+function legSpanAt(x: number, dir: 1 | -1): number {
+  const n = STOPS.length;
+  if (n < 2) return 0.14;
+  let span: number;
+  if (dir > 0) {
+    let i = STOPS.findIndex((st) => st.s > x + 1e-4);
+    if (i <= 0) i = i < 0 ? n - 1 : 1;
+    const prev = STOPS[i - 1]?.s ?? 0;
+    const next = STOPS[i]?.s ?? 1;
+    span = next - prev;
+  } else {
+    let i = -1;
+    for (let j = 0; j < n; j++) {
+      if ((STOPS[j]?.s ?? 0) < x - 1e-4) i = j;
+    }
+    if (i < 0) i = 0;
+    const prev = STOPS[i]?.s ?? 0;
+    const next = STOPS[Math.min(n - 1, i + 1)]?.s ?? 1;
+    span = next - prev;
+  }
+  return Math.min(0.25, Math.max(0.04, span));
+}
+
+function localMaxSpeed(x: number, dir: 1 | -1): number {
+  return MAX_STOPS_PER_SEC * legSpanAt(x, dir);
+}
 
 export interface Scroll {
   /** Where the visitor asked to be. */
@@ -33,6 +61,8 @@ export function createScroll(opts: { reduced: boolean }): Scroll {
   let speed = 0;
   let lastInput = -1e9;
   let now = 0;
+  /** Direction of the latest manual scroll gesture, so settle never pulls a weak gesture back. */
+  let lastDir: -1 | 0 | 1 = 0;
   /** Momentum after a touch is released (per second). */
   let coast = 0;
   let pilot: { from: number; to: number; t: number; d: number } | null = null;
@@ -41,8 +71,18 @@ export function createScroll(opts: { reduced: boolean }): Scroll {
   const nudge = (ds: number): void => {
     pilot = null;
     lastInput = now;
-    if (reduced) return;
+    if (reduced || Math.abs(ds) < 1e-7) return;
+    lastDir = ds > 0 ? 1 : -1;
     target = clamp01(target + ds);
+  };
+
+  /** Rate-normalizes manual input and softly saturates fast bursts at the local stop ceiling. */
+  const compressStep = (rawDs: number, dtEv: number): number => {
+    if (Math.abs(rawDs) < 1e-7) return 0;
+    const dir: 1 | -1 = rawDs > 0 ? 1 : -1;
+    const vMax = localMaxSpeed(target, dir);
+    const vReq = rawDs / dtEv;
+    return vMax * Math.tanh(vReq / vMax) * dtEv;
   };
 
   const stopIndexFrom = (x: number, dir: 1 | -1): number => {
@@ -73,6 +113,7 @@ export function createScroll(opts: { reduced: boolean }): Scroll {
     },
     fly(to: number, seconds = 2.4) {
       coast = 0;
+      lastDir = 0;
       lastInput = now;
       const goal = clamp01(to);
       if (reduced) {
@@ -100,26 +141,42 @@ export function createScroll(opts: { reduced: boolean }): Scroll {
         if (pilot.t >= pilot.d) pilot = null;
       } else if (Math.abs(coast) > 1e-4) {
         target = clamp01(target + coast * dt);
-        coast *= Math.exp(-dt * 3.2);
+        coast *= Math.exp(-dt * 1.6);
         // A spent flick hands over to the settle, so it ends on a stop.
-        if (target === 0 || target === 1 || Math.abs(coast) < 0.012) coast = 0;
+        if (target === 0 || target === 1 || Math.abs(coast) < 0.006) coast = 0;
       } else if (now - lastInput > 0.45 && !reduced) {
-        // Let go near a stop: glide onto it.
+        // Let go near a stop: glide onto it in the direction of travel, never pulling backward.
+        const settleRadius = Math.min(SETTLE, legSpanAt(target, lastDir || 1) * 0.22);
         let best: number | null = null;
+        let bestDist = Infinity;
         for (const st of STOPS) {
-          if (Math.abs(st.s - target) < SETTLE) best = st.s;
+          const delta = st.s - target;
+          const dist = Math.abs(delta);
+          if (dist < settleRadius && dist < bestDist) {
+            if (lastDir === 0 || delta * lastDir >= -1e-4) {
+              best = st.s;
+              bestDist = dist;
+            }
+          }
         }
-        if (best !== null) target += (best - target) * (1 - Math.exp(-dt * 2.2));
+        if (best !== null) target += (best - target) * (1 - Math.exp(-dt * 2.4));
+      }
+      if (!pilot && !reduced) {
+        const leadDir: 1 | -1 = target >= s ? 1 : -1;
+        const leadMax = 0.6 * localMaxSpeed(s, leadDir);
+        const lead = target - s;
+        if (Math.abs(lead) > leadMax) target = clamp01(s + Math.sign(lead) * leadMax);
       }
       const prev = s;
       if (reduced) s = target;
-      else s += (target - s) * (1 - Math.exp(-dt * 3.2));
+      else s += (target - s) * (1 - Math.exp(-dt * 3.4));
       if (Math.abs(target - s) < 1e-5) s = target;
       speed = dt > 0 ? (s - prev) / dt : 0;
     },
   };
 
-  // Wheel: pixels, lines or pages, all to pixels.
+  // Wheel: pixels, lines or pages, all to pixels, compressed by the local stop-speed ceiling.
+  let lastWheelT = 0;
   addEventListener(
     'wheel',
     (e) => {
@@ -133,7 +190,10 @@ export function createScroll(opts: { reduced: boolean }): Scroll {
         return;
       }
       coast = 0;
-      nudge(Math.max(-220, Math.min(220, dy)) / WHEEL_SPAN);
+      const tPerf = performance.now() / 1000;
+      const dtEv = lastWheelT > 0 ? Math.min(0.08, Math.max(0.006, tPerf - lastWheelT)) : 0.08;
+      lastWheelT = tPerf;
+      nudge(compressStep(dy / WHEEL_SPAN, dtEv));
     },
     { passive: false },
   );
@@ -168,12 +228,12 @@ export function createScroll(opts: { reduced: boolean }): Scroll {
       const y = e.touches[0]?.clientY ?? lastY;
       const t = performance.now();
       const dy = lastY - y;
-      const ds = dy / (innerHeight * TOUCH_SPAN);
-      const dtm = Math.max(1, t - lastT) / 1000;
-      vel = vel * 0.6 + (ds / dtm) * 0.4;
+      const rawDs = dy / (innerHeight * TOUCH_SPAN);
+      const dtm = Math.min(0.08, Math.max(0.006, (t - lastT) / 1000));
+      vel = vel * 0.6 + (rawDs / dtm) * 0.4;
       lastY = y;
       lastT = t;
-      if (!reduced) nudge(ds);
+      if (!reduced) nudge(compressStep(rawDs, dtm));
     },
     { passive: false },
   );
@@ -186,8 +246,12 @@ export function createScroll(opts: { reduced: boolean }): Scroll {
       if (Math.abs(d) > 30) api.step(d > 0 ? 1 : -1);
       return;
     }
-    // A flick, unless the finger rested before lifting.
-    if (performance.now() - lastT < 80) coast = Math.max(-0.4, Math.min(0.4, vel)) * 0.6;
+    // A flick, unless the finger rested before lifting, capped by the same stop-speed ceiling.
+    if (performance.now() - lastT < 80) {
+      const dir: 1 | -1 = vel >= 0 ? 1 : -1;
+      const cap = localMaxSpeed(target, dir);
+      coast = Math.max(-cap, Math.min(cap, vel * 0.65));
+    }
   });
 
   addEventListener('keydown', (e) => {

@@ -25,7 +25,14 @@ export const STOP_AT: Record<string, number> = {
 export const DRIFT = 0.22;
 
 /** How close to a stop (in scroll) the flight settles on it once the visitor lets go. */
-export const SETTLE = 0.036;
+export const SETTLE = 0.022;
+
+/**
+ * Single scroll speed ceiling, in neighbouring stops per second. Scales automatically with the
+ * local distance between adjacent stops so a strong wheel, trackpad or touch flick travels
+ * noticeably faster than a gentle one without ever skipping a stop, even as stops are added.
+ */
+export const MAX_STOPS_PER_SEC = 0.62;
 
 /** Wheel pixels for the whole trip (~50 to 60 s at a comfortable explore pace). */
 export const WHEEL_SPAN = 14800;
