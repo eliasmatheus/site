@@ -61,6 +61,12 @@ export interface StageInstance {
    * holds it (core/stage.ts `ctx.renderer.domElement`): the photograph copies it from here.
    */
   afterRender?(f: Frame): void;
+  /**
+   * Optional: stages are created as the flight comes near and freed when it is far (the cost plan,
+   * stages/index.ts WINDOWS). The app frees the group itself; free here only what the stage put
+   * elsewhere (on the camera, in the page).
+   */
+  dispose?(): void;
 }
 
 export interface StageModule {

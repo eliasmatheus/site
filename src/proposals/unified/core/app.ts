@@ -5,9 +5,10 @@
  * Owner: Opus (the spine). Stages never import this file; they get a Frame (core/stage.ts).
  */
 import * as THREE from 'three';
-import { MODULES } from '../stages';
+import { MODULES, WINDOWS } from '../stages';
 import { applyCamera } from '../flight/camera';
 import { createAstronaut } from './astronaut';
+import { disposeObject } from './dispose';
 import { bandAt, lampOutAt, trailHeadAt } from './bands';
 import { captions, years } from './copy';
 import { newPose, poseAt } from './flight';
@@ -26,7 +27,7 @@ import {
 } from './journey';
 import { createPost } from './post';
 import type { Sound } from './sound';
-import type { Frame, StageInstance } from './stage';
+import type { Frame, StageInstance, StageModule } from './stage';
 import { createTrail } from './trail';
 import { isInsideOutsideActive } from '../stages/inside-outside';
 
@@ -69,13 +70,91 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
   scene.add(camera);
 
   const ctx = { scene, camera, renderer, mobile, reduced };
-  const instances: StageInstance[] = [];
+  // Stages that live the whole trip are made now; the others (stages/index.ts WINDOWS) as the
+  // flight comes near them, and freed when it is far: at most three of those at once.
+  interface Slot {
+    module: StageModule;
+    inst: StageInstance | null;
+    /** Where it can be seen, in knots; null: always. */
+    from: number;
+    to: number;
+    lazy: boolean;
+    loading: boolean;
+    /** Since when the flight has wanted it (s), so a fast pass does not build it for nothing. */
+    wanted: number;
+  }
+  const slots: Slot[] = [];
   for (const m of MODULES) {
-    const inst = await m.create(ctx);
-    scene.add(inst.group);
-    instances.push(inst);
+    const w = WINDOWS[m.id];
+    const slot: Slot = {
+      module: m,
+      inst: null,
+      from: w ? knotIndex(w[0]) + w[1] : -Infinity,
+      to: w ? knotIndex(w[2]) + w[3] : Infinity,
+      lazy: !!w,
+      loading: false,
+      wanted: -1,
+    };
+    // Every stage is made once at the gate so its shaders compile there, never in flight.
+    slot.inst = await m.create(ctx);
+    scene.add(slot.inst.group);
+    slots.push(slot);
   }
   o.onProgress(0.25);
+
+  /** How far `k` is from where a stage can be seen (0 inside), in knots. */
+  const reach = (sl: Slot, k: number): number => Math.max(0, sl.from - k, k - sl.to);
+  const MAX_LAZY = 3;
+  const LEAD = 0.6;
+  const KEEP = 1.1;
+  /** Materials kept from the gate, so their compiled programs stay (core/dispose.ts). */
+  const warm: THREE.Material[] = [];
+  const free = (sl: Slot, keep?: THREE.Material[]): void => {
+    if (!sl.inst) return;
+    sl.inst.dispose?.();
+    scene.remove(sl.inst.group);
+    disposeObject(sl.inst.group, keep);
+    sl.inst = null;
+  };
+  const build = async (sl: Slot): Promise<void> => {
+    sl.loading = true;
+    try {
+      const inst = await sl.module.create(ctx);
+      // Compile off the frame where the platform allows it, before it is ever drawn.
+      await renderer.compileAsync(inst.group, camera, scene).catch(() => undefined);
+      sl.inst = inst;
+      scene.add(inst.group);
+    } finally {
+      sl.loading = false;
+    }
+  };
+  const lifecycle = (k: number, now: number, eager: boolean): void => {
+    const lazy = slots.filter((sl) => sl.lazy);
+    // The ones to keep: the nearest few within reach.
+    const want = lazy
+      .filter((sl) => reach(sl, k) <= LEAD)
+      .sort((a, b) => reach(a, k) - reach(b, k))
+      .slice(0, MAX_LAZY);
+    for (const sl of lazy) {
+      const wanted = want.includes(sl);
+      if (wanted && sl.wanted < 0) sl.wanted = now;
+      if (!wanted) sl.wanted = -1;
+      const alive = lazy.filter((x) => x.inst || x.loading).length;
+      if (wanted && !sl.inst && !sl.loading && (eager || now - sl.wanted > 0.15)) {
+        if (alive >= MAX_LAZY) {
+          // Make room: the farthest one that is not wanted goes.
+          const out = lazy
+            .filter((x) => x.inst && !want.includes(x))
+            .sort((a, b) => reach(b, k) - reach(a, k))[0];
+          if (out) free(out);
+          else continue;
+        }
+        void build(sl);
+      } else if (!wanted && sl.inst && reach(sl, k) > KEEP) {
+        free(sl);
+      }
+    }
+  };
 
   const astronaut = createAstronaut(renderer);
   scene.add(astronaut.root);
@@ -103,6 +182,8 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
   const trail = createTrail(astronaut.lampLocal, mobile);
   scene.add(trail.object);
   await renderer.compileAsync(scene, camera).catch(() => undefined);
+  // Compiled: now the stages that live only near the flight let go of the rest until needed.
+  for (const sl of slots) if (sl.lazy) free(sl, warm);
   o.onProgress(1);
 
   // Interface.
@@ -302,7 +383,8 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
     frame.click = click;
     frame.lamp = lamp;
     frame.fog = mood.fog;
-    for (const inst of instances) inst.update(frame);
+    lifecycle(k, time, shot !== null);
+    for (const sl of slots) sl.inst?.update(frame);
     const head = trailHeadAt(k);
     trail.update({
       head,
@@ -329,7 +411,7 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
       fade: 0,
     });
     post.render();
-    for (const inst of instances) inst.afterRender?.(frame);
+    for (const sl of slots) sl.inst?.afterRender?.(frame);
 
     // Sound.
     const guts = isInsideOutsideActive();

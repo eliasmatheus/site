@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import type { StageModule } from '../core/stage';
 import { createCode } from '../core/code';
+import { disposeObject } from '../core/dispose';
 import { knotIndex } from '../core/journey';
 import { KNOTS } from '../flight/route';
 import { emulsion } from '../image/neon';
@@ -39,6 +40,10 @@ export const click: StageModule = {
           THREE.MathUtils.smoothstep(f.click, 0.86, 1) *
           (1 - THREE.MathUtils.smoothstep(f.k, burst + 1.5, gone));
         grains.update(f.time, open, renderer.getPixelRatio());
+      },
+      dispose() {
+        camera.remove(code.mesh);
+        disposeObject(code.mesh);
       },
     };
   },
