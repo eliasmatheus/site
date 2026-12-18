@@ -19,10 +19,10 @@ interface RoadMarker {
 }
 
 const ROADS: readonly RoadMarker[] = [
-  { label: 'Another engineering', knot: 'loop1', offset: [5.5, 0, -5.5] },
-  { label: 'Medicine', knot: 'loop2', offset: [0.5, 0, -8.5] },
-  { label: 'Public exam', knot: 'loop3', offset: [-6.5, 0, -3.5] },
-  { label: 'Banking', knot: 'bay', offset: [-9.5, 0, -9.0] },
+  { label: 'Another engineering', knot: 'loop1', offset: [-2.2, 0, -6.8] },
+  { label: 'Medicine', knot: 'loop2', offset: [-7.5, 0, -2.5] },
+  { label: 'Public exam', knot: 'loop3', offset: [6.2, 0, -6.5] },
+  { label: 'Banking', knot: 'bay', offset: [-3.5, 0, -11.5] },
 ];
 
 function createRoadPlate(label: string): THREE.CanvasTexture {
@@ -159,11 +159,11 @@ export const circles: StageModule = {
             float ang = atan(vLocal.y, vLocal.x);
             // Break the ring open on the far -Z edge pointing toward the church island.
             float gap = smoothstep(-0.28, 0.22, abs(ang - 1.57));
-            float line = exp(-pow((r - 15.0) / 0.24, 2.0));
-            float ripple = 0.55 + 0.45 * sin(ang * 12.0 - uTime * 0.7);
-            float nearBody = 1.0 - smoothstep(6.0, 26.0, length(vWorld.xz - uBody.xz));
-            float a = line * gap * (0.14 + 0.24 * nearBody) * ripple;
-            gl_FragColor = vec4(vec3(0.42, 0.62, 0.78) * a * 1.4, a);
+            float line = exp(-pow((r - 15.0) / 0.34, 2.0));
+            float ripple = 0.65 + 0.35 * sin(ang * 12.0 - uTime * 0.7);
+            float nearBody = 1.0 - smoothstep(6.0, 32.0, length(vWorld.xz - uBody.xz));
+            float a = line * gap * (0.24 + 0.36 * nearBody) * ripple;
+            gl_FragColor = vec4(vec3(0.46, 0.68, 0.86) * a * 1.75, a);
           }
         `,
       }),
@@ -188,9 +188,9 @@ export const circles: StageModule = {
           m.sign.lookAt(f.camera.position);
           const dist = m.pos.distanceTo(f.body);
           // Unlit by default; catches just enough cool lamp sheen as Elias sweeps past.
-          const sheen = 1 - THREE.MathUtils.smoothstep(dist, 9, 24);
-          m.mat.opacity = 0.34 + sheen * 0.56;
-          m.mat.color.setScalar(0.68 + sheen * 0.48);
+          const sheen = 1 - THREE.MathUtils.smoothstep(dist, 12, 30);
+          m.mat.opacity = 0.52 + sheen * 0.44;
+          m.mat.color.setScalar(0.78 + sheen * 0.42);
         }
       },
     };

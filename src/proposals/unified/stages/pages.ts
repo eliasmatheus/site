@@ -106,19 +106,19 @@ export const pages: StageModule = {
           float inChart = step(0.27, p.x) * step(p.x, 0.95) * step(0.08, p.y) * step(p.y, 0.40);
           float uiBlocks = clamp(inHeader * 0.9 + inSide * 0.55 + (inCardA + inCardB) * 0.75 + inChart * 0.6, 0.0, 1.0);
 
-          vec3 wireCol = mix(vec3(0.04, 0.08, 0.13), vec3(0.38, 0.54, 0.68), wireLines);
-          vec3 compiledBase = mix(vec3(0.03, 0.12, 0.28), vec3(0.16, 0.54, 1.0), uiBlocks);
-          vec3 compiledCol = compiledBase + vec3(0.48, 0.85, 1.0) * (border * 0.95 + inHeader * 0.35);
+          vec3 wireCol = mix(vec3(0.03, 0.07, 0.12), vec3(0.38, 0.62, 0.82), wireLines);
+          vec3 compiledBase = mix(vec3(0.02, 0.09, 0.26), vec3(0.11, 0.44, 0.94), uiBlocks);
+          vec3 compiledCol = compiledBase + vec3(0.36, 0.76, 1.0) * (border * 0.82 + inHeader * 0.28);
 
-          // Bright electric registration flash right as a board snaps from wireframe to real screen.
-          float snapFlash = exp(-pow((vCompile - 0.55) / 0.22, 2.0));
-          diffuseColor.rgb = mix(wireCol, compiledCol, vCompile) + vec3(0.35, 0.78, 1.0) * snapFlash * 0.85;
-          diffuseColor.a = mix(0.38 + wireLines * 0.52, 0.98, vCompile);`,
+          // Crisp registration pulse right as a board snaps from wireframe to real screen.
+          float snapFlash = exp(-pow((vCompile - 0.55) / 0.2, 2.0));
+          diffuseColor.rgb = mix(wireCol, compiledCol, vCompile) + vec3(0.24, 0.62, 0.96) * snapFlash * 0.55;
+          diffuseColor.a = mix(0.42 + wireLines * 0.5, 0.96, vCompile);`,
         )
         .replace(
           '#include <emissivemap_fragment>',
           `#include <emissivemap_fragment>
-          totalEmissiveRadiance += mix(vec3(0.05, 0.1, 0.16), vec3(0.12, 0.45, 0.95), vCompile) * (0.32 + 0.58 * vCompile);`,
+          totalEmissiveRadiance += mix(vec3(0.03, 0.08, 0.14), vec3(0.07, 0.28, 0.74), vCompile) * (0.24 + 0.42 * vCompile);`,
         );
     };
     attachInsideOutside(mat);
@@ -143,9 +143,10 @@ export const pages: StageModule = {
       tmpR.crossVectors(tmpT, worldUp).normalize();
       tmpU.crossVectors(tmpR, tmpT).normalize();
 
-      // Spiral gallery walls around the diving shaft, leaving a clear central chute for Elias.
+      // Spiral gallery walls around the diving shaft, leaving a wide clear central chute for Elias
+      // and the trailing camera so no artboard blocks the lens.
       const ang = i * 2.39996;
-      const rad = 4.6 + (i % 5) * 2.1 + rand() * 1.4;
+      const rad = 7.2 + (i % 5) * 2.2 + rand() * 1.6;
       const basePos = tmpP
         .clone()
         .addScaledVector(tmpR, Math.cos(ang) * rad)

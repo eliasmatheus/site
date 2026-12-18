@@ -117,9 +117,9 @@ export function createConductorLayer(opts: { mobile: boolean; reduced: boolean }
           vec4 mv = modelViewMatrix * vec4(p, 1.0);
           float dist = max(2.0, -mv.z);
           gl_Position = projectionMatrix * mv;
-          float sz = (3.4 + aPhase.z * 5.0) * (0.72 + 0.72 * vPulse) * (32.0 / dist) * uPx;
-          gl_PointSize = clamp(sz, 2.0, 26.0);
-          vAlpha = uReveal * smoothstep(140.0, 18.0, dist) * smoothstep(2.0, 7.0, dist);
+          float sz = (5.4 + aPhase.z * 7.6) * (0.76 + 0.78 * vPulse) * (36.0 / dist) * uPx;
+          gl_PointSize = clamp(sz, 3.0, 34.0);
+          vAlpha = uReveal * smoothstep(155.0, 18.0, dist) * smoothstep(2.0, 7.0, dist);
         }
       `,
       fragmentShader: `
@@ -133,8 +133,8 @@ export function createConductorLayer(opts: { mobile: boolean; reduced: boolean }
           if (d > 1.0) discard;
           float core = exp(-d * d * 5.2);
           float halo = exp(-d * d * 1.8) * 0.35;
-          float a = (core + halo) * (0.35 + 0.85 * vPulse) * vAlpha;
-          gl_FragColor = vec4(vColor * a * 1.45, clamp(a, 0.0, 1.0));
+          float a = (core + halo) * (0.48 + 0.92 * vPulse) * vAlpha;
+          gl_FragColor = vec4(vColor * a * 2.05, clamp(a, 0.0, 1.0));
         }
       `,
     }),
