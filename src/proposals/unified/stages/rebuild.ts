@@ -250,6 +250,10 @@ export const rebuild: StageModule = {
         accent: slot % 3 === 0 ? 1 : 0,
       });
     }
+    // The colour per shard exists from the start, so the material is compiled with it at the gate
+    // and does not compile again in flight when update first sets the colours.
+    const startColor = new THREE.Color('#4a4650');
+    for (let i = 0; i < shardCount; i++) shards.setColorAt(i, startColor);
     group.add(shards);
 
     // 2. Four legacy button-system luminous streams converging physically into ONE unified beam
