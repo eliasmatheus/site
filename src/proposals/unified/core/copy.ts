@@ -42,8 +42,8 @@ export const copy: StopCopy[] = [
     label: 'The click',
     title: '<em>That is when</em> I knew.',
     body: [
-      'To learn programming logic, I started a free Python course on YouTube. My first line failed. I added two parentheses. It ran.',
-      'That course made me fall in love with this work.',
+      'While I waited for the course to start, I took Gustavo Guanabara’s free Python course on YouTube, to learn programming logic. My first line failed. I added two parentheses. It ran.',
+      'That course helped me fall in love with this work.',
     ],
   },
   {
@@ -82,7 +82,7 @@ export const copy: StopCopy[] = [
     label: 'Rigor',
     title: 'No test, <em>no merge.</em>',
     body: [
-      'Then frontend at a dental software company. Strict code standards, mandatory unit tests and a strict pull request process.',
+      'In 2024 I also joined a dental software company, on the frontend. Strict code standards, mandatory unit tests and a strict pull request process.',
       'The first codebase that held me to that.',
     ],
   },
@@ -155,12 +155,12 @@ export const captions: Caption[] = [
     text: 'Then a post: learn to code, pay only once you are working in tech.',
   },
   { knot: 'cloud', offset: 0.6, span: 0.35, text: 'I signed up. I took the test. I got in.' },
-  // The Harvard course, a different one, after the click and before the four months.
+  // The Harvard course, a different one, also while he waited for the four months to start.
   {
     knot: 'burst',
     offset: 0.4,
     span: 0.6,
-    text: 'While I waited for the course, an online course from Harvard. I did every challenge.',
+    text: 'Also while I waited: an online course from Harvard. I did every challenge.',
   },
   // The test, between the contract and the new job.
   {
