@@ -247,14 +247,16 @@ export const KNOTS: readonly Knot[] = [
     camTall: [760, -90, 194],
     lookTall: [0, -120, 194],
   },
-  // Back down to the water: fast, clean swoop closing the circle on the starting stone at dawn.
+  // Back down to the water: dives straight from the photograph onto the starting stone so the
+  // frontal portrait framing and raised sightline are already settled before the helmet comes off.
   {
     id: 'descent',
-    at: [0, 42, -46],
-    cam: [5.4, 3.2, 11.5],
-    look: [0, -7.5, -12],
-    camTall: [3.8, 3.0, 12.8],
-    lookTall: [0, -6.5, -12],
+    at: [0, 2.02, -0.55],
+    cam: [0.34, 0.72, 2.52],
+    look: [-0.44, 0.7, 0],
+    camTall: [-0.04, 0.7, 2.02],
+    lookTall: [-0.04, 0.62, 0],
+    turn: 0.28,
   },
   // The second portrait: the same stone at dawn; he takes the helmet off.
   {
