@@ -13,6 +13,10 @@ export const portrait: StageModule = {
   owner: 'astra',
   create({ scene, mobile, reduced }) {
     let gesture: HelmetGesture | null | undefined;
+    const twist = new THREE.Quaternion();
+    const axis = new THREE.Vector3();
+    let shoulder: THREE.Object3D | undefined;
+    let elbow: THREE.Object3D | undefined;
     const group = new THREE.Group();
     const basalt = new THREE.MeshStandardMaterial({
       color: 0x212937,
@@ -76,10 +80,21 @@ export const portrait: StageModule = {
       group,
       update(f) {
         if (gesture === undefined) {
+          shoulder = scene.getObjectByName('mixamorigRightArm');
+          elbow = scene.getObjectByName('mixamorigRightForeArm');
           const grip = scene.getObjectByName('PortraitGrip');
           gesture = grip instanceof HelmetGesture ? grip : null;
         }
         gesture?.pose(f.k, f.camera);
+        // Turn the patch towards the lens after the animation and glove IK.
+        // Counter-rotate at the elbow to keep the wrist on the helmet.
+        if (shoulder && elbow && f.k < 1) {
+          const weight = 1 - THREE.MathUtils.smoothstep(f.k, 0.05, 0.7);
+          twist.setFromAxisAngle(axis.copy(elbow.position).normalize(), -0.49 * weight);
+          shoulder.quaternion.multiply(twist);
+          elbow.quaternion.premultiply(twist.invert());
+          shoulder.updateMatrixWorld(true);
+        }
         spray.visible = count > 0 && f.k < 5;
         uniforms.clock.value = f.time;
         uniforms.strength.value = 1 - THREE.MathUtils.smoothstep(f.k, 3, 5);
