@@ -1,0 +1,1086 @@
+---
+// Proposal "Ground truth" (opus): a prototype, not linked from the site and not indexed.
+// The whole world is one fragment shader (src/proposals/opus/shader.ts); this page is the text
+// layer above it, readable on its own without JavaScript.
+import '@fontsource-variable/fraunces/opsz.css';
+import '@fontsource-variable/fraunces/opsz-italic.css';
+import '@fontsource-variable/jetbrains-mono';
+import { copy, stops, strata } from '../../../proposals/opus/content';
+
+const c = copy;
+const fmt = (n: number): string => (n === 0 ? '0.00 m' : `−${Math.abs(n).toFixed(2)} m`);
+const meters = Array.from({ length: 17 }, (_, i) => 2 - i);
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#0b0a09" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <title>Ground truth · Elias Matheus · proposal</title>
+    <meta
+      name="description"
+      content="A boring log of Elias Matheus: from structural engineering to software."
+    />
+    <script is:inline>
+      document.documentElement.classList.add('js');
+    </script>
+  </head>
+  <body>
+    <canvas id="gt-canvas" aria-hidden="true"></canvas>
+    <div class="gt-fallback" aria-hidden="true"></div>
+
+    <!-- Pointer and touch land here: the lamp, the pokes, the swipes. -->
+    <div id="gt-surface" class="gt-surface" aria-hidden="true"></div>
+
+    <div id="gt-ruler" class="gt-ruler" aria-hidden="true">
+      {meters.map((m) => (
+        <span class="gt-tick" data-depth={m}>
+          {m === 0 ? '0 m' : m > 0 ? `+${m}` : `−${Math.abs(m)}`}
+        </span>
+      ))}
+    </div>
+
+    <ul class="gt-log" aria-hidden="true">
+      {strata.map((s) => (
+        <li data-depth={s.top}>
+          <span class="gt-log-depth">{fmt(s.top)}</span>
+          <span class="gt-log-desc">{s.log}</span>
+          <span class="gt-log-n">N {s.n}</span>
+          <span class="gt-log-years">{s.years}</span>
+        </li>
+      ))}
+    </ul>
+
+    <svg
+      id="gt-world"
+      class="gt-world"
+      viewBox="-4 -6 8 20"
+      preserveAspectRatio="none"
+      aria-hidden="true"
+    >
+      <g class="gt-building">
+        <path class="gt-draw gt-path" d="M0 -4.4 L0 0 L0 12.1" pathLength="1"></path>
+        <g class="gt-floors">
+          <path
+            class="gt-draw"
+            pathLength="1"
+            d="M-1.8 0 H1.8 M-1.8 -1.1 H1.8 M-1.8 -2.2 H1.8 M-1.8 -3.3 H1.8 M-1.8 0 V-3.3 M-0.6 0 V-3.3 M0.6 0 V-3.3 M1.8 0 V-3.3"
+          ></path>
+          <path
+            class="gt-draw gt-dashed"
+            pathLength="1"
+            d="M-1.8 -3.3 V-4.4 M1.8 -3.3 V-4.4 M-1.8 -4.4 H0.3 M-1.8 -3.3 L-0.6 -4.4 M-0.6 -3.3 L-1.8 -4.4 M0.6 -3.3 L1.8 -4.4"
+          ></path>
+          <path
+            class="gt-draw gt-crane"
+            pathLength="1"
+            d="M1.3 -3.3 V-5.3 M0.3 -5.15 H2.9 M1.3 -5.3 L2.9 -5.15 M1.3 -5.3 L0.3 -5.15 M2.5 -5.15 V-4.5"
+          ></path>
+        </g>
+        {c.arrival.floors.map(([name, sub], i) => (
+          <text class="gt-floor-label" x="2.05" y={-0.62 - i * 1.1}>
+            <tspan>{name}</tspan>
+            {sub && (
+              <tspan class="gt-floor-sub" x="2.05" dy="0.42">
+                {sub}
+              </tspan>
+            )}
+          </text>
+        ))}
+      </g>
+    </svg>
+
+    <div id="gt-code" class="gt-code" aria-hidden="true">
+      <span class="gt-code-line gt-code-error">{c.click.codeError}</span>
+      <span class="gt-code-line gt-code-fixed">{c.click.codeFixed}</span>
+      <span class="gt-code-msg">{c.click.codeErrorMsg}</span>
+      <span class="gt-code-out">{c.click.output}</span>
+    </div>
+
+    <button class="gt-mark" data-mark="sand" type="button" aria-label={c.desert.quest}>
+      <i></i>
+      <span>{c.desert.quest}</span>
+    </button>
+    <button class="gt-mark" data-mark="hard" type="button" aria-label={c.click.quest}>
+      <i></i>
+      <span>{c.click.quest}</span>
+    </button>
+
+    <header class="gt-top">
+      <a class="gt-name" href="/">
+        {c.header.name}
+      </a>
+      <p class="gt-readout" aria-hidden="true">
+        <span id="gt-depth">Station 0</span>
+        <span id="gt-count" class="gt-count">
+          01 / 08
+        </span>
+      </p>
+      <div class="gt-top-r">
+        <button id="gt-sound" class="gt-sound" type="button" aria-pressed="false">
+          {c.header.soundOff}
+        </button>
+        <a class="gt-work" href="/">
+          {c.header.work}
+        </a>
+      </div>
+    </header>
+
+    <main class="gt-cards">
+      <section class="gt-card gt-card-surface is-on" data-stop="surface">
+        <p class="gt-kicker">
+          <i></i>
+          {c.surface.kicker}
+        </p>
+        <h1 class="gt-title">{c.surface.title}</h1>
+        {c.surface.lines.map((l) => (
+          <p class="gt-line">{l}</p>
+        ))}
+      </section>
+      <section class="gt-card" data-stop="bedrock">
+        <p class="gt-kicker">
+          <i></i>
+          {c.bedrock.kicker}
+        </p>
+        <h2 class="gt-title">{c.bedrock.title}</h2>
+        {c.bedrock.lines.map((l) => (
+          <p class="gt-line">{l}</p>
+        ))}
+        <p class="gt-hint">
+          <span class="gt-hint-mouse">{c.bedrock.hint}</span>
+          <span class="gt-hint-touch">{c.bedrock.hintTouch}</span>
+        </p>
+      </section>
+      <section class="gt-card" data-stop="choice">
+        <p class="gt-kicker">
+          <i></i>
+          {c.choice.kicker}
+        </p>
+        <h2 class="gt-title">{c.choice.title}</h2>
+        {c.choice.lines.map((l) => (
+          <p class="gt-line">{l}</p>
+        ))}
+      </section>
+      <section class="gt-card" data-stop="footing">
+        <p class="gt-kicker">
+          <i></i>
+          {c.footing.kicker}
+        </p>
+        <h2 class="gt-title">{c.footing.title}</h2>
+        {c.footing.lines.map((l) => (
+          <p class="gt-line">{l}</p>
+        ))}
+      </section>
+      <section class="gt-card" data-stop="desert">
+        <p class="gt-kicker">
+          <i></i>
+          {c.desert.kicker}
+        </p>
+        <h2 class="gt-title">{c.desert.title}</h2>
+        {c.desert.lines.map((l) => (
+          <p class="gt-line">{l}</p>
+        ))}
+        <p id="gt-desert-result" class="gt-result" aria-live="polite">
+          {c.desert.result}
+        </p>
+      </section>
+      <section class="gt-card" data-stop="click">
+        <p class="gt-kicker">
+          <i></i>
+          {c.click.kicker}
+        </p>
+        <h2 class="gt-title">{c.click.title}</h2>
+        {c.click.lines.map((l) => (
+          <p class="gt-line">{l}</p>
+        ))}
+        <p class="gt-note">{c.click.note}</p>
+      </section>
+      <section class="gt-card" data-stop="laminated">
+        <p class="gt-kicker">
+          <i></i>
+          {c.laminated.kicker}
+        </p>
+        <h2 class="gt-title">{c.laminated.title}</h2>
+        {c.laminated.lines.map((l) => (
+          <p class="gt-line">{l}</p>
+        ))}
+        <ul class="gt-stats">
+          {c.laminated.stats.map((s) => (
+            <li>{s}</li>
+          ))}
+        </ul>
+      </section>
+      <section class="gt-card gt-card-arrival" data-stop="arrival">
+        <p class="gt-kicker">
+          <i></i>
+          {c.arrival.kicker}
+        </p>
+        <h2 class="gt-title">{c.arrival.title}</h2>
+        {c.arrival.lines.map((l) => (
+          <p class="gt-line">{l}</p>
+        ))}
+        <p class="gt-cta">
+          <a class="gt-btn gt-btn-solid" href="/">
+            {c.arrival.work} →
+          </a>
+          <button id="gt-again" class="gt-btn" type="button">
+            {c.arrival.again} ↺
+          </button>
+        </p>
+      </section>
+    </main>
+
+    <nav class="gt-rail" aria-label="Boring log">
+      {stops.map((s, i) => (
+        <button type="button" data-goto={i} aria-label={`${s.year}: ${s.id}`}>
+          <span>{s.year}</span>
+        </button>
+      ))}
+    </nav>
+
+    <button id="gt-next" class="gt-next" type="button">
+      <span class="gt-next-mouse">{c.surface.cue}</span>
+      <span class="gt-next-touch">{c.surface.cueTouch}</span>
+      <i aria-hidden="true"></i>
+    </button>
+
+    <script>
+      import { start } from '../../../proposals/opus/director';
+      start();
+    </script>
+  </body>
+</html>
+
+<style is:global>
+  :root {
+    --ink: #ece4d6;
+    --muted: #a39a8b;
+    --dim: #6e665b;
+    --flag: #ff5a1f;
+    --night: #0b0a09;
+    --serif: 'Fraunces Variable', Georgia, serif;
+    --mono: 'JetBrains Mono Variable', ui-monospace, monospace;
+    --pad: clamp(20px, 3.2vw, 48px);
+    color-scheme: dark;
+  }
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+  html,
+  body {
+    margin: 0;
+    background: var(--night);
+    color: var(--ink);
+    font-family: var(--serif);
+    -webkit-text-size-adjust: 100%;
+    -webkit-font-smoothing: antialiased;
+  }
+  html.js,
+  html.js body {
+    height: 100%;
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+  a {
+    color: inherit;
+  }
+  button {
+    font: inherit;
+    color: inherit;
+    background: none;
+    border: 0;
+    padding: 0;
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 1.5px solid var(--flag);
+    outline-offset: 4px;
+  }
+
+  #gt-canvas {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+  .gt-fallback {
+    display: none;
+  }
+  html.gt-nogl #gt-canvas {
+    display: none;
+  }
+  html.gt-nogl .gt-fallback {
+    display: block;
+    position: fixed;
+    inset: 0;
+    background: linear-gradient(
+      180deg,
+      #0b0a09 0 30%,
+      #2a1d14 30% 36%,
+      #5a4c38 36% 52%,
+      #a39d94 52% 54%,
+      #b59460 54% 66%,
+      #6b3a24 66% 84%,
+      #2c2c2e 84%
+    );
+    opacity: 0.55;
+  }
+  html:not(.js) #gt-canvas,
+  html:not(.js) .gt-surface,
+  html:not(.js) .gt-ruler,
+  html:not(.js) .gt-log,
+  html:not(.js) .gt-world,
+  html:not(.js) .gt-code,
+  html:not(.js) .gt-mark,
+  html:not(.js) .gt-rail,
+  html:not(.js) .gt-next {
+    display: none;
+  }
+
+  .gt-surface {
+    position: fixed;
+    inset: 0;
+    touch-action: none;
+    cursor: crosshair;
+  }
+
+  /* ---------- header ---------- */
+  .gt-top {
+    position: fixed;
+    inset: 0 0 auto;
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    padding: calc(var(--pad) * 0.6) var(--pad);
+    padding-top: max(calc(var(--pad) * 0.6), env(safe-area-inset-top));
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    z-index: 5;
+    pointer-events: none;
+  }
+  .gt-top a,
+  .gt-top button {
+    pointer-events: auto;
+    text-decoration: none;
+  }
+  .gt-name {
+    font-weight: 600;
+    letter-spacing: 0.12em;
+  }
+  .gt-readout {
+    margin: 0;
+    display: flex;
+    gap: 14px;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .gt-count {
+    color: var(--dim);
+  }
+  .gt-top-r {
+    display: flex;
+    justify-content: flex-end;
+    gap: 22px;
+    align-items: center;
+  }
+  .gt-sound {
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: inherit;
+  }
+  .gt-sound[aria-pressed='true'] {
+    color: var(--ink);
+  }
+  .gt-work {
+    border: 1px solid rgb(236 228 214 / 0.35);
+    padding: 7px 12px;
+    border-radius: 999px;
+    background: rgb(11 10 9 / 0.4);
+    backdrop-filter: blur(6px);
+    transition:
+      background 0.2s,
+      border-color 0.2s;
+  }
+  .gt-work:hover {
+    background: var(--ink);
+    color: var(--night);
+  }
+
+  /* ---------- ruler and log, locked to the world ---------- */
+  .gt-ruler {
+    position: fixed;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 64px;
+    pointer-events: none;
+    z-index: 2;
+    background-image:
+      linear-gradient(to bottom, rgb(236 228 214 / 0.32) 1px, transparent 1px),
+      linear-gradient(to bottom, rgb(236 228 214 / 0.16) 1px, transparent 1px);
+    background-size:
+      18px var(--m, 150px),
+      9px calc(var(--m, 150px) / 5);
+    background-position:
+      var(--pad) var(--y0, 0px),
+      var(--pad) var(--y0, 0px);
+    background-repeat: repeat-y;
+    mask-image: linear-gradient(to bottom, transparent 6%, #000 18%, #000 86%, transparent 97%);
+  }
+  .gt-tick {
+    position: absolute;
+    left: calc(var(--pad) + 24px);
+    top: -7px;
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--dim);
+    white-space: nowrap;
+    will-change: transform;
+  }
+  .gt-log {
+    position: fixed;
+    inset: 0 var(--pad) auto auto;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    pointer-events: none;
+    z-index: 2;
+    font-family: var(--mono);
+    font-size: 10.5px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--muted);
+    height: 100vh;
+    mask-image: linear-gradient(to bottom, transparent 8%, #000 18%, #000 70%, transparent 82%);
+    transition: opacity 0.6s;
+  }
+  html[data-stop='arrival'] .gt-log {
+    opacity: 0;
+  }
+  .gt-log li {
+    position: absolute;
+    right: 0;
+    top: 0;
+    display: grid;
+    grid-template-columns: auto;
+    justify-items: end;
+    gap: 3px;
+    padding-top: 8px;
+    width: 30ch;
+    text-align: right;
+    will-change: transform;
+    border-top: 1px solid rgb(236 228 214 / 0.25);
+  }
+  .gt-log-depth {
+    color: var(--ink);
+  }
+  .gt-log-n {
+    color: var(--flag);
+  }
+  .gt-log-years {
+    color: var(--dim);
+  }
+
+  /* ---------- cards ---------- */
+  .gt-cards {
+    position: relative;
+    z-index: 3;
+  }
+  html.js .gt-cards {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+  }
+  .gt-card {
+    padding: var(--pad);
+    max-width: 34rem;
+  }
+  html.js .gt-card {
+    position: absolute;
+    left: calc(var(--pad) + 76px);
+    bottom: 13vh;
+    width: min(31rem, 38vw);
+    padding: 0;
+    visibility: hidden;
+  }
+  html.js .gt-card.is-on {
+    visibility: visible;
+    pointer-events: auto;
+  }
+  .gt-kicker {
+    margin: 0 0 18px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .gt-kicker i {
+    width: 7px;
+    height: 7px;
+    background: var(--flag);
+    transform: rotate(45deg);
+    flex: none;
+  }
+  .gt-title {
+    margin: 0 0 18px;
+    font-weight: 300;
+    font-variation-settings: 'opsz' 144;
+    font-size: clamp(40px, 4.6vw, 72px);
+    line-height: 0.98;
+    letter-spacing: -0.025em;
+  }
+  .gt-card-surface .gt-title {
+    font-size: clamp(56px, 8.4vw, 132px);
+    font-style: italic;
+    letter-spacing: -0.035em;
+    margin-bottom: 26px;
+  }
+  .gt-card-arrival .gt-title {
+    font-size: clamp(34px, 3.4vw, 54px);
+  }
+  .gt-line {
+    margin: 0 0 6px;
+    font-size: clamp(17px, 1.35vw, 21px);
+    line-height: 1.4;
+    font-variation-settings: 'opsz' 18;
+    color: #ddd4c4;
+  }
+  .gt-hint,
+  .gt-note,
+  .gt-result {
+    margin: 18px 0 0;
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .gt-result {
+    color: var(--flag);
+    opacity: 0;
+    transition: opacity 0.5s;
+  }
+  .gt-result.is-on {
+    opacity: 1;
+  }
+  .gt-hint-touch,
+  .gt-next-touch {
+    display: none;
+  }
+  html.gt-touch .gt-hint-touch,
+  html.gt-touch .gt-next-touch {
+    display: inline;
+  }
+  html.gt-touch .gt-hint-mouse,
+  html.gt-touch .gt-next-mouse {
+    display: none;
+  }
+  .gt-stats {
+    margin: 20px 0 0;
+    padding: 0;
+    list-style: none;
+    display: grid;
+    gap: 6px;
+    font-family: var(--mono);
+    font-size: 12px;
+    letter-spacing: 0.04em;
+    color: var(--ink);
+  }
+  .gt-stats li::before {
+    content: '';
+    display: inline-block;
+    width: 14px;
+    height: 1px;
+    margin-right: 10px;
+    vertical-align: middle;
+    background: var(--flag);
+  }
+  .gt-cta {
+    display: flex;
+    gap: 12px;
+    margin-top: 26px;
+    flex-wrap: wrap;
+  }
+  .gt-btn {
+    font-family: var(--mono);
+    font-size: 12px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    text-decoration: none;
+    padding: 12px 18px;
+    border-radius: 999px;
+    border: 1px solid rgb(236 228 214 / 0.4);
+    background: rgb(11 10 9 / 0.35);
+  }
+  .gt-btn-solid {
+    background: var(--flag);
+    border-color: var(--flag);
+    color: #1a0b04;
+  }
+
+  /* card motion: lines rise out of the ground, one after the other */
+  @media (prefers-reduced-motion: no-preference) {
+    html.js .gt-card > * {
+      opacity: 0;
+      transform: translateY(14px);
+      filter: blur(6px);
+      transition:
+        opacity 0.5s ease,
+        transform 0.7s cubic-bezier(0.2, 0.7, 0.1, 1),
+        filter 0.6s ease;
+    }
+    html.js .gt-card.is-on > * {
+      opacity: 1;
+      transform: none;
+      filter: none;
+    }
+    html.js .gt-card.is-on > :nth-child(1) {
+      transition-delay: 0.35s;
+    }
+    html.js .gt-card.is-on > :nth-child(2) {
+      transition-delay: 0.45s;
+    }
+    html.js .gt-card.is-on > :nth-child(3) {
+      transition-delay: 0.6s;
+    }
+    html.js .gt-card.is-on > :nth-child(4) {
+      transition-delay: 0.72s;
+    }
+    html.js .gt-card.is-on > :nth-child(5) {
+      transition-delay: 0.84s;
+    }
+    html.js .gt-card.is-on > :nth-child(6) {
+      transition-delay: 0.96s;
+    }
+    html.js .gt-card.is-on .gt-result:not(.is-on) {
+      opacity: 0;
+    }
+    html.gt-plunged .gt-card.is-on > :nth-child(1) {
+      transition-delay: 3.7s;
+    }
+    html.gt-plunged .gt-card.is-on > :nth-child(2) {
+      transition-delay: 3.85s;
+    }
+    html.gt-plunged .gt-card.is-on > :nth-child(3) {
+      transition-delay: 4.05s;
+    }
+    html.gt-plunged .gt-card.is-on > :nth-child(4) {
+      transition-delay: 4.2s;
+    }
+    html.gt-plunged .gt-card.is-on > :nth-child(5) {
+      transition-delay: 4.5s;
+    }
+  }
+
+  /* ---------- the code in the hard band ---------- */
+  .gt-code {
+    position: fixed;
+    left: 0;
+    top: 0;
+    z-index: 2;
+    pointer-events: none;
+    width: 0;
+    height: 0;
+    font-family: var(--mono);
+    will-change: transform;
+  }
+  .gt-code-line,
+  .gt-code-msg,
+  .gt-code-out {
+    position: absolute;
+    left: 0;
+    white-space: nowrap;
+    transform: translate(-50%, -50%);
+    opacity: 0;
+    transition:
+      opacity 0.4s,
+      transform 0.6s;
+  }
+  .gt-code-line {
+    font-size: clamp(13px, 1.1vw, 16px);
+    color: #2a1f14;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+  }
+  .gt-code-msg {
+    top: 32px;
+    font-size: 11px;
+    color: #ff7a52;
+    letter-spacing: 0.04em;
+  }
+  .gt-code-out {
+    top: -82px;
+    font-family: var(--serif);
+    font-style: italic;
+    font-weight: 300;
+    font-size: clamp(34px, 3.6vw, 56px);
+    color: #fff1de;
+    text-shadow: 0 0 30px rgb(255 190 120 / 0.6);
+  }
+  .gt-code.is-error .gt-code-error,
+  .gt-code.is-error .gt-code-msg {
+    opacity: 1;
+  }
+  .gt-code.is-error .gt-code-error {
+    color: #6d1d08;
+    animation: gt-nope 0.4s 0.3s;
+  }
+  .gt-code.is-fixed .gt-code-fixed,
+  .gt-code.is-fixed .gt-code-out {
+    opacity: 1;
+  }
+  .gt-code.is-fixed .gt-code-fixed {
+    color: #3a2208;
+  }
+  .gt-code.is-fixed .gt-code-out {
+    transform: translate(-50%, -60%);
+    transition-delay: 0.5s;
+  }
+  @keyframes gt-nope {
+    25% {
+      transform: translate(calc(-50% - 6px), -50%);
+    }
+    75% {
+      transform: translate(calc(-50% + 6px), -50%);
+    }
+  }
+  .gt-code {
+    transition: opacity 0.5s;
+  }
+  html:not([data-stop='click']) .gt-code {
+    opacity: 0;
+  }
+
+  /* ---------- quest marks ---------- */
+  .gt-mark {
+    position: fixed;
+    left: 0;
+    top: 0;
+    z-index: 2;
+    width: 0;
+    height: 0;
+    visibility: hidden;
+    will-change: transform;
+    pointer-events: none;
+  }
+  .gt-mark i {
+    position: absolute;
+    left: -22px;
+    top: -22px;
+    width: 44px;
+    height: 44px;
+    border: 1.5px solid var(--flag);
+    border-radius: 50%;
+    pointer-events: auto;
+  }
+  .gt-mark i::before,
+  .gt-mark i::after {
+    content: '';
+    position: absolute;
+    background: var(--flag);
+    left: 50%;
+    top: 50%;
+  }
+  .gt-mark i::before {
+    width: 1.5px;
+    height: 12px;
+    transform: translate(-50%, -50%);
+  }
+  .gt-mark i::after {
+    width: 12px;
+    height: 1.5px;
+    transform: translate(-50%, -50%);
+  }
+  .gt-mark span {
+    position: absolute;
+    left: 34px;
+    top: -8px;
+    white-space: nowrap;
+    font-family: var(--mono);
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: #fff1de;
+    text-shadow: 0 1px 8px rgb(0 0 0 / 0.8);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .gt-mark i {
+      animation: gt-pulse 1.8s ease-out infinite;
+    }
+  }
+  @keyframes gt-pulse {
+    0% {
+      box-shadow: 0 0 0 0 rgb(255 90 31 / 0.55);
+    }
+    100% {
+      box-shadow: 0 0 0 18px rgb(255 90 31 / 0);
+    }
+  }
+  html[data-stop='desert'] .gt-mark[data-mark='sand'],
+  html[data-stop='click']:not(.gt-clicked) .gt-mark[data-mark='hard'] {
+    visibility: visible;
+  }
+  html[data-stop='desert'] .gt-mark[data-mark='sand'] i,
+  html[data-stop='click'] .gt-mark[data-mark='hard'] i {
+    pointer-events: none;
+  }
+  html.gt-touch[data-stop='desert'] .gt-mark[data-mark='sand'],
+  html.gt-touch[data-stop='click'] .gt-mark[data-mark='hard'] {
+    pointer-events: auto;
+  }
+
+  /* ---------- the building at the end, drawn like a plotter ---------- */
+  .gt-world {
+    position: fixed;
+    left: 0;
+    top: 0;
+    z-index: 2;
+    pointer-events: none;
+    overflow: visible;
+    will-change: transform;
+  }
+  .gt-building {
+    opacity: 0;
+    transition: opacity 0.6s;
+  }
+  html[data-stop='arrival'] .gt-building {
+    opacity: 1;
+  }
+  .gt-draw {
+    fill: none;
+    stroke: #fff6e8;
+    stroke-width: 0.035;
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+  }
+  .gt-dashed {
+    stroke: #ffb48f;
+  }
+  .gt-crane {
+    stroke: var(--flag);
+  }
+  .gt-path {
+    stroke: var(--flag);
+    stroke-width: 0.06;
+    filter: drop-shadow(0 0 6px rgb(255 90 31 / 0.9));
+  }
+  html[data-stop='arrival'] .gt-draw {
+    stroke-dashoffset: 0;
+    transition: stroke-dashoffset 2.4s cubic-bezier(0.6, 0, 0.2, 1) 1.4s;
+  }
+  html[data-stop='arrival'] .gt-path {
+    transition-duration: 3.2s;
+    transition-delay: 2.6s;
+  }
+  .gt-floor-label {
+    font-family: var(--mono);
+    font-size: 0.34px;
+    letter-spacing: 0.03px;
+    fill: #fff6e8;
+    text-transform: uppercase;
+    opacity: 0;
+    transition: opacity 0.6s 3.2s;
+  }
+  html[data-stop='arrival'] .gt-floor-label {
+    opacity: 1;
+  }
+  .gt-floor-sub {
+    fill: #ffb48f;
+    font-size: 0.26px;
+  }
+
+  /* ---------- rail and next ---------- */
+  .gt-rail {
+    position: fixed;
+    right: var(--pad);
+    bottom: var(--pad);
+    z-index: 4;
+    display: flex;
+    gap: 6px;
+    align-items: flex-end;
+  }
+  .gt-rail button {
+    position: relative;
+    width: 18px;
+    height: 22px;
+  }
+  .gt-rail button::before {
+    content: '';
+    position: absolute;
+    left: 50%;
+    bottom: 0;
+    width: 1px;
+    height: 10px;
+    background: rgb(236 228 214 / 0.4);
+    transition:
+      height 0.3s,
+      background 0.3s;
+  }
+  .gt-rail button[aria-current='step']::before {
+    height: 22px;
+    background: var(--flag);
+  }
+  .gt-rail span {
+    position: absolute;
+    bottom: 30px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-family: var(--mono);
+    font-size: 10px;
+    white-space: nowrap;
+    color: var(--muted);
+    opacity: 0;
+    transition: opacity 0.2s;
+  }
+  .gt-rail button:hover span,
+  .gt-rail button:focus-visible span,
+  .gt-rail button[aria-current='step'] span {
+    opacity: 1;
+  }
+  .gt-next {
+    position: fixed;
+    left: 50%;
+    bottom: calc(var(--pad) * 0.9);
+    transform: translateX(-50%);
+    z-index: 4;
+    display: grid;
+    justify-items: center;
+    gap: 10px;
+    font-family: var(--mono);
+    font-size: 10.5px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .gt-next i {
+    width: 1px;
+    height: 34px;
+    background: linear-gradient(to bottom, var(--flag), transparent);
+  }
+  html:not([data-stop='surface']) .gt-next span {
+    display: none;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .gt-next i {
+      animation: gt-drop 1.8s cubic-bezier(0.6, 0, 0.3, 1) infinite;
+      transform-origin: top;
+    }
+  }
+  @keyframes gt-drop {
+    0% {
+      transform: scaleY(0);
+    }
+    50% {
+      transform: scaleY(1);
+    }
+    100% {
+      transform: scaleY(1);
+      opacity: 0;
+    }
+  }
+
+  /* ---------- phones ---------- */
+  @media (max-width: 759px) {
+    .gt-top {
+      grid-template-columns: 1fr auto;
+      row-gap: 6px;
+      font-size: 10px;
+    }
+    .gt-readout {
+      grid-column: 1 / -1;
+      grid-row: 2;
+    }
+    .gt-sound {
+      display: none;
+    }
+    .gt-ruler {
+      width: 44px;
+    }
+    .gt-tick {
+      left: calc(var(--pad) + 20px);
+    }
+    .gt-log {
+      display: none;
+    }
+    html.js .gt-cards::before {
+      content: '';
+      position: absolute;
+      inset: auto 0 0;
+      height: 58vh;
+      background: linear-gradient(to top, rgb(11 10 9 / 0.92) 30%, rgb(11 10 9 / 0));
+      opacity: 0;
+      transition: opacity 0.6s;
+    }
+    html.js:not([data-stop='surface']) .gt-cards::before {
+      opacity: 1;
+    }
+    html.js .gt-card {
+      left: var(--pad);
+      right: var(--pad);
+      width: auto;
+      bottom: calc(env(safe-area-inset-bottom) + 92px);
+    }
+    html.js .gt-card-surface {
+      bottom: auto;
+      top: 17vh;
+    }
+    .gt-title {
+      font-size: 42px;
+    }
+    .gt-card-surface .gt-title {
+      font-size: 64px;
+    }
+    .gt-card-arrival .gt-title {
+      font-size: 30px;
+    }
+    html.js .gt-card-arrival {
+      bottom: calc(env(safe-area-inset-bottom) + 72px);
+    }
+    .gt-line {
+      font-size: 17px;
+    }
+    .gt-rail {
+      left: var(--pad);
+      right: auto;
+      bottom: calc(env(safe-area-inset-bottom) + 24px);
+    }
+    .gt-rail span {
+      display: none;
+    }
+    .gt-next {
+      left: auto;
+      right: var(--pad);
+      transform: none;
+      bottom: calc(env(safe-area-inset-bottom) + 22px);
+      justify-items: end;
+    }
+    .gt-code-out {
+      font-size: 38px;
+    }
+    .gt-floor-label {
+      font-size: 0.36px;
+    }
+    .gt-floor-sub {
+      font-size: 0.28px;
+    }
+    .gt-mark span {
+      left: 0;
+      top: 30px;
+      transform: translateX(-50%);
+    }
+  }
+</style>
