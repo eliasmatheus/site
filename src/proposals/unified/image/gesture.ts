@@ -72,6 +72,13 @@ function arm(model: T.Object3D, side: number) {
 export class HelmetGesture extends T.Group {
   readonly shell = new T.Group();
   private readonly arms;
+  private readonly gaze = new T.Vector3();
+  private readonly rest = new T.Quaternion();
+  private face?: T.Group;
+  watch(face: T.Group) {
+    this.face = face;
+    this.rest.copy(face.quaternion);
+  }
   constructor(model: T.Object3D) {
     super();
     this.name = 'PortraitGrip';
@@ -82,7 +89,15 @@ export class HelmetGesture extends T.Group {
     model.updateMatrixWorld(true);
     model.getObjectByName('mixamorigSpine2')?.attach(this);
   }
-  pose(k: number) {
+  pose(k: number, camera: T.Camera) {
+    // Turn within the collar, then face forward so the shell clears the nose.
+    const head = this.face;
+    if (head?.visible) {
+      head.quaternion.copy(this.rest);
+      const eye = head.worldToLocal(this.gaze.copy(camera.position));
+      const yaw = T.MathUtils.clamp(Math.atan2(eye.x, eye.z), -0.53, 0.53);
+      head.rotateY(yaw * 0.88 * (1 - smooth(k, 0.07, 0.27)));
+    }
     const seated = helmetAt(k) >= 0.5;
     this.shell.visible = !seated;
     if (k >= 0.82) return;

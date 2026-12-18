@@ -79,7 +79,7 @@ export const portrait: StageModule = {
           const grip = scene.getObjectByName('PortraitGrip');
           gesture = grip instanceof HelmetGesture ? grip : null;
         }
-        gesture?.pose(f.k);
+        gesture?.pose(f.k, f.camera);
         spray.visible = count > 0 && f.k < 5;
         uniforms.clock.value = f.time;
         uniforms.strength.value = 1 - THREE.MathUtils.smoothstep(f.k, 3, 5);

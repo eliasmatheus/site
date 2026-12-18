@@ -96,7 +96,7 @@ export function fitFace(model: THREE.Object3D, assets: FaceAssets): FaceRig {
     map: front,
     side: THREE.DoubleSide,
     roughness: 0.83,
-    color: 0xe8e6e4,
+    color: 0xfff9f4,
   });
   skin.onBeforeCompile = (s) => {
     s.uniforms['lateral'] = { value: side };
@@ -139,6 +139,7 @@ diffuseColor.rgb *= 1.0 - 0.45 * smoothstep(0.084, 0.126, -localPos.y) * (1.0 - 
   model.add(head);
   model.updateMatrixWorld(true);
   if (holder) holder.attach(head);
+  gesture.watch(head);
 
   return {
     setHelmet(on) {
