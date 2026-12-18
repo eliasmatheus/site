@@ -64,11 +64,8 @@ export const rig: StageModule = {
     const bounce = new THREE.DirectionalLight(0x6f8fb0, 0.7);
     const sky = new THREE.HemisphereLight(0xc3dfff, 0x526077, 0.64);
     for (const l of [rim, moon, bounce]) l.target = target;
-    // Spill from the beam lights the undersides even when the spot passes between trusses.
-    const upward = new THREE.Vector3();
     const silver = new THREE.Color(0xc4e3ff);
-    const spill = new THREE.PointLight(0xffe4be, 0, 6, 2);
-    group.add(target, rim, moon, bounce, sky, spill);
+    group.add(target, rim, moon, bounce, sky);
     return {
       group,
       update(f) {
@@ -77,23 +74,23 @@ export const rig: StageModule = {
         const portrait = 1 - THREE.MathUtils.smoothstep(f.k, 0, 1.8);
         const sunrise = THREE.MathUtils.smoothstep(m.dawn, 0.52, 1);
         const nave = naveLight(f.k);
-        // Catch light just beneath the next tie beam. As he pitches down,
-        // the spill on the underside stays above him.
-        upward.copy(f.lampDir);
-        upward.y = Math.max(0.56, upward.y);
-        spill.position.copy(f.lampPos).addScaledVector(upward.normalize(), 4.3);
-        spill.intensity = 42 * nave * f.lamp;
+        // The aimed helmet spot now reaches the truss directly.
+        const fill =
+          1 -
+          0.5 *
+            THREE.MathUtils.smoothstep(f.k, knotIndex('bay'), knotIndex('shore')) *
+            (1 - THREE.MathUtils.smoothstep(f.k, knotIndex('apse'), knotIndex('roof')));
         const veil = 1 - 0.52 * m.clouds;
         rim.position.set(-5, 2 + sunrise * 2, -3).add(f.body);
         moon.position.set(3, 4, 1 + portrait * 2.5).add(f.body);
         bounce.position.set(0, -4, 1.5).add(f.body);
         rim.color.setRGB(1, 0.19 + 0.25 * sunrise, 0.068 + 0.11 * sunrise);
         rim.color.lerp(silver, nave);
-        rim.intensity = (5.2 + sunrise * 5) * veil;
+        rim.intensity = fill * (5.2 + sunrise * 5) * veil;
         moon.color.setRGB(0.32 + 0.29 * portrait, 0.68 + 0.19 * portrait, 1);
-        moon.intensity = (1.72 + 0.9 * nave - 0.15 * portrait) * veil * (1 - 0.34 * sunrise);
+        moon.intensity = fill * (1.72 + 0.9 * nave - 0.15 * portrait) * veil * (1 - 0.34 * sunrise);
         bounce.intensity = 0.46 * m.water + 0.74 * nave;
-        sky.intensity = 0.63 * nave + 0.68 * veil + 0.26 * sunrise;
+        sky.intensity = fill * (0.63 * nave + 0.68 * veil + 0.26 * sunrise);
       },
     };
   },
