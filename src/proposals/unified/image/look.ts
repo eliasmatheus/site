@@ -65,8 +65,9 @@ export const rig: StageModule = {
     const sky = new THREE.HemisphereLight(0xc3dfff, 0x526077, 0.64);
     for (const l of [rim, moon, bounce]) l.target = target;
     // Spill from the beam lights the undersides even when the spot passes between trusses.
+    const upward = new THREE.Vector3();
     const silver = new THREE.Color(0xc4e3ff);
-    const spill = new THREE.PointLight(0xffe4be, 0, 10, 2);
+    const spill = new THREE.PointLight(0xffe4be, 0, 6, 2);
     group.add(target, rim, moon, bounce, sky, spill);
     return {
       group,
@@ -76,8 +77,12 @@ export const rig: StageModule = {
         const portrait = 1 - THREE.MathUtils.smoothstep(f.k, 0, 1.8);
         const sunrise = THREE.MathUtils.smoothstep(m.dawn, 0.52, 1);
         const nave = naveLight(f.k);
-        spill.position.copy(f.lampPos).addScaledVector(f.lampDir, 8);
-        spill.intensity = 225 * nave * f.lamp;
+        // Catch light just beneath the next tie beam. As he pitches down,
+        // the spill on the underside stays above him.
+        upward.copy(f.lampDir);
+        upward.y = Math.max(0.56, upward.y);
+        spill.position.copy(f.lampPos).addScaledVector(upward.normalize(), 4.3);
+        spill.intensity = 42 * nave * f.lamp;
         const veil = 1 - 0.52 * m.clouds;
         rim.position.set(-5, 2 + sunrise * 2, -3).add(f.body);
         moon.position.set(3, 4, 1 + portrait * 2.5).add(f.body);
