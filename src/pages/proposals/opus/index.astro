@@ -758,8 +758,11 @@ const meters = Array.from({ length: 17 }, (_, i) => 2 - i);
       transform: translate(calc(-50% + 6px), -50%);
     }
   }
-  html:not([data-stop='click']):not([data-stop='laminated']) .gt-code {
-    visibility: hidden;
+  .gt-code {
+    transition: opacity 0.5s;
+  }
+  html:not([data-stop='click']) .gt-code {
+    opacity: 0;
   }
 
   /* ---------- quest marks ---------- */
