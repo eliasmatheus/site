@@ -123,6 +123,9 @@ export interface Church {
     camera: THREE.PerspectiveCamera;
     presence: number;
     dt: number;
+    /** 0 to 1: how far the frame has come out of the haze. */
+    emerge: number;
+    fogColor: THREE.Color;
   }): void;
 }
 
@@ -138,6 +141,9 @@ export function createChurch(): Church {
     uLampDir: { value: new THREE.Vector3(0, 0, -1) },
     uReach: { value: 20 },
     uFloor: { value: 1 },
+    /** 0 hidden in the fog, 1 fully there: the frame comes out of the haze as he takes off. */
+    uEmerge: { value: 1 },
+    uFogTint: { value: new THREE.Color() },
     uInk: { value: new THREE.Color(0.62, 0.9, 1.2) },
   };
   mat.onBeforeCompile = (shader) => {
@@ -162,7 +168,8 @@ vRevealUv = uv;`,
         '#include <common>',
         `#include <common>
 uniform vec3 uLampPos, uLampDir, uInk;
-uniform float uReach, uFloor;
+uniform float uReach, uFloor, uEmerge;
+uniform vec3 uFogTint;
 varying vec3 vRevealWorld;
 varying vec2 vRevealUv;`,
       )
@@ -180,6 +187,7 @@ varying vec2 vRevealUv;`,
   vec2 w = fwidth(vRevealUv) * 1.4;
   float edge = 1.0 - smoothstep(0.0, 1.0, min(e.x / w.x, e.y / w.y));
   gl_FragColor.rgb += uInk * edge * lit * (1.0 - uFloor * 0.6) * 0.95;
+  gl_FragColor.rgb = mix(uFogTint, gl_FragColor.rgb, uEmerge);
 }
 #include <dithering_fragment>`,
       );
@@ -434,7 +442,7 @@ varying vec2 vRevealUv;`,
   const order: { t: Tag; d: number }[] = [];
   return {
     group,
-    update({ lampPos, lampDir, camera, presence, dt }) {
+    update({ lampPos, lampDir, camera, presence, dt, emerge, fogColor }) {
       viewer = camera;
       lineUniforms.uLampPos.value.copy(lampPos);
       lineUniforms.uOn.value = presence;
@@ -442,6 +450,8 @@ varying vec2 vRevealUv;`,
       reveal.uLampDir.value.copy(lampDir);
       // Inside the stage the frame is dim where the lamp is not; seen from the sea, it is whole.
       reveal.uFloor.value = 1 - 0.8 * presence;
+      reveal.uEmerge.value = emerge;
+      reveal.uFogTint.value.copy(fogColor);
       group.visible = presence > 0.001 || lampPos.y < 70;
       // Which tags the lamp reaches: near it, or in its cone; at most a few at once, nearest first.
       const tall = camera.aspect < 1;
@@ -489,11 +499,16 @@ export const structures: StageModule = {
     // The island it stands on: a low, wide slab of dark stone just above the water.
     const island = new THREE.Mesh(
       new THREE.CylinderGeometry(34, 38, 1.2, 64, 1),
-      new THREE.MeshStandardMaterial({ color: 0x24282d, roughness: 0.9 }),
+      new THREE.MeshStandardMaterial({ color: 0x24282d, roughness: 0.9, transparent: true }),
     );
+    const islandMat = island.material;
     island.position.set(0, 0.4, -140);
     island.scale.set(1, 1, 1.35);
     group.add(island);
+    // Behind the portrait the frame is not there yet (the face keeps a clean ground); it comes out
+    // of the haze once the helmet is on and he takes off over the bay.
+    const kAppear = knotIndex('helmet') + 0.35;
+    const kClear = knotIndex('bay');
     const from = knotIndex('shore');
     const to = knotIndex('roof');
     return {
@@ -503,13 +518,18 @@ export const structures: StageModule = {
           smooth(from - 0.5, from + 0.6, f.k) * (1 - smooth(to - 0.6, to + 0.4, f.k));
         // The frame stays in sight from the sea (it is the first thing he flies to) and from
         // the photograph; the drawing only near it.
-        group.visible = f.camera.position.y < 80 || f.mood.water > 0.5;
+        const emerge = smooth(kAppear, kClear, f.k);
+        group.visible = emerge > 0.01 && (f.camera.position.y < 80 || f.mood.water > 0.5);
+        islandMat.opacity = emerge;
+        islandMat.depthWrite = emerge > 0.98;
         church.update({
           lampPos: f.lampPos,
           lampDir: f.lampDir,
           camera: f.camera,
           presence,
           dt: f.dt,
+          emerge,
+          fogColor: f.fogColor,
         });
       },
     };
