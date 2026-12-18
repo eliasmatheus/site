@@ -62,8 +62,15 @@ const smooth = (x: number): number => x * x * (3 - 2 * x);
  * a knot position pinned to a scroll position. The post needs time to be read in the cloud.
  */
 const BEATS: readonly { k: number; s: number }[] = [
+  // The post, in the cloud.
   { k: indexOf('roof') + 0.2, s: 0.17 },
   { k: indexOf('cloud') + 0.65, s: 0.215 },
+  // The test, between the contract and the new job.
+  { k: indexOf('pages') + 0.35, s: 0.49 },
+  { k: indexOf('test') + 0.7, s: 0.535 },
+  // The AI scale, on the way to the planet.
+  { k: indexOf('rigor') + 0.35, s: 0.705 },
+  { k: indexOf('scale') + 0.75, s: 0.748 },
 ];
 
 interface Anchor {
@@ -163,7 +170,8 @@ export function stopNear(s: number): { stop: Stop; index: number; presence: numb
     }
   });
   const stop = STOPS[best] ?? FIRST;
-  const presence = 1 - smooth(clamp01((bestD - 0.025) / 0.04));
+  // The words of a stop hold for about 0.066 of the trip; the flight moments get the rest.
+  const presence = 1 - smooth(clamp01((bestD - 0.018) / 0.03));
   return { stop, index: best, presence };
 }
 
