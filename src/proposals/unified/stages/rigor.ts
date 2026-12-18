@@ -19,6 +19,7 @@ interface IrisGate {
   t: number;
   uniforms: {
     uOpen: { value: number };
+    uLight: { value: number };
     uPass: { value: number };
     uTime: { value: number };
   };
@@ -51,6 +52,8 @@ export const rigor: StageModule = {
 
     const railMat = new THREE.MeshStandardMaterial({
       color: '#d8cef6',
+      transparent: true,
+      depthWrite: false,
       roughness: 0.22,
       metalness: 0.72,
       emissive: '#6e52c8',
@@ -103,6 +106,7 @@ export const rigor: StageModule = {
     for (const frac of gateFracs) {
       const uniforms = {
         uOpen: { value: 0 },
+        uLight: { value: 1 },
         uPass: { value: 0 },
         uTime: { value: 0 },
       };
@@ -124,6 +128,7 @@ export const rigor: StageModule = {
           fragmentShader: `
             precision highp float;
             uniform float uOpen;
+            uniform float uLight;
             uniform float uPass;
             uniform float uTime;
             varying vec2 vP;
@@ -178,7 +183,7 @@ export const rigor: StageModule = {
 
               float alpha = clamp(inBlades * 0.82 + innerRim * 0.95 + bezel * 0.9 + max(a,b) * (1. - .86 * uOpen), 0.0, 0.95);
               if (alpha < 0.01) discard;
-              gl_FragColor = vec4(col, alpha);
+              gl_FragColor = vec4(col, alpha * uLight);
             }
           `,
         }),
@@ -197,10 +202,15 @@ export const rigor: StageModule = {
         group.visible = f.k > kRigor - 1.5 && f.k < kScale + 1.1;
         if (!group.visible) return;
 
+        // Let the projections and rail light die away before the first AI line.
+        const light = 1 - THREE.MathUtils.smoothstep(f.k, kRigor + 0.18, kRigor + 0.4);
+        railMat.opacity = light;
+        ribMat.opacity = 0.48 * light;
         const along = tmp.copy(f.body).sub(pOut).dot(dir) / Math.max(0.01, len);
         const t = reduced ? 1 : f.time;
 
         for (const g of gates) {
+          g.uniforms.uLight.value = light;
           g.uniforms.uTime.value = t;
           // Signal snaps emerald-green first (tests pass), then the 9 blades swing wide open.
           const pass = THREE.MathUtils.smoothstep(along, g.t - 0.26, g.t - 0.16);
