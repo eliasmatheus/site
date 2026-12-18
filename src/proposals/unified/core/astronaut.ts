@@ -357,7 +357,7 @@ export function createAstronaut(renderer: THREE.WebGLRenderer): Astronaut {
       }
       spot.color.copy(color);
       // Aimed at the frame a few metres away, the same lamp would burn it white.
-      spot.intensity = lamp * 2600 * (1 - 0.7 * Math.min(1, aimWeight));
+      spot.intensity = lamp * 2600 * (1 - 0.88 * Math.min(1, aimWeight));
       beamUniforms.uColor.value.copy(color);
       beamUniforms.uStrength.value = lamp * (0.2 + fog * 5);
       beamUniforms.uTime.value = time;
