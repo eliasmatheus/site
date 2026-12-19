@@ -430,6 +430,10 @@ import { copy, chapters } from '../../../proposals/unified/core/copy';
     gap: 8px;
     z-index: 4;
   }
+  /* At the end the buttons take the stamp's corner: the date steps up above them. */
+  [data-final] .stamp {
+    bottom: calc(var(--pad) + 30px + 58px);
+  }
   .fix[hidden],
   .again[hidden] {
     display: none;
