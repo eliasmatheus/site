@@ -20,20 +20,17 @@ interface BranchExit {
   origin: readonly [number, number];
   /** Outward tangent direction in XZ along which the unfinished causeway rises. */
   dir: readonly [number, number];
-  /** Knot position where the camera frames this unchosen road ahead of the turn. */
-  kCenterKnot: string;
-  kOffset: number;
 }
 
 const EXITS: readonly BranchExit[] = [
   // 0: Another engineering (pitched steel truss frames), branching right-ahead out of bay -> loop1.
-  { index: 0, origin: [9.2, -58.5], dir: [0.76, -0.65], kCenterKnot: 'bay', kOffset: 0.55 },
+  { index: 0, origin: [9.2, -58.5], dir: [0.76, -0.65] },
   // 1: Medicine (surgical circular arch + cross), branching outward out of loop1 -> loop2.
-  { index: 1, origin: [10.8, -72.0], dir: [0.16, -0.99], kCenterKnot: 'loop1', kOffset: 0.35 },
+  { index: 1, origin: [10.8, -72.0], dir: [0.16, -0.99] },
   // 2: Public exam (classical four-column pediment), branching outward out of loop2 -> loop3.
-  { index: 2, origin: [-10.0, -77.5], dir: [-0.88, -0.47], kCenterKnot: 'loop2', kOffset: 0.35 },
+  { index: 2, origin: [-10.0, -77.5], dir: [-0.88, -0.47] },
   // 3: Banking (monumental vault wheel frame), branching left-ahead out of loop3 -> shore.
-  { index: 3, origin: [-16.0, -72.0], dir: [-0.72, -0.69], kCenterKnot: 'loop3', kOffset: 0.25 },
+  { index: 3, origin: [-16.0, -72.0], dir: [-0.72, -0.69] },
 ];
 
 export const circles: StageModule = {
@@ -59,7 +56,6 @@ export const circles: StageModule = {
 
     const branches: Array<{
       mesh: THREE.Group;
-      kCenter: number;
       baseY: number;
     }> = [];
 
@@ -71,7 +67,6 @@ export const circles: StageModule = {
       group.add(branch);
       branches.push({
         mesh: branch,
-        kCenter: knotIndex(ex.kCenterKnot) + ex.kOffset,
         baseY: 0,
       });
     }
@@ -125,6 +120,8 @@ export const circles: StageModule = {
     group.add(waterArc);
 
     const kBay = knotIndex('bay');
+    const kLoop3 = knotIndex('loop3');
+    const kShore = knotIndex('shore');
     const kDoor = knotIndex('door');
 
     return {
@@ -142,17 +139,16 @@ export const circles: StageModule = {
         arcUniforms.uTime.value = reduced ? 1 : f.time;
         arcUniforms.uBody.value.copy(f.body);
 
+        // Raise all four unchosen causeways at full architectural proportion as he enters the bay
+        // loop so the multiple branching possibilities read together, then lower cleanly below the
+        // water before the church island.
+        const exitsVis =
+          THREE.MathUtils.smoothstep(f.k, kBay - 0.85, kBay - 0.1) *
+          (1 - THREE.MathUtils.smoothstep(f.k, kLoop3 + 0.65, kShore + 0.35));
         for (const b of branches) {
-          // Rise cleanly out of the water as Elias approaches and sink back into the bay once he
-          // banks away, keeping all four unchosen roads legible without cluttering the church.
-          const emerge =
-            THREE.MathUtils.smoothstep(f.k, b.kCenter - 1.05, b.kCenter - 0.35) *
-            (1 - THREE.MathUtils.smoothstep(f.k, b.kCenter + 0.45, b.kCenter + 1.15));
-          b.mesh.visible = emerge > 0.01;
+          b.mesh.visible = exitsVis > 0.01;
           if (!b.mesh.visible) continue;
-          const s = 0.92 + 0.08 * emerge;
-          b.mesh.scale.set(s, Math.max(0.02, emerge), s);
-          b.mesh.position.y = b.baseY - (1 - emerge) * 1.2;
+          b.mesh.position.y = b.baseY - (1 - exitsVis) * 9.5;
         }
       },
     };
