@@ -24,7 +24,7 @@ interface BranchExit {
 
 const EXITS: readonly BranchExit[] = [
   // 0: Another engineering (pitched steel truss frames), branching right-ahead out of bay -> loop1.
-  { index: 0, origin: [9.2, -58.5], dir: [0.76, -0.65] },
+  { index: 0, origin: [10.0, -56.0], dir: [0.98, -0.2] },
   // 1: Medicine (surgical circular arch + cross), branching outward out of loop1 -> loop2.
   { index: 1, origin: [10.8, -72.0], dir: [0.16, -0.99] },
   // 2: Public exam (classical four-column pediment), branching outward out of loop2 -> loop3.
