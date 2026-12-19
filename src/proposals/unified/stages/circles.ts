@@ -33,16 +33,16 @@ const PORTALS: readonly PortalPlacement[] = [
   // 0: Warm-white to soft-amber tall rectangle, dead-ahead right-center entering the basin.
   {
     index: 0,
-    pos: [11.0, -68.5],
-    face: [-4.0, -47.0],
+    pos: [14.5, -63.5],
+    face: [-2.0, -45.0],
     kPeakKnot: 'bay',
     kOffset: 0.45,
     scale: 1.5,
   },
-  // 1: Pale ice-blue arch, glowing along the far curve ahead-left of portal 0.
+  // 1: Pale ice-blue arch, glowing cleanly along the far curve ahead-left (clear of portal 0).
   {
     index: 1,
-    pos: [7.5, -88.5],
+    pos: [4.5, -88.5],
     face: [10.0, -60.0],
     kPeakKnot: 'loop1',
     kOffset: 0.35,
@@ -51,17 +51,17 @@ const PORTALS: readonly PortalPlacement[] = [
   // 2: Dimmed molten-orange triangle, waiting on the far western bend.
   {
     index: 2,
-    pos: [-18.0, -83.5],
-    face: [-2.0, -68.0],
+    pos: [-14.5, -86.5],
+    face: [2.0, -68.0],
     kPeakKnot: 'loop2',
     kOffset: 0.35,
     scale: 1.44,
   },
-  // 3: Faint cold steel-blue twin vertical bars, final unchosen doorway before the church.
+  // 3: Faint cold steel-blue twin vertical bars, cleanly separated along the outer western rim.
   {
     index: 3,
-    pos: [-23.5, -84.5],
-    face: [-10.0, -60.0],
+    pos: [-27.5, -75.0],
+    face: [-8.0, -56.0],
     kPeakKnot: 'loop3',
     kOffset: 0.25,
     scale: 1.42,
@@ -186,7 +186,10 @@ export const circles: StageModule = {
           THREE.MathUtils.smoothstep(f.k, kLift + 0.35, kBay - 0.15) *
           (1 - THREE.MathUtils.smoothstep(f.k, kLoop3 + 0.65, kShore + 0.4));
 
-        basalt.update(f, canyonVis, basinVis);
+        // Keep floating parallax stones out of the serene portrait frame, bringing them in smoothly
+        // as he takes off into the basalt canyon.
+        const shardVis = THREE.MathUtils.smoothstep(f.k, 0.45, 1.15);
+        basalt.update(f, canyonVis, basinVis, shardVis);
 
         const dustEnv =
           THREE.MathUtils.smoothstep(f.k, 0.15, 0.85) *
