@@ -8,6 +8,7 @@
  * climbs and turns (the flat matte of round 2 did not).
  */
 import { bandAt } from '../core/bands';
+import { brightestExit } from './exits';
 import { knotIndex } from '../core/journey';
 import { naveLight } from './look';
 import * as THREE from 'three';
@@ -54,7 +55,9 @@ uniform mat3 uLocalToGal;
 uniform sampler2D uClouds;
 uniform vec3 uSun, uBand;
 uniform float uStrength, uHome;
-uniform vec3 uFog;
+uniform vec3 uFog,uExitTint;
+uniform vec3 uExitAxis;
+uniform float uBasin;
 uniform float uNave, uStorm, uDawn, uStars, uFogMix, uTime;
 varying vec3 vDir;
 float hash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
@@ -84,6 +87,15 @@ void main() {
   vec3 storm = mix(cloud * vec3(.57,.72,.83) + night * .65,night,gaps);
   storm += uNave * (vec3(.018,.034,.051) + cloud * (1. - gaps) * .32);
   storm += vec3(.099,.024,.008) * exp(-abs(e - .003)*230.) * pow(ahead,4.);
+
+  // A low sea bank scatters the light across the horizon beyond each
+  // threshold. Reuse cloud detail for the folds, even in the mirror.
+  if(uBasin>.001){
+    float bank=exp(-abs(e)*12.)*uBasin;
+    float alignment=max(0.,dot(d,uExitAxis));
+    vec3 mist=vec3(.028,.052,.088)+uExitTint*pow(alignment,14.);
+    storm=mix(storm,mist*(.78+cloud.g),.83*bank);
+  }
 
   // Narrow hot core inside a much wider aureole, offset from the limb.
   float angle = length(d-uSun);
@@ -171,6 +183,9 @@ export const sky: StageModule = {
       uSun: { value: new THREE.Vector3() },
       uFog: { value: new THREE.Color() },
       uBand: { value: new THREE.Color() },
+      uExitAxis: { value: new THREE.Vector3() },
+      uExitTint: { value: new THREE.Color() },
+      uBasin: { value: 0 },
       uHome: { value: 0 },
       uStrength: { value: 0 },
       uNave: { value: 0 },
@@ -247,6 +262,15 @@ export const sky: StageModule = {
         uniforms.uStrength.value =
           f.colour * (1 - THREE.MathUtils.smoothstep(f.k, knotIndex('scale'), knotIndex('dawnIn')));
         uniforms.uNave.value = naveLight(f.k);
+        const basin =
+          THREE.MathUtils.smoothstep(f.k, knotIndex('lift'), knotIndex('bay')) *
+          (1 - THREE.MathUtils.smoothstep(f.k, knotIndex('shore'), knotIndex('door')));
+        uniforms.uBasin.value = basin;
+        if (basin > 0) {
+          const exit = brightestExit();
+          uniforms.uExitAxis.value.subVectors(exit.position, f.camera.position).normalize();
+          uniforms.uExitTint.value.copy(exit.color).multiplyScalar(0.125 * exit.power.value);
+        }
         uniforms.uStorm.value = m.storm;
         uniforms.uDawn.value = m.dawn;
         uniforms.uStars.value = m.stars;
