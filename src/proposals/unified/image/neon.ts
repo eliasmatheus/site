@@ -54,7 +54,7 @@ void main() {
       arcs.forEach((a, i) => (a.position.x = (i === 0 ? -1 : 1) * 4.3 * gap));
     },
     setGlow(g) {
-      glow.value = g;
+      glow.value = group.position.z < -90 ? g : 0;
       for (const arc of arcs) arc.visible = glow.value > 0;
     },
   };

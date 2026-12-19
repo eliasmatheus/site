@@ -3,97 +3,69 @@ import { KNOTS } from '../flight/route';
 import type { Frame } from '../core/stage';
 import { knotIndex } from '../core/journey';
 
-/** Each profile carries three lips along the flight axis. A luminous edge
- * travels down the barrel with the traveller, then fades into the wake. */
+const smooth = T.MathUtils.smoothstep;
+export function crossing(k: number) {
+  const delta = k - knotIndex('lift');
+  return smooth(delta, -0.56, -0.03) * (1 - smooth(delta, 0.01, 0.2));
+}
+
+// A single vertical sheet. Its lower edge is clipped by the mirror plane.
+// The core, scattering and mist stay on the far side of the traveller.
 export function launchGate(reduced: boolean) {
-  const variant = new URLSearchParams(location.search).get('ring');
-  const segments = 240;
-  const positions: number[] = [];
-  const coords: number[] = [];
-  const triangles: number[] = [];
-  const sides = variant === 'b' ? 6 : variant === 'c' ? 4 : 0;
-  const half = Math.PI / (sides || 1);
-  for (let layer = 0; layer < 3; layer++) {
-    for (let i = 0; i <= segments; i++) {
-      const u = i / segments;
-      const angle = u * 2 * Math.PI;
-      const radius = sides ? (3.19 * Math.cos(half)) / Math.cos((angle % (2 * half)) - half) : 3.14;
-      const depth = -layer * 0.83;
-      const twist = sides === 4 ? 0.135 * layer : 0;
-      const index = positions.length / 3;
-      for (const side of [-1, 1]) {
-        const r = radius + side * 0.67;
-        positions.push(r * Math.cos(angle + twist), r * Math.sin(angle + twist), depth);
-        coords.push(u, side, layer);
-      }
-      if (i < segments)
-        triangles.push(index, index + 1, index + 2, index + 1, index + 3, index + 2);
-    }
-  }
-  const geo = new T.BufferGeometry();
-  geo.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
-  geo.setAttribute('aGate', new T.Float32BufferAttribute(coords, 3));
-  geo.setIndex(triangles);
-  const uniforms = { uTime: { value: 0 }, uCross: { value: 0 }, uGain: { value: 0 } };
+  const lift = knotIndex('lift');
+  const destination = new T.Vector3(...(KNOTS[lift]?.at ?? [-9, 3.3, -14.3]));
+  const tall = new T.Vector3(0, 2.93, -10.75);
+  const uniforms = { clock: { value: 0 }, veil: { value: 0 }, gain: { value: 1 } };
   const gate = new T.Mesh(
-    geo,
+    new T.PlaneGeometry(22, 22),
     new T.ShaderMaterial({
       uniforms,
       transparent: true,
       depthWrite: false,
-      side: T.DoubleSide,
-      forceSinglePass: true,
       blending: T.AdditiveBlending,
       vertexShader: `
-      attribute vec3 aGate;
-      varying vec3 vGate;
-      void main(){vGate=aGate;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}
-    `,
-      fragmentShader: `
-      varying vec3 vGate;
-      uniform float uTime,uGain,uCross;
+      varying vec2 p;
       void main(){
-        float lip=vGate.z;
-        float d=abs(vGate.y);
-        float aa=max(.002,fwidth(d));
-        float tick=abs(fract(vGate.x*120.+.5)-.5);
-        float marks=(1.-smoothstep(.065,.14,tick))*(1.-smoothstep(.11,.16,abs(vGate.y+.15)));
-        float beam=.5+.5*cos(vGate.x*12.56637-uTime*.84-lip*.56);
-        float pulse=exp(-abs(uCross-lip)*2.);
-        float weight=mix(1.,.2,step(.5,lip))+.82*pulse;
-        float cut=abs(fract(vGate.x*${sides || 8}.0+.5)-.5);
-        float rim=smoothstep(.003,.019,cut);
-        float core=(1.-smoothstep(.014,.02+aa,d))*rim;
-        float glow=(exp(-d*5.)*.42+exp(-d*23.)*.76)*(1.-smoothstep(.72,1.,d));
-        vec3 fire=vec3(1.,.112,.035)*glow+vec3(2.6,1.1,.48)*core;
-        fire+=vec3(.82,.41,.18)*marks*step(1.5,lip);
-        gl_FragColor=vec4(fire*(.62+.54*beam)*weight*uGain,1.);
+        p=position.xy;
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+      }`,
+      fragmentShader: `
+      varying vec2 p;
+      uniform float clock,veil,gain;
+      void main(){
+        float r=length(p);
+        float d=abs(r-4.);
+        float aa=max(fwidth(r)*.6,.001);
+        float core=1.-smoothstep(.041-aa,.041+aa,d);
+        float halo=.98*exp(-d*9.)+.28*exp(-d*1.54)+.044*exp(-d*.42);
+        float bank=exp(-.46*pow(abs(p.y+3.25),2.)-.069*p.x*p.x);
+        float folds=.89+.07*sin(p.x*2.3+clock)+.04*sin(p.x*5.4+p.y*.4-clock);
+        float aperture=1.-smoothstep(3.85,4.18,r);
+        vec3 amber=vec3(1.,.254,.062);
+        vec3 light=vec3(5.,2.3,1.04)*core+amber*(halo+.092*bank);
+        light+=aperture*folds*(.03*amber+veil*veil*vec3(2.5,.79,.21)*(.46+.54*exp(-r*r*.13)));
+        gl_FragColor=vec4(light*gain*(1.-smoothstep(8.,11.,r)),1.);
       }`,
     }),
   );
-  const smooth = T.MathUtils.smoothstep;
-  const lift = knotIndex('lift');
-  const destination = new T.Vector3(...(KNOTS[lift]?.at ?? [-9, 3.3, -14.3]));
-  const opening = new T.Vector3(-9, 3.3, -14.3);
-  const mobile = new T.Vector3(0, 2.93, -10.75);
   const normal = new T.Vector3();
-  const offset = new T.Vector3();
   return {
     gate,
     update(f: Frame) {
-      // Round 5: the shapes are only behind ?ring=a|b|c; by default the opening keeps the
-      // original ellipse (stages/parentheses.ts). Change by Opus, with the coordinator's leave.
-      gate.visible = variant !== null && f.k < knotIndex('bay');
+      gate.visible = f.k < lift + 0.32;
       if (!gate.visible) return;
-      const shift = smooth(f.k, 0.5, 1.45);
-      const open = smooth(f.k, 0, lift);
-      gate.position.lerpVectors(f.camera.aspect < 1 ? mobile : opening, destination, shift);
-      gate.rotation.y = 0.56 * (f.camera.aspect < 1 ? shift : 1);
-      gate.scale.setScalar(0.88 + 0.12 * open);
+      const slide = f.camera.aspect < 1 ? smooth(f.k, 0.5, 1.45) : 1;
+      gate.position.lerpVectors(tall, destination, slide);
+      gate.rotation.y = 0.56 * slide;
       normal.set(Math.sin(gate.rotation.y), 0, Math.cos(gate.rotation.y));
-      uniforms.uTime.value = reduced ? 0 : f.time;
-      uniforms.uCross.value = offset.subVectors(gate.position, f.body).dot(normal) / 0.83;
-      uniforms.uGain.value = 1 - smooth(f.k, knotIndex('bay') - 0.48, knotIndex('bay'));
+      // Carry the veil forward until both shoulders have cleared the threshold.
+      gate.position.addScaledVector(
+        normal,
+        -Math.max(0, normal.dot(f.body) - normal.dot(gate.position) + 1.3),
+      );
+      uniforms.clock.value = reduced ? 0 : f.time * 0.35;
+      uniforms.veil.value = crossing(f.k);
+      uniforms.gain.value = 1 - smooth(f.k, lift + 0.02, lift + 0.24);
     },
   };
 }

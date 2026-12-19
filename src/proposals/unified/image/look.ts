@@ -7,6 +7,8 @@
  * him along the whole trip.
  */
 import * as THREE from 'three';
+import { crossing } from './gate';
+import { KNOTS } from '../flight/route';
 import { bandAt } from '../core/bands';
 import { knotIndex } from '../core/journey';
 import { PALETTE } from './palette';
@@ -81,6 +83,7 @@ export const rig: StageModule = {
     const band = new THREE.Color();
     const gold = new THREE.Color(PALETTE.gold);
     const baton = new THREE.PointLight(gold, 0, 1.35);
+    const eclipse = new THREE.Vector3(...(KNOTS[knotIndex('lift')]?.at ?? [-9, 3.3, -14.3]));
     let hand: THREE.Object3D | undefined;
     group.add(target, rim, moon, bounce, sky, baton);
     return {
@@ -94,8 +97,20 @@ export const rig: StageModule = {
         const conducting =
           THREE.MathUtils.smoothstep(f.k, knotIndex('dawn') - 0.35, knotIndex('dawn')) *
           (1 - THREE.MathUtils.smoothstep(f.k, knotIndex('dawn'), knotIndex('dawn') + 0.22));
+        // Reuse the conductor's light, keeping the number of lights constant.
+        const approach = 1 - THREE.MathUtils.smoothstep(f.k, knotIndex('lift'), knotIndex('bay'));
+        const crossingLight = crossing(f.k);
         baton.intensity = 0;
+        if (approach > 0) {
+          baton.color.set(0xff984c);
+          baton.position.copy(eclipse);
+          baton.position.y -= 1.6;
+          baton.distance = 18;
+          baton.intensity = approach * (1 - crossingLight) * 76;
+        }
         if (conducting > 0) {
+          baton.color.copy(gold);
+          baton.distance = 1.35;
           hand ??= scene.getObjectByName('mixamorigRightHand');
           if (hand) {
             hand.getWorldPosition(baton.position);
@@ -134,6 +149,18 @@ export const rig: StageModule = {
         moon.intensity += home * 0.72;
         bounce.intensity = 0.46 * m.water + 0.74 * nave;
         sky.intensity = fill * (0.63 * nave + 0.68 * veil + 0.26 * sunrise);
+        if (crossingLight > 0) {
+          sky.intensity *= 1 - 0.82 * crossingLight;
+          bounce.intensity *= 1 - 0.94 * crossingLight;
+          moon.intensity *= 1 - 0.92 * crossingLight;
+          rim.position
+            .copy(f.body)
+            .addScaledVector(f.camera.position, -1)
+            .normalize()
+            .multiplyScalar(5)
+            .add(f.body);
+          rim.intensity += crossingLight * 4;
+        }
       },
     };
   },
