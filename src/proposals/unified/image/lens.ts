@@ -8,7 +8,7 @@ export const optics = new Float32Array(3);
  * unwinds the same optical path without a time-dependent afterimage. */
 export function exposureLens(f: Frame, out: Vector3) {
   const peak = (k: number, half: number) => 1 - MathUtils.smoothstep(Math.abs(f.k - k), 0, half);
-  const gate = peak(knotIndex('lift') + 0.14, 0.39);
+  const gate = peak(knotIndex('lift'), 0.38) * 0.65;
   const flash = peak(knotIndex('burst') - 0.15, 0.61);
   const iris = peak(knotIndex('rigor') + 0.22, 0.19);
   const leap = peak(knotIndex('scale') + 0.56, 0.35);

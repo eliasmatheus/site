@@ -24,6 +24,7 @@ export const water: StageModule = {
       color: { value: null },
       uTouch: { value: new THREE.Vector4() },
       uReturn: { value: 0 },
+      uBay: { value: 0 },
       clock: { value: 0 },
       uLampPos: { value: new THREE.Vector3() },
       uLampDir: { value: new THREE.Vector3(0, -1, 0) },
@@ -53,6 +54,7 @@ void main() {
         fragmentShader: /* glsl */ `
 uniform sampler2D tDiffuse;
 uniform vec4 uTouch;
+uniform float uBay;
 uniform float clock, uLamp, uFog, uReturn;
 ${loopGLSL}
 uniform vec3 uLampPos, uLampDir, uLampColor, uFogColor;
@@ -82,6 +84,16 @@ void main() {
     uv+=vec2(-.013,.029)*caustic*d/max(.025,r);
   }
   vec3 c = texture2D(tDiffuse, uv).rgb;
+  // Stagger the bright reflection across the facet slopes. Keep the
+  // mirror underneath intact so stars and the horizon do not smear.
+  if(uBay>.001){
+    vec2 slope=vec2(.016,.051)*ripple/(1.+.026*dist);
+    vec3 nearGlint=texture2D(tDiffuse,uv+slope).rgb;
+    vec3 farGlint=texture2D(tDiffuse,uv-1.65*slope).rgb;
+    vec3 glint=max(nearGlint,farGlint);
+    float shine=smoothstep(.095,.78,max(glint.r,glint.b));
+    c+=glint*shine*(.48+.36*ripple)*uBay;
+  }
   vec3 col = mix(0.39, 0.73, smoothstep(0., 70., dist)) * c + vec3(0.002, 0.006, 0.012) * (1.0 + ripple);
   // His lamp on the water: a soft pool where the beam lands, and glitter on the facets.
   float e = 0.05;
@@ -127,6 +139,9 @@ void main() {
         sea.position.set(f.camera.position.x, 0, f.camera.position.z);
         const u = mat.uniforms;
         u['uTouch']?.value.set(f.pointer.ndc.x, f.pointer.ndc.y, f.pointer.active, f.camera.aspect);
+        if (u['uBay'])
+          u['uBay'].value =
+            1 - THREE.MathUtils.smoothstep(f.k, knotIndex('shore'), knotIndex('door'));
         if (u['uReturn'])
           u['uReturn'].value = THREE.MathUtils.smoothstep(
             f.k,

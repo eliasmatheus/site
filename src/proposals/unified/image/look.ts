@@ -7,6 +7,7 @@
  * him along the whole trip.
  */
 import * as THREE from 'three';
+import { brightestExit } from './exits';
 import { crossing } from './gate';
 import { KNOTS } from '../flight/route';
 import { bandAt } from '../core/bands';
@@ -80,6 +81,7 @@ export const rig: StageModule = {
     const bounce = new THREE.DirectionalLight(0x6f8fb0, 0.7);
     const sky = new THREE.HemisphereLight(0xc3dfff, 0x526077, 0.64);
     for (const l of [rim, moon, bounce]) l.target = target;
+    const backlight = new THREE.Vector3();
     const band = new THREE.Color();
     const gold = new THREE.Color(PALETTE.gold);
     const baton = new THREE.PointLight(gold, 0, 1.35);
@@ -149,16 +151,33 @@ export const rig: StageModule = {
         moon.intensity += home * 0.72;
         bounce.intensity = 0.46 * m.water + 0.74 * nave;
         sky.intensity = fill * (0.63 * nave + 0.68 * veil + 0.26 * sunrise);
+        if (f.k >= knotIndex('bay') && f.k < knotIndex('door')) {
+          const source = brightestExit();
+          const active =
+            source.power.value *
+            THREE.MathUtils.smoothstep(f.k, knotIndex('bay'), knotIndex('bay') + 0.25) *
+            (1 - THREE.MathUtils.smoothstep(f.k, knotIndex('shore'), knotIndex('door')));
+          baton.color.copy(source.color);
+          baton.position.copy(source.position);
+          baton.distance = 15;
+          baton.intensity = active * 48;
+          rim.position.lerp(source.position, active);
+          rim.color.lerp(source.color, active);
+          rim.intensity += active * 1.6;
+          if (!reduced && active > 0.02)
+            f.lens.add({ amount: active * 0.065, chroma: active * 0.025, radius: 0.8 });
+        }
         if (crossingLight > 0) {
           sky.intensity *= 1 - 0.82 * crossingLight;
           bounce.intensity *= 1 - 0.94 * crossingLight;
           moon.intensity *= 1 - 0.92 * crossingLight;
-          rim.position
+          backlight
             .copy(f.body)
             .addScaledVector(f.camera.position, -1)
             .normalize()
             .multiplyScalar(5)
             .add(f.body);
+          rim.position.lerp(backlight, crossingLight);
           rim.intensity += crossingLight * 4;
         }
       },

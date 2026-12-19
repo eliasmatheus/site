@@ -3,22 +3,36 @@ import * as T from 'three';
 // One program for four silhouettes. Distances are in metres, measured from
 // the waterline. The mirror camera sees the same light and its ground haze.
 const temperatures = [0xffc285, 0x9dccff, 0xff7532, 0x669bea];
-const lights = new WeakMap<T.Group, { value: number }>();
+const sources = temperatures.map((color) => ({
+  color: new T.Color(color),
+  position: new T.Vector3(),
+  power: { value: 0 },
+}));
+const lights = new WeakMap<T.Group, (typeof sources)[number]>();
+
+export function brightestExit() {
+  return sources.reduce((a, b) => (a.power.value > b.power.value ? a : b));
+}
 
 export function setExitLight(group: T.Group, active: number) {
-  const power = lights.get(group);
-  if (power) power.value = T.MathUtils.clamp(active, 0, 1);
+  const source = lights.get(group);
+  if (!source) return;
+  source.power.value = T.MathUtils.clamp(active, 0, 1);
+  group.getWorldPosition(source.position);
+  source.position.y += 2.5 * group.scale.y;
 }
 
 export function createExit(index: number) {
   const group = new T.Group();
-  const active = { value: 0 };
-  lights.set(group, active);
+  const source = sources[index];
+  if (!source) throw new RangeError('Unknown exit');
+  source.power.value = 0;
+  lights.set(group, source);
   const mat = new T.ShaderMaterial({
     uniforms: {
       shape: { value: index },
-      tint: { value: new T.Color(temperatures[index]) },
-      power: active,
+      tint: { value: source.color },
+      power: source.power,
     },
     transparent: true,
     depthWrite: false,
@@ -53,8 +67,9 @@ export function createExit(index: number) {
         float aa=max(.002,fwidth(d)*.62);
         float core=1.-smoothstep(.105-aa,.105+aa,d);
         float halo=.63*exp(-5.*d)+.21*exp(-1.25*d);
-        float haze=exp(-.11*q.x*q.x-.86*q.y*q.y);
-        float gain=.38+1.9*power;
+        float height=q.y+.15*sin(2.4*p.x)+.06*sin(5.9*p.x);
+        float haze=exp(-.086*q.x*q.x-.91*height*height);
+        float gain=.29+1.58*power;
         vec3 light=tint*(halo+.31*haze)+mix(tint,vec3(1.),.15*power)*core*2.6;
         gl_FragColor=vec4(light*gain*(1.-smoothstep(5.,7.,q.x))*(1.-smoothstep(8.,10.,q.y)),1.);
       }`,
