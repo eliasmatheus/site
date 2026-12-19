@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { KNOTS } from '../flight/route';
 import type { Frame } from '../core/stage';
 import { knotIndex } from '../core/journey';
 
@@ -71,17 +72,25 @@ export function launchGate(reduced: boolean) {
     }),
   );
   const smooth = T.MathUtils.smoothstep;
+  const lift = knotIndex('lift');
+  const destination = new T.Vector3(...(KNOTS[lift]?.at ?? [-9, 3.3, -14.3]));
+  const opening = new T.Vector3(-9, 3.3, -14.3);
+  const mobile = new T.Vector3(0, 2.93, -10.75);
+  const normal = new T.Vector3();
+  const offset = new T.Vector3();
   return {
     gate,
     update(f: Frame) {
       gate.visible = f.k < knotIndex('bay');
       if (!gate.visible) return;
-      const shift = f.camera.aspect < 1 ? smooth(f.k, knotIndex('helmet'), knotIndex('lift')) : 1;
-      const open = smooth(f.k, 0, knotIndex('lift'));
-      gate.scale.setScalar(0.9 + 0.1 * open);
-      gate.position.set(-7.6 * shift, 3.3, -12);
+      const shift = smooth(f.k, 0.5, 1.45);
+      const open = smooth(f.k, 0, lift);
+      gate.position.lerpVectors(f.camera.aspect < 1 ? mobile : opening, destination, shift);
+      gate.rotation.y = 0.56 * (f.camera.aspect < 1 ? shift : 1);
+      gate.scale.setScalar(0.88 + 0.12 * open);
+      normal.set(Math.sin(gate.rotation.y), 0, Math.cos(gate.rotation.y));
       uniforms.uTime.value = reduced ? 0 : f.time;
-      uniforms.uCross.value = (-12 - f.body.z) / 0.83;
+      uniforms.uCross.value = offset.subVectors(gate.position, f.body).dot(normal) / 0.83;
       uniforms.uGain.value = 1 - smooth(f.k, knotIndex('bay') - 0.48, knotIndex('bay'));
     },
   };
