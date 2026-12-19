@@ -2,6 +2,10 @@
  * Sound, made in the browser (Web Audio), no recordings: the sea against the rocks, the wind of
  * the flight, a low drone in a minor key that opens to a major one when the light breaks out, a
  * camera shutter, and at the click a guitar (a plucked string, Karplus-Strong), because he plays.
+ *
+ * It goes quiet when the visitor looks away (the tab hidden, the window out of focus, the phone
+ * locked or another app in front) and comes back when they return, only if it was on: a short
+ * fade both ways, so nothing clicks, and the audio clock suspended while away.
  */
 
 export interface Sound {
@@ -207,6 +211,40 @@ export function createSound(): Sound {
     s.start(at);
   };
 
+  /** Away: the tab hidden or the window out of focus. The visitor's choice (`on`) is kept. */
+  let away = typeof document !== 'undefined' && document.hidden;
+  let suspendTimer = 0;
+  const audible = (): boolean => on && !away;
+  /** Fades to where it should be: up only when on and not away. Short when leaving or coming back. */
+  const apply = (fade: number): void => {
+    if (!ctx || !master) return;
+    const c = ctx;
+    window.clearTimeout(suspendTimer);
+    if (audible() && c.state !== 'running') void c.resume();
+    master.gain.cancelScheduledValues(c.currentTime);
+    master.gain.setValueAtTime(master.gain.value, c.currentTime);
+    master.gain.setTargetAtTime(audible() ? 0.9 : 0, c.currentTime, fade);
+    // Once faded out while away, stop the audio clock (no CPU, nothing to hear).
+    if (away) {
+      suspendTimer = window.setTimeout(() => {
+        if (away && c.state === 'running') void c.suspend();
+      }, fade * 6000);
+    }
+  };
+  if (typeof document !== 'undefined') {
+    const look = (): void => {
+      const next = document.hidden || !document.hasFocus();
+      if (next === away) return;
+      away = next;
+      apply(0.08);
+    };
+    document.addEventListener('visibilitychange', look);
+    addEventListener('blur', look);
+    addEventListener('focus', look);
+    addEventListener('pagehide', look);
+    addEventListener('pageshow', look);
+  }
+
   const api: Sound = {
     get on() {
       return on;
@@ -217,14 +255,12 @@ export function createSound(): Sound {
     },
     setOn(v) {
       on = v;
-      if (!ctx || !master) return;
-      if (v && ctx.state === 'suspended') void ctx.resume();
-      master.gain.setTargetAtTime(v ? 0.9 : 0, ctx.currentTime, 0.4);
+      apply(0.4);
     },
     update({ sea, speed, dark, colour, height }) {
       if (
         !ctx ||
-        !on ||
+        !audible() ||
         !seaGain ||
         !windGain ||
         !windFilter ||
@@ -249,7 +285,7 @@ export function createSound(): Sound {
       shimmer?.gain.setTargetAtTime(0.025 * colour, t, 0.8);
     },
     shutter() {
-      if (!ctx || !on) return;
+      if (!ctx || !audible()) return;
       const t = ctx.currentTime + 0.01;
       // A focal-plane shutter: two curtains, a mirror's thump.
       burst(t, 0.03, 3200, 0.5);
@@ -257,13 +293,13 @@ export function createSound(): Sound {
       burst(t + 0.07, 0.04, 2400, 0.35);
     },
     lamp() {
-      if (!ctx || !on) return;
+      if (!ctx || !audible()) return;
       const t = ctx.currentTime + 0.01;
       burst(t, 0.015, 5200, 0.25);
       thump(t, 60, 0.12, 0.25);
     },
     error() {
-      if (!ctx || !on) return;
+      if (!ctx || !audible()) return;
       const t = ctx.currentTime + 0.01;
       for (const [i, f] of [220, 185].entries()) {
         const o = ctx.createOscillator();
@@ -279,7 +315,7 @@ export function createSound(): Sound {
       }
     },
     guts(on) {
-      if (!ctx || !api.on) return;
+      if (!ctx || !audible()) return;
       const t = ctx.currentTime + 0.01;
       // A scan: a sine sweeping up (or down when it closes) through a band-passed shimmer.
       const o = ctx.createOscillator();
@@ -296,7 +332,7 @@ export function createSound(): Sound {
       burst(t, 0.6, on ? 4200 : 1800, 0.18);
     },
     fixed() {
-      if (!ctx || !on) return;
+      if (!ctx || !audible()) return;
       const t = ctx.currentTime + 0.02;
       // E major, add nine, let ring: E2 B2 E3 G#3 B3 F#4.
       [82.41, 123.47, 164.81, 207.65, 246.94, 369.99].forEach((f, i) => {
