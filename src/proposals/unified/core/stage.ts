@@ -9,6 +9,8 @@
  */
 import type * as THREE from 'three';
 import type { Mood } from '../image/moods';
+import type { Lens } from './lens';
+import type { PointerField } from './pointer';
 
 export interface StageContext {
   scene: THREE.Scene;
@@ -49,6 +51,13 @@ export interface Frame {
   /** Fog: density and colour (linear), as the scene's FogExp2 has them. */
   fog: number;
   fogColor: THREE.Color;
+  /**
+   * The pointer in the world (core/pointer.ts): where, how fast, how far it reaches, how present.
+   * Shaders read the same through `pointerUniforms`. On a phone, the finger while it is down.
+   */
+  pointer: PointerField;
+  /** Ask for a lens this frame (core/lens.ts): `f.lens.add({ amount: 0.3, chroma: 0.5 })`. */
+  lens: Lens;
 }
 
 export interface StageInstance {
