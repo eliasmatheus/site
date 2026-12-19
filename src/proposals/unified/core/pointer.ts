@@ -38,18 +38,32 @@ export const pointerUniforms = {
   uPointerVel: { value: new THREE.Vector3() },
   uPointerRadius: { value: 1 },
   uPointerOn: { value: 0 },
+  /** On screen: -1 to 1, and the screen's aspect, for things far from his depth. */
+  uPointerNdc: { value: new THREE.Vector2(0, 0) },
+  uPointerAspect: { value: 1 },
 };
 
 /**
  * GLSL for any shader: declare the uniforms (spread `pointerUniforms` into the material's) and
  * use `pointerFalloff(worldPos)` (1 under the pointer, 0 outside its reach) or
- * `pointerPush(worldPos)` (a displacement away from it, dragged along its motion).
+ * `pointerPush(worldPos)` (a displacement away from it, dragged along its motion). For things
+ * at any depth (a swarm in the sky): `pointerScreenPush(clipPos)` after gl_Position, which moves
+ * the point away from the pointer on screen (`gl_Position.xy += pointerScreenPush(gl_Position)`).
  */
 export const POINTER_GLSL = /* glsl */ `
 uniform vec3 uPointer;
 uniform vec3 uPointerVel;
 uniform float uPointerRadius;
 uniform float uPointerOn;
+uniform vec2 uPointerNdc;
+uniform float uPointerAspect;
+vec2 pointerScreenPush(vec4 clip) {
+  vec2 n = clip.xy / max(clip.w, 1e-4);
+  vec2 d = (n - uPointerNdc) * vec2(uPointerAspect, 1.0);
+  float f = uPointerOn * exp(-dot(d, d) / 0.03);
+  vec2 dir = length(d) > 1e-4 ? normalize(d) : vec2(0.0);
+  return dir / vec2(uPointerAspect, 1.0) * f * 0.22 * clip.w;
+}
 float pointerFalloff(vec3 w) {
   float d = distance(w, uPointer) / max(uPointerRadius, 1e-3);
   return uPointerOn * exp(-d * d * 2.2);
@@ -211,6 +225,8 @@ export function createPointer(o: { reduced: boolean; canvas: HTMLElement }): {
       pointerUniforms.uPointerVel.value.copy(field.velocity);
       pointerUniforms.uPointerRadius.value = field.radius;
       pointerUniforms.uPointerOn.value = field.active;
+      pointerUniforms.uPointerNdc.value.copy(field.ndc);
+      pointerUniforms.uPointerAspect.value = camera.aspect;
     },
   };
 }
@@ -218,6 +234,7 @@ export function createPointer(o: { reduced: boolean; canvas: HTMLElement }): {
 const lean = {
   fwd: new THREE.Vector3(),
   to: new THREE.Vector3(),
+  target: new THREE.Vector3(),
   q: new THREE.Quaternion(),
   id: new THREE.Quaternion(),
 };
@@ -226,15 +243,31 @@ const lean = {
  * Turns an object (or an instance's dummy, before `updateMatrix`) a few degrees towards the
  * pointer when the pointer is near it, its face (+z) leaning to the hand; called each frame after
  * its own rotation is set, it lets go by itself when the pointer leaves. `max` in radians, `reach`
- * in pointer radii. The object's position is taken as world (a group at the origin).
+ * in pointer radii. The object's position is taken as world (a group at the origin). Pass the
+ * camera to measure on screen instead (for things far from his depth).
  */
-export function leanToPointer(o: THREE.Object3D, p: PointerField, max = 0.35, reach = 1.6): void {
+export function leanToPointer(
+  o: THREE.Object3D,
+  p: PointerField,
+  max = 0.35,
+  reach = 1.6,
+  camera?: THREE.Camera,
+): void {
   if (p.active < 0.001) return;
-  const d = o.position.distanceTo(p.world) / (p.radius * reach);
+  let d: number;
+  if (camera) {
+    // Measured on screen, and leaning to the point under the pointer at the object's own depth.
+    lean.to.copy(o.position).project(camera);
+    d = Math.hypot(lean.to.x - p.ndc.x, lean.to.y - p.ndc.y) / (0.22 * reach);
+    p.ray.at(p.ray.origin.distanceTo(o.position), lean.target);
+  } else {
+    d = o.position.distanceTo(p.world) / (p.radius * reach);
+    lean.target.copy(p.world);
+  }
   const w = p.active * Math.exp(-d * d * 2);
   if (w < 0.001) return;
   lean.fwd.set(0, 0, 1).applyQuaternion(o.quaternion);
-  lean.to.subVectors(p.world, o.position).normalize();
+  lean.to.subVectors(lean.target, o.position).normalize();
   lean.q.setFromUnitVectors(lean.fwd, lean.to);
   const angle = 2 * Math.acos(Math.min(1, Math.abs(lean.q.w)));
   if (angle < 1e-4) return;
