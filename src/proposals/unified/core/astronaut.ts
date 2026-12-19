@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { dressSuit } from '../image/look';
 import { attachInsideOutside } from '../stages/inside-outside';
-import { fitFace, loadFaceAssets, type FaceRig } from '../image/face';
+import { fitVisor, loadVisorAssets, type VisorFace } from '../image/visor';
 
 interface Limb {
   bone: THREE.Object3D;
@@ -60,10 +60,10 @@ export interface Astronaut {
   /** Lamp offset from his waist in his own frame, once loaded. */
   lampLocal: THREE.Vector3;
   ready: Promise<void>;
-  /** Elias's face loaded (image/face.ts): the portrait can open without the helmet. */
+  /** Elias's face loaded behind the visor (image/visor.ts). */
   readonly hasFace: boolean;
-  /** Helmet on (true) or off. Without the face, always on. */
-  setHelmet(on: boolean): void;
+  /** 0: the visor clear, his face behind it. 1: sealed for the flight. Without the face, sealed. */
+  setSeal(v: number): void;
   update(o: {
     dt: number;
     fly: number;
@@ -142,8 +142,8 @@ export function createAstronaut(renderer: THREE.WebGLRenderer): Astronaut {
   glow.scale.setScalar(0.3);
 
   // His light comes from image/look.ts (rig), which travels with him.
-  let face: FaceRig | null = null;
-  const faceAssets = loadFaceAssets();
+  let face: VisorFace | null = null;
+  const faceAssets = loadVisorAssets();
 
   const ready = new Promise<void>((resolve, reject) => {
     const load = (tries: number): void => {
@@ -153,6 +153,7 @@ export function createAstronaut(renderer: THREE.WebGLRenderer): Astronaut {
           void faceAssets.then((assets) => {
             const model = gltf.scene;
             dressSuit(model);
+            if (assets) face = fitVisor(model, assets);
             // Inside / Outside reaches the suit too: its seams and grid under the fabric.
             const wired = new Set<THREE.Material>();
             model.traverse((o) => {
@@ -163,11 +164,6 @@ export function createAstronaut(renderer: THREE.WebGLRenderer): Astronaut {
                 attachInsideOutside(m);
               }
             });
-            // The face goes on in the rest pose, before any clip moves the bones.
-            if (assets) {
-              face = fitFace(model, assets);
-              face.setHelmet(false);
-            }
             let hips: THREE.Object3D | null = null;
             let chest: THREE.Object3D | null = null;
             const bones = new Map<string, THREE.Object3D>();
@@ -317,8 +313,8 @@ export function createAstronaut(renderer: THREE.WebGLRenderer): Astronaut {
     get hasFace() {
       return face !== null;
     },
-    setHelmet(on) {
-      face?.setHelmet(on);
+    setSeal(v) {
+      face?.setSeal(v);
     },
     update({ dt, fly, lamp, color, fog, time, eye, aim, aimWeight = 0 }) {
       mixer?.update(dt);

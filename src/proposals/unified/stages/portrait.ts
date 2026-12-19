@@ -1,6 +1,6 @@
 /**
- * The portrait: the flat stone he stands on in the mirror. The face, the helmet and the light on
- * him are elsewhere (image/face.ts, image/look.ts); the sea and the sky are environment layers.
+ * The portrait: the flat stone he stands on in the mirror. The face behind the visor and the light
+ * on him are elsewhere (image/visor.ts, image/look.ts); the sea and the sky are environment layers.
  *
  * Owner: Astra (the image). Wet basalt and spray on the way out.
  */
@@ -9,14 +9,13 @@ import { knotIndex } from '../core/journey';
 import { driftingLight } from '../image/flecks';
 import { exposureLens, optics } from '../image/lens';
 import { launchGate } from '../image/gate';
-import { HelmetGesture } from '../image/gesture';
 import type { StageModule } from '../core/stage';
 
 export const portrait: StageModule = {
   id: 'portrait',
   owner: 'astra',
   create({ scene, mobile, reduced }) {
-    let gesture: HelmetGesture | null | undefined;
+    let found = false;
     const home = knotIndex('home');
     const lens = new THREE.Vector3();
     const twist = new THREE.Quaternion();
@@ -53,18 +52,15 @@ export const portrait: StageModule = {
       update(f) {
         portal.update(f);
         if (!reduced) exposureLens(f, lens).toArray(optics);
-        if (gesture === undefined) {
+        if (!found) {
           shoulder = scene.getObjectByName('mixamorigRightArm');
           elbow = scene.getObjectByName('mixamorigRightForeArm');
-          const grip = scene.getObjectByName('PortraitGrip');
-          gesture = grip instanceof HelmetGesture ? grip : null;
+          found = shoulder !== undefined;
         }
-        // Mirror the same two-handed pose at the closing shutter. The midpoint
-        // (0.425 knots) is also the shell swap in helmetAt, in either direction.
+        // Both portraits, the first and the one at the end.
         const phase = Math.min(f.k, home - f.k);
-        gesture?.pose(phase, f.camera);
-        // Turn the patch towards the lens after the animation and glove IK.
-        // Counter-rotate at the elbow to keep the wrist on the helmet.
+        // Turn the flag patch towards the lens after the animation.
+        // Counter-rotate at the elbow to keep the glove where it was.
         if (shoulder && elbow && phase < 1) {
           const weight = 1 - THREE.MathUtils.smoothstep(phase, 0.05, 0.7);
           twist.setFromAxisAngle(axis.copy(elbow.position).normalize(), -0.49 * weight);

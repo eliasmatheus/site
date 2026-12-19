@@ -1,5 +1,5 @@
 /**
- * His shadow, once: the real silhouette of the suit, helmet on, upright and turned a little, drawn
+ * His shadow, once: the real silhouette of the suit, upright and turned a little, drawn
  * white on clear into a small texture. In a long exposure, whoever stands still for a moment stays
  * in the picture as a ghost: the church keeps it under the beam he passes the second time
  * (stages/structures.ts, engraveShadow). The same beam, the same question.
@@ -8,12 +8,7 @@
  */
 import * as THREE from 'three';
 
-export function silhouette(
-  renderer: THREE.WebGLRenderer,
-  root: THREE.Object3D,
-  setHelmet: (on: boolean) => void,
-  helmetWasOn: boolean,
-): THREE.Texture {
+export function silhouette(renderer: THREE.WebGLRenderer, root: THREE.Object3D): THREE.Texture {
   const W = 256;
   const H = 384;
   const rt = new THREE.WebGLRenderTarget(W, H);
@@ -22,7 +17,6 @@ export function silhouette(
   const parent = root.parent;
   const pos = root.position.clone();
   const quat = root.quaternion.clone();
-  setHelmet(true);
   stage.add(root);
   // Upright, three quarters, as he hangs under a beam looking up at it.
   root.position.set(0, 0, 0);
@@ -54,7 +48,6 @@ export function silhouette(
   root.position.copy(pos);
   root.quaternion.copy(quat);
   root.updateMatrixWorld(true);
-  setHelmet(helmetWasOn);
   stage.overrideMaterial.dispose();
   return rt.texture;
 }

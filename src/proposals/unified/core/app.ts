@@ -20,7 +20,7 @@ import {
   STOPS,
   STOP_KNOT,
   clickPhase,
-  helmetAt,
+  visorAt,
   knotAt,
   knotIndex,
   moodAt,
@@ -277,7 +277,7 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
   await astronaut.ready.finally(() => clearInterval(tick));
   const trail = createTrail(astronaut.lampLocal, mobile);
   // His shadow from the first pass through the nave, printed on the beam of the second.
-  engraveShadow(silhouette(renderer, astronaut.root, astronaut.setHelmet, !astronaut.hasFace));
+  engraveShadow(silhouette(renderer, astronaut.root));
   scene.add(trail.object);
   // Compile everything, the parts kept hidden until their moment included.
   const hiddenAtGate: THREE.Object3D[] = [];
@@ -357,7 +357,7 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
   const pad2 = (n: number): string => String(n).padStart(2, '0');
   const todayStamp = `'${pad2(today.getFullYear() % 100)} ${pad2(today.getMonth() + 1)} ${pad2(today.getDate())}`;
 
-  // The shutter: a blink of black, when the helmet closes and when the photograph is taken.
+  // The shutter: a blink of black, when the photograph is taken.
   const blink = (): void => {
     if (!shutterEl || reduced) return;
     shutterEl.classList.remove('blink');
@@ -421,14 +421,14 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
   let introT = -1;
   let lastClick = 0;
   let lastGuts = false;
-  let lastHelmet = !astronaut.hasFace;
+  let lastSealed = !astronaut.hasFace;
   let lastPhoto = false;
   let lastStopId: StopId | null = null;
   let time = 0;
   let last = performance.now();
   let slowFrames = 0;
   const shot = o.shot;
-  if (!astronaut.hasFace) astronaut.setHelmet(true);
+  astronaut.setSeal(astronaut.hasFace ? 0 : 1);
 
   const loop = (): void => {
     const nowT = performance.now();
@@ -461,20 +461,18 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
       if (introT > 3) introT = -1;
     }
 
-    // The helmet: on as he turns to the bay; its click is the shutter's.
-    const helmetOn = !astronaut.hasFace || helmetAt(k) >= 0.5;
-    if (helmetOn !== lastHelmet) {
-      astronaut.setHelmet(helmetOn);
-      if (started) {
-        blink();
-        if (helmetOn) sound.shutter();
-      }
-      lastHelmet = helmetOn;
+    // The visor: clear on his face at the portraits, a mirror for the flight, both ways with the
+    // scroll. It clicks shut halfway, the shutter's sound.
+    const seal = astronaut.hasFace ? visorAt(k) : 1;
+    astronaut.setSeal(seal);
+    const sealed = seal >= 0.5;
+    if (sealed !== lastSealed) {
+      if (started && sealed) sound.shutter();
+      lastSealed = sealed;
     }
 
-    // The lamp: off without the helmet, failing in the cloud, warm after the click.
-    let lamp =
-      mood.lamp * (astronaut.hasFace ? smooth(0.5, 0.9, helmetAt(k)) : smooth(0, kHelmet, k));
+    // The lamp: off while the visor is clear, failing in the cloud, warm after the click.
+    let lamp = mood.lamp * (astronaut.hasFace ? smooth(0.5, 0.9, seal) : smooth(0, kHelmet, k));
     if (k > kCloud && k < kRuns && !reduced) {
       const n = Math.sin(time * 13.1) * Math.sin(time * 7.7 + 1.3) * Math.sin(time * 3.1);
       lamp *= n > 0.55 ? 0.3 : 0.85 + 0.15 * Math.sin(time * 40);

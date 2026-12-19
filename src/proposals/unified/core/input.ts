@@ -53,8 +53,8 @@ const CAPTION_WINDOWS: readonly CaptionWindow[] = (() => {
     const to = maxs[j] ?? 0;
     if (to > from + 1e-4) out.push({ from, to, span: to - from });
   }
-  // Closing helmet-removal gesture (home - k <= 0.425, where the shell lifts off and lowers):
-  // pace the reveal under the same MAX_STOPS_PER_SEC cap so a strong scroll never blurs past it.
+  // The visor clearing on his face at the end (home - k <= 0.425): pace the reveal under the
+  // same MAX_STOPS_PER_SEC cap so a strong scroll never blurs past it.
   const kHome = knotIndex('home');
   let closeFrom = 1;
   for (let i = 0; i <= steps; i++) {

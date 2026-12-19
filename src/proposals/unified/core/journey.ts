@@ -194,10 +194,10 @@ export const CLICK_FIXED_S = CLICK_FROM + CLICK_SPAN * 0.86;
 const HOME_K = KNOTS.findIndex((k) => k.id === 'home');
 
 /**
- * The helmet goes on just after the portrait and comes off again on the stone at the end (the
- * second portrait): 0 (off) to 1 (on), with its click at 0.5.
+ * The visor seals just after the portrait and clears again on the stone at the end (the second
+ * portrait): 0 (clear, his face) to 1 (the flight mirror), with its click at 0.5.
  */
-export function helmetAt(k: number): number {
+export function visorAt(k: number): number {
   const on = clamp01((k - 0.25) / 0.35);
   const off = HOME_K > 0 ? clamp01((HOME_K - 0.25 - k) / 0.35) : 1;
   return Math.min(on, off);
