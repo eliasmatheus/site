@@ -1,68 +1,38 @@
 /**
- * In circles: a nearly closed loop over the dark mirror bay past four unlit markers representing
- * the roads he weighed and never started (another engineering, medicine, public exam, banking),
- * placed sequentially along the loop so each road reads clearly one at a time, plus a faint broken
- * water-surface ring tracing the loop until it opens toward the church island.
+ * In circles: a nearly closed loop over the dark mirror bay past four unfinished 3D causeways
+ * (another engineering, medicine, public exam, banking), each branching tangentially outward from
+ * the circle so the astronaut sees every road ahead and banks away without taking any of them,
+ * plus a faint broken water-surface ring tracing the loop until it opens toward the church island.
  *
- * Owner: Neon (the loop geometry and marker placement), Astra (their dim visual look).
+ * Owner: Neon (loop geometry, causeway placement and reveal timing), Astra (3D causeways in
+ * image/exits.ts).
  */
 import * as THREE from 'three';
 import type { StageModule } from '../core/stage';
 import { knotIndex } from '../core/journey';
-import { attachInsideOutside } from './inside-outside';
+import { createExit } from '../image/exits';
 
-interface RoadMarker {
-  label: string;
-  /** World XZ position along the bay loop sightline, clear of Elias's path. */
-  worldXZ: readonly [number, number];
-  /** Knot position where this road is squarely framed ahead of the camera. */
+interface BranchExit {
+  index: number;
+  /** World XZ base on the water along the outer rim of the bay loop. */
+  origin: readonly [number, number];
+  /** Outward tangent direction in XZ along which the unfinished causeway rises. */
+  dir: readonly [number, number];
+  /** Knot position where the camera frames this unchosen road ahead of the turn. */
   kCenterKnot: string;
   kOffset: number;
 }
 
-const ROADS: readonly RoadMarker[] = [
-  { label: 'Another engineering', worldXZ: [8.5, -56.5], kCenterKnot: 'bay', kOffset: 0.45 },
-  { label: 'Medicine', worldXZ: [2.8, -73.0], kCenterKnot: 'loop1', kOffset: 0.45 },
-  { label: 'Public exam', worldXZ: [-12.5, -67.5], kCenterKnot: 'loop2', kOffset: 0.45 },
-  { label: 'Banking', worldXZ: [-7.5, -78.5], kCenterKnot: 'loop3', kOffset: 0.4 },
+const EXITS: readonly BranchExit[] = [
+  // 0: Another engineering (pitched steel truss frames), branching right-ahead out of bay -> loop1.
+  { index: 0, origin: [9.2, -58.5], dir: [0.76, -0.65], kCenterKnot: 'bay', kOffset: 0.55 },
+  // 1: Medicine (surgical circular arch + cross), branching outward out of loop1 -> loop2.
+  { index: 1, origin: [10.8, -72.0], dir: [0.16, -0.99], kCenterKnot: 'loop1', kOffset: 0.35 },
+  // 2: Public exam (classical four-column pediment), branching outward out of loop2 -> loop3.
+  { index: 2, origin: [-10.0, -77.5], dir: [-0.88, -0.47], kCenterKnot: 'loop2', kOffset: 0.35 },
+  // 3: Banking (monumental vault wheel frame), branching left-ahead out of loop3 -> shore.
+  { index: 3, origin: [-16.0, -72.0], dir: [-0.72, -0.69], kCenterKnot: 'loop3', kOffset: 0.25 },
 ];
-
-function createRoadPlate(label: string): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 128;
-  const ctx = canvas.getContext('2d');
-  if (ctx) {
-    // Weathered enamel, a folded edge and rivets on a pair of sea posts.
-    const metal = ctx.createLinearGradient(0, 8, 0, 120);
-    metal.addColorStop(0, '#728896');
-    metal.addColorStop(0.06, '#34485b');
-    metal.addColorStop(0.66, '#192b39');
-    metal.addColorStop(1, '#0a121b');
-    ctx.fillStyle = metal;
-    ctx.fillRect(1, 8, 510, 112);
-    for (let x = 0; x < 510; x += 3) {
-      ctx.fillStyle = 'rgba(6,17,24,0.12)';
-      ctx.fillRect(x, 15, 1, 45 + 40 * Math.sin(14 * x));
-    }
-    for (const x of [14, 498]) {
-      for (const y of [24, 103]) {
-        ctx.fillStyle = '#91a4ad';
-        ctx.beginPath();
-        ctx.arc(x, y, 4, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-    ctx.font = '600 44px "Space Grotesk Variable", system-ui, sans-serif';
-    ctx.fillStyle = '#d4e2ed';
-    ctx.textBaseline = 'middle';
-    ctx.textAlign = 'center';
-    ctx.fillText(label, 256, 66, 448);
-  }
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
 
 export const circles: StageModule = {
   id: 'circles',
@@ -70,72 +40,22 @@ export const circles: StageModule = {
   create({ reduced }) {
     const group = new THREE.Group();
 
-    const pylonMat = new THREE.MeshStandardMaterial({
-      color: '#182432',
-      roughness: 0.72,
-      metalness: 0.35,
-      emissive: '#06111c',
-      emissiveIntensity: 0.35,
-    });
-    attachInsideOutside(pylonMat);
-
-    const frameMat = new THREE.MeshStandardMaterial({
-      color: '#2c3d4f',
-      roughness: 0.45,
-      metalness: 0.65,
-    });
-    attachInsideOutside(frameMat);
-
-    const markers: Array<{
-      pos: THREE.Vector3;
-      pylon: THREE.Group;
-      sign: THREE.Mesh;
-      mat: THREE.MeshBasicMaterial;
+    const branches: Array<{
+      mesh: THREE.Group;
       kCenter: number;
+      baseY: number;
     }> = [];
 
-    const postGeo = new THREE.BoxGeometry(0.16, 4.7, 0.16);
-    const crossGeo = new THREE.BoxGeometry(0.68, 0.08, 0.22);
-    const capGeo = new THREE.BoxGeometry(0.76, 0.08, 0.26);
-    const signGeo = new THREE.PlaneGeometry(3.8, 0.95);
-
-    for (const r of ROADS) {
-      const world = new THREE.Vector3(r.worldXZ[0], 0, r.worldXZ[1]);
-
-      const pylon = new THREE.Group();
-      pylon.position.copy(world);
-      // Lift the later signs over his helmet as the loop turns behind him.
-      const lift = r.kCenterKnot === 'bay' ? 0 : 1.95;
-      pylon.scale.y = 1 + lift / 4.72;
-
-      // Posts terminate cleanly beneath the sign plate so they never cross through the letters.
-      const leftPost = new THREE.Mesh(postGeo, pylonMat);
-      leftPost.position.set(-0.2, 2.35, 0);
-      const rightPost = new THREE.Mesh(postGeo, pylonMat);
-      rightPost.position.set(0.2, 2.35, 0);
-      const tie = new THREE.Mesh(crossGeo, frameMat);
-      tie.position.set(0, 3.5, 0);
-      const cap = new THREE.Mesh(capGeo, frameMat);
-      cap.position.set(0, 4.72, 0);
-      pylon.add(leftPost, rightPost, tie, cap);
-
-      const signMat = new THREE.MeshBasicMaterial({
-        map: createRoadPlate(r.label),
-        transparent: true,
-        opacity: 0,
-        depthWrite: false,
-        side: THREE.DoubleSide,
-      });
-      const sign = new THREE.Mesh(signGeo, signMat);
-      sign.position.set(world.x, 5.16 + lift, world.z);
-
-      group.add(pylon, sign);
-      markers.push({
-        pos: world.clone().setY(5.16 + lift),
-        pylon,
-        sign,
-        mat: signMat,
-        kCenter: knotIndex(r.kCenterKnot) + r.kOffset,
+    for (const ex of EXITS) {
+      const branch = createExit(ex.index);
+      branch.position.set(ex.origin[0], 0, ex.origin[1]);
+      // createExit grows along local +Z from the water; aim it tangentially away from the loop.
+      branch.lookAt(ex.origin[0] + ex.dir[0] * 14, 0, ex.origin[1] + ex.dir[1] * 14);
+      group.add(branch);
+      branches.push({
+        mesh: branch,
+        kCenter: knotIndex(ex.kCenterKnot) + ex.kOffset,
+        baseY: 0,
       });
     }
 
@@ -199,21 +119,17 @@ export const circles: StageModule = {
         arcUniforms.uTime.value = reduced ? 1 : f.time;
         arcUniforms.uBody.value.copy(f.body);
 
-        for (const m of markers) {
-          // Sequential solo window along the loop so each unlit road reads clearly one at a time.
-          const inWin =
-            THREE.MathUtils.smoothstep(f.k, m.kCenter - 0.82, m.kCenter - 0.28) *
-            (1 - THREE.MathUtils.smoothstep(f.k, m.kCenter + 0.18, m.kCenter + 0.62));
-          m.sign.visible = inWin > 0.02;
-          m.pylon.visible = inWin > 0.01;
-          if (!m.sign.visible) continue;
-
-          m.sign.lookAt(f.camera.position.x, m.pos.y, f.camera.position.z);
-          const dist = m.pos.distanceTo(f.body);
-          const sheen = 1 - THREE.MathUtils.smoothstep(dist, 8, 26);
-          // Unlit by default, catching a cool muted sheen as Elias sweeps past.
-          m.mat.opacity = inWin * (0.83 + sheen * 0.17);
-          m.mat.color.setScalar(0.72 + sheen * 0.36);
+        for (const b of branches) {
+          // Rise cleanly out of the water as Elias approaches and sink back into the bay once he
+          // banks away, keeping all four unchosen roads legible without cluttering the church.
+          const emerge =
+            THREE.MathUtils.smoothstep(f.k, b.kCenter - 1.05, b.kCenter - 0.35) *
+            (1 - THREE.MathUtils.smoothstep(f.k, b.kCenter + 0.45, b.kCenter + 1.15));
+          b.mesh.visible = emerge > 0.01;
+          if (!b.mesh.visible) continue;
+          const s = 0.92 + 0.08 * emerge;
+          b.mesh.scale.set(s, Math.max(0.02, emerge), s);
+          b.mesh.position.y = b.baseY - (1 - emerge) * 1.2;
         }
       },
     };
