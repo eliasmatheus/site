@@ -2,7 +2,7 @@ import * as T from 'three';
 
 // One program for four silhouettes. Distances are in metres, measured from
 // the waterline. The mirror camera sees the same light and its ground haze.
-const temperatures = [0xffc285, 0x9dccff, 0xff7532, 0x669bea];
+const temperatures = [0xffc285, 0x8cc6ff, 0xff7532, 0x477ec6];
 const sources = temperatures.map((color) => ({
   color: new T.Color(color),
   position: new T.Vector3(),
@@ -69,8 +69,10 @@ export function createExit(index: number) {
         float halo=.63*exp(-5.*d)+.21*exp(-1.25*d);
         float height=q.y+.15*sin(2.4*p.x)+.06*sin(5.9*p.x);
         float haze=exp(-.086*q.x*q.x-.91*height*height);
-        float gain=.29+1.58*power;
-        vec3 light=tint*(halo+.31*haze)+mix(tint,vec3(1.),.15*power)*core*2.6;
+        float gain=.32+1.24*power;
+        float scattering=halo+.25*haze*smoothstep(-.3,.68,q.y);
+        float white=shape<.5?.15:.026;
+        vec3 light=tint*scattering+mix(tint,vec3(1.),white*power)*core*2.15;
         gl_FragColor=vec4(light*gain*(1.-smoothstep(5.,7.,q.x))*(1.-smoothstep(8.,10.,q.y)),1.);
       }`,
   });

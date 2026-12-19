@@ -161,9 +161,10 @@ export const rig: StageModule = {
           baton.position.copy(source.position);
           baton.distance = 15;
           baton.intensity = active * 48;
-          rim.position.lerp(source.position, active);
+          backlight.subVectors(source.position, f.body).normalize().multiplyScalar(5).add(f.body);
+          rim.position.lerp(backlight, active * 0.82);
           rim.color.lerp(source.color, active);
-          rim.intensity += active * 1.6;
+          rim.intensity *= 1 - 0.43 * active;
           if (!reduced && active > 0.02)
             f.lens.add({ amount: active * 0.065, chroma: active * 0.025, radius: 0.8 });
         }
