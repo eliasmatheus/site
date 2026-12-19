@@ -3,7 +3,7 @@
  * `from` and out after `to` over `ease` knots. Stages can also ask for a lens each frame through
  * `f.lens.add(...)` (core/stage.ts).
  *
- * Owner: Astra. Empty for now: the bends of the trip are Astra's bevel in the grade
+ * Owner: Astra. The bends of the trip are Astra's bevel in the grade
  * (image/lens.ts). A moment here goes through the pass instead, with its own centre and reach.
  */
 export interface LensMoment {
@@ -21,4 +21,15 @@ export interface LensMoment {
   ease?: number;
 }
 
-export const LENS_MOMENTS: readonly LensMoment[] = [];
+export const LENS_MOMENTS: readonly LensMoment[] = [
+  // Pull the facade inward as it gives way. The next stop is sharp again.
+  {
+    from: ['test', 0.19],
+    to: ['test', 0.24],
+    amount: -0.33,
+    chroma: 0.07,
+    center: 'body',
+    radius: 0.65,
+    ease: 0.18,
+  },
+];

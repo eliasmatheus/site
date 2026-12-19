@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { pointerUniforms, POINTER_GLSL } from '../core/pointer';
 import { bandAt } from '../core/bands';
 import { STOPS, STOP_KNOT, knotIndex } from '../core/journey';
 import type { Frame } from '../core/stage';
@@ -27,6 +28,7 @@ export function driftingLight(count: number) {
   const geo = new T.BufferGeometry();
   geo.setAttribute('position', new T.BufferAttribute(points, 3));
   const u = {
+    ...pointerUniforms,
     clock: { value: 0 },
     strength: { value: 0 },
     tint: { value: new T.Color() },
@@ -40,6 +42,7 @@ export function driftingLight(count: number) {
     blending: T.AdditiveBlending,
     vertexShader: `
       uniform vec3 origin, tint;
+      ${POINTER_GLSL}
       uniform float strength, clock, kind;
       varying vec3 glint;
       varying vec2 spin;
@@ -48,6 +51,7 @@ export function driftingLight(count: number) {
         float seed=fract(position.z*71.);
         vec3 p=origin+(position-.5)*vec3(16.,10.,18.);
         p+=vec3(.44*sin(phase),.39*cos(phase+position.y*5.),.24*cos(phase));
+        p+=pointerPush(p);
         vec4 eye=viewMatrix*vec4(p,1.);
         gl_Position=projectionMatrix*eye;
         float z=-eye.z;

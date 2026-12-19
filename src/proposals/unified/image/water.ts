@@ -9,6 +9,7 @@
  */
 import * as THREE from 'three';
 import { knotIndex } from '../core/journey';
+
 import { loopGLSL } from './return';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import type { StageModule } from '../core/stage';
@@ -21,6 +22,7 @@ export const water: StageModule = {
       textureMatrix: { value: null },
       tDiffuse: { value: null },
       color: { value: null },
+      uTouch: { value: new THREE.Vector4() },
       uReturn: { value: 0 },
       clock: { value: 0 },
       uLampPos: { value: new THREE.Vector3() },
@@ -41,18 +43,22 @@ export const water: StageModule = {
 uniform mat4 textureMatrix;
 varying vec4 projected;
 varying vec3 world;
+varying vec4 screen;
 void main() {
   world = (modelMatrix * vec4(position, 1.0)).xyz;
   projected = textureMatrix * vec4(position, 1.0);
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  screen=gl_Position;
 }`,
         fragmentShader: /* glsl */ `
 uniform sampler2D tDiffuse;
+uniform vec4 uTouch;
 uniform float clock, uLamp, uFog, uReturn;
 ${loopGLSL}
 uniform vec3 uLampPos, uLampDir, uLampColor, uFogColor;
 varying vec4 projected;
 varying vec3 world;
+varying vec4 screen;
 float hash(vec2 p) { return fract(52.982 * fract(dot(p, vec2(0.06711, 0.005838)))); }
 float wave(vec2 p) {
   vec2 f = fract(p), i = floor(p);
@@ -67,6 +73,14 @@ void main() {
   vec2 uv = projected.xy / projected.w;
   float dist = length(cameraPosition - world);
   uv += vec2(0.008, 0.073) * ripple / (1.0 + dist * 0.045);
+  float caustic=0.;
+  if(uTouch.z>.002){
+    vec2 d=(screen.xy/screen.w-uTouch.xy)*vec2(uTouch.w,1.65);
+    float r=length(d);
+    float waveFront=sin(73.*r-clock*6.+ripple);
+    caustic=waveFront*uTouch.z*(1.-smoothstep(.035,.32,r));
+    uv+=vec2(-.013,.029)*caustic*d/max(.025,r);
+  }
   vec3 c = texture2D(tDiffuse, uv).rgb;
   vec3 col = mix(0.39, 0.73, smoothstep(0., 70., dist)) * c + vec3(0.002, 0.006, 0.012) * (1.0 + ripple);
   // His lamp on the water: a soft pool where the beam lands, and glitter on the facets.
@@ -82,6 +96,7 @@ void main() {
   float fall = 1.0 / (1.0 + ld * ld * 0.02);
   float spec = pow(max(dot(n, normalize(l + v)), 0.0), 160.0) * 10.0;
   col += uLampColor * uLamp * fall * (0.2 * cone + spec * (0.2 + 0.8 * cone));
+  col+=vec3(.24,.39,.52)*pow(max(0.,caustic),4.);
   float f = uFog * dist * 0.38;
   col = mix(col, uFogColor, 1.0 - exp(-f * f));
   // Two streaks leave the old orbit and separate towards the horizon.
@@ -104,12 +119,14 @@ void main() {
     const mat = sea.material as THREE.ShaderMaterial;
     return {
       group: sea,
+
       update(f) {
         const on = f.mood.water > 0.01;
         sea.visible = on;
         if (!on) return;
         sea.position.set(f.camera.position.x, 0, f.camera.position.z);
         const u = mat.uniforms;
+        u['uTouch']?.value.set(f.pointer.ndc.x, f.pointer.ndc.y, f.pointer.active, f.camera.aspect);
         if (u['uReturn'])
           u['uReturn'].value = THREE.MathUtils.smoothstep(
             f.k,
