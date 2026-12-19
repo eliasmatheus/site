@@ -27,6 +27,8 @@ import {
   stopNear,
   type StopId,
 } from './journey';
+import { createLens } from './lens';
+import { createPointer } from './pointer';
 import { createPost } from './post';
 import type { Sound } from './sound';
 import type { Frame, StageInstance, StageModule } from './stage';
@@ -288,6 +290,7 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
   const compiled = compileFor(scene);
   for (const x of hiddenAtGate) x.visible = false;
   await compiled;
+  post.warm();
   // Compiled: now the stages that live only near the flight let go of the rest until needed.
   for (const sl of slots) if (sl.lazy) free(sl, warm);
   o.onProgress(1);
@@ -367,6 +370,9 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
   const kNave2 = knotIndex('nave2');
   const kApse = knotIndex('apse');
   const naveAim = new THREE.Vector3(0.1, 0.65, -0.76).normalize();
+  // The pointer field and the lens, shared by every stage (core/pointer.ts, core/lens.ts).
+  const pointerField = createPointer({ reduced, canvas });
+  const lens = createLens();
 
   const frame: Frame = {
     s: 0,
@@ -386,7 +392,13 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
     camera,
     fog: 0,
     fogColor,
+    pointer: pointerField.field,
+    lens,
   };
+  const bodyUv = new THREE.Vector2();
+  // prefers-reduced-motion: nothing bends.
+  const noLens = { amount: 0, chroma: 0, center: new THREE.Vector2(0.5, 0.5), radius: 1 };
+  const projected = new THREE.Vector3();
 
   let started = false;
   let introT = -1;
@@ -463,6 +475,12 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
     if (!reduced) astronaut.root.position.y += Math.sin(time * 0.9) * 0.04 * mood.fly;
     frame.body.copy(astronaut.root.position);
     applyCamera(camera, pose, { fov: mood.fov, speed: scroll.speed, time, dt, pointer, reduced });
+    camera.updateMatrixWorld();
+    pointerField.update(camera, frame.body, dt);
+    // The lens moments here; stages add theirs in update.
+    projected.copy(frame.body).project(camera);
+    bodyUv.set((projected.x + 1) / 2, (projected.y + 1) / 2);
+    lens.begin(k, bodyUv);
 
     // Air.
     fogColor.setRGB(...mood.fogColor);
@@ -522,6 +540,8 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
       flash: flash * 0.16,
       bloom: mood.bloom + flash * 0.8,
       fade: 0,
+      lens: reduced ? noLens : lens.state,
+      pointer: pointerField.field,
     });
     post.render();
     for (const sl of slots) sl.inst?.afterRender?.(frame);
