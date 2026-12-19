@@ -81,7 +81,9 @@ export function launchGate(reduced: boolean) {
   return {
     gate,
     update(f: Frame) {
-      gate.visible = f.k < knotIndex('bay');
+      // Round 5: the shapes are only behind ?ring=a|b|c; by default the opening keeps the
+      // original ellipse (stages/parentheses.ts). Change by Opus, with the coordinator's leave.
+      gate.visible = variant !== null && f.k < knotIndex('bay');
       if (!gate.visible) return;
       const shift = smooth(f.k, 0.5, 1.45);
       const open = smooth(f.k, 0, lift);
