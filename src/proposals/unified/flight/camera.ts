@@ -32,10 +32,12 @@ export function applyCamera(camera: THREE.PerspectiveCamera, pose: Pose, c: Came
   const tall = camera.aspect < 1;
   const dt = Math.min(0.05, Math.max(0.001, c.dt));
 
-  // Suppress handheld drift & roll on the stationary photographic extremes (portrait, home & full
-  // print) and lock the camera onto a dead-level rail when centered axially (Rigor).
+  // Suppress handheld drift & roll on the stationary photographic extremes (standing portrait/home
+  // on the basalt stone at y ~ 1.95, and the distant full exposure print) while keeping full
+  // dynamic flight roll & FOV pulse during close over-the-shoulder flying (lift & In circles).
   const camDist = pose.cam.distanceTo(pose.pos);
-  const photographic = camDist < 3.2 || camDist > 120;
+  const standingPortrait = camDist < 2.85 && pose.pos.y < 2.22;
+  const photographic = standingPortrait || camDist > 120;
   const lockedRail =
     !photographic &&
     Math.abs(pose.cam.x - pose.pos.x) < 0.2 &&

@@ -47,59 +47,61 @@ export const KNOTS: readonly Knot[] = [
     lookTall: [-0.02, 0.46, -0.6],
     turn: -Math.PI + 0.25,
   },
-  // Pierce dead-center through the opening coral gate ([-9.0, 3.3, -14.3], rotation.y = 0.56)
-  // so both the astronaut and trailing camera pass cleanly through all three ?ring=a|b|c variants.
+  // Pierce dead-center through the epic submerged coral circle ([-9.0, 3.3, -14.3], r=4,
+  // rotation.y = 0.56) with an intimate over-the-shoulder camera (~2.6 m) so the light fills the
+  // screen as both astronaut and lens cross the threshold.
   {
     id: 'lift',
     at: [-9.0, 3.3, -14.3],
-    cam: [3.2, 0.22, 5.1],
-    look: [-4.4, 0.05, -9.2],
-    camTall: [3.1, 0.25, 5.2],
-    lookTall: [-3.8, 0.05, -9.2],
+    cam: [1.55, 0.42, 2.15],
+    look: [-3.2, 0.15, -6.2],
+    camTall: [1.35, 0.52, 2.45],
+    lookTall: [-3.0, 0.55, -6.2],
     turn: 0,
   },
-  // Clear the gate barrel on a long sweep over the dark mirror bay before banking into the loop.
+  // Emerge low over the dark mirror basin, skimming right above the water with the camera tight
+  // behind his shoulder (never a distant drone view).
   {
     id: 'bay',
-    at: [-13.5, 4.9, -40],
-    cam: [-2.8, 1.1, 7.6],
-    look: [7.5, -0.2, -13],
-    camTall: [-2.2, 1.2, 8.2],
-    lookTall: [7.2, -0.15, -13],
+    at: [-14.0, 3.2, -39],
+    cam: [-0.5, 0.62, 2.9],
+    look: [5.2, 0.3, -14],
+    camTall: [-0.3, 0.72, 3.2],
+    lookTall: [4.8, 0.45, -14],
   },
-  // In circles: a nearly closed banked loop over the dark bay past four unfinished 3D causeways
-  // branching outward tangentially so he sees each road ahead and curves away from every one.
+  // In circles: low, intimate over-the-shoulder loop past four pure-geometry neon portals rising
+  // out of the dark mirror basin; each lights up ahead while his curved trail pulls away from it.
   {
     id: 'loop1',
-    at: [13.5, 5.6, -57],
-    cam: [-2.2, 1.6, 8.8],
-    look: [2.8, -0.2, -13],
-    camTall: [-1.8, 1.7, 9.6],
-    lookTall: [4.8, -0.15, -13],
+    at: [11.0, 3.4, -56],
+    cam: [-1.4, 0.68, 2.7],
+    look: [3.4, 0.45, -13],
+    camTall: [-1.2, 0.76, 3.1],
+    lookTall: [4.2, 0.55, -13],
   },
   {
     id: 'loop2',
-    at: [1.5, 6.2, -74],
-    cam: [8.4, 1.7, 2.4],
-    look: [-11.5, -0.2, -2.5],
-    camTall: [9.2, 1.8, 2.2],
-    lookTall: [-8.5, -0.15, -5.0],
+    at: [2.0, 3.6, -74],
+    cam: [2.9, 0.72, 0.9],
+    look: [-11.5, 0.45, -3.5],
+    camTall: [3.2, 0.8, 0.9],
+    lookTall: [-10.0, 0.55, -4.5],
   },
   {
     id: 'loop3',
-    at: [-14.0, 5.8, -59],
-    cam: [4.2, 1.8, 6.6],
-    look: [-5.5, -0.2, -12],
-    camTall: [3.4, 1.9, 7.8],
-    lookTall: [-10.0, -0.15, -13],
+    at: [-13.5, 3.5, -60],
+    cam: [1.5, 0.72, 2.6],
+    look: [-4.5, 0.4, -12],
+    camTall: [1.3, 0.82, 3.0],
+    lookTall: [-6.5, 0.5, -12],
   },
   {
     id: 'shore',
-    at: [1.0, 7.9, -90],
-    cam: [2.6, 1.4, 9.2],
-    look: [-0.6, 0.0, -16],
-    camTall: [3.2, 1.4, 9.2],
-    lookTall: [-6.5, 0.0, -14],
+    at: [1.0, 6.2, -90],
+    cam: [1.4, 0.9, 4.6],
+    look: [-0.6, 0.2, -16],
+    camTall: [1.6, 1.0, 5.2],
+    lookTall: [-2.5, 0.2, -15],
   },
   { id: 'door', at: [0, 8.2, -116], cam: [0.6, 1.3, 7.5], look: [0, -0.2, -12] },
   // Stop: structures, gliding inside the church nave as the lamp lights structural dimensions.

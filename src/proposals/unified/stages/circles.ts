@@ -1,84 +1,131 @@
 /**
- * In circles: a nearly closed loop over the dark mirror bay past four unfinished 3D causeways
- * (another engineering, medicine, public exam, banking), each branching tangentially outward from
- * the circle so the astronaut sees every road ahead and banks away without taking any of them,
- * plus a faint broken water-surface ring tracing the loop until it opens toward the church island.
+ * The Eclipse Basin opening landscape and In circles: wet volcanic basalt sea-stacks framing the
+ * submerged circle at portrait, a basalt canyon with floating parallax shards along the approach
+ * and crossing, and four pure-geometry light portals rising from the dark mirror sea around the
+ * bay loop (warm-white rectangle, pale ice-blue arch, dimmed ember-orange triangle, cold steel-blue
+ * twin vertical bars). Each portal brightens as Elias approaches and dims behind him as his curved
+ * trail turns away without entering any of them.
  *
- * Owner: Neon (loop geometry, causeway placement and reveal timing), Astra (3D causeways in
- * image/exits.ts).
+ * Owner: Neon (basalt canyon, parallax stones, portal placement and activation choreography),
+ * Astra (pure-light portal shader in image/exits.ts and circle light in image/gate.ts).
  */
 import * as THREE from 'three';
 import type { StageModule } from '../core/stage';
 import { knotIndex } from '../core/journey';
 import { createParticles } from '../core/particles';
-import { createExit } from '../image/exits';
+import { createExit, setExitLight } from '../image/exits';
 import { PALETTE } from '../image/palette';
+import { createBasaltLandscape } from './basalt';
 
-interface BranchExit {
+interface PortalPlacement {
   index: number;
-  /** World XZ base on the water along the outer rim of the bay loop. */
-  origin: readonly [number, number];
-  /** Outward tangent direction in XZ along which the unfinished causeway rises. */
-  dir: readonly [number, number];
+  /** World XZ base on the waterline along the dark mirror basin perimeter. */
+  pos: readonly [number, number];
+  /** World XZ point the portal faces (facing inward toward the approaching astronaut). */
+  face: readonly [number, number];
+  /** Knot position where Elias faces this portal most directly before banking away. */
+  kPeakKnot: string;
+  kOffset: number;
+  scale: number;
 }
 
-const EXITS: readonly BranchExit[] = [
-  // 0: Another engineering (pitched steel truss frames), branching right-ahead out of bay -> loop1.
-  { index: 0, origin: [10.0, -56.0], dir: [0.98, -0.2] },
-  // 1: Medicine (surgical circular arch + cross), branching outward out of loop1 -> loop2.
-  { index: 1, origin: [10.8, -72.0], dir: [0.16, -0.99] },
-  // 2: Public exam (classical four-column pediment), branching outward out of loop2 -> loop3.
-  { index: 2, origin: [-10.0, -77.5], dir: [-0.88, -0.47] },
-  // 3: Banking (monumental vault wheel frame), branching left-ahead out of loop3 -> shore.
-  { index: 3, origin: [-16.0, -72.0], dir: [-0.72, -0.69] },
+const PORTALS: readonly PortalPlacement[] = [
+  // 0: Warm-white to soft-amber tall rectangle, dead-ahead right-center entering the basin.
+  {
+    index: 0,
+    pos: [11.0, -68.5],
+    face: [-4.0, -47.0],
+    kPeakKnot: 'bay',
+    kOffset: 0.45,
+    scale: 1.5,
+  },
+  // 1: Pale ice-blue arch, glowing along the far curve ahead-left of portal 0.
+  {
+    index: 1,
+    pos: [7.5, -88.5],
+    face: [10.0, -60.0],
+    kPeakKnot: 'loop1',
+    kOffset: 0.35,
+    scale: 1.48,
+  },
+  // 2: Dimmed molten-orange triangle, waiting on the far western bend.
+  {
+    index: 2,
+    pos: [-18.0, -83.5],
+    face: [-2.0, -68.0],
+    kPeakKnot: 'loop2',
+    kOffset: 0.35,
+    scale: 1.44,
+  },
+  // 3: Faint cold steel-blue twin vertical bars, final unchosen doorway before the church.
+  {
+    index: 3,
+    pos: [-23.5, -84.5],
+    face: [-10.0, -60.0],
+    kPeakKnot: 'loop3',
+    kOffset: 0.25,
+    scale: 1.42,
+  },
 ];
 
 export const circles: StageModule = {
   id: 'circles',
   owner: 'neon',
   create(ctx) {
-    const { reduced } = ctx;
+    const { mobile, reduced } = ctx;
     const group = new THREE.Group();
 
+    // Wet volcanic basalt canyon, portrait sea-stacks, portal-base rocks, and parallax pebbles.
+    const basalt = createBasaltLandscape({
+      mobile,
+      reduced,
+      portals: PORTALS.map((p) => ({ pos: p.pos, face: p.face })),
+    });
+    group.add(basalt.group);
+
+    // Budgeted flight-stretch loose particles riding with the camera through canyon and basin.
     const flightDust = createParticles(ctx, {
       count: 2600,
-      center: new THREE.Vector3(0, 5, -55),
-      size: new THREE.Vector3(34, 16, 42),
-      colors: [PALETTE.silver, PALETTE.coral],
-      px: 3,
-      drift: 0.55,
-      twinkle: 0.6,
+      center: new THREE.Vector3(0, 4, -45),
+      size: new THREE.Vector3(32, 14, 40),
+      colors: [PALETTE.coral, PALETTE.silver],
+      px: 2.9,
+      drift: 0.5,
+      twinkle: 0.62,
       pointer: 1.05,
       follow: true,
-      gain: 1.15,
+      gain: 1.12,
     });
     group.add(flightDust.points);
 
-    const branches: Array<{
+    // Four pure-geometry light portals standing directly in the dark mirror sea.
+    const portals: Array<{
       mesh: THREE.Group;
-      baseY: number;
+      kPeak: number;
     }> = [];
 
-    for (const ex of EXITS) {
-      const branch = createExit(ex.index);
-      branch.position.set(ex.origin[0], 0, ex.origin[1]);
-      // createExit grows along local +Z from the water; aim it tangentially away from the loop.
-      branch.lookAt(ex.origin[0] + ex.dir[0] * 14, 0, ex.origin[1] + ex.dir[1] * 14);
-      group.add(branch);
-      branches.push({
-        mesh: branch,
-        baseY: 0,
+    for (const p of PORTALS) {
+      const portal = createExit(p.index);
+      portal.position.set(p.pos[0], 0, p.pos[1]);
+      portal.scale.setScalar(p.scale);
+      portal.lookAt(p.face[0], 0, p.face[1]);
+      setExitLight(portal, 0.14);
+      group.add(portal);
+      portals.push({
+        mesh: portal,
+        kPeak: knotIndex(p.kPeakKnot) + p.kOffset,
       });
     }
 
-    // Faint broken water-surface ring tracing the loop over the bay, opening toward the church.
-    const loopCenter = new THREE.Vector3(0.5, 0.08, -60);
+    // Subtle broken water-surface ring tracing the loop until it opens toward the church.
+    const loopCenter = new THREE.Vector3(-1.5, 0.06, -63);
     const arcUniforms = {
       uTime: { value: 0 },
       uBody: { value: new THREE.Vector3() },
+      uVis: { value: 0 },
     };
     const waterArc = new THREE.Mesh(
-      new THREE.RingGeometry(13.5, 16.5, 96, 1),
+      new THREE.RingGeometry(13.8, 16.4, 96, 1),
       new THREE.ShaderMaterial({
         transparent: true,
         depthWrite: false,
@@ -97,20 +144,19 @@ export const circles: StageModule = {
         `,
         fragmentShader: `
           precision highp float;
-          uniform float uTime;
+          uniform float uTime, uVis;
           uniform vec3 uBody;
           varying vec2 vLocal;
           varying vec3 vWorld;
           void main() {
             float r = length(vLocal);
             float ang = atan(vLocal.y, vLocal.x);
-            // Break the ring open on the far -Z edge pointing toward the church island.
             float gap = smoothstep(-0.28, 0.22, abs(ang - 1.57));
-            float line = exp(-pow((r - 15.0) / 0.34, 2.0));
+            float line = exp(-pow((r - 15.1) / 0.32, 2.0));
             float ripple = 0.65 + 0.35 * sin(ang * 12.0 - uTime * 0.7);
             float nearBody = 1.0 - smoothstep(6.0, 32.0, length(vWorld.xz - uBody.xz));
-            float a = line * gap * (0.24 + 0.36 * nearBody) * ripple;
-            gl_FragColor = vec4(vec3(0.46, 0.68, 0.86) * a * 1.75, a);
+            float a = line * gap * (0.18 + 0.32 * nearBody) * ripple * uVis;
+            gl_FragColor = vec4(vec3(0.55, 0.74, 0.92) * a * 1.45, a);
           }
         `,
       }),
@@ -119,6 +165,7 @@ export const circles: StageModule = {
     waterArc.position.copy(loopCenter);
     group.add(waterArc);
 
+    const kLift = knotIndex('lift');
     const kBay = knotIndex('bay');
     const kLoop3 = knotIndex('loop3');
     const kShore = knotIndex('shore');
@@ -127,28 +174,40 @@ export const circles: StageModule = {
     return {
       group,
       update(f) {
-        group.visible = f.k > kBay - 1.1 && f.k < kDoor + 0.8;
+        group.visible = f.k < kDoor + 0.8;
         if (!group.visible) return;
 
+        // Canyon basalt & portrait rocks are present from k=0 and sink away cleanly after bay.
+        const canyonVis = 1 - THREE.MathUtils.smoothstep(f.k, kBay + 0.15, kBay + 0.95);
+
+        // Basin portals & base rocks emerge as he clears the eclipse and lower below the water
+        // before he enters the church nave.
+        const basinVis =
+          THREE.MathUtils.smoothstep(f.k, kLift + 0.35, kBay - 0.15) *
+          (1 - THREE.MathUtils.smoothstep(f.k, kLoop3 + 0.65, kShore + 0.4));
+
+        basalt.update(f, canyonVis, basinVis);
+
         const dustEnv =
-          THREE.MathUtils.smoothstep(f.k, kBay - 1.1, kBay - 0.35) *
+          THREE.MathUtils.smoothstep(f.k, 0.15, 0.85) *
           (1 - THREE.MathUtils.smoothstep(f.k, kDoor - 0.25, kDoor + 0.65));
-        const speedBoost = 0.58 + 0.42 * Math.min(1, Math.abs(f.speed) * 14);
+        const speedBoost = 0.56 + 0.44 * Math.min(1, Math.abs(f.speed) * 14);
         flightDust.update(f, dustEnv * speedBoost);
 
         arcUniforms.uTime.value = reduced ? 1 : f.time;
         arcUniforms.uBody.value.copy(f.body);
+        arcUniforms.uVis.value = basinVis;
+        waterArc.visible = basinVis > 0.01;
 
-        // Raise all four unchosen causeways at full architectural proportion as he enters the bay
-        // loop so the multiple branching possibilities read together, then lower cleanly below the
-        // water before the church island.
-        const exitsVis =
-          THREE.MathUtils.smoothstep(f.k, kBay - 0.85, kBay - 0.1) *
-          (1 - THREE.MathUtils.smoothstep(f.k, kLoop3 + 0.65, kShore + 0.35));
-        for (const b of branches) {
-          b.mesh.visible = exitsVis > 0.01;
-          if (!b.mesh.visible) continue;
-          b.mesh.position.y = b.baseY - (1 - exitsVis) * 9.5;
+        for (const p of portals) {
+          p.mesh.visible = basinVis > 0.01;
+          if (!p.mesh.visible) continue;
+          p.mesh.position.y = -(1 - basinVis) * 9.5;
+          // Each portal glows quietly in the mist (0.14) and flares smoothly to 1.0 as Elias
+          // approaches it, dimming back down once his curved trail turns away.
+          const distK = Math.abs(f.k - p.kPeak);
+          const active = 0.14 + 0.86 * (1 - THREE.MathUtils.smoothstep(distK, 0.18, 0.95));
+          setExitLight(p.mesh, active * basinVis);
         }
       },
     };
