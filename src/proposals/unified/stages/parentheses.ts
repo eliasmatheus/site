@@ -117,6 +117,8 @@ export const parentheses: StageModule = {
       },
     ];
     const tmp = new THREE.Vector3();
+    const kRoof = knotIndex('roof');
+    const kGone = knotIndex('liftoff') + 0.5;
     return {
       group: p.group,
       update(f) {
@@ -139,7 +141,9 @@ export const parentheses: StageModule = {
           f.camera.position.x - p.group.position.x,
           f.camera.position.z - p.group.position.z,
         );
-        p.group.visible = f.k < knotIndex('liftoff') + 0.5;
+        // Round 5: the opening has Astra's apertures (image/gate.ts); the parentheses wait in the
+        // cloud for the click, unseen before it.
+        p.group.visible = f.k > kRoof - 0.1 && f.k < kGone;
       },
     };
   },
