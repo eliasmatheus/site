@@ -10,7 +10,9 @@
 import * as THREE from 'three';
 import type { StageModule } from '../core/stage';
 import { knotIndex } from '../core/journey';
+import { createParticles } from '../core/particles';
 import { createExit } from '../image/exits';
+import { PALETTE } from '../image/palette';
 
 interface BranchExit {
   index: number;
@@ -37,8 +39,23 @@ const EXITS: readonly BranchExit[] = [
 export const circles: StageModule = {
   id: 'circles',
   owner: 'neon',
-  create({ reduced }) {
+  create(ctx) {
+    const { reduced } = ctx;
     const group = new THREE.Group();
+
+    const flightDust = createParticles(ctx, {
+      count: 2600,
+      center: new THREE.Vector3(0, 5, -55),
+      size: new THREE.Vector3(34, 16, 42),
+      colors: [PALETTE.silver, PALETTE.coral],
+      px: 3,
+      drift: 0.55,
+      twinkle: 0.6,
+      pointer: 1.05,
+      follow: true,
+      gain: 1.15,
+    });
+    group.add(flightDust.points);
 
     const branches: Array<{
       mesh: THREE.Group;
@@ -115,6 +132,12 @@ export const circles: StageModule = {
       update(f) {
         group.visible = f.k > kBay - 1.1 && f.k < kDoor + 0.8;
         if (!group.visible) return;
+
+        const dustEnv =
+          THREE.MathUtils.smoothstep(f.k, kBay - 1.1, kBay - 0.35) *
+          (1 - THREE.MathUtils.smoothstep(f.k, kDoor - 0.25, kDoor + 0.65));
+        const speedBoost = 0.58 + 0.42 * Math.min(1, Math.abs(f.speed) * 14);
+        flightDust.update(f, dustEnv * speedBoost);
 
         arcUniforms.uTime.value = reduced ? 1 : f.time;
         arcUniforms.uBody.value.copy(f.body);

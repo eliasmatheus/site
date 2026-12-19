@@ -8,7 +8,9 @@
 import * as THREE from 'three';
 import type { StageModule } from '../core/stage';
 import { knotIndex } from '../core/journey';
+import { createParticles } from '../core/particles';
 import { KNOTS } from '../flight/route';
+import { PALETTE } from '../image/palette';
 import { attachInsideOutside } from './inside-outside';
 
 interface GateSpec {
@@ -81,8 +83,23 @@ function createLabelPlate(step: string, title: string, accent: string): THREE.Me
 export const liftoff: StageModule = {
   id: 'liftoff',
   owner: 'neon',
-  create({ mobile, reduced }) {
+  create(ctx) {
+    const { mobile, reduced } = ctx;
     const group = new THREE.Group();
+
+    const flightDust = createParticles(ctx, {
+      count: 3000,
+      center: new THREE.Vector3(0, 125, -188),
+      size: new THREE.Vector3(36, 26, 44),
+      colors: [PALETTE.apricot, PALETTE.amber, PALETTE.coral],
+      px: 3.3,
+      drift: 0.65,
+      twinkle: 0.68,
+      pointer: 1.1,
+      follow: true,
+      gain: 1.3,
+    });
+    group.add(flightDust.points);
     const gateUniforms: Array<{ uTime: { value: number }; uPulse: { value: number } }> = [];
     const gateGroups: Array<{
       knot: number;
@@ -344,6 +361,12 @@ export const liftoff: StageModule = {
       update(f) {
         group.visible = f.k > from - 1.2 && f.k < to + 0.25;
         if (!group.visible) return;
+        const dustEnv =
+          THREE.MathUtils.smoothstep(f.k, from - 1.15, from - 0.3) *
+          (1 - THREE.MathUtils.smoothstep(f.k, to - 0.45, to + 0.2));
+        const speedBoost = 0.58 + 0.42 * Math.min(1, Math.abs(f.speed) * 14);
+        flightDust.update(f, dustEnv * speedBoost);
+
         const t = reduced ? 1 : f.time;
         const speedMag = Math.min(1.4, Math.abs(f.speed) * 14);
         dropUniforms.uTime.value = t;

@@ -10,7 +10,9 @@
 import * as THREE from 'three';
 import type { StageModule } from '../core/stage';
 import { knotIndex } from '../core/journey';
+import { createParticles } from '../core/particles';
 import { KNOTS } from '../flight/route';
+import { PALETTE } from '../image/palette';
 import {
   attachInsideOutside,
   mountInsideOutsideControl,
@@ -183,10 +185,25 @@ function mountPinsDom(): Map<string, HTMLElement> {
 export const rebuild: StageModule = {
   id: 'rebuild',
   owner: 'neon',
-  create({ mobile, reduced }) {
+  create(ctx) {
+    const { mobile, reduced } = ctx;
     const group = new THREE.Group();
     mountInsideOutsideControl();
     const pinEls = mountPinsDom();
+
+    const flightDust = createParticles(ctx, {
+      count: 2600,
+      center: new THREE.Vector3(0, 192, -274),
+      size: new THREE.Vector3(34, 24, 42),
+      colors: [PALETTE.jade, PALETTE.silver],
+      px: 3,
+      drift: 0.5,
+      twinkle: 0.6,
+      pointer: 1.05,
+      follow: true,
+      gain: 1.2,
+    });
+    group.add(flightDust.points);
 
     const kIn = knotIndex('rebuildIn');
     const kMid = knotIndex('rebuild');
@@ -377,6 +394,12 @@ export const rebuild: StageModule = {
 
         // Progress normalized across rebuildIn..rebuildOut (0..1)
         const progress = THREE.MathUtils.clamp((f.k - kIn) / Math.max(0.01, kOut - kIn), -0.3, 1.3);
+
+        const dustEnv =
+          THREE.MathUtils.smoothstep(f.k, kIn - 0.12, kIn + 0.35) *
+          (1 - THREE.MathUtils.smoothstep(f.k, kOut + 0.1, kDawn - 0.2));
+        const speedBoost = 0.58 + 0.42 * Math.min(1, Math.abs(f.speed) * 14);
+        flightDust.update(f, visible ? dustEnv * speedBoost : 0);
 
         if (visible) {
           const animTime = reduced ? 0 : f.time;

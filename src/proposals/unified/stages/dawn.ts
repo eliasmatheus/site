@@ -9,7 +9,9 @@
 import * as THREE from 'three';
 import type { StageModule } from '../core/stage';
 import { knotIndex } from '../core/journey';
+import { createParticles } from '../core/particles';
 import { KNOTS } from '../flight/route';
+import { PALETTE } from '../image/palette';
 import { createConductorLayer } from './conductor';
 import { getInsideOutsideUniforms } from './inside-outside';
 
@@ -23,11 +25,26 @@ const SUN_POS = new THREE.Vector3(-260, 409, -860);
 export const dawn: StageModule = {
   id: 'dawn',
   owner: 'neon',
-  create({ mobile, reduced }) {
+  create(ctx) {
+    const { mobile, reduced } = ctx;
     const group = new THREE.Group();
     const guts = getInsideOutsideUniforms();
     const conductor = createConductorLayer({ mobile, reduced });
     group.add(conductor.group);
+
+    const flightDust = createParticles(ctx, {
+      count: 2800,
+      center: new THREE.Vector3(0, 244, -365),
+      size: new THREE.Vector3(38, 24, 48),
+      colors: [PALETTE.gold, PALETTE.pink, PALETTE.violet],
+      px: 3.1,
+      drift: 0.55,
+      twinkle: 0.7,
+      pointer: 1.1,
+      follow: true,
+      gain: 1.28,
+    });
+    group.add(flightDust.points);
 
     // 1. Planet & backlit multi-band rings positioned at (-170, 330, -860).
     const planetGroup = new THREE.Group();
@@ -280,6 +297,9 @@ export const dawn: StageModule = {
 
         group.visible = reveal > 0.005;
         if (!group.visible) return;
+
+        const speedBoost = 0.58 + 0.42 * Math.min(1, Math.abs(f.speed) * 14);
+        flightDust.update(f, reveal * speedBoost);
 
         const t = reduced ? 1 : f.time;
         planetUniforms.uTime.value = t;

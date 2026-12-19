@@ -12,7 +12,9 @@
 import * as THREE from 'three';
 import type { StageModule } from '../core/stage';
 import { knotIndex } from '../core/journey';
+import { createParticles } from '../core/particles';
 import { KNOTS } from '../flight/route';
+import { PALETTE } from '../image/palette';
 import { attachInsideOutside } from './inside-outside';
 
 interface IrisGate {
@@ -28,8 +30,23 @@ interface IrisGate {
 export const rigor: StageModule = {
   id: 'rigor',
   owner: 'neon',
-  create({ reduced }) {
+  create(ctx) {
+    const { reduced } = ctx;
     const group = new THREE.Group();
+
+    const flightDust = createParticles(ctx, {
+      count: 2400,
+      center: new THREE.Vector3(0, 224, -324),
+      size: new THREE.Vector3(28, 20, 44),
+      colors: [PALETTE.lilac, PALETTE.pink],
+      px: 2.8,
+      drift: 0.38,
+      twinkle: 0.65,
+      pointer: 1.0,
+      follow: true,
+      gain: 1.22,
+    });
+    group.add(flightDust.points);
 
     const kOut = knotIndex('rebuildOut');
     const kRigor = knotIndex('rigor');
@@ -202,6 +219,12 @@ export const rigor: StageModule = {
       update(f) {
         group.visible = f.k > kRigor - 1.5 && f.k < kScale + 1.1;
         if (!group.visible) return;
+
+        const dustEnv =
+          THREE.MathUtils.smoothstep(f.k, kRigor - 1.35, kRigor - 0.5) *
+          (1 - THREE.MathUtils.smoothstep(f.k, kScale + 0.4, kScale + 1.05));
+        const speedBoost = 0.58 + 0.42 * Math.min(1, Math.abs(f.speed) * 14);
+        flightDust.update(f, dustEnv * speedBoost);
 
         // Let the projections and rail light die away before the first AI line.
         const light = 1 - THREE.MathUtils.smoothstep(f.k, kRigor + 0.18, kRigor + 0.4);
