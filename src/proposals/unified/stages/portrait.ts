@@ -6,6 +6,7 @@
  */
 import * as THREE from 'three';
 import { knotIndex } from '../core/journey';
+import { launchGate } from '../image/gate';
 import { HelmetGesture } from '../image/gesture';
 import type { StageModule } from '../core/stage';
 
@@ -20,6 +21,8 @@ export const portrait: StageModule = {
     let shoulder: THREE.Object3D | undefined;
     let elbow: THREE.Object3D | undefined;
     const group = new THREE.Group();
+    const portal = launchGate(reduced);
+    group.add(portal.gate);
     const basalt = new THREE.MeshStandardMaterial({
       color: 0x212937,
       roughness: 0.38,
@@ -81,6 +84,7 @@ export const portrait: StageModule = {
     return {
       group,
       update(f) {
+        portal.update(f);
         if (gesture === undefined) {
           shoulder = scene.getObjectByName('mixamorigRightArm');
           elbow = scene.getObjectByName('mixamorigRightForeArm');
