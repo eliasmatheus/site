@@ -6,6 +6,8 @@
  */
 import * as THREE from 'three';
 import { knotIndex } from '../core/journey';
+import { driftingLight } from '../image/flecks';
+import { exposureLens, optics } from '../image/lens';
 import { launchGate } from '../image/gate';
 import { HelmetGesture } from '../image/gesture';
 import type { StageModule } from '../core/stage';
@@ -16,6 +18,7 @@ export const portrait: StageModule = {
   create({ scene, mobile, reduced }) {
     let gesture: HelmetGesture | null | undefined;
     const home = knotIndex('home');
+    const lens = new THREE.Vector3();
     const twist = new THREE.Quaternion();
     const axis = new THREE.Vector3();
     let shoulder: THREE.Object3D | undefined;
@@ -43,48 +46,13 @@ export const portrait: StageModule = {
     stone.scale.set(1.48, 1.25, 1.14);
     stone.position.set(0, 0.085, 0);
     group.add(stone);
-    const count = reduced ? 0 : mobile ? 900 : 2100;
-    const grains = new Float32Array(count * 3);
-    let seed = 127;
-    for (let i = 0; i < grains.length; i++) {
-      seed = (seed * 16807) % 2147483647;
-      grains[i] = seed / 2147483647;
-    }
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute('position', new THREE.BufferAttribute(grains, 3));
-    const uniforms = { clock: { value: 0 }, strength: { value: 0 } };
-    const spray = new THREE.Points(
-      geometry,
-      new THREE.ShaderMaterial({
-        transparent: true,
-        depthWrite: false,
-        blending: THREE.AdditiveBlending,
-        uniforms,
-        vertexShader: `
-        uniform float clock, strength;
-        varying vec3 glint;
-        void main(){
-          vec3 p=position*vec3(32.,8.,112.)-vec3(16.,0.,111.);
-          p.x+=.37*sin(clock*.51+p.z);
-          p.y+=.15*sin(clock*.92+p.x);
-          vec4 eye=modelViewMatrix*vec4(p,1.);
-          gl_Position=projectionMatrix*eye;
-          gl_PointSize=clamp(49./max(.1,-eye.z),1.,15.);
-          glint=mix(vec3(.36,.61,1.),vec3(1.,.29,.08),step(.8,fract(position.x*570.)));
-          glint*=strength*smoothstep(1.,4.,-eye.z)*(1.-smoothstep(26.,65.,-eye.z))*(.48+.45*sin(clock+p.z*17.));
-        }`,
-        fragmentShader: `
-        varying vec3 glint;
-        void main(){vec2 p=gl_PointCoord-.5;gl_FragColor=vec4(glint,exp(-dot(p,p)*17.));}
-      `,
-      }),
-    );
-    spray.frustumCulled = false;
-    group.add(spray);
+    const motes = driftingLight(reduced ? 0 : mobile ? 360 : 840);
+    group.add(motes.field);
     return {
       group,
       update(f) {
         portal.update(f);
+        if (!reduced) exposureLens(f, lens).toArray(optics);
         if (gesture === undefined) {
           shoulder = scene.getObjectByName('mixamorigRightArm');
           elbow = scene.getObjectByName('mixamorigRightForeArm');
@@ -104,10 +72,8 @@ export const portrait: StageModule = {
           elbow.quaternion.premultiply(twist.invert());
           shoulder.updateMatrixWorld(true);
         }
-        spray.visible = count > 0 && phase < 5;
-        uniforms.clock.value = f.time;
-        uniforms.strength.value = 1 - THREE.MathUtils.smoothstep(phase, 3, 5);
-        group.visible = f.camera.position.y < 60 || f.mood.water > 0.5;
+        motes.update(f);
+        stone.visible = f.camera.position.y < 60 || f.mood.water > 0.5;
       },
     };
   },

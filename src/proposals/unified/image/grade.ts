@@ -4,6 +4,7 @@
  *
  * Owner: Astra (the image). First version by Opus (round 2).
  */
+import { lensGLSL, optics } from './lens';
 export const GRADE = {
   uniforms: {
     tDiffuse: { value: null },
@@ -14,12 +15,15 @@ export const GRADE = {
     uAspect: { value: 1 },
     uFringe: { value: 1 },
     uFade: { value: 0 },
+    uOptics: { value: optics },
   },
   vertexShader: /* glsl */ `
 varying vec2 vUv;
 void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
   fragmentShader: /* glsl */ `
 uniform sampler2D tDiffuse;
+uniform vec3 uOptics;
+${lensGLSL}
 uniform float uSat, uGrain, uTime, uFlash, uAspect, uFringe, uFade;
 varying vec2 vUv;
 float h(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
@@ -28,10 +32,11 @@ void main() {
   float r2 = dot(c * vec2(uAspect, 1.0), c * vec2(uAspect, 1.0));
   // Lens fringe: the channels part a little towards the corners.
   vec2 off = c * r2 * 0.003 * uFringe;
+  vec2 uv = bend(vUv,uOptics,uAspect,off);
   vec3 col;
-  col.r = texture2D(tDiffuse, vUv + off).r;
-  col.g = texture2D(tDiffuse, vUv).g;
-  col.b = texture2D(tDiffuse, vUv - off).b;
+  col.r = texture2D(tDiffuse, uv + off).r;
+  col.g = texture2D(tDiffuse, uv).g;
+  col.b = texture2D(tDiffuse, uv - off).b;
   float l = dot(col, vec3(0.299, 0.587, 0.114));
   // Black and white the way a film does it: a touch of contrast, a cold shadow.
   vec3 mono = vec3(l) * vec3(0.953, 1.0, 1.061);
