@@ -33,5 +33,8 @@ export function disposeObject(root: THREE.Object3D, keep?: THREE.Material[]): vo
       } else disposeMaterial(m);
     }
     if (o instanceof THREE.InstancedMesh) o.dispose();
+    // Whatever the object borrowed (the particle budget, core/particles.ts) goes back.
+    const release: unknown = o.userData['release'];
+    if (typeof release === 'function') (release as () => void)();
   });
 }
