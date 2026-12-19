@@ -10,6 +10,7 @@
  * Owner: Neon (the swarm and conducting field), mounted inside stages/dawn.ts.
  */
 import * as THREE from 'three';
+import { POINTER_GLSL, pointerUniforms } from '../core/pointer';
 import { knotIndex } from '../core/journey';
 import { KNOTS } from '../flight/route';
 
@@ -78,6 +79,8 @@ export function createConductorLayer(opts: { mobile: boolean; reduced: boolean }
     uSync: { value: 0 },
     uReveal: { value: 0 },
     uPx: { value: Math.min(window.devicePixelRatio || 1, opts.mobile ? 1.5 : 2) },
+    // The pointer field (core/pointer.ts; Opus, R5): the swarm parts around the finger.
+    ...pointerUniforms,
   };
 
   const swarm = new THREE.Points(
@@ -95,6 +98,7 @@ export function createConductorLayer(opts: { mobile: boolean; reduced: boolean }
         varying vec3 vColor;
         varying float vPulse;
         varying float vAlpha;
+        ${POINTER_GLSL}
 
         void main() {
           vec3 p = position;
@@ -117,6 +121,8 @@ export function createConductorLayer(opts: { mobile: boolean; reduced: boolean }
           vec4 mv = modelViewMatrix * vec4(p, 1.0);
           float dist = max(2.0, -mv.z);
           gl_Position = projectionMatrix * mv;
+          // Away from the finger, back into orbit once it leaves (the push fades with it).
+          gl_Position.xy += pointerScreenPush(gl_Position);
           float sz = (5.4 + aPhase.z * 7.6) * (0.76 + 0.78 * vPulse) * (36.0 / dist) * uPx;
           gl_PointSize = clamp(sz, 3.0, 34.0);
           vAlpha = uReveal * smoothstep(155.0, 18.0, dist) * smoothstep(2.0, 7.0, dist);
