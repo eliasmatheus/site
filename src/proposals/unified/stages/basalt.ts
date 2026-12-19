@@ -7,6 +7,7 @@
  * Owner: Neon (the opening landscape and flight parallax).
  */
 import * as THREE from 'three';
+import { wetBasalt } from '../image/basalt';
 import { attachInsideOutside } from './inside-outside';
 import type { Frame } from '../core/stage';
 
@@ -96,6 +97,7 @@ export function createBasaltLandscape(opts: {
     flatShading: true,
   });
   attachInsideOutside(basaltMat);
+  wetBasalt(basaltMat);
 
   const colGeo = createColumnGeometry();
   const shardGeo = createShardGeometry();
