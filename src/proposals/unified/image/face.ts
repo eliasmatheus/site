@@ -1,8 +1,8 @@
 /**
- * Elias's face on the astronaut, for the portrait without the helmet. Private: the head, its
- * textures and anything derived from his face live in public/private/face/, which git ignores.
- * They are never committed, pushed or deployed until Elias allows it. Without them (the Vercel
- * preview, anyone else's checkout) this returns null and the trip starts with the helmet on.
+ * Elias's face on the astronaut, for the portrait without the helmet. The head (head/head.json) and
+ * its two textures are in the repository by Elias's decision of 2026-12-19, for the proposal only:
+ * they are imported here, so only this route downloads them. If any of them fails to load this
+ * returns null and the trip starts and ends with the helmet on.
  *
  * The method is the face track's study (reference/handoff/2026-12-18-unificada/rosto, head v2):
  * the helmet shell is cut out of the suit by connected components, a sculpted head with two
@@ -12,8 +12,9 @@
  */
 import * as THREE from 'three';
 import { carryPart, HelmetGesture } from './gesture';
-
-const BASE = '/private/face/';
+import headUrl from './head/head.json?url';
+import frontUrl from './head/front.webp?url';
+import sideUrl from './head/side.webp?url';
 
 export interface FaceAssets {
   data: { v: number[]; uv: number[]; idx: number[]; side: number[] };
@@ -26,16 +27,16 @@ export interface FaceRig {
   setHelmet(on: boolean): void;
 }
 
-/** The private head, or null when it is not on this machine. Never throws. */
+/** The head, or null when it cannot be loaded. Never throws. */
 export async function loadFaceAssets(): Promise<FaceAssets | null> {
   try {
-    const r = await fetch(`${BASE}head2.json`);
+    const r = await fetch(headUrl);
     if (!r.ok || !(r.headers.get('content-type') ?? '').includes('json')) return null;
     const loader = new THREE.TextureLoader();
     const [data, front, side] = await Promise.all([
       r.json() as Promise<FaceAssets['data']>,
-      loader.loadAsync(`${BASE}portrait2.jpg`),
-      loader.loadAsync(`${BASE}side2.jpg`),
+      loader.loadAsync(frontUrl),
+      loader.loadAsync(sideUrl),
     ]);
     return { data, front, side };
   } catch {

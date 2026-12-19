@@ -60,7 +60,7 @@ export interface Astronaut {
   /** Lamp offset from his waist in his own frame, once loaded. */
   lampLocal: THREE.Vector3;
   ready: Promise<void>;
-  /** Elias's face is on this machine (image/face.ts): the portrait can open without the helmet. */
+  /** Elias's face loaded (image/face.ts): the portrait can open without the helmet. */
   readonly hasFace: boolean;
   /** Helmet on (true) or off. Without the face, always on. */
   setHelmet(on: boolean): void;

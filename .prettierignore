@@ -13,3 +13,5 @@ CLAUDE.md
 scroll.json
 verdict.json
 attempts.md
+# Generated head mesh for the unified proposal
+src/proposals/unified/image/head/head.json
