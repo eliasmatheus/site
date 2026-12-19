@@ -15,6 +15,7 @@ const fleckStyle: Record<string, readonly [number, number]> = {
   inside: [2, 0.86],
   rigor: [3, 0.75],
   conductor: [0, 0.67],
+  photograph: [0, 0.37],
   next: [1, 0.58],
 };
 
@@ -92,7 +93,10 @@ export function driftingLight(count: number) {
         u.clock.value = f.time;
         u.strength.value = style[1] * weight;
         u.kind.value = style[0];
-        u.origin.value.copy(f.body);
+        // The photograph pulls back hundreds of metres. Keep a few grains
+        // near the lens so the distant colour bands stay legible.
+        const distance = f.camera.position.distanceTo(f.body);
+        u.origin.value.copy(f.camera.position).lerp(f.body, 1 / Math.max(1, distance / 8));
         bandAt(k === knotIndex('click') ? k + 0.3 : k, u.tint.value);
         break;
       }
