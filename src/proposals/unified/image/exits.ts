@@ -69,7 +69,10 @@ export function createExit(index: number) {
         float halo=.63*exp(-5.*d)+.21*exp(-1.25*d);
         float height=q.y+.15*sin(2.4*p.x)+.06*sin(5.9*p.x);
         float haze=exp(-.086*q.x*q.x-.91*height*height);
-        float gain=.32+1.24*power;
+        // A rejected threshold can come between the camera and the next
+        // destination. Dissolve the near sheet before it fills the lens.
+        float clearance=smoothstep(10.,18.,1./gl_FragCoord.w);
+        float gain=(.12+1.44*power)*mix(clearance,1.,smoothstep(.25,.72,power));
         float scattering=halo+.25*haze*smoothstep(-.3,.68,q.y);
         float white=shape<.5?.15:.026;
         vec3 light=tint*scattering+mix(tint,vec3(1.),white*power)*core*2.15;
