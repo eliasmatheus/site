@@ -7,6 +7,7 @@
  * Owner: Neon (the field, dive and GPU-instanced compilation shader), Astra (electric-blue light).
  */
 import * as THREE from 'three';
+import { leanToPointer } from '../core/pointer';
 import type { StageModule } from '../core/stage';
 import { knotIndex } from '../core/journey';
 import { KNOTS } from '../flight/route';
@@ -221,6 +222,8 @@ export const pages: StageModule = {
           );
           // Physically thicken from flat wireframe sheet into solid dimensional UI card.
           dummy.scale.set(sp.scaleXY[0], sp.scaleXY[1], 0.18 + compiled * 0.95);
+          // The board near the hand turns a few degrees towards it (core/pointer.ts; Opus, R5).
+          leanToPointer(dummy, f.pointer, 0.4, 1, f.camera);
           dummy.updateMatrix();
           mesh.setMatrixAt(i, dummy.matrix);
         }
