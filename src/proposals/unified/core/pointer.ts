@@ -214,3 +214,35 @@ export function createPointer(o: { reduced: boolean; canvas: HTMLElement }): {
     },
   };
 }
+
+const lean = {
+  fwd: new THREE.Vector3(),
+  to: new THREE.Vector3(),
+  q: new THREE.Quaternion(),
+  id: new THREE.Quaternion(),
+};
+
+/**
+ * Turns an object (or an instance's dummy, before `updateMatrix`) a few degrees towards the
+ * pointer when the pointer is near it, its face (+z) leaning to the hand; called each frame after
+ * its own rotation is set, it lets go by itself when the pointer leaves. `max` in radians, `reach`
+ * in pointer radii. The object's position is taken as world (a group at the origin).
+ */
+export function leanToPointer(
+  o: THREE.Object3D,
+  p: PointerField,
+  max = 0.35,
+  reach = 1.6,
+): void {
+  if (p.active < 0.001) return;
+  const d = o.position.distanceTo(p.world) / (p.radius * reach);
+  const w = p.active * Math.exp(-d * d * 2);
+  if (w < 0.001) return;
+  lean.fwd.set(0, 0, 1).applyQuaternion(o.quaternion);
+  lean.to.subVectors(p.world, o.position).normalize();
+  lean.q.setFromUnitVectors(lean.fwd, lean.to);
+  const angle = 2 * Math.acos(Math.min(1, Math.abs(lean.q.w)));
+  if (angle < 1e-4) return;
+  lean.id.identity().slerp(lean.q, Math.min(1, (max * w) / angle));
+  o.quaternion.premultiply(lean.id);
+}
