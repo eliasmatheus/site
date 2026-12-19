@@ -75,7 +75,7 @@ export const KNOTS: readonly Knot[] = [
     cam: [-2.2, 1.6, 8.8],
     look: [2.8, -0.2, -13],
     camTall: [-1.8, 1.7, 9.6],
-    lookTall: [3.0, -0.15, -13],
+    lookTall: [4.8, -0.15, -13],
   },
   {
     id: 'loop2',
@@ -83,7 +83,7 @@ export const KNOTS: readonly Knot[] = [
     cam: [8.4, 1.7, 2.4],
     look: [-11.5, -0.2, -2.5],
     camTall: [9.2, 1.8, 2.2],
-    lookTall: [-10.5, -0.15, -2.5],
+    lookTall: [-8.5, -0.15, -5.0],
   },
   {
     id: 'loop3',
@@ -91,9 +91,16 @@ export const KNOTS: readonly Knot[] = [
     cam: [4.2, 1.8, 6.6],
     look: [-5.5, -0.2, -12],
     camTall: [3.4, 1.9, 7.8],
-    lookTall: [-4.8, -0.15, -12],
+    lookTall: [-10.0, -0.15, -13],
   },
-  { id: 'shore', at: [1.0, 7.9, -90], cam: [2.6, 1.4, 9.2], look: [-0.6, 0.0, -16] },
+  {
+    id: 'shore',
+    at: [1.0, 7.9, -90],
+    cam: [2.6, 1.4, 9.2],
+    look: [-0.6, 0.0, -16],
+    camTall: [3.2, 1.4, 9.2],
+    lookTall: [-6.5, 0.0, -14],
+  },
   { id: 'door', at: [0, 8.2, -116], cam: [0.6, 1.3, 7.5], look: [0, -0.2, -12] },
   // Stop: structures, gliding inside the church nave as the lamp lights structural dimensions.
   {
