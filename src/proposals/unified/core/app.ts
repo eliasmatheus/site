@@ -12,7 +12,7 @@ import { disposeObject } from './dispose';
 import { silhouette } from './shadow';
 import { engraveShadow } from '../stages/structures';
 import { REJOIN_K, bandAt, lampOutAt, trailHeadAt } from './bands';
-import { captions, stretches, years } from './copy';
+import { captions, copyB, stretches, years } from './copy';
 import { newPose, poseAt } from './flight';
 import { createScroll } from './input';
 import {
@@ -300,6 +300,23 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
   const articles = new Map<StopId, HTMLElement>();
   for (const a of root.querySelectorAll<HTMLElement>('[data-stop]')) {
     articles.set(a.dataset['stop'] as StopId, a);
+  }
+  // ?copy=b: the other version of every stop's words, to read both in the preview.
+  if (params.get('copy') === 'b') {
+    for (const [id, el] of articles) {
+      const b = copyB[id];
+      const h = el.querySelector('h1');
+      if (!h) continue;
+      // Trusted text from core/copy.ts, whose only markup is <em>.
+      h.innerHTML = b.title;
+      for (const p of el.querySelectorAll('p.body')) p.remove();
+      for (const text of b.body) {
+        const p = document.createElement('p');
+        p.className = 'body';
+        p.textContent = text;
+        el.append(p);
+      }
+    }
   }
   const chapterButtons = [...root.querySelectorAll<HTMLButtonElement>('[data-chapter]')];
   const frameEl = q<HTMLElement>('[data-frame]');

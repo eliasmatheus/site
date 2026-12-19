@@ -113,6 +113,70 @@ export const copy: StopCopy[] = [
   },
 ];
 
+/**
+ * Version B of every stop (COPY.md, round 4), for Elias to read both in the preview: `?copy=b`
+ * swaps the words in the page (core/app.ts). Same rules: trusted markup, only <em>.
+ */
+export const copyB: Record<StopId, { title: string; body: string[] }> = {
+  portrait: {
+    title: '<em>Every time I started over,</em> the light changed.',
+    body: [
+      'This is one long exposure, from engineering to AI, in a single picture. Hold the shutter open.',
+    ],
+  },
+  circles: {
+    title: 'Good at it. <em>Not sure it was mine.</em>',
+    body: [
+      'I designed structures, churches too. But I felt I was made for something that would use all of me. I just did not know where it was.',
+    ],
+  },
+  click: {
+    title: 'I can make the machine <em>do this?</em>',
+    body: [
+      'Waiting for the four month course, I found Gustavo Guanabara’s free Python course on YouTube. My first line was missing two parentheses. I added them, it ran, and I was hooked.',
+    ],
+  },
+  months: {
+    title: 'I thought four months would get me a job. <em>Ha.</em>',
+    body: [
+      'It was harder than that. So I studied harder. Then the course director called with an offer, and I quit the company I had worked at for over three years.',
+    ],
+  },
+  pages: {
+    title: '<em>I took it tooth and nail.</em>',
+    body: [
+      'No guarantees and a smaller paycheck. React, which I hardly knew, and over 100 Adobe XD pages waiting to become real screens. Almost half of them did, pixel perfect.',
+    ],
+  },
+  inside: {
+    title: 'One product, <em>rebuilt in flight.</em>',
+    body: [
+      'Junior at Agility Networks in March 2021, promoted in under a year when it became Rainforest. I rebuilt a frontend in production, with people using it, and made it more beautiful inside and out.',
+      'Initial download from 1.22 MB to 81 kB. Tests from 0 to 2,960. Four button systems became one.',
+    ],
+  },
+  rigor: {
+    title: 'I adapted <em>again.</em>',
+    body: [
+      'A new team with rigid rules. For the first time, unit tests were enforced and every pull request had to earn its way in.',
+    ],
+  },
+  conductor: {
+    title: '<em>A conductor</em> of AI agents.',
+    body: [
+      'First the AI finished my lines. Then blocks, then files, then whole features. Today I don’t write the code. I direct the ones who do.',
+    ],
+  },
+  photograph: {
+    title: '<em>Every color</em> is a new start.',
+    body: ['Engineering, a course, a contract, a rebuild, rigor, AI. One light, one picture.'],
+  },
+  next: {
+    title: 'Not afraid of the <em>next one.</em>',
+    body: ['Next I want to be an AI and security engineer. Here is the work so far.'],
+  },
+};
+
 /** The chapter list (the portrait is the cover, not a chapter). */
 export const chapters: { id: StopId; title: string }[] = copy
   .filter((c) => c.id !== 'portrait')
