@@ -228,12 +228,7 @@ const lean = {
  * its own rotation is set, it lets go by itself when the pointer leaves. `max` in radians, `reach`
  * in pointer radii. The object's position is taken as world (a group at the origin).
  */
-export function leanToPointer(
-  o: THREE.Object3D,
-  p: PointerField,
-  max = 0.35,
-  reach = 1.6,
-): void {
+export function leanToPointer(o: THREE.Object3D, p: PointerField, max = 0.35, reach = 1.6): void {
   if (p.active < 0.001) return;
   const d = o.position.distanceTo(p.world) / (p.radius * reach);
   const w = p.active * Math.exp(-d * d * 2);
