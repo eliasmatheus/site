@@ -177,8 +177,11 @@ export const circles: StageModule = {
         group.visible = f.k < kDoor + 0.8;
         if (!group.visible) return;
 
-        // Canyon basalt & portrait rocks are present from k=0 and sink away cleanly after bay.
-        const canyonVis = 1 - THREE.MathUtils.smoothstep(f.k, kBay + 0.15, kBay + 0.95);
+        // Canyon basalt & portrait rocks are present from k=0 on wide viewports; on tall mobile
+        // screens they rise smoothly as takeoff begins so the halo behind his shoulders stays clear.
+        const canyonIn = f.camera.aspect < 1 ? THREE.MathUtils.smoothstep(f.k, 0.35, 1.05) : 1;
+        const canyonVis =
+          canyonIn * (1 - THREE.MathUtils.smoothstep(f.k, kBay + 0.15, kBay + 0.95));
 
         // Basin portals & base rocks emerge as he clears the eclipse and lower below the water
         // before he enters the church nave.
