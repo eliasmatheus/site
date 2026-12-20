@@ -9,7 +9,7 @@
  */
 import { KNOTS } from '../flight/route';
 import { BASE, MOODS, type Mood } from '../image/moods';
-import { DRIFT, STOP_AT } from '../flight/pace';
+import { BEATS, driftAt, STOP_AT } from '../flight/pace';
 
 export type StopId =
   | 'portrait'
@@ -31,17 +31,17 @@ export interface Stop {
   s: number;
 }
 
-/** The story's stops, in order (ROTEIRO.md, round 4). Flight moments between them are captions. */
+/**
+ * The story's active stops, in order. Matches the final eight-stop timing table (with `doors`
+ * held via BEATS at s = 0.29 until Opus replaces StopId and core/copy.ts in step 2).
+ */
 export const STOPS: readonly Stop[] = [
   { id: 'portrait', knot: 'portrait', s: STOP_AT['portrait'] ?? 0 },
   { id: 'circles', knot: 'nave', s: STOP_AT['circles'] ?? 0 },
   { id: 'click', knot: 'click', s: STOP_AT['click'] ?? 0 },
-  { id: 'months', knot: 'liftoff', s: STOP_AT['months'] ?? 0 },
   { id: 'pages', knot: 'pages', s: STOP_AT['pages'] ?? 0 },
   { id: 'inside', knot: 'rebuild', s: STOP_AT['inside'] ?? 0 },
-  { id: 'rigor', knot: 'rigor', s: STOP_AT['rigor'] ?? 0 },
   { id: 'conductor', knot: 'dawn', s: STOP_AT['conductor'] ?? 0 },
-  { id: 'photograph', knot: 'photograph', s: STOP_AT['photograph'] ?? 0 },
   { id: 'next', knot: 'home', s: STOP_AT['next'] ?? 0 },
 ];
 
@@ -57,31 +57,21 @@ export const STOP_KNOT: readonly number[] = STOPS.map((st) => indexOf(st.knot));
 const clamp01 = (x: number): number => Math.min(1, Math.max(0, x));
 const smooth = (x: number): number => x * x * (3 - 2 * x);
 
-/**
- * Flight moments that need scroll room of their own, without being stops (no settle, no copy):
- * a knot position pinned to a scroll position. The post needs time to be read in the cloud.
- */
-const BEATS: readonly { k: number; s: number }[] = [
-  // The post, in the cloud.
-  { k: indexOf('roof') + 0.2, s: 0.17 },
-  { k: indexOf('cloud') + 0.65, s: 0.215 },
-  // The test, between the contract and the new job.
-  { k: indexOf('pages') + 0.35, s: 0.49 },
-  { k: indexOf('test') + 0.7, s: 0.535 },
-  // The AI scale, on the way to the planet.
-  { k: indexOf('rigor') + 0.35, s: 0.705 },
-  { k: indexOf('scale') + 0.75, s: 0.748 },
-];
-
 interface Anchor {
   k: number;
   s: number;
   stop: boolean;
+  drift: number;
 }
 
 const ANCHORS: Anchor[] = [
-  ...STOPS.map((st, i) => ({ k: STOP_KNOT[i] ?? 0, s: st.s, stop: true })),
-  ...BEATS.map((b) => ({ ...b, stop: false })),
+  ...STOPS.map((st, i) => ({
+    k: STOP_KNOT[i] ?? 0,
+    s: st.s,
+    stop: true,
+    drift: driftAt(st.id),
+  })),
+  ...BEATS.map((b) => ({ k: indexOf(b.knot) + b.offset, s: b.s, stop: false, drift: 0 })),
 ].sort((a, b) => a.s - b.s);
 
 /**
@@ -106,10 +96,10 @@ export function knotAt(s: number): number {
     const t = clamp01((x - a.s) / (b.s - a.s));
     const span = b.k - a.k;
     if (span === 0) return a.k;
-    // Tangents in units of the segment: DRIFT at a stop (the old ease exactly), matched at a beat.
+    // Tangents in units of the segment: per-stop drift at a stop, matched mean slope at a beat.
     const per = (b.s - a.s) / span;
-    const m0 = a.stop ? DRIFT : Math.min(3, (RATE[i] ?? 0) * per);
-    const m1 = b.stop ? DRIFT : Math.min(3, (RATE[i + 1] ?? 0) * per);
+    const m0 = a.stop ? a.drift : Math.min(3, (RATE[i] ?? 0) * per);
+    const m1 = b.stop ? b.drift : Math.min(3, (RATE[i + 1] ?? 0) * per);
     const t2 = t * t;
     const t3 = t2 * t;
     const e = (t3 - 2 * t2 + t) * m0 + (3 * t2 - 2 * t3) + (t3 - t2) * m1;
@@ -127,7 +117,22 @@ const FULL: Mood[] = (() => {
   const out: Mood[] = [];
   let prev = BASE;
   for (const k of KNOTS) {
-    const m = { ...prev, ...MOODS[k.id] };
+    // When the bay follows the church, restore the dark mirror sea base values before applying
+    // Astra's bay mood so it does not inherit the church's desaturated fog and low bloom.
+    const base = k.id === 'bay' ? { ...BASE, fly: prev.fly, lamp: prev.lamp } : prev;
+    let m: Mood = { ...base, ...MOODS[k.id] };
+    // Keep him standing during the in-place turn on the stone, then lift off cleanly into the gorge.
+    if (k.id === 'helmet' || k.id === 'turn') m = { ...m, fly: 0.04 };
+    else if (k.id === 'approach') m = { ...m, fly: 0.5, fov: 40 };
+    // Keep sea-level water active and FOV tight (36 deg) through the water-level tide and click,
+    // saving the cloud deck and wide climb FOV (56 deg) for the vertical burst after `click`.
+    else if (k.id === 'shore') m = { ...m, water: 1, clouds: 0, fov: 40 };
+    else if (k.id === 'roof' || k.id === 'cloud') m = { ...m, water: 1, clouds: 0, fov: 36 };
+    else if (k.id === 'click') m = { ...m, water: 1, clouds: 0, fov: 40 };
+    else if (k.id === 'runs') m = { ...m, water: 0.35, clouds: 0.65, fov: 44 };
+    else if (k.id === 'gate1' || k.id === 'liftoff' || k.id === 'gate3') m = { ...m, fov: 56 };
+    else if (k.id === 'photograph' || k.id === 'return')
+      m = { ...m, water: 1, clouds: 0, dawn: 1, storm: 0, fly: 1, fov: 46 };
     out.push(m);
     prev = m;
   }

@@ -3,84 +3,11 @@
  * the flight follows it with a little lag, so a flick of the wheel becomes a glide. Near a stop,
  * once the visitor lets go, it settles on the stop. Keys and the chapter list fly to a stop.
  */
-import { captions } from './copy';
-import { knotAt, knotIndex, stopNear, STOPS } from './journey';
-import { MAX_STOPS_PER_SEC, SETTLE, TOUCH_SPAN, WHEEL_SPAN } from '../flight/pace';
+import { STOPS } from './journey';
+import { paceAt, SETTLE, SPEED_KNEE, TOUCH_SPAN, WHEEL_SPAN } from '../flight/pace';
 
 const clamp01 = (x: number): number => Math.min(1, Math.max(0, x));
 const easeInOut = (t: number): number => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
-
-interface CaptionWindow {
-  from: number;
-  to: number;
-  span: number;
-}
-
-/**
- * Exact scroll intervals where each flight caption is visible on screen (same rule as core/app.ts).
- * Computed once so the single MAX_STOPS_PER_SEC knob gives every flight caption at least ~1.5 s
- * under a strong scroll without turning beats into stops or settling on them.
- */
-const CAPTION_WINDOWS: readonly CaptionWindow[] = (() => {
-  const centers = captions.map((c) => knotIndex(c.knot) + c.offset);
-  const mins = captions.map(() => 1);
-  const maxs = captions.map(() => 0);
-  const steps = 2400;
-  for (let i = 0; i <= steps; i++) {
-    const s = i / steps;
-    if (stopNear(s).presence >= 0.5) continue;
-    const k = knotAt(s);
-    let best = Infinity;
-    let pick = -1;
-    for (let j = 0; j < captions.length; j++) {
-      const c = captions[j];
-      const ctr = centers[j];
-      if (!c || ctr === undefined) continue;
-      const d = Math.abs(k - ctr);
-      if (d < c.span / 2 && d < best) {
-        best = d;
-        pick = j;
-      }
-    }
-    if (pick >= 0) {
-      if (s < (mins[pick] ?? 1)) mins[pick] = s;
-      if (s > (maxs[pick] ?? 0)) maxs[pick] = s;
-    }
-  }
-  const out: CaptionWindow[] = [];
-  for (let j = 0; j < captions.length; j++) {
-    const from = mins[j] ?? 1;
-    const to = maxs[j] ?? 0;
-    if (to > from + 1e-4) out.push({ from, to, span: to - from });
-  }
-  // The visor clearing on his face at the end (home - k <= 0.425): pace the reveal under the
-  // same MAX_STOPS_PER_SEC cap so a strong scroll never blurs past it.
-  const kHome = knotIndex('home');
-  let closeFrom = 1;
-  for (let i = 0; i <= steps; i++) {
-    const s = i / steps;
-    if (kHome - knotAt(s) <= 0.425) {
-      closeFrom = s;
-      break;
-    }
-  }
-  if (closeFrom < 0.999) out.push({ from: closeFrom, to: 1, span: 1 - closeFrom });
-  return out;
-})();
-
-/** Smallest active caption span at `x` (with a tiny entry cushion so fast flight brakes in time). */
-function captionSpanAt(x: number, dir: 1 | -1): number | null {
-  const leadPad = 0.005;
-  let best: number | null = null;
-  for (const w of CAPTION_WINDOWS) {
-    const lo = dir > 0 ? w.from - leadPad : w.from - 0.001;
-    const hi = dir < 0 ? w.to + leadPad : w.to + 0.001;
-    if (x >= lo && x <= hi) {
-      if (best === null || w.span < best) best = w.span;
-    }
-  }
-  return best;
-}
 
 /** Distance in `s` between the neighbouring stops flanking `x` in direction `dir`. */
 function legSpanAt(x: number, dir: 1 | -1): number {
@@ -106,11 +33,8 @@ function legSpanAt(x: number, dir: 1 | -1): number {
   return Math.min(0.25, Math.max(0.04, span));
 }
 
-function localMaxSpeed(x: number, dir: 1 | -1): number {
-  const stopCap = MAX_STOPS_PER_SEC * legSpanAt(x, dir);
-  const capSpan = captionSpanAt(x, dir);
-  if (capSpan === null) return stopCap;
-  return Math.min(stopCap, MAX_STOPS_PER_SEC * capSpan);
+function localMaxSpeed(x: number): number {
+  return paceAt(x).maxSpeed;
 }
 
 export interface Scroll {
@@ -152,13 +76,23 @@ export function createScroll(opts: { reduced: boolean }): Scroll {
     target = clamp01(target + ds);
   };
 
-  /** Rate-normalizes manual input and softly saturates fast bursts at the local stop ceiling. */
+  /**
+   * Applies per-stretch weight (e.g. 0.55x in the tide, >1x in the climb and final third; never 0,
+   * disabled when reduced motion is active), 1:1 linear response up to SPEED_KNEE of the stretch
+   * ceiling, and smooth saturation at maxSpeed so a hard flick never skips the opening.
+   */
   const compressStep = (rawDs: number, dtEv: number): number => {
     if (Math.abs(rawDs) < 1e-7) return 0;
-    const dir: 1 | -1 = rawDs > 0 ? 1 : -1;
-    const vMax = localMaxSpeed(target, dir);
-    const vReq = rawDs / dtEv;
-    return vMax * Math.tanh(vReq / vMax) * dtEv;
+    const pace = paceAt(target);
+    const weighted = rawDs * (reduced ? 1 : pace.weight);
+    const vMax = pace.maxSpeed;
+    const vReq = weighted / dtEv;
+    const mag = Math.abs(vReq) / vMax;
+    const shaped =
+      mag <= SPEED_KNEE
+        ? mag
+        : SPEED_KNEE + (1 - SPEED_KNEE) * Math.tanh((mag - SPEED_KNEE) / (1 - SPEED_KNEE));
+    return Math.sign(vReq) * shaped * vMax * dtEv;
   };
 
   const stopIndexFrom = (x: number, dir: 1 | -1): number => {
@@ -238,9 +172,7 @@ export function createScroll(opts: { reduced: boolean }): Scroll {
         if (best !== null) target += (best - target) * (1 - Math.exp(-dt * 2.4));
       }
       if (!pilot && !reduced) {
-        const leadDir: 1 | -1 = target >= s ? 1 : -1;
-        const inBeat = captionSpanAt(s, leadDir) !== null;
-        const leadMax = (inBeat ? 0.34 : 0.6) * localMaxSpeed(s, leadDir);
+        const leadMax = 0.55 * localMaxSpeed(s);
         const lead = target - s;
         if (Math.abs(lead) > leadMax) target = clamp01(s + Math.sign(lead) * leadMax);
       }
@@ -325,8 +257,7 @@ export function createScroll(opts: { reduced: boolean }): Scroll {
     }
     // A flick, unless the finger rested before lifting, capped by the same stop-speed ceiling.
     if (performance.now() - lastT < 80) {
-      const dir: 1 | -1 = vel >= 0 ? 1 : -1;
-      const cap = localMaxSpeed(target, dir);
+      const cap = localMaxSpeed(target);
       coast = Math.max(-cap, Math.min(cap, vel * 0.65));
     }
   });
