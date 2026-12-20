@@ -263,8 +263,8 @@ export const sky: StageModule = {
           f.colour * (1 - THREE.MathUtils.smoothstep(f.k, knotIndex('scale'), knotIndex('dawnIn')));
         uniforms.uNave.value = naveLight(f.k);
         const basin =
-          THREE.MathUtils.smoothstep(f.k, knotIndex('lift'), knotIndex('bay')) *
-          (1 - THREE.MathUtils.smoothstep(f.k, knotIndex('shore'), knotIndex('door')));
+          THREE.MathUtils.smoothstep(f.k, knotIndex('apse'), knotIndex('bay')) *
+          (1 - THREE.MathUtils.smoothstep(f.k, knotIndex('shore'), knotIndex('roof')));
         uniforms.uBasin.value = basin;
         if (basin > 0) {
           const exit = brightestExit();

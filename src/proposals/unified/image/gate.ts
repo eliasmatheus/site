@@ -15,7 +15,12 @@ export function launchGate(reduced: boolean) {
   const lift = knotIndex('lift');
   const destination = new T.Vector3(...(KNOTS[lift]?.at ?? [-9, 3.3, -14.3]));
   const tall = new T.Vector3(0, 2.93, -10.75);
-  const uniforms = { clock: { value: 0 }, veil: { value: 0 }, gain: { value: 1 } };
+  const uniforms = {
+    clock: { value: 0 },
+    silver: { value: 0 },
+    veil: { value: 0 },
+    gain: { value: 1 },
+  };
   const gate = new T.Mesh(
     new T.PlaneGeometry(22, 22),
     new T.ShaderMaterial({
@@ -31,7 +36,7 @@ export function launchGate(reduced: boolean) {
       }`,
       fragmentShader: `
       varying vec2 p;
-      uniform float clock,veil,gain;
+      uniform float clock,veil,gain,silver;
       float hash(vec2 st){
         vec3 m=fract(st.xyx*.1031);
         m+=dot(m,m.yzx+33.33);
@@ -70,6 +75,7 @@ export function launchGate(reduced: boolean) {
                  +vec3(.26,.106,.048)*depth);
           light+=amber*exp(-d*1.8)*veil*(.3+depth*.62);
         }
+        light=mix(light,vec3(.52,.8,1.)*light.r,silver);
         gl_FragColor=vec4(light*gain*(1.-smoothstep(8.,11.,r)),1.);
       }`,
     }),
@@ -90,6 +96,7 @@ export function launchGate(reduced: boolean) {
         -Math.max(0, normal.dot(f.body) - normal.dot(gate.position) + 1.3),
       );
       uniforms.clock.value = reduced ? 0 : f.time * 0.35;
+      uniforms.silver.value = smooth(f.k, lift - 0.08, lift + 0.09);
       uniforms.veil.value = crossing(f.k);
       uniforms.gain.value = 1 - smooth(f.k, lift + 0.02, lift + 0.24);
     },

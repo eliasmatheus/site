@@ -72,10 +72,11 @@ export function createExit(index: number) {
         // A rejected threshold can come between the camera and the next
         // destination. Dissolve the near sheet before it fills the lens.
         float clearance=smoothstep(10.,18.,1./gl_FragCoord.w);
-        float gain=(.12+1.44*power)*mix(clearance,1.,smoothstep(.25,.72,power));
+        float gain=(.045+1.92*power)*mix(.09,1.,clearance);
         float scattering=halo+.25*haze*smoothstep(-.3,.68,q.y);
         float white=shape<.5?.15:.026;
-        vec3 light=tint*scattering+mix(tint,vec3(1.),white*power)*core*2.15;
+        vec3 hue=mix(vec3(.16,.36,.61),tint,clearance);
+        vec3 light=hue*scattering+mix(hue,vec3(1.),white*power)*core*2.15;
         gl_FragColor=vec4(light*gain*(1.-smoothstep(5.,7.,q.x))*(1.-smoothstep(8.,10.,q.y)),1.);
       }`,
   });

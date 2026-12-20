@@ -1,21 +1,19 @@
 import * as T from 'three';
 import { pointerUniforms, POINTER_GLSL } from '../core/pointer';
 import { bandAt } from '../core/bands';
-import { STOPS, STOP_KNOT, knotIndex } from '../core/journey';
+import { STOPS, STOP_KNOT, knotIndex, type StopId } from '../core/journey';
 import type { Frame } from '../core/stage';
 
 // Material caught in the exposure: spray, ground steel, sparks, tiny
 // pieces of vellum, then facets and the conductor's falling gold dust.
-const fleckStyle: Record<string, readonly [number, number]> = {
+const fleckStyle: Record<StopId, readonly [number, number]> = {
   portrait: [0, 0.88],
-  circles: [1, 0.82],
-  click: [0, 0.58],
-  months: [1, 0.72],
-  pages: [2, 1],
+  stands: [1, 0.72],
+  doors: [1, 0.82],
+  ran: [0, 0.58],
+  net: [2, 1],
   inside: [2, 0.86],
-  rigor: [3, 0.75],
-  conductor: [0, 0.67],
-  photograph: [0, 0.37],
+  time: [0, 0.67],
   next: [1, 0.58],
 };
 
@@ -100,15 +98,12 @@ export function driftingLight(count: number) {
         return;
       }
       for (const { k, style } of anchors) {
-        if (!style) continue;
         const weight = 1 - T.MathUtils.smoothstep(Math.abs(k - f.k), 0.23, 1.04);
         if (weight <= 0) continue;
         field.visible = true;
         u.clock.value = f.time;
         u.strength.value = style[1] * weight;
         u.kind.value = style[0];
-        // The photograph pulls back hundreds of metres. Keep a few grains
-        // near the lens so the distant colour bands stay legible.
         const distance = f.camera.position.distanceTo(f.body);
         u.origin.value.copy(f.camera.position).lerp(f.body, 1 / Math.max(1, distance / 8));
         bandAt(k === knotIndex('click') ? k + 0.3 : k, u.tint.value);

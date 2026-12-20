@@ -17,6 +17,7 @@ import { loopGLSL } from './return';
 import panorama from './storm.webp?url';
 import type { StageModule } from '../core/stage';
 
+const silver = { value: 0 };
 const edgeLight = { value: 0 };
 const glassLight = { value: 0 };
 
@@ -33,16 +34,17 @@ export function dressSuit(model: THREE.Object3D): void {
       lit.add(mat);
       mat.customProgramCacheKey = () => 'crossing-rim';
       mat.onBeforeCompile = (shader) => {
+        shader.uniforms['uSilver'] = silver;
         shader.uniforms['uEdgeLight'] = edgeLight;
         shader.fragmentShader =
-          'uniform float uEdgeLight;\n' +
+          'uniform float uEdgeLight,uSilver;\n' +
           shader.fragmentShader.replace(
             '#include <opaque_fragment>',
             `
           if(uEdgeLight>0.){
             float edge=1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.);
             float facing=clamp(.64-.37*normal.x+.29*normal.y,0.,1.);
-            outgoingLight+=vec3(1.43,.49,.15)*uEdgeLight*pow(edge,3.8)*facing;
+            outgoingLight+=mix(vec3(1.43,.49,.15),vec3(.54,.88,1.4),uSilver)*uEdgeLight*pow(edge,3.8)*facing;
           }
           #include <opaque_fragment>
         `,
@@ -84,11 +86,11 @@ outgoingLight = mix(outgoingLight, vec3(.026,.016,.023) + gilt + vec3(.65,.38,.1
   });
 }
 
-/** The silver overcast arrives at the shore and disappears into the cloud. */
+/** The silver overcast follows the crossing and clears at the bay. */
 export function naveLight(k: number): number {
   return (
-    THREE.MathUtils.smoothstep(k, knotIndex('bay'), knotIndex('door')) *
-    (1 - THREE.MathUtils.smoothstep(k, knotIndex('apse'), knotIndex('cloud')))
+    THREE.MathUtils.smoothstep(k, knotIndex('lift'), knotIndex('door')) *
+    (1 - THREE.MathUtils.smoothstep(k, knotIndex('apse'), knotIndex('bay')))
   );
 }
 
@@ -106,6 +108,7 @@ export const rig: StageModule = {
     for (const l of [rim, moon, bounce]) l.target = target;
     const backlight = new THREE.Vector3();
     const band = new THREE.Color();
+    const moonBlue = new THREE.Color(0xb5dfff);
     const gold = new THREE.Color(PALETTE.gold);
     const baton = new THREE.PointLight(gold, 0, 1.35);
     const eclipse = new THREE.Vector3(...(KNOTS[knotIndex('lift')]?.at ?? [-9, 3.3, -14.3]));
@@ -123,9 +126,14 @@ export const rig: StageModule = {
           THREE.MathUtils.smoothstep(f.k, knotIndex('dawn') - 0.35, knotIndex('dawn')) *
           (1 - THREE.MathUtils.smoothstep(f.k, knotIndex('dawn'), knotIndex('dawn') + 0.22));
         // Reuse the conductor's light, keeping the number of lights constant.
-        const approach = 1 - THREE.MathUtils.smoothstep(f.k, knotIndex('lift'), knotIndex('bay'));
+        const approach = 1 - THREE.MathUtils.smoothstep(f.k, knotIndex('lift'), knotIndex('door'));
         const crossingLight = crossing(f.k);
         edgeLight.value = crossingLight;
+        silver.value = THREE.MathUtils.smoothstep(
+          f.k,
+          knotIndex('lift') - 0.08,
+          knotIndex('lift') + 0.09,
+        );
         baton.intensity = 0;
         if (approach > 0) {
           baton.color.set(0xff984c);
@@ -133,6 +141,17 @@ export const rig: StageModule = {
           baton.position.y -= 1.6;
           baton.distance = 18;
           baton.intensity = approach * (1 - crossingLight) * 76;
+        }
+        if (naveLight(f.k) > 0) {
+          const second = THREE.MathUtils.smoothstep(
+            f.k,
+            knotIndex('nave') + 0.35,
+            knotIndex('nave2') - 0.2,
+          );
+          baton.position.set(-5.6, 10.6, -74.5 - 6 * second);
+          baton.color.set(0xffcb91).lerp(moonBlue, second);
+          baton.distance = 10;
+          baton.intensity = 32 * naveLight(f.k);
         }
         if (conducting > 0) {
           baton.color.copy(gold);
@@ -151,7 +170,7 @@ export const rig: StageModule = {
           1 -
           0.5 *
             THREE.MathUtils.smoothstep(f.k, knotIndex('bay'), knotIndex('shore')) *
-            (1 - THREE.MathUtils.smoothstep(f.k, knotIndex('apse'), knotIndex('roof')));
+            (1 - THREE.MathUtils.smoothstep(f.k, knotIndex('shore'), knotIndex('roof')));
         const veil = 1 - 0.52 * m.clouds;
         rim.position.set(-5, 2 + sunrise * 2, -3).add(f.body);
         moon.position.set(3, 4, 1 + portrait * 2.5).add(f.body);
@@ -160,8 +179,15 @@ export const rig: StageModule = {
         // The slit in the cloud is the only warm source until the line runs.
         bandAt(f.k, band);
         const slit = 1 - THREE.MathUtils.smoothstep(Math.abs(f.k - knotIndex('cloud')), 0.12, 0.87);
-        const dusk = THREE.MathUtils.smoothstep(f.k, knotIndex('lift'), knotIndex('bay'));
+        const dusk = THREE.MathUtils.smoothstep(f.k, knotIndex('lift'), knotIndex('door'));
         rim.color.lerp(band, dusk).lerp(gold, home);
+        rim.color.lerp(moonBlue, crossingLight * silver.value);
+        rim.color.lerp(
+          gold,
+          nave *
+            (1 - THREE.MathUtils.smoothstep(f.k, knotIndex('nave'), knotIndex('nave2'))) *
+            0.62,
+        );
         rim.position.x += 3 * slit;
         rim.intensity = fill * (5.2 + sunrise * 5 - 6.1 * home) * veil + 4 * slit;
         moon.color.setRGB(0.32 + 0.29 * portrait, 0.68 + 0.19 * portrait, 1);
@@ -175,12 +201,12 @@ export const rig: StageModule = {
         moon.intensity += home * 0.72;
         bounce.intensity = 0.46 * m.water + 0.74 * nave;
         sky.intensity = fill * (0.63 * nave + 0.68 * veil + 0.26 * sunrise);
-        if (f.k >= knotIndex('bay') && f.k < knotIndex('door')) {
+        if (f.k >= knotIndex('bay') && f.k < knotIndex('roof')) {
           const source = brightestExit();
           const active =
             source.power.value *
             THREE.MathUtils.smoothstep(f.k, knotIndex('bay'), knotIndex('bay') + 0.25) *
-            (1 - THREE.MathUtils.smoothstep(f.k, knotIndex('shore'), knotIndex('door')));
+            (1 - THREE.MathUtils.smoothstep(f.k, knotIndex('shore'), knotIndex('roof')));
           baton.color.copy(source.color);
           baton.position.copy(source.position);
           baton.distance = 15;
