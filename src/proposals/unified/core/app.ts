@@ -9,8 +9,7 @@ import { MODULES, WINDOWS } from '../stages';
 import { applyCamera } from '../flight/camera';
 import { createAstronaut } from './astronaut';
 import { disposeObject } from './dispose';
-import { silhouette } from './shadow';
-import { JOINT_FIRST, JOINT_SECOND, engraveShadow } from '../stages/structures';
+import { JOINT_FIRST, JOINT_SECOND } from '../stages/structures';
 import { REJOIN_K, bandAt, halfLightAt, lampOutAt, trailHeadAt } from './bands';
 import { captions, runs, stretches, years } from './copy';
 import { newPose, poseAt } from './flight';
@@ -327,8 +326,6 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
   }, 120);
   await astronaut.ready.finally(() => clearInterval(tick));
   const trail = createTrail(astronaut.lampLocal, mobile);
-  // His shadow from the first pass through the nave, printed on the beam of the second.
-  engraveShadow(silhouette(renderer, astronaut.root));
   scene.add(trail.object);
   // Compile everything, the parts kept hidden until their moment included.
   const hiddenAtGate: THREE.Object3D[] = [];
@@ -468,9 +465,6 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
   const columnFoot = JOINT_FIRST.clone().setY(1);
   const aimPoint = new THREE.Vector3();
   const naveAim = new THREE.Vector3();
-  // The ad, a light in his hand under his chin (stages/post.ts): from as he lowers his head to the
-  // click, where the answer is in the water.
-  const kAd = knotIndex('cloud');
   // The conductor's entry: the gesture, and the ensemble keeping time after it (core/sound.ts).
   const kEntry = knotIndex('dawn') - 0.05;
   const kBeatEnd = knotIndex('photograph');
@@ -601,8 +595,8 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
     aimPoint.lerpVectors(columnFoot, JOINT_FIRST, smooth(kDoor, kNave - 0.05, k));
     aimPoint.lerp(JOINT_SECOND, smooth(kNave + 0.4, kNave2 - 0.2, k));
     naveAim.subVectors(aimPoint, astronaut.lampPos).normalize();
-    const hold =
-      smooth(kAd - 0.45, kAd - 0.15, k) * (1 - smooth(kClickK - 0.35, kClickK - 0.05, k));
+    // The ad as a light in his hand is off for now: it comes back as a place (Elias, 20/12).
+    const hold = 0;
     astronaut.update({
       hold,
       // Reduced motion: his idle animation holds too.
@@ -639,6 +633,7 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
     frame.trailHead = head;
     trail.update({
       k,
+      body: frame.body,
       dt: started ? dt : 0,
       head,
       spark: smooth(0, 0.04, head - k),
@@ -711,7 +706,13 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
     if (inWindow >= 0) {
       caption = inWindow;
       captionUntil = time + CAPTION_HOLD;
-    } else if (captionShown >= 0 && time < captionUntil && near.presence <= 0.5) {
+    } else if (
+      captionShown >= 0 &&
+      time < captionUntil &&
+      near.presence <= 0.5 &&
+      // Not over the next place: a jump (keys, the chapter list) takes the words with it.
+      Math.abs(k - (captionAt[captionShown] ?? k)) < (captions[captionShown]?.span ?? 0)
+    ) {
       caption = captionShown;
     }
     for (const [id, el] of articles) {
@@ -735,7 +736,8 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
     STOPS.forEach((st, i) => {
       if (st.s <= s + 1e-3) passed = i;
     });
-    const atStop = near.presence > 0.5 && !waiting ? near.index : passed;
+    // A stop counts once its words are up (a caption in its window keeps them, and the count, back).
+    const atStop = near.presence > 0.5 && !waiting && inWindow < 0 ? near.index : passed;
     const shownStop = STOPS[atStop]?.id ?? 'portrait';
     if (shownStop !== lastStopId) {
       lastStopId = shownStop;
@@ -768,7 +770,7 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
     }
     hintEl?.classList.toggle('on', live && s < 0.02 && scroll.idle > 1.2);
     if (fixEl) {
-      const show = live && click > 0.33 && click < 0.6;
+      const show = live && click > 0.33 && click < 0.72;
       if (fixEl.hidden === show) fixEl.hidden = !show;
     }
     if (againEl) {

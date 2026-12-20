@@ -175,11 +175,11 @@ export const captions: Caption[] = [
     text: 'Learn to code. Pay only once you are working in tech. I signed up.',
     stamp: "'20",
   },
-  // Out of the click, as he breaks the cloud.
+  // Out of the click, once he is through the cloud and the title of It ran has gone.
   {
-    knot: 'burst',
-    offset: 0.15,
-    span: 0.65,
+    knot: 'gate1',
+    offset: -0.4,
+    span: 0.8,
     text: 'Thank you, Gustavo Guanabara. Your free Python course was that line.',
     stamp: "'20",
   },
