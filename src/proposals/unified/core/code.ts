@@ -32,7 +32,10 @@ void main() {
   float scan = 0.88 + 0.12 * sin(vUv.y * 420.0 + uTime * 3.0);
   float fd = length(cameraPosition - vWorld);
   float fog = exp(-(uFogDensity * fd * 0.35) * (uFogDensity * fd * 0.35));
-  gl_FragColor = vec4(t.rgb * uGain * scan * fog, 1.0);
+  // Light letters over a soft dark halo (the canvas's shadow, in alpha): readable on the dark
+  // sea and on the bright sky of the climb alike. Premultiplied.
+  float a = t.a * uGain * fog;
+  gl_FragColor = vec4(t.rgb * t.a * uGain * scan * fog, a * 0.8);
 }`;
 
 export interface Code {
@@ -71,7 +74,9 @@ export function createCode(at: THREE.Vector3, facing: THREE.Vector3, mobile: boo
       uniforms,
       transparent: true,
       depthWrite: false,
-      blending: THREE.AdditiveBlending,
+      blending: THREE.CustomBlending,
+      blendSrc: THREE.OneFactor,
+      blendDst: THREE.OneMinusSrcAlphaFactor,
     }),
   );
   mesh.position.copy(at);
@@ -87,7 +92,9 @@ export function createCode(at: THREE.Vector3, facing: THREE.Vector3, mobile: boo
       uniforms: { ...uniforms, uGain: reflectGain },
       transparent: true,
       depthWrite: false,
-      blending: THREE.AdditiveBlending,
+      blending: THREE.CustomBlending,
+      blendSrc: THREE.OneFactor,
+      blendDst: THREE.OneMinusSrcAlphaFactor,
     }),
   );
   reflection.matrixAutoUpdate = false;
@@ -104,6 +111,9 @@ export function createCode(at: THREE.Vector3, facing: THREE.Vector3, mobile: boo
     last = key;
     tex.needsUpdate = true;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
+    // A dark halo under every glyph, so the line reads over any light.
+    ctx.shadowColor = 'rgba(2, 6, 12, 0.9)';
+    ctx.shadowBlur = 22;
     const px = 46;
     ctx.font = `500 ${px}px ${font}`;
     ctx.textBaseline = 'alphabetic';
