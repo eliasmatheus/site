@@ -119,30 +119,15 @@ export const parentheses: StageModule = {
     const tmp = new THREE.Vector3();
     const kRoof = knotIndex('roof');
     const kGone = knotIndex('liftoff') + 0.5;
-    // Round 5: by default the opening is the original ellipse again, now a passage: it stands
-    // where the flight crosses (the lift knot, the same place and turn as the shapes behind
-    // ?ring=a|b|c in image/gate.ts), and he flies through it. With ?ring the shapes take the
-    // opening and the parentheses wait in the cloud for the click.
-    const ellipse = new URLSearchParams(location.search).get('ring') === null;
-    const kLift = knotIndex('lift');
-    const kDoor = knotIndex('door');
-    const crossing = new THREE.Vector3(...(KNOTS[kLift]?.at ?? [-9, 3.3, -14.3]));
-    const onWide = new THREE.Vector3(-9, 3.3, -14.3);
-    const onTall = new THREE.Vector3(0, 2.93, -10.75);
-    const passage = new THREE.Vector3();
-    /** Its size as a passage: about 7.8 m tall, the arcs clear of him as he goes through. */
-    const PASSAGE = 0.5;
-    if (ellipse) for (const m of marks.slice(0, 3)) m.at = passage;
+    // Round 6: the opening is the sunken circle (image/gate.ts); the parentheses wait in the
+    // cloud for the click, unseen before it.
     return {
       group: p.group,
       update(f) {
         if (f.camera.aspect !== framedFor) {
           frame(f.camera.aspect);
-          for (const m of marks.slice(0, 3)) m.scale = ellipse ? PASSAGE : portraitScale;
+          for (const m of marks.slice(0, 3)) m.scale = portraitScale;
         }
-        const tall = f.camera.aspect < 1;
-        const shift = THREE.MathUtils.smoothstep(f.k, 0.5, 1.45);
-        if (ellipse) passage.lerpVectors(tall ? onTall : onWide, crossing, shift);
         let i = 0;
         while (i < marks.length - 2 && f.k > (marks[i + 1]?.k ?? 0)) i++;
         const a = marks[i];
@@ -153,16 +138,14 @@ export const parentheses: StageModule = {
         p.group.scale.setScalar(a.scale + (b.scale - a.scale) * t);
         p.setGap(a.gap + (b.gap - a.gap) * t);
         p.setGlow(a.glow + (b.glow - a.glow) * t);
-        // As a passage, square to the flight; later, facing the camera's side of the world.
-        if (ellipse && f.k < kDoor) p.group.rotation.y = 0.56 * (tall ? shift : 1);
-        else
-          p.group.rotation.y = Math.atan2(
-            f.camera.position.x - p.group.position.x,
-            f.camera.position.z - p.group.position.z,
-          );
+        // Always facing the camera's side of the world, upright.
+        p.group.rotation.y = Math.atan2(
+          f.camera.position.x - p.group.position.x,
+          f.camera.position.z - p.group.position.z,
+        );
         // Round 5: the opening has Astra's apertures (image/gate.ts); the parentheses wait in the
         // cloud for the click, unseen before it.
-        p.group.visible = (ellipse || f.k > kRoof - 0.1) && f.k < kGone;
+        p.group.visible = f.k > kRoof - 0.1 && f.k < kGone;
       },
     };
   },
