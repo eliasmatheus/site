@@ -144,9 +144,12 @@ void main() {
     vec3 background=col;
     col+=fire*(1.-.55*uDay)*(.058+.76*ridge+.24*cloud.r)*scatter;
     float outside=smoothstep(-.001,.001,limb);
-    vec3 shadow=mix(vec3(.004,.002,.006),vec3(.012,.033,.053),uDay);
+    vec3 shadow=mix(vec3(.004,.002,.006),vec3(.003,.007,.012),uDay);
     col=mix(shadow+fire*(.001+ridge*.006),col,outside);
-    float corona=exp(-abs(limb)*115.)*(.23+2.*ridge+.45*cloud.r);
+    float corona=exp(-abs(limb)*115.)*(.23+2.*ridge+.45*cloud.r+1.6*uDay);
+    // In daylight the ring burns white and throws rays: a black disc in a crown, not a grey ball.
+    float rays=.5+.5*sin(atan(d.x-uEclipse.x,d.y-uEclipse.y)*23.+cloud.g*6.);
+    col+=vec3(1.,.86,.62)*uDay*outside*(exp(-limb*16.)*(.35+.4*rays)+exp(-limb*5.)*.18);
     col+=fire*(corona+glare*(.115+outside*.78));
     col+=vec3(1.,.72,.39)*(5.*exp(-jewel*210.)+.92*exp(-jewel*62.));
     col=mix(background,col,uPhase);
@@ -239,7 +242,8 @@ export const sky: StageModule = {
     // circle and his helmet on a wide screen, above his right shoulder on a phone (Opus).
     const ember = new THREE.Vector3(-0.306, 0.222, -1).normalize();
     const tallEmber = new THREE.Vector3(0.096, 0.32, -1).normalize();
-    const sunbreak = new THREE.Vector3(0.36, 0.285, -1).normalize();
+    // High and to the right above the deck, clear of his body (Opus, integration).
+    const sunbreak = new THREE.Vector3(0.4, 0.5, -1).normalize();
     const horizon = new THREE.Vector3(-0.38, 0.064, -1).normalize();
     const dome = new THREE.Mesh(
       new THREE.SphereGeometry(900, 48, 24),
