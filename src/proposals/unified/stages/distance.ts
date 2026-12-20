@@ -10,6 +10,7 @@ import type { StageModule } from '../core/stage';
 import { knotIndex } from '../core/journey';
 import { createCumulus } from './cumulus';
 import { bakeCloudSea, createCloudBackdrop } from './cloudsea';
+import { createFrameArcs } from './frame-arcs';
 
 const VERTEX = /* glsl */ `
 varying vec3 vWorld;
@@ -250,6 +251,9 @@ export const distance: StageModule = {
     const group = new THREE.Group();
     group.add(clouds.group, cumulus.object);
     if (backdrop) group.add(backdrop.object);
+    const arcs = createFrameArcs();
+    group.add(arcs.object);
+    const kGate3 = knotIndex('gate3');
     const kBurst = knotIndex('burst');
     const kAbove = knotIndex('above');
     const kIn = knotIndex('click');
@@ -263,6 +267,14 @@ export const distance: StageModule = {
         const deck =
           THREE.MathUtils.smoothstep(f.k, kIn + 0.02, kRuns - 0.4) *
           (1 - THREE.MathUtils.smoothstep(f.k, kOut - 0.4, kGone - 0.6));
+        arcs.update({
+          body: f.body,
+          camera: f.camera,
+          opacity:
+            THREE.MathUtils.smoothstep(f.k, kAbove - 0.4, kAbove) *
+            (1 - THREE.MathUtils.smoothstep(f.k, kGate3, kGate3 + 0.5)),
+          time: f.time,
+        });
         backdrop?.update({
           camera: f.camera,
           opacity: deck,
