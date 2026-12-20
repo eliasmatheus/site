@@ -188,17 +188,18 @@ export const KNOTS: readonly Knot[] = [
   },
   {
     id: 'roof',
-    at: [-1.45, 1.56, -143.2],
+    // Feet well clear of the water, hanging in the air (Opus, integration; was y 1.56).
+    at: [-1.45, 2.3, -143.2],
     // Wide on arrival (Opus, integration): the whole portal inside the dark bay, its pillars, the
     // storm and the light of the doorway on the water, before the frame closes in at `cloud`.
-    cam: [-2.6, 2.4, 15.5],
-    look: [1.9, 4.6, -9.5],
+    cam: [-2.6, 1.0, 15.5],
+    look: [1.9, 3.4, -9.5],
     camTall: [-1.2, 2.8, 17.5],
     lookTall: [1.6, 6.2, -9.5],
   },
   {
     id: 'cloud',
-    at: [-1.35, 1.66, -143.5],
+    at: [-1.35, 2.4, -143.5],
     cam: [-1.6, 1.0, 8.5],
     look: [1.85, 2.8, -9.2],
     camTall: [-0.7, 1.3, 9.5],
@@ -235,28 +236,28 @@ export const KNOTS: readonly Knot[] = [
     id: 'above',
     at: [0.6, 94, -152],
     // Further back above the deck so the two arcs and the eclipse fit whole (Opus, integration).
-    cam: [-2.8, -0.9, 4.2],
-    look: [0.9, 2.4, -11],
-    camTall: [-1.85, -0.55, 3.55],
-    lookTall: [0.65, 2.2, -11],
+    cam: [-2.6, 0.5, 4.6],
+    look: [0.9, 0.2, -11],
+    camTall: [-1.6, 0.5, 4.2],
+    lookTall: [0.5, 0.3, -11],
   },
   // 20..22. Climb Moment 2 (above the clouds, between the two golden/cyan open arcs,
   // neon/04-decolagem-anel-de-diamante.png): clean symmetric framing on desktop and 390x844 mobile.
   {
     id: 'gate1',
     at: [4.8, 108, -170],
-    cam: [1.9, -1.6, 4.6],
-    look: [-0.7, 2.5, -12],
-    camTall: [0.75, -1.2, 3.85],
-    lookTall: [-0.3, 2.35, -12],
+    cam: [1.9, 0.5, 4.8],
+    look: [-0.7, 0.2, -12],
+    camTall: [0.75, 0.5, 4.4],
+    lookTall: [-0.3, 0.3, -12],
   },
   {
     id: 'liftoff',
     at: [-4.8, 126, -190],
-    cam: [-2.1, -1.3, 4.5],
-    look: [1.0, 2.1, -10.5],
-    camTall: [-0.75, -1.05, 3.92],
-    lookTall: [0.35, 1.95, -10.5],
+    cam: [-2.1, 0.5, 4.8],
+    look: [1.0, 0.2, -10.5],
+    camTall: [-0.75, 0.5, 4.4],
+    lookTall: [0.35, 0.3, -10.5],
   },
   {
     id: 'gate3',

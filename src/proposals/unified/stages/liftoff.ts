@@ -44,17 +44,18 @@ export const liftoff: StageModule = {
     const { mobile, reduced } = ctx;
     const group = new THREE.Group();
 
+    // A few sparks of light, not a snowstorm over the clouds (Opus, integration).
     const flightDust = createParticles(ctx, {
-      count: 3000,
+      count: 700,
       center: new THREE.Vector3(0, 125, -188),
       size: new THREE.Vector3(36, 26, 44),
       colors: [PALETTE.apricot, PALETTE.amber, PALETTE.coral],
-      px: 3.3,
+      px: 2.4,
       drift: 0.65,
       twinkle: 0.68,
       pointer: 1.1,
       follow: true,
-      gain: 1.3,
+      gain: 0.7,
     });
     group.add(flightDust.points);
     const gateUniforms: Array<{ uTime: { value: number }; uPulse: { value: number } }> = [];
@@ -220,7 +221,7 @@ export const liftoff: StageModule = {
 
     // 2. Ascending velocity light-drop streaks + vertical golden star-spark column along the
     // Moment 1 sunlit climb (runs -> burst -> above, astra/03-it-ran-depois.png).
-    const dropCount = mobile ? 360 : 720;
+    const dropCount = mobile ? 110 : 220;
     const dropPos = new Float32Array(dropCount * 3);
     const dropSeed = new Float32Array(dropCount * 3);
     const kRuns = knotIndex('runs');

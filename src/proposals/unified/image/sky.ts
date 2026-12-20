@@ -243,7 +243,7 @@ export const sky: StageModule = {
     const ember = new THREE.Vector3(-0.306, 0.222, -1).normalize();
     const tallEmber = new THREE.Vector3(0.096, 0.32, -1).normalize();
     // High and to the right above the deck, clear of his body (Opus, integration).
-    const sunbreak = new THREE.Vector3(0.4, 0.5, -1).normalize();
+    const sunbreak = new THREE.Vector3(0.38, 0.27, -1).normalize();
     const horizon = new THREE.Vector3(-0.38, 0.064, -1).normalize();
     const dome = new THREE.Mesh(
       new THREE.SphereGeometry(900, 48, 24),

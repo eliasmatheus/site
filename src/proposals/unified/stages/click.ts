@@ -34,7 +34,8 @@ export const click: StageModule = {
     const turn = new THREE.Quaternion();
     const up = new THREE.Vector3(0, 1, 0);
     const scale = new THREE.Vector3(size, size, size);
-    const grains = emulsion(reduced ? 0 : mobile ? 60000 : 115000);
+    // Fewer grains: colour arriving, not a snowstorm over the climb (Opus, integration).
+    const grains = emulsion(reduced ? 0 : mobile ? 14000 : 28000);
     grains.points.position.set(...(KNOTS[knotIndex('burst')]?.at ?? [0, 76, -128]));
     grains.points.position.y += 6;
     grains.points.scale.setScalar(1.6);
