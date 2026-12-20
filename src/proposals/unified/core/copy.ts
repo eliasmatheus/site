@@ -77,9 +77,7 @@ export const copy: StopCopy[] = [
     kicker: '07',
     label: 'Next',
     title: 'Next: <em>AI and security.</em>',
-    body: [
-      'I am not there yet. I still want work that uses all of me. Another door, and I know how to start over.',
-    ],
+    body: ['Another door. This time I know what to do with one.'],
   },
 ];
 
