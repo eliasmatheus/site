@@ -157,6 +157,8 @@ export function createTrail(lampLocal: THREE.Vector3, mobile: boolean): Trail {
   const kBay = knotIndex('bay');
   const kShore = knotIndex('shore');
   const kClickT = knotIndex('click');
+  const kDawnT = knotIndex('dawn');
+  const kPhotoT = knotIndex('photograph');
   const mesh = new THREE.Mesh(
     geo,
     new THREE.ShaderMaterial({
@@ -244,9 +246,13 @@ export function createTrail(lampLocal: THREE.Vector3, mobile: boolean): Trail {
       exposure.head = o.head;
       uniforms.uBody.value.copy(o.body);
       uniforms.uBayGone.value = THREE.MathUtils.smoothstep(o.k, kShore, kShore + 0.7);
-      uniforms.uAdGone.value =
+      // Also before the black hole: no golden line of the old way crossing the frame.
+      uniforms.uAdGone.value = Math.max(
         THREE.MathUtils.smoothstep(o.k, kShore, kShore + 0.6) *
-        (1 - THREE.MathUtils.smoothstep(o.k, kClickT, kClickT + 0.4));
+          (1 - THREE.MathUtils.smoothstep(o.k, kClickT, kClickT + 0.4)),
+        THREE.MathUtils.smoothstep(o.k, kDawnT - 1, kDawnT - 0.5) *
+          (1 - THREE.MathUtils.smoothstep(o.k, kPhotoT + 0.5, kPhotoT + 1)),
+      );
       // The bay's old turns stand out while he is there, and thin again as the tide comes in.
       uniforms.uSwell.value =
         THREE.MathUtils.smoothstep(o.k, kBay - 0.2, kBay + 0.4) *

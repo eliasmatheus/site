@@ -24,7 +24,8 @@ const Y = new THREE.Vector3(0, 1, 0);
 export function frameDisk(object: THREE.Object3D, camera: THREE.Camera, mobile: boolean) {
   object.position.copy(mobile ? PORTRAIT_CENTER : CENTER);
   object.scale.setScalar(
-    Math.tan(mobile ? 0.139 : SHADOW_ANGLE) * object.position.distanceTo(camera.position),
+    // On a phone smaller, so the disk's tips and the orbits stay inside the frame (Opus).
+    Math.tan(mobile ? 0.075 : SHADOW_ANGLE) * object.position.distanceTo(camera.position),
   );
   object.up.copy(Y);
   object.lookAt(camera.position);
