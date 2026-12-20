@@ -10,7 +10,7 @@
 import { bandAt } from '../core/bands';
 import { brightestExit } from './exits';
 import { knotIndex } from '../core/journey';
-import { naveLight } from './look';
+import { daylight, naveLight } from './look';
 import * as THREE from 'three';
 import panorama from './storm.webp?url';
 import type { StageModule } from '../core/stage';
@@ -57,7 +57,9 @@ uniform vec3 uSun, uBand;
 uniform float uStrength, uHome;
 uniform vec3 uFog,uExitTint;
 uniform vec3 uExitAxis;
-uniform float uBasin;
+uniform float uBasin, uDay, uPhase;
+uniform vec4 uEclipse;
+uniform vec3 uDiamond;
 uniform float uBlackout,uNave, uStorm, uDawn, uStars, uFogMix, uTime;
 varying vec3 vDir;
 float hash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
@@ -97,6 +99,7 @@ void main() {
     storm=mix(storm,mist*(.78+cloud.g),.83*bank);
   }
 
+  storm=mix(storm,vec3(dot(storm,vec3(.21,.72,.07)))*vec3(.69,.91,1.15),uNave);
   // Narrow hot core inside a much wider aureole, offset from the limb.
   float angle = length(d-uSun);
   vec3 dusk = mix(vec3(.16,.11,.18),vec3(.008,.008,.046),smoothstep(-.09,.48,e));
@@ -121,15 +124,47 @@ void main() {
   morning += vec3(1.,.56,.21) * (1.5*exp(-angle*10.) + 4.*(1.-smoothstep(.017,.02,angle)));
   col = mix(col,morning,uHome);
 
+  // Look through the doorway into daylight before the camera starts climbing.
+  if(uDay>.001){
+    float clear=smoothstep(-.06,.295,e);
+    vec3 day=mix(vec3(.77,.44,.19),vec3(.028,.208,.337),clear);
+    day+=vec3(1.,.89,.66)*ridge*.74;
+    col=mix(col,day,uDay);
+  }
+
+  // A single occultation on the dome, also visible to the mirrored camera.
+  // The broken edge of the corona borrows detail from the existing storm.
+  if(uPhase>.001){
+    float altitude=length(d-uEclipse.xyz);
+    float limb=altitude-uEclipse.w;
+    float jewel=length(d-uDiamond);
+    vec3 fire=mix(vec3(1.,.205,.056),vec3(1.,.73,.36),uDay);
+    float glare=exp(-jewel*23.);
+    float scatter=exp(-max(0.,limb)*6.);
+    vec3 background=col;
+    col+=fire*(1.-.55*uDay)*(.058+.76*ridge+.24*cloud.r)*scatter;
+    float outside=smoothstep(-.001,.001,limb);
+    vec3 shadow=mix(vec3(.004,.002,.006),vec3(.012,.033,.053),uDay);
+    col=mix(shadow+fire*(.001+ridge*.006),col,outside);
+    float corona=exp(-abs(limb)*115.)*(.23+2.*ridge+.45*cloud.r);
+    col+=fire*(corona+glare*(.115+outside*.78));
+    col+=vec3(1.,.72,.39)*(5.*exp(-jewel*210.)+.92*exp(-jewel*62.));
+    col=mix(background,col,uPhase);
+  }
+
   // The Milky Way, through the gaps.
-  vec3 g = uLocalToGal * d;
-  float b = asin(clamp(g.z, -1.0, 1.0));
-  float l = atan(g.y, g.x);
-  float core = exp(-l * l / 0.35);
-  float w = 0.09 + 0.06 * core;
-  float milky = exp(-(b / w) * (b / w)) * (0.35 + 0.65 * core);
-  milky *= (fbm(g * 12.0) * 0.6 + fbm(g * 34.0) * 0.5) * (0.55 + 0.9 * fbm(g * 140.0));
-  col += mix(vec3(0.6, 0.66, 0.9), vec3(1.0, 0.84, 0.7), core) * milky * 0.085 * uStars * smoothstep(0.0, 0.3, e) * mix(1.0, gaps, uStorm);
+  if(uStars>.01 && e>0. && uDay<.99 && (uPhase<.01 || length(d-uEclipse.xyz)>uEclipse.w)){
+    vec3 g = uLocalToGal * d;
+    float b = asin(clamp(g.z, -1.0, 1.0));
+    float l = atan(g.y, g.x);
+    float core = exp(-l * l / 0.35);
+    float w = 0.09 + 0.06 * core;
+    float milky = exp(-(b / w) * (b / w)) * (0.35 + 0.65 * core);
+    if(milky>.001){
+      milky *= (fbm(g * 12.0) * 0.6 + fbm(g * 34.0) * 0.5) * (0.55 + 0.9 * fbm(g * 140.0));
+      col += mix(vec3(0.6, 0.66, 0.9), vec3(1.0, 0.84, 0.7), core) * milky * 0.085 * uStars * smoothstep(0.0, 0.3, e) * mix(1.0, gaps, uStorm)*(1.-uDay);
+    }
+  }
 
   col = mix(col, uFog, 1.0 - smoothstep(-0.08, -0.006, e));
   col = mix(col, uFog, uFogMix);
@@ -186,6 +221,10 @@ export const sky: StageModule = {
       uExitAxis: { value: new THREE.Vector3() },
       uExitTint: { value: new THREE.Color() },
       uBasin: { value: 0 },
+      uDay: { value: 0 },
+      uPhase: { value: 0 },
+      uEclipse: { value: new THREE.Vector4() },
+      uDiamond: { value: new THREE.Vector3() },
       uHome: { value: 0 },
       uStrength: { value: 0 },
       uBlackout: { value: 0 },
@@ -196,6 +235,9 @@ export const sky: StageModule = {
       uFogMix: { value: 0 },
       uTime: { value: 0 },
     };
+    const ember = new THREE.Vector3(-0.445, 0.16, -1).normalize();
+    const tallEmber = new THREE.Vector3(-0.09, 0.295, -1).normalize();
+    const sunbreak = new THREE.Vector3(0.36, 0.285, -1).normalize();
     const horizon = new THREE.Vector3(-0.38, 0.064, -1).normalize();
     const dome = new THREE.Mesh(
       new THREE.SphereGeometry(900, 48, 24),
@@ -273,6 +315,23 @@ export const sky: StageModule = {
           uniforms.uExitTint.value.copy(exit.color).multiplyScalar(0.125 * exit.power.value);
         }
         uniforms.uBlackout.value = f.lampOut;
+        const smooth = THREE.MathUtils.smoothstep;
+        const emberPhase = 1 - smooth(f.k, knotIndex('lift') - 0.5, knotIndex('lift'));
+        const day = daylight(f.k);
+        const diamondPhase =
+          smooth(f.k, knotIndex('burst') - 0.55, knotIndex('above')) *
+          (1 - smooth(f.k, knotIndex('gate1'), knotIndex('gate3')));
+        const axis = f.k < knotIndex('lift') ? (f.camera.aspect < 1 ? tallEmber : ember) : sunbreak;
+        const radius = axis === sunbreak ? 0.084 : axis === tallEmber ? 0.102 : 0.09;
+        uniforms.uPhase.value = emberPhase + diamondPhase;
+        uniforms.uEclipse.value.set(axis.x, axis.y, axis.z, radius);
+        uniforms.uDiamond.value
+          .set(-axis.z, 0, axis.x)
+          .normalize()
+          .multiplyScalar(radius)
+          .add(axis)
+          .normalize();
+        uniforms.uDay.value = day;
         uniforms.uStorm.value = m.storm;
         uniforms.uDawn.value = m.dawn;
         uniforms.uStars.value = m.stars;
@@ -284,8 +343,12 @@ export const sky: StageModule = {
           THREE.MathUtils.smoothstep(y, 30, 42) * (1 - THREE.MathUtils.smoothstep(y, 64, 74));
         uniforms.uFogMix.value = Math.max(inside * m.clouds * 0.95, 0.97 * f.half);
         starUniforms.uGain.value =
-          (1 - f.half) * (1 - 0.9 * f.lampOut) * (0.1 + 0.9 * m.stars) * (1 - 0.6 * m.storm);
-        stars.visible = m.stars > 0.01;
+          (1 - day) *
+          (1 - f.half) *
+          (1 - 0.9 * f.lampOut) *
+          (0.1 + 0.9 * m.stars) *
+          (1 - 0.6 * m.storm);
+        stars.visible = m.stars > 0.01 && day < 0.99;
       },
     };
   },

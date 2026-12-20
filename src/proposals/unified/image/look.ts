@@ -97,6 +97,14 @@ export function naveLight(k: number): number {
   );
 }
 
+/** The doorway admits daylight before the climb, through the last high arc. */
+export function daylight(k: number): number {
+  return (
+    THREE.MathUtils.smoothstep(k, knotIndex('cloud') + 0.45, knotIndex('click')) *
+    (1 - THREE.MathUtils.smoothstep(k, knotIndex('liftoff'), knotIndex('pages')))
+  );
+}
+
 /** The light that travels with him. */
 export const rig: StageModule = {
   id: 'env:rig',
@@ -174,7 +182,7 @@ export const rig: StageModule = {
           ad,
           f.flash +
             f.colour * (1 - THREE.MathUtils.smoothstep(f.k, knotIndex('runs'), knotIndex('burst'))),
-          f.lampOut + 0.6 * f.half,
+          f.lampOut + 0.6 * f.half + 0.8 * (1 - THREE.MathUtils.smoothstep(f.k, 0, 1)),
         );
         if (ad > 0) {
           hand ??= scene.getObjectByName('mixamorigRightHand');
@@ -186,6 +194,7 @@ export const rig: StageModule = {
             baton.intensity = 0.115 * ad;
           }
         }
+        const day = daylight(f.k);
         const sunrise = THREE.MathUtils.smoothstep(m.dawn, 0.52, 1);
         const nave = naveLight(f.k);
         // The aimed helmet spot now reaches the truss directly.
@@ -241,6 +250,9 @@ export const rig: StageModule = {
           if (!reduced && active > 0.02)
             f.lens.add({ amount: active * 0.065, chroma: active * 0.025, radius: 0.8 });
         }
+        rim.color.lerp(gold, day);
+        sky.intensity += day * 0.72;
+        moon.intensity += day * 0.46;
         const dim = (1 - 0.5 * f.half) * (1 - 0.94 * f.lampOut);
         for (const light of [rim, moon, bounce, sky]) light.intensity *= dim;
         if (crossingLight > 0) {
