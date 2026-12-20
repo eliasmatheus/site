@@ -14,7 +14,8 @@ export function crossing(k: number) {
 export function launchGate(reduced: boolean) {
   const lift = knotIndex('lift');
   const destination = new T.Vector3(...(KNOTS[lift]?.at ?? [-9, 3.3, -14.3]));
-  const tall = new T.Vector3(0, 2.93, -10.75);
+  // Sink the foot of the opening just beneath the waterline.
+  destination.y = 2.5;
   const uniforms = {
     clock: { value: 0 },
     silver: { value: 0 },
@@ -50,11 +51,11 @@ export function launchGate(reduced: boolean) {
       }
       void main(){
         float r=length(p);
-        float d=abs(r-4.);
+        float d=abs(r-2.8);
         float aa=max(fwidth(r)*.6,.001);
-        float core=1.-smoothstep(.041-aa,.041+aa,d);
-        float halo=.98*exp(-d*9.)+.28*exp(-d*1.54)+.044*exp(-d*.42);
-        float bank=exp(-.46*pow(abs(p.y+3.25),2.)-.069*p.x*p.x);
+        float core=1.-smoothstep(.029-aa,.029+aa,d);
+        float halo=.81*exp(-d*10.)+.14*exp(-d*2.1)+.018*exp(-d*.65);
+        float bank=exp(-.46*pow(abs(p.y+2.5),2.)-.069*p.x*p.x);
         vec3 amber=vec3(1.,.254,.062);
         vec3 light=vec3(5.,2.3,1.04)*core+amber*(halo+.092*bank);
         // Parallax between distant backscatter and a moving bank of vapour.
@@ -68,7 +69,7 @@ export function launchGate(reduced: boolean) {
           float depth=smoothstep(.07,.96,fog);
           float focus=exp(-dot(q,q)*.93);
           float pool=exp(-dot(q,q)*.21);
-          float aperture=1.-smoothstep(3.68,4.08,r);
+          float aperture=1.-smoothstep(2.48,2.88,r);
           float density=veil*veil*veil;
           light+=aperture*density*(vec3(5.,2.65,1.1)*focus*(1.24-depth)
                  +vec3(1.4,.41,.112)*pool*(.1+1.14*depth)
@@ -80,15 +81,18 @@ export function launchGate(reduced: boolean) {
       }`,
     }),
   );
+  const along = new T.Vector3(Math.cos(0.56), 0, -Math.sin(0.56));
+  gate.rotation.y = 0.56;
   return {
     gate,
     update(f: Frame) {
       gate.visible = f.k < lift + 0.32;
       if (!gate.visible) return;
-      const slide = f.camera.aspect < 1 ? smooth(f.k, 0.5, 1.45) : 1;
-      gate.position.lerpVectors(tall, destination, slide);
-      gate.rotation.y = 0.56 * slide;
-      // The circle stands still in the world: he flies to it, it does not come to him.
+      // Keep the plane through lift. A wider opening in portrait lets him
+      // cross left of centre and keeps the right jamb in the opening shot.
+      const portrait = f.camera.aspect < 1;
+      gate.position.copy(destination).addScaledVector(along, portrait ? 3 : 0);
+      gate.scale.setScalar(portrait ? 1.83 : 1);
       uniforms.clock.value = reduced ? 0 : f.time * 0.35;
       uniforms.silver.value = smooth(f.k, lift - 0.08, lift + 0.09);
       uniforms.veil.value = crossing(f.k);

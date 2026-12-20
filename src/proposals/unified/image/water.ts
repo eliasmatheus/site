@@ -28,6 +28,8 @@ export const water: StageModule = {
       uTouch: { value: new THREE.Vector4() },
       uResponse: { value: new THREE.Vector4() },
       uHalf: { value: 0 },
+      uEmber: { value: 0 },
+      uBearing: { value: 0 },
       uBay: { value: 0 },
       clock: { value: 0 },
       uLampPos: { value: new THREE.Vector3() },
@@ -58,7 +60,7 @@ void main() {
         fragmentShader: /* glsl */ `
 uniform sampler2D tDiffuse, uShore;
 uniform vec4 uTouch;
-uniform vec4 uResponse; uniform float uHalf,uBay;
+uniform vec4 uResponse; uniform float uHalf,uBay,uEmber,uBearing;
 uniform float clock, uLamp, uFog;
 
 uniform vec3 uLampPos, uLampDir, uLampColor, uFogColor;
@@ -76,9 +78,14 @@ void main() {
   vec2 p = world.xz * vec2(2.0, 15.0);
   float t = clock * 0.65;
   float ripple = ripples(p, t);
+  float swell=0.;
   vec2 uv = projected.xy / projected.w;
   float dist = length(cameraPosition - world);
   uv += vec2(0.008, 0.073) * ripple / (1.0 + dist * 0.045);
+  if(uEmber>.001){
+    swell=wave(p*vec2(.43,.18)-vec2(t*.24,t*.65))*uEmber;
+    uv+=vec2(.075,.18)*(swell+.45*ripple*uEmber)/(1.+dist*.055);
+  }
   float caustic=0.;
   if(uTouch.z>.002){
     vec2 d=(screen.xy/screen.w-uTouch.xy)*vec2(uTouch.w,1.65);
@@ -112,20 +119,30 @@ void main() {
     c+=glint*shine*(.48+.36*ripple)*uBay;
   }
   vec3 col = mix(0.39, 0.73, smoothstep(0., 70., dist)) * c + vec3(0.002, 0.006, 0.012) * (1.0 + ripple);
+  if(uEmber>.001){
+    vec3 ray=normalize(world-cameraPosition);
+    // The diamond scatters into a narrow, broken column across the swell.
+    float offset=ray.x+uBearing*ray.z+.069*ripple+.068*swell;
+    float facets=smoothstep(.05,.62,ripple+.44*swell);
+    col+=vec3(1.,.405,.18)*uEmber*exp(-abs(offset)*24.)*(.035+1.06*facets);
+  }
+  col*=1.+uEmber*(.68*ripple-.16);
   col+=vec3(.27,.36,.46)*foam*uBay;
   // His lamp on the water: a soft pool where the beam lands, and glitter on the facets.
-  float e = 0.05;
-  float hx = ripples(p + vec2(e, 0.0), t) - ripples(p - vec2(e, 0.0), t);
-  float hz = ripples(p + vec2(0.0, e), t) - ripples(p - vec2(0.0, e), t);
-  vec3 n = normalize(vec3(-hx * 0.35, 1.0, -hz * 0.05));
-  vec3 toL = uLampPos - world;
-  float ld = length(toL);
-  vec3 l = toL / ld;
-  vec3 v = normalize(cameraPosition - world);
-  float cone = smoothstep(0.8, 0.97, dot(-l, uLampDir));
-  float fall = 1.0 / (1.0 + ld * ld * 0.02);
-  float spec = pow(max(dot(n, normalize(l + v)), 0.0), 160.0) * 10.0;
-  col += uLampColor * uLamp * fall * (0.2 * cone + spec * (0.2 + 0.8 * cone));
+  if(uLamp>.001){
+    float e = 0.05;
+    float hx = ripples(p + vec2(e, 0.0), t) - ripples(p - vec2(e, 0.0), t);
+    float hz = ripples(p + vec2(0.0, e), t) - ripples(p - vec2(0.0, e), t);
+    vec3 n = normalize(vec3(-hx * 0.35, 1.0, -hz * 0.05));
+    vec3 toL = uLampPos - world;
+    float ld = length(toL);
+    vec3 l = toL / ld;
+    vec3 v = normalize(cameraPosition - world);
+    float cone = smoothstep(0.8, 0.97, dot(-l, uLampDir));
+    float fall = 1.0 / (1.0 + ld * ld * 0.02);
+    float spec = pow(max(dot(n, normalize(l + v)), 0.0), 160.0) * 10.0;
+    col += uLampColor * uLamp * fall * (0.2 * cone + spec * (0.2 + 0.8 * cone));
+  }
   col+=vec3(.24,.39,.52)*pow(max(0.,caustic),4.);
   float f = uFog * dist * 0.38;
   col = mix(col, uFogColor, 1.0 - exp(-f * f));
@@ -200,6 +217,9 @@ void main() {
           answer * (1 - THREE.MathUtils.smoothstep(f.k, knotIndex('runs'), knotIndex('burst'))),
         );
         u['uTouch']?.value.set(f.pointer.ndc.x, f.pointer.ndc.y, f.pointer.active, f.camera.aspect);
+        if (u['uBearing']) u['uBearing'].value = f.camera.aspect < 1 ? 0.012 : -0.34;
+        if (u['uEmber'])
+          u['uEmber'].value = 1 - THREE.MathUtils.smoothstep(f.k, 1, knotIndex('lift'));
         if (u['uBay'])
           u['uBay'].value =
             1 - THREE.MathUtils.smoothstep(f.k, knotIndex('shore'), knotIndex('roof'));
