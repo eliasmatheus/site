@@ -7,6 +7,8 @@
  */
 import * as THREE from 'three';
 import type { StageModule } from '../core/stage';
+import { knotIndex } from '../core/journey';
+import { createCumulus } from './cumulus';
 
 const VERTEX = /* glsl */ `
 varying vec3 vWorld;
@@ -234,14 +236,34 @@ export const distance: StageModule = {
   owner: 'opus',
   create({ renderer, mobile }) {
     const clouds = createClouds(renderer.getPixelRatio(), mobile);
+    // The climb's cumulus (stages/cumulus.ts): from just after the click, through the deck, to
+    // well above it, until the boards of No net take the frame.
+    const cumulus = createCumulus(mobile);
+    const group = new THREE.Group();
+    group.add(clouds.group, cumulus.object);
+    const kIn = knotIndex('click');
+    const kRuns = knotIndex('runs');
+    const kOut = knotIndex('gate3');
+    const kGone = knotIndex('pages');
+    const lane = new THREE.Vector2(0.8, -145);
     return {
-      group: clouds.group,
+      group,
       update(f) {
+        const deck =
+          THREE.MathUtils.smoothstep(f.k, kIn + 0.02, kRuns - 0.4) *
+          (1 - THREE.MathUtils.smoothstep(f.k, kOut, kGone - 0.2));
+        cumulus.update({
+          renderer,
+          camera: f.camera,
+          opacity: deck,
+          time: f.time,
+          lane,
+        });
         clouds.update({
           time: f.time,
           camera: f.camera,
           // Not at the bottom: the tide is at sea level, under an open sky that closes in.
-          opacity: f.mood.clouds * (1 - f.half),
+          opacity: f.mood.clouds * (1 - f.half) * (1 - deck),
           lampPos: f.lampPos,
           lampColor: f.lampColor,
           lamp: f.lamp,
