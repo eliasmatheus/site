@@ -15,8 +15,6 @@ import { attachInsideOutside } from './inside-outside';
 
 interface GateSpec {
   knot: string;
-  step: string;
-  title: string;
   colorHex: string;
   radius: number;
 }
@@ -24,61 +22,20 @@ interface GateSpec {
 const GATES: readonly GateSpec[] = [
   {
     knot: 'gate1',
-    step: '2020 / 01',
-    title: 'Four months of nights',
     colorHex: '#ffb347',
     radius: 4.8,
   },
   {
     knot: 'liftoff',
-    step: '2020 / 02',
-    title: 'The second mile',
     colorHex: '#ff633d',
     radius: 5.4,
   },
   {
     knot: 'gate3',
-    step: '2020 / 03',
-    title: 'The offer arrived',
     colorHex: '#51e4dc',
     radius: 5.8,
   },
 ];
-
-function createLabelPlate(step: string, title: string, accent: string): THREE.Mesh {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 144;
-  const ctx = canvas.getContext('2d');
-  if (ctx) {
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.fillStyle = 'rgba(7, 19, 32, 0.62)';
-    ctx.strokeStyle = accent;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.roundRect(10, 14, canvas.width - 20, canvas.height - 28, 14);
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.font = '500 22px ui-monospace, SFMono-Regular, Menlo, monospace';
-    ctx.fillStyle = accent;
-    ctx.fillText(step, 36, 60);
-
-    ctx.font = '500 34px system-ui, -apple-system, sans-serif';
-    ctx.fillStyle = '#fff7ed';
-    ctx.fillText(title, 36, 108);
-  }
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  const mat = new THREE.MeshBasicMaterial({
-    map: tex,
-    transparent: true,
-    opacity: 0.92,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-  });
-  return new THREE.Mesh(new THREE.PlaneGeometry(3.85, 1.08), mat);
-}
 
 export const liftoff: StageModule = {
   id: 'liftoff',
@@ -108,7 +65,6 @@ export const liftoff: StageModule = {
       ghostA: THREE.Mesh;
       ghostB: THREE.Mesh;
       ghostMat: THREE.MeshBasicMaterial;
-      label: THREE.Mesh;
     }> = [];
 
     // 1. Three sculpted luminous gateways along the curved 2020 climb.
@@ -216,12 +172,8 @@ export const liftoff: StageModule = {
       const ghostA = new THREE.Mesh(ghostGeo, ghostMat);
       const ghostB = new THREE.Mesh(ghostGeo, ghostMat);
 
-      // Floating holographic milestone label tucked inside the upper-left rim (local +X is
-      // screen-left along the climb) so it stays 100% framed on desktop and narrow mobile screens.
-      const label = createLabelPlate(spec.step, spec.title, spec.colorHex);
-      label.position.set(spec.radius * 0.46, spec.radius * 0.52, 0.5);
-
-      gateRoot.add(coreRing, outerHalo, ghostA, ghostB, label);
+      // No text plates (final script): the rings and the double contours carry the climb.
+      gateRoot.add(coreRing, outerHalo, ghostA, ghostB);
       group.add(gateRoot);
       gateGroups.push({
         knot: k,
@@ -230,7 +182,6 @@ export const liftoff: StageModule = {
         ghostA,
         ghostB,
         ghostMat,
-        label,
       });
     }
 
@@ -389,13 +340,6 @@ export const liftoff: StageModule = {
           g.ghostB.position.set(-sep, -sep * 0.45, -sep * 0.6);
           const lockFlash = Math.exp(-Math.pow((align - 0.96) / 0.12, 2));
           g.ghostMat.opacity = 0.28 + 0.48 * (1 - align) + 0.35 * lockFlash;
-          // Keep milestone labels readable from the camera approach without occluding the center.
-          g.label.lookAt(f.camera.position);
-          const labelVis =
-            THREE.MathUtils.smoothstep(f.k, g.knot - 1.5, g.knot - 0.4) *
-            (1 - THREE.MathUtils.smoothstep(f.k, g.knot + 0.35, g.knot + 1.1));
-          (g.label.material as THREE.MeshBasicMaterial).opacity = labelVis * 0.92;
-          g.label.visible = labelVis > 0.02;
         }
       },
     };

@@ -53,18 +53,11 @@ function cardTexture(): THREE.CanvasTexture {
     beam.addColorStop(1, 'rgba(255, 181, 72, 0)');
     g.fillStyle = beam;
     g.fillRect(w / 2 - 70, top, 140, ph);
-    g.font = '600 58px "Space Grotesk Variable", system-ui, sans-serif';
-    g.fillStyle = '#fff1dc';
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.fillText('Learn to code.', w / 2, top + ph / 2 - 10);
-    // The words under the picture.
-    g.textAlign = 'left';
-    g.textBaseline = 'top';
-    g.font = '500 34px "Space Grotesk Variable", system-ui, sans-serif';
-    g.fillStyle = '#2b1d0e';
-    g.fillText('Pay only once you are', 40, top + ph + 34);
-    g.fillText('working in tech.', 40, top + ph + 78);
+    // No words on the card (final script): the words of the moment are captions. Two grey
+    // lines stand for text nobody needs to read.
+    g.fillStyle = 'rgba(60, 40, 20, 0.3)';
+    g.fillRect(40, top + ph + 40, 420, 16);
+    g.fillRect(40, top + ph + 84, 300, 16);
     g.fillStyle = 'rgba(60, 40, 20, 0.2)';
     g.fillRect(40, top + ph + 140, 260, 12);
   }
