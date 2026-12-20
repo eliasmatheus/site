@@ -52,7 +52,7 @@ void main() {
   screen=gl_Position;
 }`,
         fragmentShader: /* glsl */ `
-uniform sampler2D tDiffuse;
+uniform sampler2D tDiffuse, uShore;
 uniform vec4 uTouch;
 uniform float uBay;
 uniform float clock, uLamp, uFog, uReturn;
@@ -83,6 +83,19 @@ void main() {
     caustic=waveFront*uTouch.z*(1.-smoothstep(.035,.32,r));
     uv+=vec2(-.013,.029)*caustic*d/max(.025,r);
   }
+  // The mirror uses the water itself as its oblique near plane. Its
+  // depth tends to zero where reflected rocks meet the actual surface.
+  float foam=0.;
+  if(uBay>.001){
+    vec2 mirror=projected.xy/projected.w;
+    float z=texture2D(uShore,mirror).x;
+    float height=z*projected.w;
+    float contact=1.-smoothstep(.05,.95,height);
+    uv=mix(uv,mirror,contact*.88);
+    float sheet=max(0.,height+.075*ripple);
+    float rings=.5+.5*cos(36.*sheet-2.8*clock+3.8*ripple);
+    foam=contact*(.46+max(-.42,ripple))*(.7*exp(-sheet*19.)+.31*rings*rings);
+  }
   vec3 c = texture2D(tDiffuse, uv).rgb;
   // Stagger the bright reflection across the facet slopes. Keep the
   // mirror underneath intact so stars and the horizon do not smear.
@@ -95,6 +108,7 @@ void main() {
     c+=glint*shine*(.48+.36*ripple)*uBay;
   }
   vec3 col = mix(0.39, 0.73, smoothstep(0., 70., dist)) * c + vec3(0.002, 0.006, 0.012) * (1.0 + ripple);
+  col+=vec3(.27,.36,.46)*foam*uBay;
   // His lamp on the water: a soft pool where the beam lands, and glitter on the facets.
   float e = 0.05;
   float hx = ripples(p + vec2(e, 0.0), t) - ripples(p - vec2(e, 0.0), t);
@@ -129,6 +143,9 @@ void main() {
     });
     sea.rotation.x = -Math.PI / 2;
     const mat = sea.material as THREE.ShaderMaterial;
+    const target = sea.getRenderTarget();
+    target.depthTexture = new THREE.DepthTexture(target.width, target.height);
+    mat.uniforms['uShore'] = { value: target.depthTexture };
     return {
       group: sea,
 

@@ -10,13 +10,15 @@ export function wetBasalt(material: MeshStandardMaterial) {
   material.onBeforeCompile = (shader, renderer) => {
     previous.call(material, shader, renderer);
     shader.vertexShader =
-      'varying vec3 vRock;\n' +
+      'varying vec3 vRock; varying float vHeight;\n' +
       shader.vertexShader.replace(
         '#include <begin_vertex>',
         `
       #include <begin_vertex>
       vRock=position;
+      vHeight=position.y;
       #ifdef USE_INSTANCING
+        vHeight=(modelMatrix*instanceMatrix*vec4(position,1.)).y;
         vec3 size=vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));
         vRock=vRock*size+size.zyx*3.7;
       #endif
@@ -24,7 +26,7 @@ export function wetBasalt(material: MeshStandardMaterial) {
       );
     shader.fragmentShader =
       `
-      varying vec3 vRock;
+      varying vec3 vRock; varying float vHeight;
       float stoneHash(vec3 p){
         p=fract(p*.1031);
         p+=dot(p,p.zyx+33.33);
@@ -54,13 +56,18 @@ export function wetBasalt(material: MeshStandardMaterial) {
       vec3 grad=rx*dFdx(pore)+ry*dFdy(pore);
       normal=normalize(max(1e-9,abs(det))*normal-.055*sign(det)*grad);
       roughnessFactor=clamp(.7-.32*grain+.11*(grit-.5),.38,.77);
-      diffuseColor.rgb*=.25+1.6*pore;
+      float waterline=vHeight-.055*band-.035*grit;
+      float wet=1.-smoothstep(.04,.38+.12*grain,waterline);
+      diffuseColor.rgb*=(.25+1.6*pore)*(1.-.58*wet);
+      roughnessFactor=mix(roughnessFactor,.28,wet);
     `,
         )
         .replace(
           '#include <opaque_fragment>',
           `
       outgoingLight=outgoingLight/(1.+1.8*outgoingLight);
+      float lip=1.-smoothstep(.012,.046+fwidth(waterline),abs(waterline));
+      outgoingLight+=vec3(.16,.205,.26)*lip*(.32+.68*grain);
       #include <opaque_fragment>
     `,
         );
