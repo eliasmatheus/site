@@ -12,7 +12,7 @@ import { disposeObject } from './dispose';
 import { JOINT_FIRST, JOINT_SECOND } from '../stages/structures';
 import { REJOIN_K, bandAt, halfLightAt, lampOutAt, trailHeadAt } from './bands';
 import { captions, runs, stretches, years } from './copy';
-import { newPose, poseAt } from './flight';
+import { newPose, poseAt, stanceAt } from './flight';
 import { createScroll } from './input';
 import {
   CLICK_FIXED_S,
@@ -450,6 +450,13 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
   });
 
   const pose = newPose();
+  /**
+   * How he holds himself, followed frame by frame: the stance and the turn of his body ease after
+   * the scroll, so a fast flick or a jump never snaps him from hanging to flying (and back).
+   */
+  const stance = { fly: 0, hover: 0 };
+  const held = { fly: 0, flyV: 0, hover: 0, hoverV: 0, arch: 0, lift: 0, bank: 0, primed: false };
+  const heldQ = new THREE.Quaternion();
   const lampColor = new THREE.Color();
   const cold = new THREE.Color(0.82, 0.88, 1.0);
   const band = new THREE.Color();
@@ -465,10 +472,6 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
   const kClickK = knotIndex('click');
   const kHelmet = knotIndex('helmet');
   const kFaceLit = knotIndex('home');
-  const kShoreH = knotIndex('shore');
-  const kRoofH = knotIndex('roof');
-  const kAboveH = knotIndex('above');
-  const kGate3H = knotIndex('gate3');
   const kDoor = knotIndex('door');
   const kNave = knotIndex('nave');
   const kNave2 = knotIndex('nave2');
@@ -587,10 +590,37 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
     lampColor.copy(cold).lerp(bandAt(k, band), 0.3 + 0.45 * colour);
 
     // Him and the camera.
-    poseAt(k, pose, camera.aspect < 1);
+    stanceAt(k, stance);
+    if (held.primed && !reduced) {
+      // Hanging to flying and back takes at least about half a second at any scroll speed, eased
+      // at both ends: a critically damped spring, not a snap.
+      const w = 7;
+      held.flyV += (w * w * (stance.fly - held.fly) - 2 * w * held.flyV) * dt;
+      held.fly = Math.min(1, Math.max(0, held.fly + held.flyV * dt));
+      held.hoverV += (w * w * (stance.hover - held.hover) - 2 * w * held.hoverV) * dt;
+      held.hover = Math.min(1, Math.max(0, held.hover + held.hoverV * dt));
+    } else {
+      held.fly = stance.fly;
+      held.hover = stance.hover;
+    }
+    poseAt(k, pose, camera.aspect < 1, held.fly);
+    {
+      // About a tenth of a second behind the scroll: enough to never snap, too little to lag.
+      const e = held.primed && !reduced ? 1 - Math.exp(-dt * 9) : 1;
+      held.arch += (pose.arch - held.arch) * e;
+      held.lift += (pose.lift - held.lift) * e;
+      held.bank += (pose.bank - held.bank) * e;
+      if (held.primed && !reduced) heldQ.slerp(pose.quat, e);
+      else heldQ.copy(pose.quat);
+      held.primed = true;
+    }
     astronaut.root.position.copy(pose.pos);
-    astronaut.root.quaternion.copy(pose.quat);
-    if (!reduced) astronaut.root.position.y += Math.sin(time * 0.9) * 0.04 * mood.fly;
+    astronaut.root.quaternion.copy(heldQ);
+    if (!reduced) {
+      // In flight he rides the air: a slow rise and fall, and a little sway about where he heads.
+      astronaut.root.position.y += Math.sin(time * 0.9) * 0.04 * held.fly;
+      astronaut.root.rotateY(Math.sin(time * 0.53 + 0.7) * 0.035 * held.fly);
+    }
     frame.body.copy(astronaut.root.position);
     applyCamera(camera, pose, { fov: mood.fov, speed: scroll.speed, time, dt, pointer, reduced });
     camera.updateMatrixWorld();
@@ -612,22 +642,18 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
     naveAim.subVectors(aimPoint, astronaut.lampPos).normalize();
     // The ad as a light in his hand is off for now: it comes back as a place (Elias, 20/12).
     const hold = 0;
-    // He hangs mid-step before the ad's portal, and again above the clouds (Elias, 20/12).
-    const hover = Math.max(
-      smooth(kShoreH - 0.3, kRoofH, k) * (1 - smooth(kClickK + 0.05, kClickK + 0.5, k)),
-      smooth(kAboveH - 0.5, kAboveH, k) * (1 - smooth(kGate3H, kGate3H + 0.6, k)),
-      // And before the black hole, conducting (In time).
-      smooth(kEntry - 0.6, kEntry - 0.2, k) * (1 - smooth(kBeatEnd - 0.5, kBeatEnd - 0.1, k)),
-    );
-    const raise =
-      smooth(kEntry - 0.35, kEntry, k) * (1 - smooth(kBeatEnd - 0.5, kBeatEnd - 0.15, k));
+    // He hangs mid-step before the ad's portal, above the clouds and before the black hole, facing
+    // it while its lights keep time on their own (Elias, 20/12: no wave); he flies everywhere else
+    // (core/flight.ts, stanceAt).
     astronaut.update({
       hold,
-      hover,
-      raise,
+      hover: held.hover,
+      arch: held.arch,
+      lift: held.lift,
+      bank: held.bank,
       // Reduced motion: his idle animation holds too.
       dt: reduced ? 0 : dt,
-      fly: mood.fly,
+      fly: held.fly,
       lamp,
       color: lampColor,
       fog: mood.fog,

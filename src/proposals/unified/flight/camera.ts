@@ -65,7 +65,8 @@ export function applyCamera(camera: THREE.PerspectiveCamera, pose: Pose, c: Came
   // Suppress handheld drift & roll on stationary portraits, inside the straight church nave
   // (y in [3.2, 8.2], z in [-92, -42]), and along the locked rigor axial rail.
   const camDist = pose.cam.distanceTo(pose.pos);
-  const standingPortrait = camDist < 2.85 && pose.pos.y < 2.22;
+  // (The phone's portrait stands back 3.5 m, to show the stone, the water and the circle.)
+  const standingPortrait = camDist < 3.6 && pose.pos.y < 2.22;
   const photographic = standingPortrait || camDist > 120;
   const churchNave =
     !photographic && pose.pos.y > 3.2 && pose.pos.y < 8.2 && pose.pos.z < -42 && pose.pos.z > -92;

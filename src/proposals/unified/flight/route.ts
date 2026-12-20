@@ -27,7 +27,12 @@ export interface Knot {
   lookTall?: Vec3;
   /** Extra turn about the vertical (radians) while he stands: the portrait faces the camera. */
   turn?: number;
+  /** A point he faces while upright (world), instead of the way the route goes. */
+  face?: Vec3;
 }
+
+/** The black hole's disk (stages/blackhole.ts, CENTER): the conductor hangs facing it. */
+const BLACK_HOLE_AT: Vec3 = [78, 263, -860];
 
 /** Shared basalt reference inside the bay orbit (kept exported for compatibility). */
 export const BASALT_POINT: readonly [number, number, number] = [-1.5, 0, -133];
@@ -50,8 +55,10 @@ export const KNOTS: readonly Knot[] = [
     at: [0, 1.95, 0],
     cam: [0.32, 0.56, 2.38],
     look: [-0.46, 0.5, 0],
-    camTall: [-0.04, 0.56, 1.9],
-    lookTall: [-0.04, 0.46, 0],
+    // On a phone the body filled the width: further back and a little higher, the stone under his
+    // boots, the water and the circle beside him, his face still in the upper third.
+    camTall: [0.1, 0.8, 3.4],
+    lookTall: [-0.2, 0.5, 0],
     turn: -Math.PI - 0.4,
   },
   // 1. Visor seals while he stays standing on the stone facing the camera; camera begins a
@@ -61,8 +68,8 @@ export const KNOTS: readonly Knot[] = [
     at: [-0.1, 1.95, -0.16],
     cam: [0.95, 0.56, 2.24],
     look: [-0.95, 0.48, -1.2],
-    camTall: [0.52, 0.56, 1.96],
-    lookTall: [-0.45, 0.46, -1.2],
+    camTall: [0.48, 0.64, 2.55],
+    lookTall: [-0.42, 0.46, -1.2],
     turn: -Math.PI - 0.36,
   },
   // 2. Standing turn completed on the basalt stone (not flying yet): he faces straight down the
@@ -133,9 +140,11 @@ export const KNOTS: readonly Knot[] = [
   {
     id: 'apse',
     at: [-1.35, 4.75, -91.5],
-    cam: [1.15, 0.78, 3.1],
+    // Straight behind him, on his own line through the arch bay: off it, the camera passed through
+    // the column at x = 0 (a grey frame at s 0.20).
+    cam: [0.05, 0.78, 3.1],
     look: [-1.8, -0.25, -15],
-    camTall: [0.95, 0.85, 3.55],
+    camTall: [0.05, 0.85, 3.55],
     lookTall: [-1.6, -0.2, -15],
   },
   // 9..12. Doors (Stop 2 at loop2): four turns gliding cleanly above the dark mirror sea
@@ -146,7 +155,7 @@ export const KNOTS: readonly Knot[] = [
     cam: [-1.1, 0.78, 3.15],
     look: [-4.0, -0.2, -15],
     camTall: [-0.85, 0.9, 3.75],
-    lookTall: [-3.5, -0.15, -15],
+    lookTall: [-1.4, -0.15, -15],
   },
   {
     id: 'loop1',
@@ -154,7 +163,7 @@ export const KNOTS: readonly Knot[] = [
     cam: [-1.6, 0.82, 2.9],
     look: [0.8, 0.2, -13],
     camTall: [-1.3, 0.95, 3.65],
-    lookTall: [0.5, 0.28, -13],
+    lookTall: [1.5, 0.28, -13],
   },
   // Stop 2 (Doors): western arc facing Portal 2 (orange triangle) & Portal 3 (twin bars).
   {
@@ -163,15 +172,18 @@ export const KNOTS: readonly Knot[] = [
     cam: [3.1, 0.88, 1.15],
     look: [-11.5, 0.2, -3.5],
     camTall: [3.6, 1.0, 1.5],
-    lookTall: [-8.6, 0.28, -6.2],
+    lookTall: [-9.8, 0.28, -4.4],
   },
   {
     id: 'loop3',
     at: [-11.5, 4.2, -134],
-    cam: [1.75, 0.85, 2.85],
-    look: [-3.2, 0.2, -12],
-    camTall: [1.5, 0.98, 3.55],
-    lookTall: [-4.2, 0.28, -12],
+    // The fourth turn is a hairpin: following behind would whip the camera half way round, and
+    // level with him it saw him from the side over the water. From above, it reads as a banked
+    // turn, his head up, the bay and where he goes in frame.
+    cam: [2.0, 2.3, 3.2],
+    look: [-4.6, -4.2, -12],
+    camTall: [1.7, 2.5, 3.9],
+    lookTall: [-5.2, -4.2, -12],
   },
   // 13..15. The Ad Portal place (0.352 to 0.458): descending from the bay to hover upright in
   // midair (feet ~0.55..0.85 m above the y = 0 mirror sea, clear visible gap, full reflection
@@ -181,10 +193,10 @@ export const KNOTS: readonly Knot[] = [
   {
     id: 'shore',
     at: [-4.0, 3.55, -137.5],
-    cam: [1.1, 0.72, 2.85],
-    look: [4.2, 0.4, -14.5],
-    camTall: [0.85, 0.85, 3.35],
-    lookTall: [3.8, 0.55, -14.5],
+    cam: [0.9, 1.9, 3.3],
+    look: [0.4, -3.6, -14.5],
+    camTall: [0.7, 2.1, 3.8],
+    lookTall: [0.6, -3.4, -14.5],
   },
   {
     id: 'roof',
@@ -342,7 +354,8 @@ export const KNOTS: readonly Knot[] = [
   {
     id: 'dawn',
     at: [0, 246, -372],
-    turn: -1.05,
+    // He hangs facing the black hole, its lights keeping time on their own (Elias: no wave).
+    face: BLACK_HOLE_AT,
     cam: [0.71, -0.03, 3.64],
     look: [2.68, -0.49, -14.5],
     camTall: [-0.09, -0.19, 3.65],
@@ -356,9 +369,9 @@ export const KNOTS: readonly Knot[] = [
     id: 'photograph',
     at: [-18, 232, -378],
     cam: [1.85, 1.1, 2.1],
-    look: [-4, -8, -12],
+    look: [-6.0, -8, -12],
     camTall: [1.65, 1.2, 2.35],
-    lookTall: [-3.5, -7, -12],
+    lookTall: [-11.5, -7.5, -12],
   },
   {
     id: 'return',
@@ -374,8 +387,8 @@ export const KNOTS: readonly Knot[] = [
     at: [0, 2.02, -0.55],
     cam: [0.34, 0.72, 2.52],
     look: [-0.44, 0.7, 0],
-    camTall: [-0.04, 0.7, 2.02],
-    lookTall: [-0.04, 0.62, 0],
+    camTall: [0.08, 0.88, 3.05],
+    lookTall: [-0.18, 0.6, 0],
     turn: 0.04,
   },
   // 35. Stop 7 (Next): exact frame-0 frontal framing on the starting stone at dawn.
@@ -384,8 +397,8 @@ export const KNOTS: readonly Knot[] = [
     at: [0, 1.95, 0],
     cam: [0.32, 0.56, 2.38],
     look: [-0.46, 0.5, 0],
-    camTall: [-0.04, 0.56, 1.9],
-    lookTall: [-0.04, 0.46, 0],
+    camTall: [0.1, 0.8, 3.4],
+    lookTall: [-0.2, 0.5, 0],
     turn: 0.04,
   },
 ];

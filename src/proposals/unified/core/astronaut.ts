@@ -87,12 +87,18 @@ export interface Astronaut {
      * legs apart with the knees bent and one foot ahead, arms down and away, hands open.
      */
     hover?: number;
-    /** 0 to 1: the conductor's raised right hand, reaching towards what he keeps in time. */
-    raise?: number;
+    /**
+     * How far he arches his back (radians), with `lift`, so the helmet looks where he goes
+     * (core/flight.ts, `Pose.arch`).
+     */
+    arch?: number;
+    /** How far he lifts his head, the helmet on the neck (radians). */
+    lift?: number;
+    /** Bank into the turn (radians, + to his left): the inside arm drops, the outside one lifts. */
+    bank?: number;
   }): void;
 }
 
-/** The right arm holding something under his chin: upper arm down and forward, forearm up. */
 /** The hover, limb by limb (in his own frame: +x his left, +y up, +z his front). */
 const HOVER: readonly THREE.Vector3[] = [
   new THREE.Vector3(0.62, -0.76, 0.1).normalize(),
@@ -105,10 +111,12 @@ const HOVER: readonly THREE.Vector3[] = [
   new THREE.Vector3(-0.1, -0.66, -0.74).normalize(),
 ];
 
-/** The raised right arm of the conductor: up, forward and a little out. */
-const RAISE_UPPER = new THREE.Vector3(-0.38, 0.62, 0.68).normalize();
-const RAISE_FORE = new THREE.Vector3(-0.12, 0.9, 0.42).normalize();
+/** Share of the arch carried by each bone of the back, from the waist up. */
+const ARCH_SHARE: readonly number[] = [0.42, 0.34, 0.24];
+/** Height band (metres, feet at 0) where the helmet's weight passes from the chest to the neck. */
+const HELMET_COLLAR = [1.45, 1.52] as const;
 
+/** The right arm holding something under his chin: upper arm down and forward, forearm up. */
 const HOLD_UPPER = new THREE.Vector3(-0.12, -0.3, 0.95).normalize();
 const HOLD_FORE = new THREE.Vector3(0.62, 0.74, 0.25).normalize();
 
@@ -123,6 +131,9 @@ export function createAstronaut(renderer: THREE.WebGLRenderer): Astronaut {
   const aimAt = new THREE.Object3D();
   let mixer: THREE.AnimationMixer | null = null;
   const limbs: Limb[] = [];
+  /** Spine, Spine1, Spine2: the back he arches to look ahead. */
+  const back: THREE.Object3D[] = [];
+  const neckRest = new THREE.Quaternion();
   const lampMats: THREE.MeshStandardMaterial[] = [];
 
   // The lamp: a narrow spot that lights the world, and the beam you see in the air.
@@ -228,8 +239,45 @@ export function createAstronaut(renderer: THREE.WebGLRenderer): Astronaut {
             root.add(model);
             model.updateMatrixWorld(true);
 
-            // The lamps: the centre of their part of the mesh, carried by the chest (the helmet
-            // is fixed to the torso, as in a real suit).
+            // The helmet rides the neck: in flight he lifts his head to where he goes (the suit's
+            // helmet was weighted to the chest alone). Its vertices, and only those, pass to the
+            // neck, blended over its collar so nothing tears.
+            const neck = bones.get('Neck') ?? null;
+            model.traverse((o) => {
+              const ch = chest as THREE.Object3D | null;
+              if (!(o instanceof THREE.SkinnedMesh) || !neck || !ch) return;
+              const ni = o.skeleton.bones.indexOf(neck as THREE.Bone);
+              const si = o.skeleton.bones.indexOf(ch as THREE.Bone);
+              if (ni < 0 || si < 0) return;
+              const g = o.geometry;
+              const pos = g.getAttribute('position');
+              const idx = g.getAttribute('skinIndex');
+              const wt = g.getAttribute('skinWeight');
+              if (!pos || !idx || !wt) return;
+              for (let v = 0; v < pos.count; v++) {
+                const y = pos.getY(v);
+                if (y < HELMET_COLLAR[0] || Math.hypot(pos.getX(v), pos.getZ(v) - 0.03) > 0.235)
+                  continue;
+                let w = 0;
+                if (idx.getX(v) === si) w += wt.getX(v);
+                if (idx.getY(v) === si) w += wt.getY(v);
+                if (idx.getZ(v) === si) w += wt.getZ(v);
+                if (idx.getW(v) === si) w += wt.getW(v);
+                if (w < 0.98) continue;
+                const b = THREE.MathUtils.smoothstep(y, HELMET_COLLAR[0], HELMET_COLLAR[1]);
+                idx.setXYZW(v, si, ni, 0, 0);
+                wt.setXYZW(v, 1 - b, b, 0, 0);
+              }
+              idx.needsUpdate = true;
+              wt.needsUpdate = true;
+            });
+            if (neck) {
+              back.push(neck);
+              // Its rest turn, so the breathing clip does not carry the helmet away from the suit.
+              neckRest.copy(neck.quaternion);
+            }
+
+            // The lamps: the centre of their part of the mesh, carried by the helmet.
             const centre = new THREE.Vector3(0, 1.7, 0.19);
             const lm = lampMesh as THREE.Mesh | null;
             if (lm) {
@@ -241,7 +289,7 @@ export function createAstronaut(renderer: THREE.WebGLRenderer): Astronaut {
             model.localToWorld(centre);
             root.updateMatrixWorld(true);
             lampLocal.copy(root.worldToLocal(centre.clone()));
-            const holder = (chest as THREE.Object3D | null) ?? model;
+            const holder = neck ?? (chest as THREE.Object3D | null) ?? model;
             holder.add(anchor);
             anchor.position.copy(holder.worldToLocal(centre.clone()));
             // Forward in the holder's frame.
@@ -269,17 +317,22 @@ export function createAstronaut(renderer: THREE.WebGLRenderer): Astronaut {
               if (bone && child)
                 limbs.push({ bone, child, float: new THREE.Vector3(x, y, z).normalize() });
             };
-            // In flight (head first, along where he goes) the limbs trail back, streamlined: arms
-            // along the body a little open, legs long and together, knees barely bent.
-            limb('LeftArm', 'LeftForeArm', 0.34, -0.9, -0.12);
-            limb('LeftForeArm', 'LeftHand', 0.16, -0.95, -0.2);
-            limb('RightArm', 'RightForeArm', -0.34, -0.9, -0.12);
-            limb('RightForeArm', 'RightHand', -0.16, -0.95, -0.2);
+            // In flight his body is one long line, chest a little up: the arms (in the frame of
+            // his chest) along his sides, hands near the hips, the legs (in the frame of his hips)
+            // long behind him, together, knees soft, the right a little more bent.
+            limb('LeftArm', 'LeftForeArm', 0.3, -0.92, -0.1);
+            limb('LeftForeArm', 'LeftHand', 0.2, -0.95, 0.1);
+            limb('RightArm', 'RightForeArm', -0.28, -0.93, -0.08);
+            limb('RightForeArm', 'RightHand', -0.18, -0.95, 0.12);
             rightHand = bones.get('RightHand') ?? null;
-            limb('LeftUpLeg', 'LeftLeg', 0.07, -1, -0.04);
-            limb('LeftLeg', 'LeftFoot', 0.04, -1, -0.18);
-            limb('RightUpLeg', 'RightLeg', -0.07, -1, -0.02);
-            limb('RightLeg', 'RightFoot', -0.04, -1, -0.12);
+            limb('LeftUpLeg', 'LeftLeg', 0.07, -1, -0.1);
+            limb('LeftLeg', 'LeftFoot', 0.04, -1, -0.2);
+            limb('RightUpLeg', 'RightLeg', -0.06, -1, -0.06);
+            limb('RightLeg', 'RightFoot', -0.03, -1, -0.28);
+            for (const id of ['Spine', 'Spine1', 'Spine2']) {
+              const bone = bones.get(id);
+              if (bone) back.splice(back.length - (neck ? 1 : 0), 0, bone);
+            }
 
             if (gltf.animations.length) {
               mixer = new THREE.AnimationMixer(model);
@@ -340,6 +393,8 @@ export function createAstronaut(renderer: THREE.WebGLRenderer): Astronaut {
   const qb = new THREE.Quaternion();
   const qp = new THREE.Quaternion();
   const rootQ = new THREE.Quaternion();
+  const chestQ = new THREE.Quaternion();
+  const side = new THREE.Vector3();
   const ident = new THREE.Quaternion();
 
   return {
@@ -370,36 +425,62 @@ export function createAstronaut(renderer: THREE.WebGLRenderer): Astronaut {
       aimWeight = 0,
       hold = 0,
       hover = 0,
-      raise = 0,
+      arch = 0,
+      lift = 0,
+      bank = 0,
     }) {
       mixer?.update(dt);
+      // The helmet rides the neck now: hold it at rest, as it was on the chest.
+      const neckBone = back[ARCH_SHARE.length];
+      if (neckBone) neckBone.quaternion.copy(neckRest);
       root.updateMatrixWorld(true);
+      root.getWorldQuaternion(rootQ);
+      // The back arches about his own left-right axis, so the helmet comes up to where he goes.
+      if ((arch > 0.001 || lift > 0.001) && back.length) {
+        side.set(1, 0, 0).applyQuaternion(rootQ);
+        for (const [i, bone] of back.entries()) {
+          // Spine, Spine1 and Spine2 share the arch; the neck (last) lifts the helmet.
+          const turn = i < ARCH_SHARE.length ? arch * (ARCH_SHARE[i] ?? 0) : lift;
+          q.setFromAxisAngle(side, -turn);
+          bone.getWorldQuaternion(qb);
+          qb.premultiply(q);
+          (bone.parent ?? root).getWorldQuaternion(qp);
+          bone.quaternion.copy(qp.invert().multiply(qb));
+          bone.updateMatrixWorld(true);
+        }
+      }
+      // The arms hang from the arched chest, the legs from the hips.
+      chestQ.setFromAxisAngle(side.set(1, 0, 0).applyQuaternion(rootQ), -arch).multiply(rootQ);
       // Ease the limbs into the float, as far as he flies; the right arm up to his chin to hold.
-      if (fly > 0.01 || hold > 0.01 || hover > 0.01 || raise > 0.01) {
-        root.getWorldQuaternion(rootQ);
+      if (fly > 0.01 || hold > 0.01 || hover > 0.01) {
         for (const [i, l] of limbs.entries()) {
           l.bone.getWorldPosition(bw);
           l.child.getWorldPosition(cw);
           cur.subVectors(cw, bw).normalize();
           const held = i === 2 ? HOLD_UPPER : i === 3 ? HOLD_FORE : null;
-          // A slow drift, so he is never a statue.
+          const arm = i < 4;
+          // A slow drift, so he is never a statue; in flight the legs keep a soft, uneven
+          // flutter and the arms trim the turn (the inside one drops, the outside one lifts).
+          const left = i === 0 || i === 1 || i === 4 || i === 5;
+          const flutter = arm ? 0 : Math.sin(time * 1.7 + (left ? 0 : 2.1)) * 0.05 * fly;
+          const trim = arm ? (left ? -bank : bank) * 0.55 * fly : 0;
           want
             .copy(l.float)
             .lerp(HOVER[i] ?? l.float, hover)
             .lerp(held ?? l.float, hold)
-            .lerp(
-              i === 2 ? RAISE_UPPER : i === 3 ? RAISE_FORE : l.float,
-              i === 2 || i === 3 ? raise : 0,
-            )
             .add(
-              bw.set(Math.sin(time * 0.6 + l.float.x * 5) * 0.06, 0, Math.cos(time * 0.5) * 0.05),
+              bw.set(
+                Math.sin(time * 0.6 + l.float.x * 5) * 0.06,
+                trim,
+                Math.cos(time * 0.5) * 0.05 + flutter,
+              ),
             )
             .normalize()
-            .applyQuaternion(rootQ);
+            .applyQuaternion(arm ? chestQ : rootQ);
           q.setFromUnitVectors(cur, want);
           // Towards identity by what is left of the weight. (slerpQuaternions(ident, q, w) would
           // copy ident into q before reading it: every limb pose came out as no rotation at all.)
-          q.slerp(ident, 1 - Math.min(1, Math.max(fly, hover, held ? Math.max(hold, raise) : 0)));
+          q.slerp(ident, 1 - Math.min(1, Math.max(fly, hover, held ? hold : 0)));
           l.bone.getWorldQuaternion(qb);
           qb.premultiply(q);
           (l.bone.parent ?? root).getWorldQuaternion(qp);
