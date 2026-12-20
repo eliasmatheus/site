@@ -96,6 +96,7 @@ export const post: StageModule = {
       group,
       update(f) {
         const k = f.k;
+        // Off while f.hold is 0 (core/app.ts): the ad comes back as a place, not a phone.
         group.visible = f.hold > 0.01 && k > kAd - 0.5 && k < kClick + 0.1;
         if (!group.visible) return;
         // It comes on like a phone in the dark: a tremble, then on; out as the line runs.

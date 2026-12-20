@@ -660,6 +660,8 @@ export const structures: StageModule = {
         group.visible = emerge > 0.01 && (f.camera.position.y < 80 || f.mood.water > 0.5);
         islandMat.opacity = emerge;
         ghost.at.copy(f.k < (kNave + kNave2) / 2 ? firstGhost : secondGhost);
+        // No shadow: Elias read the two as defects in the church (20/12). The silhouette is no
+        // longer made at the gate (core/app.ts), so nothing is drawn here.
         ghost.opacity = smooth(kNave + 0.08, kNave + 0.35, f.k);
         ghost.time = f.time;
         islandMat.depthWrite = emerge > 0.98;
