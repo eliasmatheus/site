@@ -173,7 +173,6 @@ export const circles: StageModule = {
     group.add(waterArc);
 
     const kLift = knotIndex('lift');
-    const kDoor = knotIndex('door');
     const kApse = knotIndex('apse');
     const kBay = knotIndex('bay');
     const kLoop3 = knotIndex('loop3');
@@ -187,29 +186,25 @@ export const circles: StageModule = {
         group.visible = f.k < kRuns + 0.3;
         if (!group.visible) return;
 
-        // Canyon basalt & portrait rocks stay clear behind the mobile portrait, then submerge
-        // cleanly after the circle crossing so they never intrude on the church ahead.
+        // Canyon basalt & portrait rocks disappear cleanly right inside the ring's light veil
+        // (kLift - 0.02..kLift + 0.08) so once past the ring into the church and bay, zero rocks
+        // or canyon remnants remain in view (forward or reverse).
         const canyonIn = f.camera.aspect < 1 ? THREE.MathUtils.smoothstep(f.k, 0.7, 1.7) : 1;
         const canyonVis =
-          canyonIn * (1 - THREE.MathUtils.smoothstep(f.k, kLift + 0.15, kDoor - 0.15));
+          canyonIn * (1 - THREE.MathUtils.smoothstep(f.k, kLift - 0.02, kLift + 0.08));
 
-        // Basin basalt crags & central basalt point emerge after leaving the church apse and stay
-        // present through the water-level tide until vertical liftoff at `runs`.
-        const basinVis =
-          THREE.MathUtils.smoothstep(f.k, kApse + 0.1, kBay - 0.1) *
-          (1 - THREE.MathUtils.smoothstep(f.k, kCloud + 0.45, kRuns - 0.15));
+        // Keep bay outcrops and loose floating pebbles completely off after the ring crossing.
+        const basinVis = 0;
 
         // The four light portals and bay arc fade out as the tide closes the horizon (shore ->
-        // roof) and dim with the half-light (`f.half`) so only dark water and the basalt point
-        // remain at the bottom of the trip.
+        // roof) and dim with the half-light (`f.half`).
         const portalVis =
           THREE.MathUtils.smoothstep(f.k, kApse + 0.15, kBay - 0.05) *
           (1 - THREE.MathUtils.smoothstep(f.k, kLoop3 + 0.6, kRoof + 0.15)) *
           (1 - f.half);
 
-        // Keep floating parallax stones out of the serene portrait frame, bringing them in as he
-        // finishes turning into the basalt canyon.
-        const shardVis = THREE.MathUtils.smoothstep(f.k, 1.15, 2.05);
+        // Floating parallax pebbles exist only inside the opening canyon before crossing the ring.
+        const shardVis = THREE.MathUtils.smoothstep(f.k, 1.15, 2.05) * canyonVis;
         basalt.update(f, canyonVis, basinVis, shardVis);
 
         const dustEnv =

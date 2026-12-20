@@ -220,7 +220,7 @@ export function createConductorLayer(opts: { mobile: boolean; reduced: boolean }
       chladniUniforms.uTime.value = t;
       chladniUniforms.uSync.value = sync;
       chladniUniforms.uReveal.value = reveal;
-      chladniRing.position.set(body.x - 0.6, body.y + 0.35, body.z - 2.2);
+      chladniRing.position.set(body.x + 0.75, body.y + 0.35, body.z - 1.5);
       if (!opts.reduced) {
         chladniRing.rotation.z = t * 0.08;
       }

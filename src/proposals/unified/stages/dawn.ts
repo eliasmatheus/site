@@ -223,17 +223,18 @@ export const dawn: StageModule = {
 
     const agentCount = 10;
     for (let i = 0; i < agentCount; i++) {
-      // Launch companion agent trails from around Elias's flight spine and fan them outward around
-      // the planet's sunlit crescent and ring sweep so they read as agents flying alongside him.
+      // Launch companion agent trails directly from Elias's conducting right arm/shoulder into the
+      // open dark foreground and sweep them outward around the sunlit ringed planet so the cue
+      // unmistakably emanates from his hand.
       const side = i % 2 === 0 ? 1 : -1;
       const tier = Math.floor(i / 2);
       const launchOff = new THREE.Vector3(
-        side * (1.2 + tier * 0.65),
-        (tier - 2) * 0.55 + (side > 0 ? 0.8 : -0.6),
-        -1.5 - tier * 1.4,
+        0.75 + side * (0.25 + tier * 0.22),
+        0.25 + (tier - 2) * 0.28,
+        -0.7 - tier * 0.55,
       );
-      const fanX = side > 0 ? -18 - tier * 10 : 12 + tier * 9;
-      const fanY = side > 0 ? 12 + tier * 5.5 : -10 - tier * 4.5;
+      const fanX = side > 0 ? -16 - tier * 9 : 14 + tier * 8;
+      const fanY = side > 0 ? 10 + tier * 5.0 : -8 - tier * 4.2;
       const pts = [
         pDawn.clone().add(launchOff),
         pDawn.clone().add(new THREE.Vector3(fanX * 0.22, fanY * 0.24, -18 - tier * 2.5)),

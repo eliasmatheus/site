@@ -67,10 +67,13 @@ export const liftoff: StageModule = {
       ghostMat: THREE.MeshBasicMaterial;
     }> = [];
 
-    // 1. Three sculpted luminous gateways along the curved 2020 climb.
+    // 1. Three sculpted luminous gateways along the curved 2020 climb. Mobile uses tighter radii
+    // (0.58x) so every double-contour arch stays cleanly inside the 390x844 frame.
+    const rScale = mobile ? 0.58 : 1;
     for (let i = 0; i < GATES.length; i++) {
       const spec = GATES[i];
       if (!spec) continue;
+      const radius = spec.radius * rScale;
       const k = knotIndex(spec.knot);
       const here = new THREE.Vector3(...(KNOTS[k]?.at ?? [0, 120, -180]));
       const prev = new THREE.Vector3(...(KNOTS[Math.max(0, k - 1)]?.at ?? [0, 100, -160]));
@@ -89,7 +92,7 @@ export const liftoff: StageModule = {
 
       // Primary glowing optical ring with traveling arc pulse.
       const coreRing = new THREE.Mesh(
-        new THREE.TorusGeometry(spec.radius, 0.065, 10, 120),
+        new THREE.TorusGeometry(radius, 0.065, 10, 120),
         new THREE.ShaderMaterial({
           transparent: true,
           depthWrite: false,
@@ -124,7 +127,7 @@ export const liftoff: StageModule = {
 
       // Soft outer optical halo & segmented precision telemetry arc.
       const outerHalo = new THREE.Mesh(
-        new THREE.RingGeometry(spec.radius * 0.94, spec.radius * 1.32, 96, 1),
+        new THREE.RingGeometry(radius * 0.94, radius * 1.32, 96, 1),
         new THREE.ShaderMaterial({
           transparent: true,
           depthWrite: false,
@@ -150,7 +153,7 @@ export const liftoff: StageModule = {
             void main() {
               float r = length(vPos);
               float ang = atan(vPos.y, vPos.x);
-              float ring = exp(-pow((r - ${(spec.radius * 1.04).toFixed(2)}) / 0.52, 2.0));
+              float ring = exp(-pow((r - ${(radius * 1.04).toFixed(2)}) / 0.52, 2.0));
               float ticks = smoothstep(0.65, 0.95, sin(ang * 24.0 + uTime * 0.5));
               float a = ring * (0.28 + 0.22 * ticks) * (0.75 + uPulse * 0.7);
               gl_FragColor = vec4(uColor * a * 1.6, a);
@@ -164,11 +167,11 @@ export const liftoff: StageModule = {
       const ghostMat = new THREE.MeshBasicMaterial({
         color: color.clone().lerp(new THREE.Color('#fff4df'), 0.45),
         transparent: true,
-        opacity: 0.7,
+        opacity: 0.74,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
       });
-      const ghostGeo = new THREE.TorusGeometry(spec.radius * 1.01, 0.032, 8, 96);
+      const ghostGeo = new THREE.TorusGeometry(radius * 1.01, 0.044, 8, 96);
       const ghostA = new THREE.Mesh(ghostGeo, ghostMat);
       const ghostB = new THREE.Mesh(ghostGeo, ghostMat);
 
@@ -336,9 +339,9 @@ export const liftoff: StageModule = {
           // Double contours pull closer with each passing ring (still refining on gate 1 and 2,
           // snapping into exact 0.00 m coincidence with a sharp flash on gate 3).
           const align = THREE.MathUtils.smoothstep(f.k, g.knot - 1.25, g.knot - 0.04);
-          const startSep = [1.35, 0.95, 0.6][i] ?? 0.95;
-          const endSep = [0.28, 0.1, 0][i] ?? 0;
-          const sep = THREE.MathUtils.lerp(startSep, endSep, align);
+          const startSep = [1.55, 1.05, 0.65][i] ?? 1.05;
+          const endSep = [0.3, 0.1, 0][i] ?? 0;
+          const sep = THREE.MathUtils.lerp(startSep, endSep, align) * rScale;
           g.ghostA.position.set(sep, sep * 0.45, sep * 0.6);
           g.ghostB.position.set(-sep, -sep * 0.45, -sep * 0.6);
           const lockFlash = i === 2 ? Math.exp(-Math.pow((align - 0.96) / 0.12, 2)) : 0;

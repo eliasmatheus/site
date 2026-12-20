@@ -38,7 +38,7 @@ const METRIC_PINS: readonly MetricPin[] = [
     label: 'Initial transfer, 93% smaller',
     frac: 0.28,
     offset: [-10.5, 5.6],
-    window: [0.05, 0.18, 0.56, 0.68],
+    window: [0.05, 0.18, 0.44, 0.54],
   },
   {
     id: 'tests',
@@ -46,7 +46,7 @@ const METRIC_PINS: readonly MetricPin[] = [
     label: '66.4% line coverage, under a minute',
     frac: 0.5,
     offset: [10.5, 6.4],
-    window: [0.18, 0.32, 0.76, 0.9],
+    window: [0.22, 0.34, 0.72, 0.84],
   },
   {
     id: 'upgrade',
@@ -54,7 +54,7 @@ const METRIC_PINS: readonly MetricPin[] = [
     label: '4,686 commits, 4 button systems to 1',
     frac: 0.62,
     offset: [-9.8, 1.8],
-    window: [0.34, 0.48, 0.9, 1.02],
+    window: [0.4, 0.5, 0.86, 0.98],
   },
   {
     id: 'ai-docs',
@@ -62,7 +62,7 @@ const METRIC_PINS: readonly MetricPin[] = [
     label: 'Maintained alongside AI agents',
     frac: 0.8,
     offset: [9.0, 4.2],
-    window: [0.54, 0.68, 0.96, 1.08],
+    window: [0.58, 0.7, 0.96, 1.06],
   },
 ];
 
@@ -135,13 +135,13 @@ function mountPinsDom(): Map<string, HTMLElement> {
       }
       @media (max-width: 767px) {
         .lx-pins-layer {
-          top: calc(env(safe-area-inset-top, 0px) + 106px);
-          left: 16px;
-          right: 16px;
+          top: calc(env(safe-area-inset-top, 0px) + 92px);
+          left: 14px;
+          right: 14px;
           bottom: auto;
           display: flex;
           flex-direction: column;
-          gap: 7px;
+          gap: 5px;
           align-items: flex-start;
         }
         .lx-metric-pin {
@@ -152,9 +152,13 @@ function mountPinsDom(): Map<string, HTMLElement> {
           display: none;
         }
         .lx-pin-card {
-          padding: 5px 10px;
+          padding: 4px 9px;
+        }
+        .lx-pin-value {
+          font-size: 11px;
         }
         .lx-pin-label {
+          font-size: 10px;
           white-space: normal;
         }
       }
@@ -219,28 +223,33 @@ export const rebuild: StageModule = {
 
     // 1b. Hidden church beam-and-column joints inside the rebuilt product: invisible on the
     // outside, emerging in cool structural silver-blue when Inside / Outside (Guts View) opens.
-    // Built here in create() so the program compiles at the gate (zero flight shaders).
+    // The primary joint sits in the exact upper-left church beam-and-column silhouette angle
+    // (column descending -Y, tie beam +X, eave beam -Z with haunch, plate, and bolts) right ahead
+    // of the `rebuild` stop so it reads unmistakably on both desktop and narrow mobile screens.
     const jointMat = new THREE.MeshStandardMaterial({
-      color: '#a9c8e0',
-      roughness: 0.58,
-      metalness: 0.18,
-      emissive: '#3e6e94',
-      emissiveIntensity: 0.55,
+      color: '#b8d8ee',
+      roughness: 0.48,
+      metalness: 0.22,
+      emissive: '#4b86b4',
+      emissiveIntensity: 0.72,
       transparent: true,
       opacity: 0.001,
       depthWrite: false,
     });
     attachInsideOutside(jointMat);
     const jointsGroup = new THREE.Group();
-    for (const [frac, side, yOff, yaw] of [
-      [0.36, -1, 1.4, 0.18],
-      [0.52, 1, 1.8, -0.22],
-      [0.68, -1, 1.2, 0.14],
+    const heroJoint = createJoint(jointMat, 4.4);
+    heroJoint.position.set(pMid.x - 1.85, pMid.y + 3.1, pMid.z - 5.8);
+    heroJoint.rotation.set(0, 0.06, 0);
+    jointsGroup.add(heroJoint);
+    for (const [frac, xOff, yOff, yaw] of [
+      [0.3, -4.4, 2.6, 0.14],
+      [0.74, -3.6, 2.4, 0.08],
     ] as const) {
-      const joint = createJoint(jointMat, 3.8);
+      const joint = createJoint(jointMat, 3.6);
       const pt = corridorCurve.getPointAt(frac);
-      joint.position.set(pt.x + side * 4.2, pt.y + yOff, pt.z - 2.5);
-      joint.rotation.y = yaw + (side > 0 ? Math.PI * 0.5 : 0);
+      joint.position.set(pt.x + xOff, pt.y + yOff, pt.z - 5.5);
+      joint.rotation.y = yaw;
       jointsGroup.add(joint);
     }
     group.add(jointsGroup);
@@ -448,10 +457,13 @@ export const rebuild: StageModule = {
             tmpR.crossVectors(tmpT, worldUp).normalize();
             tmpU.crossVectors(tmpR, tmpT).normalize();
 
-            // Each ring snaps smoothly from legacy chaos into ordered lattice as the astronaut arrives.
-            const order = THREE.MathUtils.smoothstep(progress, spec.frac - 0.34, spec.frac - 0.02);
-            const orbitAngle = spec.angle + animTime * 0.12 * (spec.accent ? 1 : -0.6);
-            const r = spec.radius + (1 - order) * 4.0;
+            // Each ring settles cleanly from legacy chaos into a calm, stationary architectural
+            // lattice before the `rebuild` stop; when Inside / Outside opens (`guts`), the outer
+            // lattice parts gently outward so the church beam-and-column joint stands unmistakably.
+            const order = THREE.MathUtils.smoothstep(progress, spec.frac - 0.42, spec.frac - 0.1);
+            const calmSpin = 1 - order * 0.92;
+            const orbitAngle = spec.angle + animTime * 0.08 * calmSpin * (spec.accent ? 1 : -0.6);
+            const r = spec.radius + (1 - order) * 4.0 + guts * 3.4;
 
             dummy.position
               .copy(tmpP)
@@ -460,11 +472,11 @@ export const rebuild: StageModule = {
               .addScaledVector(spec.chaosOffset, 1 - order);
 
             dummy.rotation.set(
-              THREE.MathUtils.lerp(spec.chaosRot.x + animTime * 0.22, 0, order),
-              THREE.MathUtils.lerp(spec.chaosRot.y + animTime * 0.18, orbitAngle, order),
+              THREE.MathUtils.lerp(spec.chaosRot.x + animTime * 0.16 * calmSpin, 0, order),
+              THREE.MathUtils.lerp(spec.chaosRot.y + animTime * 0.14 * calmSpin, orbitAngle, order),
               THREE.MathUtils.lerp(spec.chaosRot.z, orbitAngle + Math.PI / 2, order),
             );
-            dummy.scale.copy(spec.scale).multiplyScalar(0.75 + order * 0.32);
+            dummy.scale.copy(spec.scale).multiplyScalar((0.75 + order * 0.32) * (1 - guts * 0.25));
             dummy.updateMatrix();
             shards.setMatrixAt(i, dummy.matrix);
 

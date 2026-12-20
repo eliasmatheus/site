@@ -127,14 +127,14 @@ export const pages: StageModule = {
           // leaves a bright warm-white refined corner glow on the upper-right edge.
           float refAmt = clamp(vRefine, 0.0, 1.0);
           float heroFlag = step(0.001, vRefine);
-          vec2 offP = p + vec2(0.032, -0.024) * (1.0 - refAmt);
+          vec2 offP = p + vec2(0.062, -0.046) * (1.0 - refAmt);
           float oX = min(offP.x, 1.0 - offP.x);
           float oY = min(offP.y, 1.0 - offP.y);
-          float ghostBorder = (1.0 - smoothstep(0.015, 0.032, min(oX, oY))) * heroFlag;
-          float refSnap = exp(-pow((refAmt - 0.85) / 0.16, 2.0)) * heroFlag;
+          float ghostBorder = (1.0 - smoothstep(0.018, 0.038, min(oX, oY))) * heroFlag;
+          float refSnap = exp(-pow((refAmt - 0.82) / 0.18, 2.0)) * heroFlag;
           float cornerDist = length(p - vec2(0.94, 0.91));
-          float refinedCorner = exp(-cornerDist * cornerDist * 22.0) * smoothstep(0.45, 1.0, refAmt) * heroFlag;
-          vec3 refGlow = vec3(1.0, 0.96, 0.88) * (ghostBorder * (0.45 + 0.65 * refAmt) + refSnap * 0.75 + refinedCorner * 1.45);
+          float refinedCorner = exp(-cornerDist * cornerDist * 20.0) * smoothstep(0.4, 1.0, refAmt) * heroFlag;
+          vec3 refGlow = vec3(1.0, 0.96, 0.88) * (ghostBorder * (0.55 + 0.72 * refAmt) + refSnap * 0.85 + refinedCorner * 1.55);
           diffuseColor.rgb = mix(wireCol, compiledCol, vCompile) + vec3(0.24, 0.62, 0.96) * snapFlash * 0.55 + refGlow;
           diffuseColor.a = mix(0.42 + wireLines * 0.5, 0.96, max(vCompile, heroFlag));`,
         )
@@ -190,8 +190,8 @@ export const pages: StageModule = {
       const finalPos = isHero
         ? pMid
             .clone()
-            .lerp(pEnd, 0.38)
-            .add(new THREE.Vector3(0.45, -1.0, -4.6))
+            .lerp(pEnd, 0.4)
+            .add(new THREE.Vector3(-0.35, -1.75, -4.8))
         : basePos;
       const ships = isHero || i % 11 < 5; // ~45% of the 100+ artboards ship pixel-perfect.
       const sVal = rand();
@@ -200,10 +200,10 @@ export const pages: StageModule = {
       specs.push({
         basePos: finalPos,
         chaosRot: isHero
-          ? new THREE.Euler(0.05, -0.22, 0.06)
+          ? new THREE.Euler(0.06, -0.24, 0.08)
           : new THREE.Euler((rand() - 0.5) * 0.65, (rand() - 0.5) * 0.75, (rand() - 0.5) * 0.4),
-        alignedRot: isHero ? new THREE.Euler(0, -0.14, 0) : new THREE.Euler(0, -col * 0.05, 0),
-        scaleXY: isHero ? [1.75, 1.75] : [0.85 + rand() * 0.45, 0.85 + rand() * 0.45],
+        alignedRot: isHero ? new THREE.Euler(0, -0.1, 0) : new THREE.Euler(0, -col * 0.05, 0),
+        scaleXY: isHero ? [1.85, 1.85] : [0.85 + rand() * 0.45, 0.85 + rand() * 0.45],
         ships,
         hero: isHero,
         seed: sVal,
@@ -220,23 +220,21 @@ export const pages: StageModule = {
     return {
       group,
       update(f) {
-        // Part and dissolve the normal artboard field before kPages + 0.52 while holding the hero
-        // refined board legible through the return curve (kPages + 0.25..0.55) before test.ts enters.
-        const clearOut = THREE.MathUtils.smoothstep(f.k, kPages + 0.14, kPages + 0.48);
-        const fade = 1 - THREE.MathUtils.smoothstep(f.k, kPages + 0.34, kPages + 0.6);
-        group.visible = f.k > kPages - 1.5 && f.k < kPages + 0.62 && fade > 0.01;
+        // Part and shrink the surrounding artboard field early (kPages + 0.06..0.28) so the single
+        // already-working hero board stands completely isolated across the return curve
+        // (kPages + 0.20..0.58) while its offset border snaps cleanly into alignment.
+        const clearOut = THREE.MathUtils.smoothstep(f.k, kPages + 0.06, kPages + 0.28);
+        const fade = 1 - THREE.MathUtils.smoothstep(f.k, kPages + 0.56, kPages + 0.66);
+        group.visible = f.k > kPages - 1.5 && f.k < kPages + 0.68 && fade > 0.01;
         if (!group.visible) return;
 
         mat.opacity = 0.96 * fade;
         const t = reduced ? 0 : f.time;
-        const heroRefine = THREE.MathUtils.smoothstep(f.k, kPages + 0.18, kPages + 0.46);
+        const heroRefine = THREE.MathUtils.smoothstep(f.k, kPages + 0.16, kPages + 0.44);
         for (let i = 0; i < count; i++) {
           const sp = specs[i];
           if (!sp) continue;
 
-          // Boards in the ~45% shipped cohort compile as Elias dives past them (and stay compiled
-          // behind him so looking back shows the finished screens). The hero board is already
-          // working when he loops back to tighten its border into exact registration.
           const dist = sp.basePos.distanceTo(f.body);
           const behind = sp.basePos.z > f.body.z - 2 ? 1 : 0;
           const prox = 1 - THREE.MathUtils.smoothstep(dist, 11.5, 21.5);
@@ -245,7 +243,8 @@ export const pages: StageModule = {
           refineArr[i] = sp.hero ? 0.02 + 0.98 * heroRefine : 0;
 
           const hoverY = Math.sin(t * 0.9 + sp.seed * 12) * 0.14 * (1 - compiled * 0.8);
-          const sidePush = sp.hero ? 0 : (sp.basePos.x >= pMid.x ? 1 : -1) * clearOut * 14.0;
+          const sidePush = sp.hero ? 0 : (sp.basePos.x >= pMid.x ? 1 : -1) * clearOut * 22.0;
+          const fieldScale = sp.hero ? 1 : Math.max(0.001, 1 - clearOut * 0.95);
           dummy.position.set(sp.basePos.x + sidePush, sp.basePos.y + hoverY, sp.basePos.z);
           const rotMix = sp.hero ? heroRefine : compiled;
           dummy.rotation.set(
@@ -254,7 +253,11 @@ export const pages: StageModule = {
             THREE.MathUtils.lerp(sp.chaosRot.z, sp.alignedRot.z, rotMix),
           );
           // Physically thicken from flat wireframe sheet into solid dimensional UI card.
-          dummy.scale.set(sp.scaleXY[0], sp.scaleXY[1], 0.18 + compiled * 0.95);
+          dummy.scale.set(
+            sp.scaleXY[0] * fieldScale,
+            sp.scaleXY[1] * fieldScale,
+            (0.18 + compiled * 0.95) * fieldScale,
+          );
           // The board near the hand turns a few degrees towards it (core/pointer.ts; Opus, R5).
           leanToPointer(dummy, f.pointer, 0.4, 1, f.camera);
           dummy.updateMatrix();
