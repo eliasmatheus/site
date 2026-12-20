@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import type { StageModule } from '../core/stage';
 import { knotIndex } from '../core/journey';
 import { createCumulus } from './cumulus';
+import { bakeCloudSea, createCloudBackdrop } from './cloudsea';
 
 const VERTEX = /* glsl */ `
 varying vec3 vWorld;
@@ -234,13 +235,23 @@ export function createClouds(pixelRatio: number, mobile: boolean): Clouds {
 export const distance: StageModule = {
   id: 'distance',
   owner: 'opus',
-  create({ renderer, mobile }) {
+  async create({ renderer, mobile }) {
     const clouds = createClouds(renderer.getPixelRatio(), mobile);
+    // The climb's clouds by Cloud Lab (stages/cloudsea.ts), baked here at the gate; if the engine
+    // cannot run, or takes too long, the ray marched cumulus below stands in.
+    const sea = await Promise.race([
+      bakeCloudSea(mobile),
+      new Promise<null>((done) => setTimeout(() => done(null), 9000)),
+    ]);
+    const backdrop = sea ? createCloudBackdrop(sea) : null;
     // The climb's cumulus (stages/cumulus.ts): from just after the click, through the deck, to
     // well above it, until the boards of No net take the frame.
     const cumulus = createCumulus(renderer, mobile);
     const group = new THREE.Group();
     group.add(clouds.group, cumulus.object);
+    if (backdrop) group.add(backdrop.object);
+    const kBurst = knotIndex('burst');
+    const kAbove = knotIndex('above');
     const kIn = knotIndex('click');
     const kRuns = knotIndex('runs');
     const kOut = knotIndex('gate3');
@@ -252,10 +263,16 @@ export const distance: StageModule = {
         const deck =
           THREE.MathUtils.smoothstep(f.k, kIn + 0.02, kRuns - 0.4) *
           (1 - THREE.MathUtils.smoothstep(f.k, kOut - 0.4, kGone - 0.6));
+        backdrop?.update({
+          camera: f.camera,
+          opacity: deck,
+          mix: THREE.MathUtils.smoothstep(f.k, kBurst - 0.3, kAbove),
+          time: f.time,
+        });
         cumulus.update({
           renderer,
           camera: f.camera,
-          opacity: deck,
+          opacity: backdrop ? 0 : deck,
           time: f.time,
           lane,
         });
