@@ -28,7 +28,7 @@ void main() {
 
 const FRAGMENT = /* glsl */ `
 uniform float uHead, uFrom, uTo, uClickK, uColour, uFogDensity, uGain, uTime;
-uniform vec3 uFogColor;
+uniform vec3 uFogColor, uBody;
 uniform sampler2D uBands;
 varying float vK;
 varying vec3 vWorld;
@@ -52,6 +52,8 @@ void main() {
   float fog = exp(-(uFogDensity * fd * 0.8) * (uFogDensity * fd * 0.8));
   // Close to the lens a thin line would turn into a bar of light: let it go.
   fog *= smoothstep(0.8, 9.0, fd);
+  // Never from his body: the light is a line behind him, a few metres out, not a tail.
+  fog *= smoothstep(1.6, 4.0, distance(vWorld, uBody));
   gl_FragColor = vec4(col * a * fog, 1.0);
 }`;
 
@@ -90,6 +92,8 @@ export interface Trail {
   update(o: {
     /** Where he is (knot) and the frame's seconds: the dwell is counted from them. */
     k: number;
+    /** His waist (world): the line fades out before it reaches him. */
+    body: THREE.Vector3;
     dt: number;
     /** The whole exposure seen from far: a hairline that keeps one pixel at any distance. */
     wide: number;
@@ -137,6 +141,7 @@ export function createTrail(lampLocal: THREE.Vector3, mobile: boolean): Trail {
     uGain: { value: 1 },
     uTime: { value: 0 },
     uFogColor: { value: new THREE.Color() },
+    uBody: { value: new THREE.Vector3() },
     uBands: { value: bandTexture(FROM, to) },
     uSwell: { value: 0 },
     uSwellFrom: { value: knotIndex('bay') - 0.4 },
@@ -229,6 +234,7 @@ export function createTrail(lampLocal: THREE.Vector3, mobile: boolean): Trail {
     exposure,
     update(o) {
       exposure.head = o.head;
+      uniforms.uBody.value.copy(o.body);
       // The bay's old turns stand out while he is there, and thin again as the tide comes in.
       uniforms.uSwell.value =
         THREE.MathUtils.smoothstep(o.k, kBay - 0.2, kBay + 0.4) *
