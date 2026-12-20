@@ -17,11 +17,23 @@ export interface Sound {
   prepare(): void;
   setOn(on: boolean): void;
   readonly on: boolean;
-  update(o: { sea: number; speed: number; dark: number; colour: number; height: number }): void;
+  update(o: {
+    sea: number;
+    speed: number;
+    dark: number;
+    colour: number;
+    height: number;
+    /** Half light at the bottom (core/bands.ts): everything comes down to half, and duller. */
+    half: number;
+    /** The ensemble keeping time after the conductor's entry, 0 to 1. */
+    beat: number;
+  }): void;
   shutter(): void;
   lamp(): void;
   error(): void;
   fixed(): void;
+  /** The conductor's entry: everyone comes in at once, on his gesture. */
+  entry(): void;
   /** Inside / Outside switched on (true) or off: a sweep that opens or closes. */
   guts(on: boolean): void;
 }
@@ -40,6 +52,8 @@ export function createSound(): Sound {
   let third: OscillatorNode | null = null;
   let shimmer: GainNode | null = null;
   let noise: AudioBuffer | null = null;
+  /** When the next beat of the ensemble falls (audio clock). */
+  let nextBeat = 0;
 
   const build = (): void => {
     const Ctor =
@@ -267,7 +281,7 @@ export function createSound(): Sound {
       if (v && !ctx) build();
       apply(0.4);
     },
-    update({ sea, speed, dark, colour, height }) {
+    update({ sea, speed, dark, colour, height, half, beat }) {
       if (
         !ctx ||
         !audible() ||
@@ -281,18 +295,41 @@ export function createSound(): Sound {
         return;
       const t = ctx.currentTime;
       const low = Math.max(0, 1 - height / 40);
-      seaGain.gain.setTargetAtTime(0.5 * sea * low, t, 0.3);
+      // At the bottom, everything at half.
+      const level = 1 - 0.5 * half;
+      seaGain.gain.setTargetAtTime(0.5 * sea * low * level, t, 0.3);
       // The wind is the flight's speed: louder, brighter and a little higher as he goes faster.
       const v = Math.min(1, Math.abs(speed) * 11);
-      windGain.gain.setTargetAtTime(0.03 + 0.45 * v * v + 0.1 * v, t, 0.12);
+      windGain.gain.setTargetAtTime((0.03 + 0.45 * v * v + 0.1 * v) * level, t, 0.12);
       windFilter.frequency.setTargetAtTime(450 + 2200 * v, t, 0.15);
       windFilter.Q.setTargetAtTime(0.7 + 1.6 * v, t, 0.2);
       windSource?.playbackRate.setTargetAtTime(0.65 + 0.45 * v, t, 0.25);
-      droneGain.gain.setTargetAtTime(0.16 + 0.08 * dark + 0.06 * colour, t, 0.5);
+      droneGain.gain.setTargetAtTime((0.16 + 0.08 * dark + 0.06 * colour) * level, t, 0.5);
       droneFilter.frequency.setTargetAtTime(160 + 300 * (1 - dark) + 1400 * colour, t, 0.6);
-      tone.frequency.setTargetAtTime(1400 + 2400 * (1 - dark) + 14000 * colour, t, 0.5);
+      tone.frequency.setTargetAtTime(
+        (1400 + 2400 * (1 - dark) + 14000 * colour) * (1 - 0.6 * half),
+        t,
+        0.5,
+      );
       third?.frequency.setTargetAtTime(colour > 0.5 ? 138.59 : 130.81, t, 0.4);
       shimmer?.gain.setTargetAtTime(0.025 * colour, t, 0.8);
+      // In time: a soft low pulse on every beat (100 a minute), as loud as the ensemble is in.
+      if (beat > 0.02) {
+        if (nextBeat < t) nextBeat = t + 0.05;
+        while (nextBeat < t + 0.2) {
+          thump(nextBeat, 70, 0.16 * beat, 0.22);
+          nextBeat += 0.6;
+        }
+      }
+    },
+    entry() {
+      if (!ctx || !audible()) return;
+      const t = ctx.currentTime + 0.02;
+      // All at once: A major over the drone, the downbeat under it.
+      thump(t, 55, 0.4, 0.6);
+      [110, 164.81, 220, 277.18, 329.63, 440].forEach((f, i) => {
+        pluck(t + i * 0.008, f, 0.5 - i * 0.04);
+      });
     },
     shutter() {
       if (!ctx || !audible()) return;
