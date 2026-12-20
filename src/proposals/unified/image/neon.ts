@@ -94,9 +94,9 @@ void main() {
   float r = (13.0 + 3.0 * sin(3.0 * a + lane * 0.21 + t * 0.22) + scatter * sin(600.0 * s.z)) * (0.3 + 0.7 * exposure);
   vec3 p = vec3(r * cos(a) * 1.28, r * sin(2.0 * a + lane * 0.09) * 0.43 + scatter * cos(790.0 * s.z), 12.0 * sin(a + lane * 0.16) + lane * 0.9 - 4.0);
   p.y += 4.0 * sin(p.x * 0.136 + t * 0.34 + lane * 0.08);
-  tint = mix(vec3(0.02, 0.86, 1.0), vec3(1.0, 0.095, 0.05), smoothstep(-0.45, 0.45, cos(a * 2.0 + lane * 0.22)));
-  tint = mix(tint, vec3(1.0, 0.66, 0.13), pow(sin(a * 3.0 + t * 0.1) * 0.5 + 0.5, 4.0));
-  tint *= exposure * (0.71 + 1.8 * pow(s.y, 8.0));
+  tint = mix(vec3(0.036, 0.32, 1.0), vec3(1.0, 0.19, 0.028), smoothstep(-0.45, 0.45, cos(a * 2.0 + lane * 0.22)));
+  tint = mix(tint, vec3(1.0, 0.81, 0.60), pow(sin(a * 3.0 + t * 0.1) * 0.5 + 0.5, 4.0));
+  tint *= exposure * (0.45 + 2.6 * pow(s.y, 8.0));
   float size = 95.0 + 82.0 * pow(s.y, 5.0);
   vec4 mv = modelViewMatrix * vec4(p, 1.0);
   gl_Position = projectionMatrix * mv;

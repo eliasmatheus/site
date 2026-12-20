@@ -58,7 +58,7 @@ uniform float uStrength, uHome;
 uniform vec3 uFog,uExitTint;
 uniform vec3 uExitAxis;
 uniform float uBasin;
-uniform float uNave, uStorm, uDawn, uStars, uFogMix, uTime;
+uniform float uBlackout,uNave, uStorm, uDawn, uStars, uFogMix, uTime;
 varying vec3 vDir;
 float hash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float noise(vec3 x) {
@@ -133,7 +133,7 @@ void main() {
 
   col = mix(col, uFog, 1.0 - smoothstep(-0.08, -0.006, e));
   col = mix(col, uFog, uFogMix);
-  gl_FragColor = vec4(col, 1.0);
+  gl_FragColor = vec4(col*(1.-.97*uBlackout), 1.0);
   #include <colorspace_fragment>
 }`;
 
@@ -188,6 +188,7 @@ export const sky: StageModule = {
       uBasin: { value: 0 },
       uHome: { value: 0 },
       uStrength: { value: 0 },
+      uBlackout: { value: 0 },
       uNave: { value: 0 },
       uStorm: { value: 1 },
       uDawn: { value: 0 },
@@ -254,7 +255,7 @@ export const sky: StageModule = {
       update(f) {
         group.position.copy(f.camera.position);
         const m = f.mood;
-        uniforms.uSun.value.set(-260, 409, -860).sub(f.camera.position).normalize();
+        uniforms.uSun.value.set(-282, 420, -860).sub(f.camera.position).normalize();
         const home = THREE.MathUtils.smoothstep(f.k, knotIndex('photograph'), knotIndex('descent'));
         uniforms.uHome.value = home;
         uniforms.uSun.value.lerp(horizon, home).normalize();
@@ -271,17 +272,19 @@ export const sky: StageModule = {
           uniforms.uExitAxis.value.subVectors(exit.position, f.camera.position).normalize();
           uniforms.uExitTint.value.copy(exit.color).multiplyScalar(0.125 * exit.power.value);
         }
+        uniforms.uBlackout.value = f.lampOut;
         uniforms.uStorm.value = m.storm;
         uniforms.uDawn.value = m.dawn;
         uniforms.uStars.value = m.stars;
         uniforms.uTime.value = f.time;
-        uniforms.uFog.value.copy(f.fogColor);
+        uniforms.uFog.value.copy(f.fogColor).multiplyScalar(1 - 0.72 * f.half);
         // Inside the cloud the sky is only fog.
         const y = f.camera.position.y;
         const inside =
           THREE.MathUtils.smoothstep(y, 30, 42) * (1 - THREE.MathUtils.smoothstep(y, 64, 74));
-        uniforms.uFogMix.value = inside * m.clouds * 0.95;
-        starUniforms.uGain.value = (0.1 + 0.9 * m.stars) * (1 - 0.6 * m.storm);
+        uniforms.uFogMix.value = Math.max(inside * m.clouds * 0.95, 0.97 * f.half);
+        starUniforms.uGain.value =
+          (1 - f.half) * (1 - 0.9 * f.lampOut) * (0.1 + 0.9 * m.stars) * (1 - 0.6 * m.storm);
         stars.visible = m.stars > 0.01;
       },
     };

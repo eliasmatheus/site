@@ -19,6 +19,7 @@ import type { StageModule } from '../core/stage';
 
 const silver = { value: 0 };
 const edgeLight = { value: 0 };
+const signal = { value: new THREE.Vector3() };
 const glassLight = { value: 0 };
 
 /** Dress the suit's materials once the model has loaded (called by core/astronaut.ts). */
@@ -55,10 +56,11 @@ export function dressSuit(model: THREE.Object3D): void {
     // The suit shares a blueprint hook. Keep the visor program distinct.
     mat.customProgramCacheKey = () => 'storm-visor';
     mat.onBeforeCompile = (shader) => {
+      shader.uniforms['uSignal'] = signal;
       shader.uniforms['uGlassLight'] = glassLight;
       shader.uniforms['stormGlass'] = { value: sky };
       shader.fragmentShader =
-        `uniform sampler2D stormGlass; uniform float uGlassLight; ${loopGLSL}\n` +
+        `uniform vec3 uSignal; uniform sampler2D stormGlass; uniform float uGlassLight; ${loopGLSL}\n` +
         shader.fragmentShader.replace(
           '#include <opaque_fragment>',
           /* glsl */ `
@@ -74,6 +76,10 @@ vec3 neon = vec3(1.,.28,.056) * (exp(-arc * 110.)+.22*exp(-arc*18.));
 outgoingLight = vec3(.004,.009,.018) + vec3(.3,.6,1.)*rim +
   reflection * (sky * vec3(.58,.69,.78) + neon * smoothstep(.07,.13,abs(pane.x))) +
   vec3(.27,.064,.014)*exp(-abs(h)*42.);
+outgoingLight *= 1.-.8*uSignal.z;
+vec2 glint=abs(rn.xy-vec2(.08,-.48));
+outgoingLight+=vec3(.85,.94,1.)*uSignal.x*(3.*exp(-max(glint.x*12.,glint.y*19.))+.24*exp(-length(glint)*4.));
+outgoingLight+=vec3(1.,.33,.075)*uSignal.y*exp(-abs(h+.13+.09*rn.x)*19.);
 vec3 ray = inverseTransformDirection(-vViewPosition, viewMatrix);
 vec2 onSea = cameraPosition.xz + ray.xz * (cameraPosition.y / max(.001,-ray.y));
 float loop = bayLoop(onSea) * step(.001,-ray.y);
@@ -163,6 +169,26 @@ export const rig: StageModule = {
             baton.intensity = conducting * (reduced ? 0.36 : 0.36 + 0.16 * Math.sin(f.time * 3.1));
           }
         }
+        const ad =
+          THREE.MathUtils.smoothstep(f.k, knotIndex('cloud') - 0.2, knotIndex('cloud') + 0.06) *
+          (1 - THREE.MathUtils.smoothstep(f.k, knotIndex('cloud') + 0.55, knotIndex('click'))) *
+          (reduced ? 1 : 0.9 + 0.1 * Math.sin(f.time * 28));
+        signal.value.set(
+          ad,
+          f.flash +
+            f.colour * (1 - THREE.MathUtils.smoothstep(f.k, knotIndex('runs'), knotIndex('burst'))),
+          f.lampOut + 0.6 * f.half,
+        );
+        if (ad > 0) {
+          hand ??= scene.getObjectByName('mixamorigRightHand');
+          if (hand) {
+            hand.getWorldPosition(baton.position);
+            baton.position.lerp(f.lampPos, 0.26);
+            baton.distance = 0.85;
+            baton.color.set(0xe0eeff);
+            baton.intensity = 0.115 * ad;
+          }
+        }
         const sunrise = THREE.MathUtils.smoothstep(m.dawn, 0.52, 1);
         const nave = naveLight(f.k);
         // The aimed helmet spot now reaches the truss directly.
@@ -218,6 +244,8 @@ export const rig: StageModule = {
           if (!reduced && active > 0.02)
             f.lens.add({ amount: active * 0.065, chroma: active * 0.025, radius: 0.8 });
         }
+        const dim = (1 - 0.5 * f.half) * (1 - 0.94 * f.lampOut);
+        for (const light of [rim, moon, bounce, sky]) light.intensity *= dim;
         if (crossingLight > 0) {
           sky.intensity *= 1 - 0.82 * crossingLight;
           bounce.intensity *= 1 - 0.94 * crossingLight;

@@ -10,6 +10,7 @@
 import * as THREE from 'three';
 import { knotIndex } from '../core/journey';
 
+import { TIDE_COVER_Y } from '../flight/route';
 import { loopGLSL } from './return';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import type { StageModule } from '../core/stage';
@@ -24,6 +25,8 @@ export const water: StageModule = {
       color: { value: null },
       uTouch: { value: new THREE.Vector4() },
       uReturn: { value: 0 },
+      uResponse: { value: new THREE.Vector4() },
+      uHalf: { value: 0 },
       uBay: { value: 0 },
       clock: { value: 0 },
       uLampPos: { value: new THREE.Vector3() },
@@ -54,7 +57,7 @@ void main() {
         fragmentShader: /* glsl */ `
 uniform sampler2D tDiffuse, uShore;
 uniform vec4 uTouch;
-uniform float uBay;
+uniform vec4 uResponse; uniform float uHalf,uBay;
 uniform float clock, uLamp, uFog, uReturn;
 ${loopGLSL}
 uniform vec3 uLampPos, uLampDir, uLampColor, uFogColor;
@@ -125,6 +128,12 @@ void main() {
   col+=vec3(.24,.39,.52)*pow(max(0.,caustic),4.);
   float f = uFog * dist * 0.38;
   col = mix(col, uFogColor, 1.0 - exp(-f * f));
+  col*=1.-.5*uHalf;
+  if(uResponse.w>0.){
+    float radius=length(world.xz-uResponse.xy);
+    float crest=abs(radius-uResponse.z+.19*ripple);
+    col+=vec3(1.,.29,.052)*uResponse.w*(exp(-crest*3.)+.16*exp(-crest*.5))*(1.+ripple);
+  }
   // Two streaks leave the old orbit and separate towards the horizon.
   float run = max(0., -world.z);
   float strand = world.x + .44 * run - .58 * sin(.24*run) + .17*ripple;
@@ -153,12 +162,20 @@ void main() {
         const on = f.mood.water > 0.01;
         sea.visible = on;
         if (!on) return;
-        sea.position.set(f.camera.position.x, 0, f.camera.position.z);
+        sea.position.set(f.camera.position.x, TIDE_COVER_Y * f.half, f.camera.position.z);
         const u = mat.uniforms;
+        if (u['uHalf']) u['uHalf'].value = f.half;
+        const answer = THREE.MathUtils.smoothstep(f.click, 0.86, 1);
+        u['uResponse']?.value.set(
+          f.body.x,
+          f.body.z,
+          15 * (1 - answer),
+          answer * (1 - THREE.MathUtils.smoothstep(f.k, knotIndex('runs'), knotIndex('burst'))),
+        );
         u['uTouch']?.value.set(f.pointer.ndc.x, f.pointer.ndc.y, f.pointer.active, f.camera.aspect);
         if (u['uBay'])
           u['uBay'].value =
-            1 - THREE.MathUtils.smoothstep(f.k, knotIndex('shore'), knotIndex('door'));
+            1 - THREE.MathUtils.smoothstep(f.k, knotIndex('shore'), knotIndex('roof'));
         if (u['uReturn'])
           u['uReturn'].value = THREE.MathUtils.smoothstep(
             f.k,
@@ -171,7 +188,7 @@ void main() {
         u['uLampColor']?.value.copy(f.lampColor);
         if (u['uLamp']) u['uLamp'].value = f.lamp * f.mood.water;
         if (u['uFog']) u['uFog'].value = f.fog;
-        u['uFogColor']?.value.copy(f.fogColor);
+        u['uFogColor']?.value.copy(f.fogColor).multiplyScalar(1 - 0.55 * f.half);
       },
     };
   },
