@@ -57,7 +57,7 @@ uniform vec3 uSun, uBand;
 uniform float uStrength, uHome;
 uniform vec3 uFog,uExitTint;
 uniform vec3 uExitAxis;
-uniform float uBasin, uDay, uPhase;
+uniform float uSpace, uBasin, uDay, uPhase;
 uniform vec4 uEclipse;
 uniform vec3 uDiamond;
 uniform float uBlackout,uNave, uStorm, uDawn, uStars, uFogMix, uTime;
@@ -155,6 +155,8 @@ void main() {
     col=mix(background,col,uPhase);
   }
 
+  // The accretion disk is the only sunrise at In time.
+  col=mix(col,vec3(.001,.002,.004)+ridge*vec3(.022,.028,.04),uSpace);
   // The Milky Way, through the gaps.
   if(uStars>.01 && e>0. && uDay<.99 && (uPhase<.01 || length(d-uEclipse.xyz)>uEclipse.w)){
     vec3 g = uLocalToGal * d;
@@ -169,7 +171,7 @@ void main() {
     }
   }
 
-  col = mix(col, uFog, 1.0 - smoothstep(-0.08, -0.006, e));
+  col = mix(col, uFog, (1.-uSpace)*(1.0 - smoothstep(-0.08, -0.006, e)));
   col = mix(col, uFog, uFogMix);
   gl_FragColor = vec4(col*(1.-.97*uBlackout), 1.0);
   #include <colorspace_fragment>
@@ -223,6 +225,7 @@ export const sky: StageModule = {
       uBand: { value: new THREE.Color() },
       uExitAxis: { value: new THREE.Vector3() },
       uExitTint: { value: new THREE.Color() },
+      uSpace: { value: 0 },
       uBasin: { value: 0 },
       uDay: { value: 0 },
       uPhase: { value: 0 },
@@ -322,6 +325,9 @@ export const sky: StageModule = {
         }
         uniforms.uBlackout.value = f.lampOut;
         const smooth = THREE.MathUtils.smoothstep;
+        uniforms.uSpace.value =
+          smooth(f.k, knotIndex('scale'), knotIndex('dawnIn') + 0.2) *
+          (1 - smooth(f.k, knotIndex('dawn') + 0.4, knotIndex('photograph')));
         const emberPhase = 1 - smooth(f.k, knotIndex('lift') - 0.5, knotIndex('lift'));
         const day = daylight(f.k);
         const diamondPhase =
