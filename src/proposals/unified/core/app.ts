@@ -782,7 +782,8 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
     requestAnimationFrame(loop);
   };
 
-  if (shot !== null) {
+  // Capture and measuring modes (?shot, ?rec): the pieces a script needs to read or drive.
+  if (shot !== null || params.has('rec')) {
     (window as unknown as Record<string, unknown>)['__lx'] = {
       renderer,
       scene,
@@ -790,6 +791,8 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
       astronaut,
       post,
       STOP_KNOT,
+      scroll,
+      frame,
     };
   }
   requestAnimationFrame(loop);
