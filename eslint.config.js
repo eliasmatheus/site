@@ -18,6 +18,8 @@ export default defineConfig(
       'playwright-report/',
       'test-results/',
       '.lighthouseci/',
+      // Third party, kept as it came (MIT, see its LICENSE).
+      'src/proposals/unified/vendor/',
     ],
   },
   js.configs.recommended,
