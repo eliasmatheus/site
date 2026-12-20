@@ -244,15 +244,17 @@ export function createAstronaut(renderer: THREE.WebGLRenderer): Astronaut {
               if (bone && child)
                 limbs.push({ bone, child, float: new THREE.Vector3(x, y, z).normalize() });
             };
-            limb('LeftArm', 'LeftForeArm', 0.42, -0.78, 0.32);
-            limb('LeftForeArm', 'LeftHand', 0.22, -0.5, 0.8);
-            limb('RightArm', 'RightForeArm', -0.42, -0.78, 0.32);
-            limb('RightForeArm', 'RightHand', -0.22, -0.5, 0.8);
+            // In flight (head first, along where he goes) the limbs trail back, streamlined: arms
+            // along the body a little open, legs long and together, knees barely bent.
+            limb('LeftArm', 'LeftForeArm', 0.34, -0.9, -0.12);
+            limb('LeftForeArm', 'LeftHand', 0.16, -0.95, -0.2);
+            limb('RightArm', 'RightForeArm', -0.34, -0.9, -0.12);
+            limb('RightForeArm', 'RightHand', -0.16, -0.95, -0.2);
             rightHand = bones.get('RightHand') ?? null;
-            limb('LeftUpLeg', 'LeftLeg', 0.13, -1, -0.1);
-            limb('LeftLeg', 'LeftFoot', 0.06, -0.8, -0.55);
-            limb('RightUpLeg', 'RightLeg', -0.1, -1, 0.06);
-            limb('RightLeg', 'RightFoot', -0.05, -0.92, -0.3);
+            limb('LeftUpLeg', 'LeftLeg', 0.07, -1, -0.04);
+            limb('LeftLeg', 'LeftFoot', 0.04, -1, -0.18);
+            limb('RightUpLeg', 'RightLeg', -0.07, -1, -0.02);
+            limb('RightLeg', 'RightFoot', -0.04, -1, -0.12);
 
             if (gltf.animations.length) {
               mixer = new THREE.AnimationMixer(model);

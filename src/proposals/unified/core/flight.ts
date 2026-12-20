@@ -71,9 +71,10 @@ export function poseAt(k: number, out: Pose, tall = false): Pose {
   (tall ? lookTall : look).getPoint(t(k), out.look);
   const fly = moodAt(k).fly;
   heading(k, tan);
-  // Leaning into the flight: his up tips towards where he goes, as far as he flies.
+  // Standing, or flying along where he goes, head first: never the half-lean in between (the
+  // moods keep `fly` at 0 or 1; the turn from one to the other is short).
   up.copy(Y)
-    .lerp(tan, 0.62 * fly)
+    .lerp(tan, 0.92 * THREE.MathUtils.smoothstep(fly, 0.15, 0.85))
     .normalize();
   fwd.copy(tan).addScaledVector(up, -tan.dot(up));
   if (fwd.lengthSq() < 1e-4) fwd.set(0, 0, -1);
