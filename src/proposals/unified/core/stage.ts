@@ -11,6 +11,7 @@ import type * as THREE from 'three';
 import type { Mood } from '../image/moods';
 import type { Lens } from './lens';
 import type { PointerField } from './pointer';
+import type { Exposure } from './trail';
 
 export interface StageContext {
   scene: THREE.Scene;
@@ -58,6 +59,17 @@ export interface Frame {
   pointer: PointerField;
   /** Ask for a lens this frame (core/lens.ts): `f.lens.add({ amount: 0.3, chroma: 0.5 })`. */
   lens: Lens;
+  /**
+   * Half light at the bottom (the tide, 2020), 0 to 1 (core/bands.ts, halfLightAt): the trail, the
+   * sound and the moods read it together, and each halves itself by it.
+   */
+  half: number;
+  /** His lamp out, 0 to 1: at the last beat of the escape, until he catches his light. */
+  lampOut: number;
+  /** The head of the light (knot): `trailHead - k` is how far it runs ahead of him. */
+  trailHead: number;
+  /** The whole trail and how long the visitor stayed at each place of it (core/trail.ts). */
+  exposure: Exposure;
 }
 
 export interface StageInstance {
@@ -67,7 +79,8 @@ export interface StageInstance {
   update(f: Frame): void;
   /**
    * Optional, called every frame right after the final image is drawn, while the canvas still
-   * holds it (core/stage.ts `ctx.renderer.domElement`): the photograph copies it from here.
+   * holds it (core/stage.ts `ctx.renderer.domElement`): the photograph copies it from here, when
+   * asked (Keep the photo).
    */
   afterRender?(f: Frame): void;
   /**

@@ -1,7 +1,7 @@
 ---
 /**
- * Proposal, round 3: Long Exposure, by the three labs together. The whole trip, from the portrait
- * on the sea to the photograph; stages still to be built stand in as blockouts. Not linked from
+ * Proposal: Long Exposure, by the three labs together (round 7, the final script). The whole trip,
+ * from the portrait on the stone to the same stone at dawn, in eight stops. Not linked from
  * anywhere and kept out of search.
  */
 import '@fontsource-variable/fraunces';
@@ -11,7 +11,7 @@ import { copy, chapters } from '../../../proposals/unified/core/copy';
 
 <Base
   title="Elias Matheus · Long Exposure"
-  description="A long exposure: a structural engineer's light draws his way into software, from the sea to orbit."
+  description="A structural engineer went looking for the work that was his. One long exposure of how he found it."
 >
   <meta slot="head" name="robots" content="noindex, nofollow" />
   <div class="lx" data-lx data-state="gate">
@@ -58,6 +58,7 @@ import { copy, chapters } from '../../../proposals/unified/core/copy';
           {c.body.map((p) => (
             <p class="body">{p}</p>
           ))}
+          {c.quest && <p class="quest">{c.quest}</p>}
         </article>
       ))}
     </main>
@@ -69,19 +70,11 @@ import { copy, chapters } from '../../../proposals/unified/core/copy';
       Fix the line
     </button>
 
-    <div class="darkroom" aria-hidden="true"></div>
-    <div class="print" data-print data-state="off" aria-hidden="true">
-      <div class="paper">
-        <canvas data-print-canvas></canvas>
-        <p class="note" data-print-note></p>
-      </div>
-    </div>
-
     <div class="again" data-again hidden>
       <a class="pill solid" href="/">
         See my work <span aria-hidden="true">↗</span>
       </a>
-      <button class="pill" type="button" data-save data-tap hidden>
+      <button class="pill" type="button" data-save data-tap>
         Keep the photo
       </button>
       <button class="pill" type="button" data-again-fly data-tap>
@@ -335,6 +328,14 @@ import { copy, chapters } from '../../../proposals/unified/core/copy';
   .body + .body {
     margin-top: 8px;
   }
+  /* The stop's quest: how to play it, in one quiet line. */
+  .quest {
+    margin: 12px 0 0;
+    font: 500 11px/1.4 var(--font-mono);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--dim);
+  }
 
   /* Captions: the moments that happen in flight, between stops. */
   .caption {
@@ -437,83 +438,6 @@ import { copy, chapters } from '../../../proposals/unified/core/copy';
   .fix[hidden],
   .again[hidden] {
     display: none;
-  }
-
-  /* The darkroom: the world dims behind the print while it develops. */
-  .darkroom {
-    position: absolute;
-    inset: 0;
-    z-index: 1;
-    pointer-events: none;
-    background: radial-gradient(ellipse at 50% 40%, rgba(70, 8, 6, 0.55), rgba(8, 3, 4, 0.92) 75%);
-    opacity: 0;
-    transition: opacity 1.4s ease;
-  }
-  [data-darkroom] .darkroom {
-    opacity: 1;
-  }
-
-  /* The print: the very frame of the end, on paper, developing out of white. */
-  .print {
-    position: absolute;
-    left: 50%;
-    top: calc(var(--pad) + 64px);
-    width: min(56vw, calc((100vh - 330px) * var(--ratio, 1.6)));
-    transform: translateX(-50%) rotate(-1.6deg);
-    z-index: 2;
-    pointer-events: none;
-    opacity: 0;
-    transition: opacity 0.6s ease;
-  }
-  .print[data-state='develop'],
-  .print[data-state='done'] {
-    opacity: 1;
-  }
-  .paper {
-    background: #f4efe6;
-    padding: 2.2% 2.2% 0;
-    box-shadow:
-      0 30px 80px rgba(0, 0, 0, 0.55),
-      0 2px 6px rgba(0, 0, 0, 0.4);
-  }
-  .paper canvas {
-    display: block;
-    width: 100%;
-    height: auto;
-    background: #fbf8f2;
-  }
-  .note {
-    margin: 0;
-    padding: 0.9em 0 1.1em;
-    font: 500 clamp(9px, 0.8vw, 12px) / 1 var(--font-mono);
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: #6d665c;
-  }
-  .print[data-state='develop'] .paper {
-    animation: arrive 1.2s cubic-bezier(0.2, 0.7, 0.1, 1) both;
-  }
-  .print[data-state='develop'] canvas {
-    animation: develop 3.4s cubic-bezier(0.45, 0, 0.2, 1) both;
-  }
-  @keyframes arrive {
-    from {
-      transform: translateY(24px) rotate(-4deg);
-    }
-  }
-  /* Out of white paper: the shadows come up first, the highlights stay white longest. */
-  @keyframes develop {
-    0% {
-      filter: brightness(3.2) contrast(0.25) saturate(0) sepia(0.4);
-      opacity: 0.25;
-    }
-    35% {
-      filter: brightness(1.9) contrast(0.6) saturate(0.2) sepia(0.3);
-      opacity: 1;
-    }
-    100% {
-      filter: none;
-    }
   }
 
   /* The shutter: two curtains meeting in the middle for a moment. */
@@ -683,10 +607,6 @@ import { copy, chapters } from '../../../proposals/unified/core/copy';
     [data-final] .stamp {
       display: none;
     }
-    .print {
-      width: min(calc(100vw - 2 * var(--pad) - 8px), calc(50svh * 0.8));
-      top: calc(var(--pad) + 56px);
-    }
     .again {
       bottom: calc(var(--pad) + env(safe-area-inset-bottom));
       gap: 6px;
@@ -699,10 +619,6 @@ import { copy, chapters } from '../../../proposals/unified/core/copy';
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .print canvas,
-    .print .paper {
-      animation: none !important;
-    }
     .copy article {
       transform: none;
       filter: none;

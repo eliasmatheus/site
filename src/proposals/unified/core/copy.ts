@@ -1,7 +1,7 @@
 /**
- * The words of the trip (round 4: the story of the reinventions). Plain English, first person,
- * short, no dashes. Every line comes from something Elias said; the sources, and the alternative
- * versions he is choosing between, are in the round's COPY.md (outside the repository).
+ * The words of the trip (round 7, the final script): one version only. Plain English, first person,
+ * short, no dashes. Every line comes from something Elias said; the sources, and his answers to the
+ * lines that needed a yes, are in the round's COPY.md and RESPOSTAS.md (outside the repository).
  *
  * Owner: Opus (the script).
  */
@@ -11,9 +11,13 @@ export interface StopCopy {
   id: StopId;
   kicker: string;
   label: string;
+  /** The name in the chapter list, when it is not the kicker's label. */
+  chapter?: string;
   /** Trusted markup: only <em>. */
   title: string;
   body: string[];
+  /** The stop's quest, if it has one: how to play it, in one line. */
+  quest?: string;
 }
 
 export const copy: StopCopy[] = [
@@ -21,184 +25,114 @@ export const copy: StopCopy[] = [
     id: 'portrait',
     kicker: 'Elias Matheus',
     label: 'Software engineer',
-    title: 'I keep starting over. <em>On purpose.</em>',
-    body: [
-      'Civil engineer, then frontend, then a conductor of AI agents. Next: AI and security. Keep scrolling and my light draws the whole way.',
-    ],
+    title: 'I was good at something <em>that was not mine.</em>',
+    body: ['It took me years to find what was. Scroll, and I will take you back.'],
   },
   {
-    id: 'circles',
+    id: 'stands',
     kicker: '01',
-    label: 'In circles',
-    title: '<em>Walking</em> in circles.',
-    body: [
-      'I was a structural engineer. I liked some of it. Some of it, not so much.',
-      'Another engineering? Medicine? A public exam? A bank? Every road came back here.',
-    ],
+    label: 'What stands',
+    title: 'I made things <em>stand.</em>',
+    body: ['Structures, churches too. I loved solving their problems. I admired engineering.'],
   },
   {
-    id: 'click',
+    id: 'doors',
     kicker: '02',
-    label: 'The click',
-    title: '<em>That is when</em> I knew.',
-    body: [
-      'While I waited for the course to start, I took Gustavo Guanabara’s free Python course on YouTube, to learn programming logic. My first line failed. I added two parentheses. It ran.',
-      'That course helped me fall in love with this work.',
-    ],
+    label: 'Doors',
+    title: 'I looked <em>everywhere.</em>',
+    body: ['Every door looked like the answer from far away.'],
   },
   {
-    id: 'months',
+    id: 'ran',
     kicker: '03',
-    label: 'Four months',
-    title: 'My head was frying. <em>In a good way.</em>',
-    body: [
-      'Four months of nights and afternoons learning things I had never seen. I went the second mile and refined every design until it was right.',
-      'Then the course director called with an offer.',
-    ],
+    label: 'It ran',
+    title: '<em>It ran.</em>',
+    body: ['My first line of code failed. Two parentheses fixed it. That is when I knew.'],
   },
   {
-    id: 'pages',
+    id: 'net',
     kicker: '04',
-    label: 'A hundred pages',
-    title: 'Over 100 pages of design. <em>One frontend dev.</em>',
-    body: [
-      'A four month contract on a new agritech platform, remote, for much less than I earned before. I barely knew React.',
-      'I set it up from zero, linting and all, and shipped almost half the pages, pixel perfect.',
-    ],
+    label: 'No net',
+    title: 'I quit a steady job <em>for four months of work.</em>',
+    body: ['Less pay. Over 100 screens to build. One frontend dev, and it was me.'],
   },
   {
     id: 'inside',
     kicker: '05',
-    label: 'Inside and out',
+    label: 'Rainforest',
+    chapter: 'Inside and out',
     title: 'Prettier <em>inside and out.</em>',
-    body: [
-      'Agility Networks, then Rainforest. Angular, which I had to learn and then stand out in. I became the only one on the team touching the frontend.',
-      'Initial download from 1.22 MB to 81 kB. Tests from 0 to 2,960. Four button systems became one.',
-    ],
+    body: ['I rebuilt a product while people were using it. I still check what holds it up.'],
+    quest: 'Press G, or tap Inside / Outside, to see what holds it up.',
   },
   {
-    id: 'rigor',
+    id: 'time',
     kicker: '06',
-    label: 'Rigor',
-    title: 'No test, <em>no merge.</em>',
-    body: [
-      'In 2024 I also joined a dental software company, on the frontend. Strict code standards, mandatory unit tests and a strict pull request process.',
-      'The first codebase that held me to that.',
-    ],
-  },
-  {
-    id: 'conductor',
-    kicker: '07',
-    label: 'The conductor',
-    title: 'I don’t write code anymore. <em>The old way died.</em>',
-    body: [
-      'I conduct an orchestra of AI agents. When two of them disagree, I decide case by case.',
-    ],
-  },
-  {
-    id: 'photograph',
-    kicker: '08',
-    label: 'The photograph',
-    title: 'The whole way, <em>one exposure.</em>',
-    body: ['Each color is a time I started over.'],
+    label: 'In time',
+    title: 'I do not write code anymore. <em>I conduct it.</em>',
+    body: ['An orchestra of AI agents, and I keep it in time.'],
   },
   {
     id: 'next',
-    kicker: '09',
+    kicker: '07',
     label: 'Next',
     title: 'Next: <em>AI and security.</em>',
     body: [
-      'I am going to reinvent myself again. Want the short version first? My work is one click away.',
+      'I am not there yet. I still want work that uses all of me. Another door, and I know how to start over.',
     ],
   },
 ];
 
-/**
- * Version B of every stop (COPY.md, round 4), for Elias to read both in the preview: `?copy=b`
- * swaps the words in the page (core/app.ts). Same rules: trusted markup, only <em>.
- */
-export const copyB: Record<StopId, { title: string; body: string[] }> = {
-  portrait: {
-    title: '<em>Every time I started over,</em> the light changed.',
-    body: [
-      'This is one long exposure, from engineering to AI, in a single picture. Hold the shutter open.',
-    ],
-  },
-  circles: {
-    title: 'Good at it. <em>Not sure it was mine.</em>',
-    body: [
-      'I designed structures, churches too. But I felt I was made for something that would use all of me. I just did not know where it was.',
-    ],
-  },
-  click: {
-    title: 'I can make the machine <em>do this?</em>',
-    body: [
-      'Waiting for the four month course, I found Gustavo Guanabara’s free Python course on YouTube. My first line was missing two parentheses. I added them, it ran, and I was hooked.',
-    ],
-  },
-  months: {
-    title: 'I thought four months would get me a job. <em>Ha.</em>',
-    body: [
-      'It was harder than that. So I studied harder. Then the course director called with an offer, and I quit the company I had worked at for over three years.',
-    ],
-  },
-  pages: {
-    title: '<em>I took it tooth and nail.</em>',
-    body: [
-      'No guarantees and a smaller paycheck. React, which I hardly knew, and over 100 Adobe XD pages waiting to become real screens. Almost half of them did, pixel perfect.',
-    ],
-  },
-  inside: {
-    title: 'One product, <em>rebuilt in flight.</em>',
-    body: [
-      'Junior at Agility Networks in March 2021, promoted in under a year when it became Rainforest. I rebuilt a frontend in production, with people using it, and made it more beautiful inside and out.',
-      'Initial download from 1.22 MB to 81 kB. Tests from 0 to 2,960. Four button systems became one.',
-    ],
-  },
-  rigor: {
-    title: 'I adapted <em>again.</em>',
-    body: [
-      'A new team with rigid rules. For the first time, unit tests were enforced and every pull request had to earn its way in.',
-    ],
-  },
-  conductor: {
-    title: '<em>A conductor</em> of AI agents.',
-    body: [
-      'First the AI finished my lines. Then blocks, then files, then whole features. Today I don’t write the code. I direct the ones who do.',
-    ],
-  },
-  photograph: {
-    title: '<em>Every color</em> is a new start.',
-    body: ['Engineering, a course, a contract, a rebuild, rigor, AI. One light, one picture.'],
-  },
-  next: {
-    title: 'Not afraid of the <em>next one.</em>',
-    body: ['Next I want to be an AI and security engineer. Here is the work so far.'],
-  },
-};
-
 /** The chapter list (the portrait is the cover, not a chapter). */
 export const chapters: { id: StopId; title: string }[] = copy
   .filter((c) => c.id !== 'portrait')
-  .map((c) => ({ id: c.id, title: c.label }));
+  .map((c) => ({ id: c.id, title: c.chapter ?? c.label }));
 
-/** The year on the film for each stop (null prints today's date; '' prints nothing). */
-export const years: Record<StopId, string | null> = {
+/**
+ * The date on the film at each stop: a fixed text, null for today's date, or 'count' for the
+ * stops whose date runs with the flight (core/app.ts, `filmDate`).
+ */
+export const years: Record<StopId, string | null | 'count'> = {
   portrait: null,
-  circles: "'11 '20",
-  click: "'20",
-  months: "'20",
-  pages: "'20 '21",
+  stands: "'17 '20",
+  doors: "'17 '20",
+  ran: "'20",
+  net: 'count',
   inside: "'21 '26",
-  rigor: "'24",
-  conductor: null,
-  photograph: null,
+  time: null,
   next: null,
 };
 
 /**
+ * Dates that run with the flight: from `from` to `to` (knot plus offset), the film shows a day
+ * between `start` and `end` (YYYY-MM-DD; null is today), in step with the scroll.
+ * Then, from `jump` on, it shows `after` until the next stop takes over.
+ *
+ * The crossing runs today back to 2017, when he started in engineering. No net counts the days of
+ * the contract up to February 28, 2021, and jumps to March 1: not one day without work.
+ */
+export interface FilmRun {
+  from: [string, number];
+  to: [string, number];
+  start: string | null;
+  end: string;
+  jump?: { at: [string, number]; until: [string, number]; after: string };
+}
+
+export const runs: FilmRun[] = [
+  { from: ['helmet', 0.5], to: ['lift', 0.1], start: null, end: '2017-01-02' },
+  {
+    from: ['gate3', 0.4],
+    to: ['test', 0.3],
+    start: '2020-11-01',
+    end: '2021-02-28',
+    jump: { at: ['test', 0.45], until: ['rebuildIn', 0.5], after: "'21 03 01" },
+  },
+];
+
+/**
  * A stretch with a stamp of its own between the captions. The AI scale has no dates we know for
- * each tool, so the film shows a neutral stamp, steady, until he reaches the conductor.
+ * each step, so the film shows a neutral stamp, steady, until he reaches the conductor.
  */
 export const stretches: { from: [string, number]; to: 'rejoin'; stamp: string }[] = [
   { from: ['rigor', 0.3], to: 'rejoin', stamp: '·· ·· ··' },
@@ -206,7 +140,9 @@ export const stretches: { from: [string, number]; to: 'rejoin'; stamp: string }[
 
 /**
  * Captions for the moments that happen in flight, between stops. Each shows while the flight is
- * within `span` knots of `knot` + `offset`; `stamp` overrides the date on the film meanwhile.
+ * within `span` knots of `knot` + `offset`; `stamp` overrides the date on the film meanwhile. None
+ * of them holds the flight back: the pace is the flight's (flight/pace.ts). Offsets from Neon
+ * (PEDIDOS.md, round 7, step 1).
  */
 export interface Caption {
   knot: string;
@@ -217,48 +153,80 @@ export interface Caption {
 }
 
 export const captions: Caption[] = [
-  // The post, in the cloud.
-  { knot: 'roof', offset: 0.35, span: 0.55, text: '2020. Fewer hours. Less pay.', stamp: "'20" },
-  { knot: 'cloud', offset: -0.3, span: 0.5, text: 'A long search for a new field.' },
+  // What stands, the second pass under the same beam.
+  {
+    knot: 'nave2',
+    offset: 0,
+    span: 0.7,
+    text: 'I knew what every beam could carry. The work used so little of what I could do.',
+  },
+  // The tide, after two silent seconds.
+  { knot: 'roof', offset: 0.15, span: 0.55, text: '2020. I ran out of ground.', stamp: "'20" },
+  // The ad, as he lowers his head.
   {
     knot: 'cloud',
-    offset: 0.2,
+    offset: -0.1,
     span: 0.45,
-    text: 'Then a post: learn to code, pay only once you are working in tech.',
+    text: 'I spent years looking. It showed up while I was scrolling, like you are now.',
+    stamp: "'20",
   },
-  { knot: 'cloud', offset: 0.6, span: 0.35, text: 'I signed up. I took the test. I got in.' },
-  // The Harvard course, a different one, also while he waited for the four months to start.
+  {
+    knot: 'cloud',
+    offset: 0.4,
+    span: 0.45,
+    text: 'Learn to code. Pay only once you are working in tech. I signed up.',
+    stamp: "'20",
+  },
+  // Out of the click, as he breaks the cloud.
   {
     knot: 'burst',
-    offset: 0.4,
-    span: 0.6,
-    text: 'Also while I waited: an online course from Harvard. I did every challenge.',
+    offset: 0.15,
+    span: 0.65,
+    text: 'Thank you, Gustavo Guanabara. Your free Python course was that line.',
+    stamp: "'20",
   },
-  // The test, between the contract and the new job.
+  // The climb, at the second ring.
   {
-    knot: 'pages',
+    knot: 'liftoff',
+    offset: 0,
+    span: 0.75,
+    text: 'Four months of course. My head was frying. I loved it.',
+    stamp: "'20",
+  },
+  // No net: back to a board that already worked.
+  { knot: 'pages', offset: 0.4, span: 0.4, text: 'This one already worked. I went back anyway.' },
+  // No net: the date jumps.
+  {
+    knot: 'test',
     offset: 0.45,
+    span: 0.55,
+    text: 'Contract over on February 28. New job on March 1.',
+  },
+  // The corridor, at the second iris.
+  {
+    knot: 'rigor',
+    offset: 0,
+    span: 0.55,
+    text: 'Then a codebase where nothing merged without a test. I adapted again.',
+  },
+  // The escape: one caption over the four beats, then the lamp goes out.
+  {
+    knot: 'scale',
+    offset: -0.25,
     span: 0.5,
-    text: 'The test: read an endpoint, show a table, in Laravel. I had never touched a backend.',
-    stamp: "'21 02 28",
+    text: 'First AI wrote my lines. Then blocks. Then files. Then whole features.',
   },
   {
-    knot: 'test',
+    knot: 'scale',
+    offset: 0.45,
+    span: 0.45,
+    text: 'The way I worked died. It scared me. It thrilled me too.',
+  },
+  // Back to the water, with the whole trail reflected.
+  {
+    knot: 'return',
     offset: -0.1,
-    span: 0.5,
-    text: 'So I dressed my table in the company’s colors. It was the most beautiful one.',
-    stamp: "'21 02 28",
+    span: 0.9,
+    text: 'One long exposure. The circles are in it too.',
   },
-  {
-    knot: 'test',
-    offset: 0.5,
-    span: 0.62,
-    text: 'Contract over on February 28. New job on March 1. Not one day without work.',
-    stamp: "'21 03 01",
-  },
-  // The AI scale, one beat each.
-  { knot: 'rigor', offset: 0.45, span: 0.22, text: 'Tabnine: whole lines.' },
-  { knot: 'scale', offset: -0.25, span: 0.22, text: 'Copilot: whole blocks.' },
-  { knot: 'scale', offset: 0.15, span: 0.22, text: 'Cursor: whole files.' },
-  { knot: 'scale', offset: 0.55, span: 0.22, text: 'Claude Code: whole features.' },
 ];

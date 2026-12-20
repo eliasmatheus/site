@@ -1,45 +1,30 @@
 /**
- * The photograph, the end of the concept. When the camera has pulled back and settled on the
- * whole trip, the shutter closes and the very frame on screen is copied, once, into a print: the
- * date stamp in its corner, the visitor's own exposure time in its margin. The world dims to a
- * darkroom and the print develops out of white paper. The visitor can keep it. Scrolling back
- * lets the print go and the trip resumes.
+ * The photograph, only when asked (final script): the trip no longer stops for it. At the end,
+ * *Keep the photo* copies the very frame on screen, once, with what a film camera would burn into
+ * it (the date stamp in the corner, the visitor's own exposure time in the margin), and hands it
+ * over as a file. The shutter's blink and sound are the app's (core/app.ts).
  *
- * Owner: Opus. The print's markup and look are in the page (src/pages/proposals/unified).
+ * Owner: Opus. The button is in the page (src/pages/proposals/unified).
  */
 import * as THREE from 'three';
 import type { StageModule } from '../core/stage';
-import { knotIndex } from '../core/journey';
-
-/** How long the print takes to come up, seconds (matches the page's animation). */
-const DEVELOP = 3.4;
 
 export const photograph: StageModule = {
   id: 'photograph',
   owner: 'opus',
-  create({ renderer, mobile, reduced }) {
+  create({ renderer, mobile }) {
     const gl = renderer.domElement;
     const root = gl.closest<HTMLElement>('[data-lx]');
-    const print = root?.querySelector<HTMLElement>('[data-print]') ?? null;
-    const paper = root?.querySelector<HTMLCanvasElement>('[data-print-canvas]') ?? null;
-    const note = root?.querySelector<HTMLElement>('[data-print-note]') ?? null;
     const save = root?.querySelector<HTMLButtonElement>('[data-save]') ?? null;
-    const ctx2d = paper?.getContext('2d') ?? null;
-    const kPhoto = knotIndex('photograph');
     const born = performance.now();
-    /** Seconds the flight has been still at the end; the shutter waits for the camera to settle. */
-    let still = 0;
-    let taken = false;
     let want = false;
-    let exposure = 0;
 
     const pad2 = (n: number): string => String(n).padStart(2, '0');
     const today = new Date();
     const stamp = `'${pad2(today.getFullYear() % 100)} ${pad2(today.getMonth() + 1)} ${pad2(today.getDate())}`;
 
-    /** Copy the frame on screen into the print, with what a camera would print on it. */
+    /** Copy the frame on screen into a print, with the stamp and the margin, and hand it over. */
     const take = (): void => {
-      if (!paper || !ctx2d || !print) return;
       // A tall screen prints as a 4:5 portrait, cut from the middle of the frame.
       const sw = gl.width;
       const sh = gl.height > gl.width ? Math.min(gl.height, Math.round(gl.width / 0.8)) : gl.height;
@@ -48,45 +33,38 @@ export const photograph: StageModule = {
       const k = Math.min(1, max / Math.max(sw, sh));
       const w = Math.round(sw * k);
       const h = Math.round(sh * k);
-      paper.width = w;
-      paper.height = h;
-      ctx2d.drawImage(gl, 0, sy, sw, sh, 0, 0, w, h);
+      const margin = Math.round(h * 0.09);
+      const border = Math.round(w * 0.022);
+      const paper = document.createElement('canvas');
+      paper.width = w + border * 2;
+      paper.height = h + border + margin;
+      const g = paper.getContext('2d');
+      if (!g) return;
+      g.fillStyle = '#f4efe6';
+      g.fillRect(0, 0, paper.width, paper.height);
+      g.drawImage(gl, 0, sy, sw, sh, border, border, w, h);
       // The date stamp, burnt into the corner as 90s film cameras did.
       const px = Math.round(h * 0.034);
-      ctx2d.font = `600 ${px}px "JetBrains Mono Variable", ui-monospace, monospace`;
-      ctx2d.textAlign = 'right';
-      ctx2d.textBaseline = 'alphabetic';
-      ctx2d.shadowColor = 'rgba(255, 96, 30, 0.9)';
-      ctx2d.shadowBlur = px * 0.5;
-      ctx2d.fillStyle = '#ff8a3d';
-      ctx2d.fillText(stamp, w - px * 1.4, h - px * 1.3);
-      ctx2d.shadowBlur = 0;
-      exposure = (performance.now() - born) / 1000;
-      const sec = Math.floor(exposure);
-      if (note) {
-        note.textContent = `Elias Matheus · Long exposure · BULB ${pad2(Math.floor(sec / 60))}:${pad2(sec % 60)}`;
-      }
-      print.style.setProperty('--ratio', String(w / h));
-      print.dataset['state'] = reduced ? 'done' : 'develop';
-      if (!reduced)
-        window.setTimeout(() => {
-          if (taken && print.dataset['state'] === 'develop') print.dataset['state'] = 'done';
-        }, DEVELOP * 1000);
-      root?.setAttribute('data-darkroom', '');
-      if (save) save.hidden = false;
-    };
-
-    const release = (): void => {
-      taken = false;
-      want = false;
-      still = 0;
-      if (print) print.dataset['state'] = 'off';
-      root?.removeAttribute('data-darkroom');
-      if (save) save.hidden = true;
-    };
-
-    save?.addEventListener('click', () => {
-      paper?.toBlob((blob) => {
+      g.font = `600 ${px}px "JetBrains Mono Variable", ui-monospace, monospace`;
+      g.textAlign = 'right';
+      g.textBaseline = 'alphabetic';
+      g.shadowColor = 'rgba(255, 96, 30, 0.9)';
+      g.shadowBlur = px * 0.5;
+      g.fillStyle = '#ff8a3d';
+      g.fillText(stamp, border + w - px * 1.4, border + h - px * 1.3);
+      g.shadowBlur = 0;
+      // The margin: whose, what, and how long the shutter was open (this visit).
+      const sec = Math.floor((performance.now() - born) / 1000);
+      g.font = `500 ${Math.round(margin * 0.26)}px "JetBrains Mono Variable", ui-monospace, monospace`;
+      g.textAlign = 'left';
+      g.textBaseline = 'middle';
+      g.fillStyle = '#6d665c';
+      g.fillText(
+        `ELIAS MATHEUS · LONG EXPOSURE · BULB ${pad2(Math.floor(sec / 60))}:${pad2(sec % 60)}`,
+        border,
+        border + h + margin / 2,
+      );
+      paper.toBlob((blob) => {
         if (!blob) return;
         const a = document.createElement('a');
         a.href = URL.createObjectURL(blob);
@@ -94,27 +72,20 @@ export const photograph: StageModule = {
         a.click();
         window.setTimeout(() => URL.revokeObjectURL(a.href), 4000);
       }, 'image/png');
+    };
+
+    save?.addEventListener('click', () => {
+      want = true;
     });
 
     return {
       group: new THREE.Group(),
-      update(f) {
-        // At the photograph, and not yet on the way home to the second portrait.
-        const atEnd = f.k > kPhoto - 0.004 && f.k < kPhoto + 0.25;
-        if (!atEnd) {
-          if (taken || want) release();
-          return;
-        }
-        still = Math.abs(f.speed) < 0.0015 ? still + f.dt : 0;
-        if (!taken && still > 0.35) want = true;
-      },
+      update() {},
       afterRender() {
         // Copied right after the frame is drawn, while the canvas still holds it.
-        if (want && !taken) {
-          taken = true;
-          want = false;
-          take();
-        }
+        if (!want) return;
+        want = false;
+        take();
       },
     };
   },

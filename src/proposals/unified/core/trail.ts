@@ -48,9 +48,42 @@ void main() {
   gl_FragColor = vec4(col * a * fog, 1.0);
 }`;
 
+/**
+ * The whole exposure, for whoever draws it again (the reflection on the way down, image/, Astra):
+ * the path of his light from where it starts to the end of the trip, its colours, and how long the
+ * visitor stayed at each place of it. Read only; nothing here is to be disposed by the reader.
+ */
+export interface Exposure {
+  /** The knots the trail covers: sample `i` of `count` sits at `from + (to - from) * i / (count - 1)`. */
+  from: number;
+  to: number;
+  count: number;
+  /** The path of the light, world metres, one point per sample. */
+  points: readonly THREE.Vector3[];
+  /** The same path as the curve the tube is drawn along (`getPoint(u)`, u from 0 to 1). */
+  curve: THREE.Curve<THREE.Vector3>;
+  /** The tube itself (uv.x along the trail, 0 to 1). */
+  geometry: THREE.BufferGeometry;
+  /** The colour bands along the trail, 1 texel high, u from 0 (from) to 1 (to). Linear colour. */
+  bands: THREE.Texture;
+  /** Seconds the visitor spent at each sample, this visit (grows as they fly). */
+  dwell: Float32Array;
+  /**
+   * `dwell` as a 1 texel high texture, normalised to the longest stay (red, 0 to 1), refreshed
+   * twice a second. Brighter where he lingered: the turns by the stone, the corner of the board.
+   */
+  dwellTexture: THREE.DataTexture;
+  /** Where the head of the light is now (knot). */
+  head: number;
+}
+
 export interface Trail {
   object: THREE.Object3D;
+  exposure: Exposure;
   update(o: {
+    /** Where he is (knot) and the frame's seconds: the dwell is counted from them. */
+    k: number;
+    dt: number;
     /** The whole exposure seen from far: a hairline that keeps one pixel at any distance. */
     wide: number;
     head: number;
@@ -158,9 +191,46 @@ export function createTrail(lampLocal: THREE.Vector3, mobile: boolean): Trail {
   const sparkColour = new THREE.Color();
   const object = new THREE.Group();
   object.add(mesh, line, spark);
+  const count = steps + 1;
+  const dwell = new Float32Array(count);
+  const dwellData = new Uint8Array(count * 4);
+  const dwellTexture = new THREE.DataTexture(dwellData, count, 1, THREE.RGBAFormat);
+  dwellTexture.magFilter = THREE.LinearFilter;
+  dwellTexture.minFilter = THREE.LinearFilter;
+  dwellTexture.wrapS = THREE.ClampToEdgeWrapping;
+  dwellTexture.needsUpdate = true;
+  let dwellAge = 0;
+  const exposure: Exposure = {
+    from: FROM,
+    to,
+    count,
+    points: pts,
+    curve,
+    geometry: geo,
+    bands: uniforms.uBands.value,
+    dwell,
+    dwellTexture,
+    head: 0,
+  };
   return {
     object,
+    exposure,
     update(o) {
+      exposure.head = o.head;
+      const i = Math.round(((o.k - FROM) / (to - FROM)) * (count - 1));
+      if (i >= 0 && i < count) dwell[i] = (dwell[i] ?? 0) + o.dt;
+      dwellAge += o.dt;
+      if (dwellAge > 0.5) {
+        dwellAge = 0;
+        let most = 1e-3;
+        for (const v of dwell) most = Math.max(most, v);
+        for (let j = 0; j < count; j++) {
+          const v = Math.round(((dwell[j] ?? 0) / most) * 255);
+          dwellData[j * 4] = v;
+          dwellData[j * 4 + 3] = 255;
+        }
+        dwellTexture.needsUpdate = true;
+      }
       spark.visible = o.spark > 0.01;
       if (spark.visible) {
         curve.getPoint(THREE.MathUtils.clamp((o.head - FROM) / (to - FROM), 0, 1), spark.position);

@@ -11,8 +11,8 @@ import { createAstronaut } from './astronaut';
 import { disposeObject } from './dispose';
 import { silhouette } from './shadow';
 import { engraveShadow } from '../stages/structures';
-import { REJOIN_K, bandAt, lampOutAt, trailHeadAt } from './bands';
-import { captions, copyB, stretches, years } from './copy';
+import { REJOIN_K, bandAt, halfLightAt, lampOutAt, trailHeadAt } from './bands';
+import { captions, runs, stretches, years } from './copy';
 import { newPose, poseAt } from './flight';
 import { createScroll } from './input';
 import {
@@ -356,29 +356,18 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
   for (const a of root.querySelectorAll<HTMLElement>('[data-stop]')) {
     articles.set(a.dataset['stop'] as StopId, a);
   }
-  // ?copy=b: the other version of every stop's words, to read both in the preview.
-  if (params.get('copy') === 'b') {
-    for (const [id, el] of articles) {
-      const b = copyB[id];
-      const h = el.querySelector('h1');
-      if (!h) continue;
-      // Trusted text from core/copy.ts, whose only markup is <em>.
-      h.innerHTML = b.title;
-      for (const p of el.querySelectorAll('p.body')) p.remove();
-      for (const text of b.body) {
-        const p = document.createElement('p');
-        p.className = 'body';
-        p.textContent = text;
-        el.append(p);
-      }
-    }
-  }
   const chapterButtons = [...root.querySelectorAll<HTMLButtonElement>('[data-chapter]')];
   const frameEl = q<HTMLElement>('[data-frame]');
   const stampEl = q<HTMLElement>('[data-stamp]');
   const captionEl = q<HTMLElement>('[data-caption]');
   const captionAt = captions.map((c) => knotIndex(c.knot) + c.offset);
   let captionShown = -1;
+  /**
+   * A caption stays at least this long once it has come up, so it can be read at any speed: the
+   * flight is never held back for it (flight/pace.ts), the words are.
+   */
+  const CAPTION_HOLD = 1.6;
+  let captionUntil = 0;
   const stretchAt = stretches.map((st) => ({
     from: knotIndex(st.from[0]) + st.from[1],
     to: REJOIN_K,
@@ -410,15 +399,50 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
 
   const today = new Date();
   const pad2 = (n: number): string => String(n).padStart(2, '0');
-  const todayStamp = `'${pad2(today.getFullYear() % 100)} ${pad2(today.getMonth() + 1)} ${pad2(today.getDate())}`;
+  const stampOf = (d: Date): string =>
+    `'${pad2(d.getFullYear() % 100)} ${pad2(d.getMonth() + 1)} ${pad2(d.getDate())}`;
+  const todayStamp = stampOf(today);
+  /** Dates that run with the flight (core/copy.ts, runs), in knots and milliseconds. */
+  const DAY = 86_400_000;
+  const dayOf = (iso: string | null): number =>
+    iso === null
+      ? Date.UTC(today.getFullYear(), today.getMonth(), today.getDate())
+      : Date.parse(`${iso}T00:00:00Z`);
+  const filmRuns = runs.map((r) => ({
+    from: knotIndex(r.from[0]) + r.from[1],
+    to: knotIndex(r.to[0]) + r.to[1],
+    start: dayOf(r.start),
+    end: dayOf(r.end),
+    jump: r.jump && {
+      at: knotIndex(r.jump.at[0]) + r.jump.at[1],
+      until: knotIndex(r.jump.until[0]) + r.jump.until[1],
+      after: r.jump.after,
+    },
+  }));
+  /** The date the film shows at knot `k` from a running date, or null where none runs. */
+  const filmDate = (k: number): string | null => {
+    for (const r of filmRuns) {
+      if (r.jump && k >= r.jump.at && k < r.jump.until) return r.jump.after;
+      if (k < r.from || k > (r.jump ? r.jump.at : r.to)) continue;
+      const t = THREE.MathUtils.clamp((k - r.from) / (r.to - r.from), 0, 1);
+      const day = Math.round((r.start + (r.end - r.start) * t) / DAY) * DAY;
+      const d = new Date(day);
+      return `'${pad2(d.getUTCFullYear() % 100)} ${pad2(d.getUTCMonth() + 1)} ${pad2(d.getUTCDate())}`;
+    }
+    return null;
+  };
 
-  // The shutter: a blink of black, when the photograph is taken.
+  // The shutter: a blink of black, when the photograph is taken (Keep the photo).
   const blink = (): void => {
     if (!shutterEl || reduced) return;
     shutterEl.classList.remove('blink');
     void shutterEl.offsetWidth;
     shutterEl.classList.add('blink');
   };
+  q<HTMLButtonElement>('[data-save]')?.addEventListener('click', () => {
+    blink();
+    if (started) sound.shutter();
+  });
 
   const pose = newPose();
   const lampColor = new THREE.Color();
@@ -434,8 +458,6 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
   const kCloud = knotIndex('roof');
   const kRuns = knotIndex('runs');
   const kClickK = knotIndex('click');
-  const kDawn = knotIndex('dawn');
-  const kPhoto = knotIndex('photograph');
   const kHelmet = knotIndex('helmet');
   const kDoor = knotIndex('door');
   const kNave = knotIndex('nave');
@@ -466,6 +488,10 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
     fogColor,
     pointer: pointerField.field,
     lens,
+    half: 0,
+    lampOut: 0,
+    trailHead: 0,
+    exposure: trail.exposure,
   };
   const bodyUv = new THREE.Vector2();
   // prefers-reduced-motion: nothing bends.
@@ -477,7 +503,6 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
   let lastClick = 0;
   let lastGuts = false;
   let lastSealed = !astronaut.hasFace;
-  let lastPhoto = false;
   let lastStopId: StopId | null = null;
   let time = 0;
   let last = performance.now();
@@ -534,7 +559,8 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
     }
     lamp += flash * 1.4;
     // At the last beat of the AI scale his lamp goes out; the light goes on without him.
-    lamp *= 1 - lampOutAt(k);
+    const lampOut = lampOutAt(k);
+    lamp *= 1 - lampOut;
     // His light takes the colour of the stretch he is in (core/bands.ts), fuller after the click.
     lampColor.copy(cold).lerp(bandAt(k, band), 0.3 + 0.45 * colour);
 
@@ -584,12 +610,17 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
     frame.click = click;
     frame.lamp = lamp;
     frame.fog = mood.fog;
+    frame.half = halfLightAt(k);
+    frame.lampOut = lampOut;
     // Stages are made in quiet moments: not while the words of a stop are on, not in a fast flight.
     const near = stopNear(s);
     lifecycle(k, scroll.speed, near.presence < 0.5 && Math.abs(scroll.speed) < 0.03, shot !== null);
     for (const sl of slots) sl.inst?.update(frame);
     const head = trailHeadAt(k);
+    frame.trailHead = head;
     trail.update({
+      k,
+      dt: started ? dt : 0,
       head,
       spark: smooth(0, 0.04, head - k),
       colour,
@@ -597,8 +628,8 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
       fogColor,
       gain: 0.9 + 0.6 * colour + flash,
       time: frame.time,
-      // A hairline at the photograph, gone again as he flies home.
-      wide: smooth(kDawn + 0.2, kPhoto, k) * (1 - smooth(kPhoto + 0.15, kPhoto + 0.6, k)),
+      // The hairline was for the photograph seen from far; the final script has no such stop.
+      wide: 0,
     });
 
     // The post lets the first warmth into the grey before the click (stages/post.ts).
@@ -637,45 +668,49 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
 
     // Interface.
     const live = root.dataset['state'] === 'live';
+    // Captions for the moments that happen in flight. One inside its window takes the place of a
+    // stop's words (the second pass in the church, the board he goes back to); once it leaves its
+    // window it holds a moment longer, unless a stop's words come up.
+    let inWindow = -1;
+    {
+      let best = Infinity;
+      captions.forEach((c, i) => {
+        const d = Math.abs(k - (captionAt[i] ?? 0));
+        if (d < c.span / 2 && d < best) {
+          best = d;
+          inWindow = i;
+        }
+      });
+    }
+    let caption = -1;
+    if (inWindow >= 0) {
+      caption = inWindow;
+      captionUntil = time + CAPTION_HOLD;
+    } else if (captionShown >= 0 && time < captionUntil && near.presence <= 0.5) {
+      caption = captionShown;
+    }
     for (const [id, el] of articles) {
       // The conductor's words wait until he has caught up with his light (core/bands.ts).
       const on =
         live &&
         id === near.stop.id &&
         near.presence > 0.5 &&
-        !(id === 'conductor' && k < REJOIN_K) &&
+        !(id === 'time' && k < REJOIN_K) &&
         // The portrait's words leave as the camera leaves the portrait for his shoulder.
-        !(id === 'portrait' && k > kHelmet + 0.1);
+        !(id === 'portrait' && k > kHelmet + 0.1) &&
+        inWindow < 0;
       if (el.classList.contains('on') !== on) {
         el.classList.toggle('on', on);
         el.setAttribute('aria-hidden', String(!on));
       }
     }
-    const waiting = near.stop.id === 'conductor' && k < REJOIN_K;
+    const waiting = near.stop.id === 'time' && k < REJOIN_K;
     if (near.stop.id !== lastStopId && near.presence > 0.5 && !waiting) {
       lastStopId = near.stop.id;
       if (frameEl) frameEl.textContent = String(Math.max(0, near.index)).padStart(2, '0');
       for (const b of chapterButtons) {
         b.setAttribute('aria-current', String(b.dataset['chapter'] === near.stop.id));
       }
-    }
-    const photo = k > kPhoto - 0.08 && k < kPhoto + 0.3;
-    if (photo && !lastPhoto && started) {
-      blink();
-      sound.shutter();
-    }
-    lastPhoto = photo;
-    // Captions for the moments that happen in flight (the post, the test, the AI scale).
-    let caption = -1;
-    if (near.presence < 0.5) {
-      let best = Infinity;
-      captions.forEach((c, i) => {
-        const d = Math.abs(k - (captionAt[i] ?? 0));
-        if (d < c.span / 2 && d < best) {
-          best = d;
-          caption = i;
-        }
-      });
     }
     if (captionEl && caption !== captionShown) {
       captionShown = caption;
@@ -684,10 +719,14 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
       captionEl.classList.toggle('on', !!c && live);
     }
     if (stampEl) {
-      const settled = near.presence > 0.5 && near.stop.id !== 'conductor';
+      const settled = near.presence > 0.5 && near.stop.id !== 'time';
       const stretch = settled ? undefined : stretchAt.find((st) => k >= st.from && k < st.to);
-      const override = captions[caption]?.stamp ?? stretch?.stamp;
-      let text = override ?? years[near.stop.id] ?? todayStamp;
+      // A date that runs with the flight (the crossing back to '17, the days of the contract).
+      const running = filmDate(k);
+      const year = years[near.stop.id];
+      const fixed = settled && year !== 'count' ? year : undefined;
+      const override = fixed ?? captions[caption]?.stamp ?? running ?? stretch?.stamp;
+      let text = override ?? (year === 'count' ? null : year) ?? todayStamp;
       const flying = !override && Math.abs(scroll.speed) > 0.01 && near.presence < 0.4;
       if (flying && Math.random() < 0.4) {
         const r = (n: number): number => Math.floor(Math.random() * n);

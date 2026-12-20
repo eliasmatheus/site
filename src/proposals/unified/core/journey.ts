@@ -11,17 +11,7 @@ import { KNOTS } from '../flight/route';
 import { BASE, MOODS, type Mood } from '../image/moods';
 import { BEATS, driftAt, STOP_AT } from '../flight/pace';
 
-export type StopId =
-  | 'portrait'
-  | 'circles'
-  | 'click'
-  | 'months'
-  | 'pages'
-  | 'inside'
-  | 'rigor'
-  | 'conductor'
-  | 'photograph'
-  | 'next';
+export type StopId = 'portrait' | 'stands' | 'doors' | 'ran' | 'net' | 'inside' | 'time' | 'next';
 
 export interface Stop {
   id: StopId;
@@ -31,19 +21,24 @@ export interface Stop {
   s: number;
 }
 
-/**
- * The story's active stops, in order. Matches the final eight-stop timing table (with `doors`
- * held via BEATS at s = 0.29 until Opus replaces StopId and core/copy.ts in step 2).
- */
-export const STOPS: readonly Stop[] = [
-  { id: 'portrait', knot: 'portrait', s: STOP_AT['portrait'] ?? 0 },
-  { id: 'circles', knot: 'nave', s: STOP_AT['circles'] ?? 0 },
-  { id: 'click', knot: 'click', s: STOP_AT['click'] ?? 0 },
-  { id: 'pages', knot: 'pages', s: STOP_AT['pages'] ?? 0 },
-  { id: 'inside', knot: 'rebuild', s: STOP_AT['inside'] ?? 0 },
-  { id: 'conductor', knot: 'dawn', s: STOP_AT['conductor'] ?? 0 },
-  { id: 'next', knot: 'home', s: STOP_AT['next'] ?? 0 },
+/** The knot of each stop (final script, 2026-12-19-roteiro/final/ROTEIRO.md, section 3). */
+const STOP_KNOTS: readonly (readonly [StopId, string])[] = [
+  ['portrait', 'portrait'],
+  ['stands', 'nave'],
+  ['doors', 'loop2'],
+  ['ran', 'click'],
+  ['net', 'pages'],
+  ['inside', 'rebuild'],
+  ['time', 'dawn'],
+  ['next', 'home'],
 ];
+
+/** The story's eight stops, in order. Their places on the scroll are Neon's (flight/pace.ts). */
+export const STOPS: readonly Stop[] = STOP_KNOTS.map(([id, knot]) => {
+  const s = STOP_AT[id];
+  if (s === undefined) throw new Error(`No STOP_AT["${id}"] in flight/pace.ts`);
+  return { id, knot, s };
+});
 
 const indexOf = (id: string): number => {
   const i = KNOTS.findIndex((k) => k.id === id);
@@ -71,7 +66,13 @@ const ANCHORS: Anchor[] = [
     stop: true,
     drift: driftAt(st.id),
   })),
-  ...BEATS.map((b) => ({ k: indexOf(b.knot) + b.offset, s: b.s, stop: false, drift: 0 })),
+  // A beat on the very place of a stop is the stop itself.
+  ...BEATS.filter((b) => !STOPS.some((st) => Math.abs(st.s - b.s) < 1e-4)).map((b) => ({
+    k: indexOf(b.knot) + b.offset,
+    s: b.s,
+    stop: false,
+    drift: 0,
+  })),
 ].sort((a, b) => a.s - b.s);
 
 /**
@@ -180,7 +181,7 @@ export function stopNear(s: number): { stop: Stop; index: number; presence: numb
   return { stop, index: best, presence };
 }
 
-const CLICK_S = STOPS.find((st) => st.id === 'click')?.s ?? 0.4;
+const CLICK_S = STOPS.find((st) => st.id === 'ran')?.s ?? 0.49;
 
 /**
  * Where the click's line of code is, 0 to 1, across its stop. Typed by 0.3, the error from 0.3 and
@@ -199,11 +200,16 @@ export const CLICK_FIXED_S = CLICK_FROM + CLICK_SPAN * 0.86;
 const HOME_K = KNOTS.findIndex((k) => k.id === 'home');
 
 /**
- * The visor seals just after the portrait and clears again on the stone at the end (the second
- * portrait): 0 (clear, his face) to 1 (the flight mirror), with its click at 0.5.
+ * The visor: 0 (clear, his face) to 1 (the flight mirror), with its click at 0.5. It stays clear
+ * while he still faces us on the stone and seals as he turns away to the canyon (the turn is the
+ * `helmet` to `turn` knots, 0 to 0.03 of the scroll), and clears again on the stone at the end
+ * (the second portrait).
  */
+const SEAL_FROM = 0.55;
+const SEAL_SPAN = 0.75;
+
 export function visorAt(k: number): number {
-  const on = clamp01((k - 0.25) / 0.35);
+  const on = clamp01((k - SEAL_FROM) / SEAL_SPAN);
   const off = HOME_K > 0 ? clamp01((HOME_K - 0.25 - k) / 0.35) : 1;
   return Math.min(on, off);
 }

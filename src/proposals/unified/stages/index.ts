@@ -30,8 +30,8 @@ export const MODULES: readonly StageModule[] = [
   rig,
   water,
   portrait,
-  circles,
   structures,
+  circles,
   parentheses,
   distance,
   post,
@@ -51,9 +51,11 @@ export const MODULES: readonly StageModule[] = [
  * flight comes within reach of the knots where it can be seen, and freed once it is far, with at
  * most three of them alive at once (core/app.ts). Stages not listed live the whole trip: the
  * environment, the portrait (seen again at the end), the church, the click's parentheses, the
- * cloud, and the stages with interface of their own in the page (rebuild's pins, the print).
+ * cloud, and the stages with interface of their own in the page (rebuild's pins, the photograph).
  *
- * Each window is where the stage can be seen: [from knot, offset, to knot, offset].
+ * Each window is where the stage can be seen: [from knot, offset, to knot, offset]. In the order
+ * of the trip (final script): the bay of doors and the tide (circles), the ad (post), the click,
+ * the climb, No net (pages, test), the corridor and the escape (rigor, scale), In time (dawn).
  */
 export const WINDOWS: Readonly<Record<string, readonly [string, number, string, number]>> = {
   circles: ['portrait', 0, 'runs', 0.4],
