@@ -207,6 +207,8 @@ export const liftoff: StageModule = {
       const ghostB = new THREE.Mesh(ghostGeo, ghostMat);
 
       // No text plates (final script): the rings and the double contours carry the climb.
+      // Thin arcs that frame him, no wide milky halo (Opus, integration).
+      outerHalo.visible = false;
       gateRoot.add(coreRing, outerHalo, ghostA, ghostB);
       group.add(gateRoot);
       gateGroups.push({

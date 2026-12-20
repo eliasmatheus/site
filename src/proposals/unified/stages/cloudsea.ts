@@ -80,7 +80,7 @@ uniform sampler2D uClimb, uAbove;
 uniform mat4 uInvViewProj;
 uniform vec3 uCam;
 uniform vec4 uClimbCam, uAboveCam;
-uniform float uMix, uOpacity, uDrift;
+uniform float uMix, uOpacity, uDrift, uRise;
 varying vec2 vUv;
 
 // Where a world direction falls in a still: x, y in 0..1, and how far inside its frame it is.
@@ -95,8 +95,9 @@ vec4 inStill(vec3 d, vec4 cam) {
   float t = tan(cam.y * 0.5);
   vec2 ndc = vec2(c.x / z / (t * cam.z), dot(c, u) / z / t);
   vec2 uv = ndc * 0.5 + 0.5;
-  vec2 edge = smoothstep(vec2(0.0), vec2(0.08), uv) * smoothstep(vec2(1.0), vec2(0.92), uv);
-  return vec4(uv, edge.x * edge.y, 1.0);
+  // Below the horizon the deck never ends: the still's edges are held, not faded.
+  float edge = smoothstep(1.0, 0.92, uv.y);
+  return vec4(clamp(uv, vec2(0.002), vec2(0.998)), edge, 1.0);
 }
 
 void main() {
@@ -105,9 +106,13 @@ void main() {
   vec3 d = normalize(far.xyz / far.w - near.xyz / near.w);
   vec4 a = inStill(d, uClimbCam);
   vec4 b = inStill(d, uAboveCam);
-  vec4 ca = texture2D(uClimb, a.xy + vec2(uDrift, 0.0)) * a.z;
-  vec4 cb = texture2D(uAbove, b.xy + vec2(uDrift * 0.5, 0.0)) * b.z;
+  // The deck sinks as he rises, and drifts: never wallpaper.
+  vec2 move = vec2(uDrift, -uRise);
+  vec4 ca = texture2D(uClimb, clamp(a.xy + move * 1.4, 0.002, 0.998)) * a.z;
+  vec4 cb = texture2D(uAbove, clamp(b.xy + move, 0.002, 0.998)) * b.z;
   vec4 c = mix(ca * a.w, cb * b.w, uMix);
+  // Above the horizon the sky, the eclipse and the sun are the site's: only cloud below it.
+  c *= 1.0 - smoothstep(0.03, 0.09, d.y);
   // Straight alpha in, premultiplied out.
   gl_FragColor = vec4(c.rgb * c.a, c.a) * uOpacity;
 }`;
@@ -131,6 +136,7 @@ export function createCloudBackdrop(sea: CloudSea): CloudBackdrop {
     uMix: { value: 0 },
     uOpacity: { value: 0 },
     uDrift: { value: 0 },
+    uRise: { value: 0 },
   };
   const mesh = new THREE.Mesh(
     new THREE.PlaneGeometry(1, 1),
@@ -160,7 +166,8 @@ export function createCloudBackdrop(sea: CloudSea): CloudBackdrop {
       uniforms.uInvViewProj.value.copy(viewProj).invert();
       uniforms.uMix.value = mix;
       // The deck drifts, very slowly: never a frozen picture.
-      uniforms.uDrift.value = 0.012 * Math.sin(time * 0.035);
+      uniforms.uDrift.value = 0.035 * Math.sin(time * 0.05);
+      uniforms.uRise.value = THREE.MathUtils.clamp((camera.position.y - 100) * 0.0016, -0.06, 0.08);
     },
   };
 }

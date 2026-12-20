@@ -616,10 +616,15 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
     const hover = Math.max(
       smooth(kShoreH - 0.3, kRoofH, k) * (1 - smooth(kClickK + 0.05, kClickK + 0.5, k)),
       smooth(kAboveH - 0.5, kAboveH, k) * (1 - smooth(kGate3H, kGate3H + 0.6, k)),
+      // And before the black hole, conducting (In time).
+      smooth(kEntry - 0.6, kEntry - 0.2, k) * (1 - smooth(kBeatEnd - 0.5, kBeatEnd - 0.1, k)),
     );
+    const raise =
+      smooth(kEntry - 0.35, kEntry, k) * (1 - smooth(kBeatEnd - 0.5, kBeatEnd - 0.15, k));
     astronaut.update({
       hold,
       hover,
+      raise,
       // Reduced motion: his idle animation holds too.
       dt: reduced ? 0 : dt,
       fly: mood.fly,

@@ -143,6 +143,8 @@ const FULL: Mood[] = (() => {
     else if (k.id === 'gate1' || k.id === 'liftoff') m = { ...m, fov: 56, water: 0, fly: 0 };
     else if (k.id === 'gate3') m = { ...m, fov: 56, water: 0 };
     else if (k.id === 'above') m = { ...m, water: 0, fly: 0 };
+    // In time: he hangs upright before the black hole, conducting.
+    else if (k.id === 'dawn') m = { ...m, fly: 0 };
     else if (k.id === 'photograph' || k.id === 'return')
       m = { ...m, water: 1, clouds: 0, dawn: 1, storm: 0, fly: 1, fov: 46 };
     out.push(m);
