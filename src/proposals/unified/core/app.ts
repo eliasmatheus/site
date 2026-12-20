@@ -371,6 +371,8 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
    */
   const CAPTION_HOLD = 1.6;
   let captionUntil = 0;
+  /** When the words of a stop were last on screen (seconds of the app's clock). */
+  let wordsLastOn = -10;
   const stretchAt = stretches.map((st) => ({
     from: knotIndex(st.from[0]) + st.from[1],
     to: REJOIN_K,
@@ -463,6 +465,10 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
   const kClickK = knotIndex('click');
   const kHelmet = knotIndex('helmet');
   const kFaceLit = knotIndex('home');
+  const kShoreH = knotIndex('shore');
+  const kRoofH = knotIndex('roof');
+  const kAboveH = knotIndex('above');
+  const kGate3H = knotIndex('gate3');
   const kDoor = knotIndex('door');
   const kNave = knotIndex('nave');
   const kNave2 = knotIndex('nave2');
@@ -606,8 +612,14 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
     naveAim.subVectors(aimPoint, astronaut.lampPos).normalize();
     // The ad as a light in his hand is off for now: it comes back as a place (Elias, 20/12).
     const hold = 0;
+    // He hangs mid-step before the ad's portal, and again above the clouds (Elias, 20/12).
+    const hover = Math.max(
+      smooth(kShoreH - 0.3, kRoofH, k) * (1 - smooth(kClickK + 0.05, kClickK + 0.5, k)),
+      smooth(kAboveH - 0.5, kAboveH, k) * (1 - smooth(kGate3H, kGate3H + 0.6, k)),
+    );
     astronaut.update({
       hold,
+      hover,
       // Reduced motion: his idle animation holds too.
       dt: reduced ? 0 : dt,
       fly: mood.fly,
@@ -739,6 +751,7 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
         el.classList.toggle('on', on);
         el.setAttribute('aria-hidden', String(!on));
       }
+      if (on) wordsLastOn = time;
     }
     const waiting = near.stop.id === 'time' && k < REJOIN_K;
     // The counter: the stop he is at, or in flight the last one passed.
@@ -756,11 +769,17 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
         b.setAttribute('aria-current', String(b.dataset['chapter'] === shownStop));
       }
     }
-    if (captionEl && caption !== captionShown) {
+    // A caption waits for a stop's words to have left (their fade), never over them.
+    const clear = time - wordsLastOn > 0.55;
+    if (
+      captionEl &&
+      (caption !== captionShown ||
+        captionEl.classList.contains('on') !== (caption >= 0 && clear && live))
+    ) {
       captionShown = caption;
       const c = captions[caption];
       if (c) captionEl.textContent = c.text;
-      captionEl.classList.toggle('on', !!c && live);
+      captionEl.classList.toggle('on', !!c && live && clear);
     }
     if (stampEl) {
       const settled = near.presence > 0.5 && near.stop.id !== 'time';

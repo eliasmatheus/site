@@ -135,12 +135,14 @@ const FULL: Mood[] = (() => {
     // frame opens wide on arrival so the portal reads whole, then closes in.
     else if (k.id === 'roof') m = { ...m, water: 1, clouds: 0, fov: 46, fly: 0 };
     else if (k.id === 'cloud') m = { ...m, water: 1, clouds: 0, fov: 42, fly: 0 };
-    else if (k.id === 'click') m = { ...m, water: 1, clouds: 0, fov: 40 };
+    // It ran: he still hangs upright over the water, by the line, until the climb.
+    else if (k.id === 'click') m = { ...m, water: 1, clouds: 0, fov: 40, fly: 0 };
     else if (k.id === 'runs') m = { ...m, water: 0.35, clouds: 0.65, fov: 44 };
-    else if (k.id === 'gate1' || k.id === 'liftoff' || k.id === 'gate3')
-      m = { ...m, fov: 56, water: 0 };
-    // Above the clouds: no sea under the deck, only cloud and sky.
-    else if (k.id === 'above') m = { ...m, water: 0 };
+    // Above the clouds he hangs upright among the arcs, mid-step (the hover in core/app.ts), and
+    // there is no sea under the deck, only cloud and sky.
+    else if (k.id === 'gate1' || k.id === 'liftoff') m = { ...m, fov: 56, water: 0, fly: 0 };
+    else if (k.id === 'gate3') m = { ...m, fov: 56, water: 0 };
+    else if (k.id === 'above') m = { ...m, water: 0, fly: 0 };
     else if (k.id === 'photograph' || k.id === 'return')
       m = { ...m, water: 1, clouds: 0, dawn: 1, storm: 0, fly: 1, fov: 46 };
     out.push(m);
