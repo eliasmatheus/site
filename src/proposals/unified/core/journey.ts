@@ -131,10 +131,16 @@ const FULL: Mood[] = (() => {
     // Keep sea-level water active and FOV tight (36 deg) through the water-level tide and click,
     // saving the cloud deck and wide climb FOV (56 deg) for the vertical burst after `click`.
     else if (k.id === 'shore') m = { ...m, water: 1, clouds: 0, fov: 40 };
-    else if (k.id === 'roof' || k.id === 'cloud') m = { ...m, water: 1, clouds: 0, fov: 36 };
+    // The ad's place: he hangs upright in the air, feet just over the water (Elias, 20/12); the
+    // frame opens wide on arrival so the portal reads whole, then closes in.
+    else if (k.id === 'roof') m = { ...m, water: 1, clouds: 0, fov: 46, fly: 0 };
+    else if (k.id === 'cloud') m = { ...m, water: 1, clouds: 0, fov: 42, fly: 0 };
     else if (k.id === 'click') m = { ...m, water: 1, clouds: 0, fov: 40 };
     else if (k.id === 'runs') m = { ...m, water: 0.35, clouds: 0.65, fov: 44 };
-    else if (k.id === 'gate1' || k.id === 'liftoff' || k.id === 'gate3') m = { ...m, fov: 56 };
+    else if (k.id === 'gate1' || k.id === 'liftoff' || k.id === 'gate3')
+      m = { ...m, fov: 56, water: 0 };
+    // Above the clouds: no sea under the deck, only cloud and sky.
+    else if (k.id === 'above') m = { ...m, water: 0 };
     else if (k.id === 'photograph' || k.id === 'return')
       m = { ...m, water: 1, clouds: 0, dawn: 1, storm: 0, fly: 1, fov: 46 };
     out.push(m);

@@ -189,18 +189,20 @@ export const KNOTS: readonly Knot[] = [
   {
     id: 'roof',
     at: [-1.45, 1.56, -143.2],
-    cam: [-1.2, 0.14, 5.0],
-    look: [1.9, 0.42, -9.5],
-    camTall: [-0.4, 0.45, 4.9],
-    lookTall: [1.35, 0.95, -9.5],
+    // Wide on arrival (Opus, integration): the whole portal inside the dark bay, its pillars, the
+    // storm and the light of the doorway on the water, before the frame closes in at `cloud`.
+    cam: [-2.6, 2.4, 15.5],
+    look: [1.9, 4.6, -9.5],
+    camTall: [-1.2, 2.8, 17.5],
+    lookTall: [1.6, 6.2, -9.5],
   },
   {
     id: 'cloud',
     at: [-1.35, 1.66, -143.5],
-    cam: [-1.2, 0.08, 5.0],
-    look: [1.85, 0.45, -9.2],
-    camTall: [-0.35, 0.42, 4.9],
-    lookTall: [1.3, 0.98, -9.2],
+    cam: [-1.6, 1.0, 8.5],
+    look: [1.85, 2.8, -9.2],
+    camTall: [-0.7, 1.3, 9.5],
+    lookTall: [1.4, 3.8, -9.2],
   },
   // 16. Stop 3 (It ran): cleanly past the Ad Portal (bay vanished), elevated over calm water.
   {
@@ -232,7 +234,8 @@ export const KNOTS: readonly Knot[] = [
   {
     id: 'above',
     at: [0.6, 94, -152],
-    cam: [-2.2, -0.65, 3.05],
+    // Further back above the deck so the two arcs and the eclipse fit whole (Opus, integration).
+    cam: [-2.8, -0.9, 4.2],
     look: [0.9, 2.4, -11],
     camTall: [-1.85, -0.55, 3.55],
     lookTall: [0.65, 2.2, -11],
@@ -242,7 +245,7 @@ export const KNOTS: readonly Knot[] = [
   {
     id: 'gate1',
     at: [4.8, 108, -170],
-    cam: [1.35, -1.15, 3.0],
+    cam: [1.9, -1.6, 4.6],
     look: [-0.7, 2.5, -12],
     camTall: [0.75, -1.2, 3.85],
     lookTall: [-0.3, 2.35, -12],
@@ -250,7 +253,7 @@ export const KNOTS: readonly Knot[] = [
   {
     id: 'liftoff',
     at: [-4.8, 126, -190],
-    cam: [-1.5, -0.95, 2.95],
+    cam: [-2.1, -1.3, 4.5],
     look: [1.0, 2.1, -10.5],
     camTall: [-0.75, -1.05, 3.92],
     lookTall: [0.35, 1.95, -10.5],

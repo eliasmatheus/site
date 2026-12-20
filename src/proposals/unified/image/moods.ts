@@ -74,7 +74,7 @@ export const MOODS: Record<string, Partial<Mood>> = {
     lamp: 0.16,
     bloom: 0.18,
     sat: 0.14,
-    fog: 0.03,
+    fog: 0.016,
     fogColor: [0.05, 0.062, 0.078],
     clouds: 0,
     water: 1,
@@ -83,7 +83,7 @@ export const MOODS: Record<string, Partial<Mood>> = {
   },
   cloud: {
     sat: 0.6,
-    fog: 0.06,
+    fog: 0.016,
     fogColor: [0.045, 0.052, 0.064],
     exposure: 0.95,
     lamp: 0.13,
