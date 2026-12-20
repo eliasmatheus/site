@@ -29,12 +29,16 @@ export interface Knot {
   turn?: number;
 }
 
-/** Shared basalt point inside the bay orbit that the rising tide covers (y <= 2.40 m). */
+/** Shared basalt reference inside the bay orbit (kept exported for compatibility). */
 export const BASALT_POINT: readonly [number, number, number] = [-1.5, 0, -133];
 /** Crest height of the basalt point (metres above sea y = 0). */
 export const BASALT_POINT_CREST = 2.25;
-/** Tide height that fully covers the basalt point (metres above sea y = 0). */
-export const TIDE_COVER_Y = 2.4;
+/** Water level stays flat at y = 0 through the bay and Ad Portal (no rising tide over boots). */
+export const TIDE_COVER_Y = 0;
+/** World position of the 3D Ad Portal monolith rising out of the mirror sea (stages/post.ts). */
+export const AD_PORTAL_AT: readonly [number, number, number] = [0.6, 0, -152.5];
+/** Slight yaw (rad) turning the Ad Portal toward Elias hovering at `cloud`. */
+export const AD_PORTAL_YAW = 0.08;
 /** Center of the closing violet door on the dawn horizon (base at y = 0, facing portrait stone). */
 export const VIOLET_DOOR_AT: readonly [number, number, number] = [-18, 0, -34];
 
@@ -169,92 +173,95 @@ export const KNOTS: readonly Knot[] = [
     camTall: [1.5, 0.98, 3.55],
     lookTall: [-4.2, 0.28, -12],
   },
-  // 13..15. Bottom of the bay toward It ran: flight stays cleanly elevated at y = 4.6..4.8 m so
-  // boots always clear even the 2.40 m raised tide by > 1.1 m (zero water contact anywhere).
+  // 13..15. The Ad Portal place (0.352 to 0.458): descending from the bay to hover upright in
+  // midair (feet ~0.55..0.85 m above the y = 0 mirror sea, clear visible gap, full reflection
+  // underneath, zero water contact) facing the wide 3D obsidian/daylight doorway at AD_PORTAL_AT
+  // ([0.6, 0, -152.5]). The slight upward float from roof -> cloud keeps him naturally hanging
+  // upright in the air before launching straight through the center of the 7.4 m opening.
   {
     id: 'shore',
-    at: [-4.2, 4.6, -138],
-    cam: [1.15, 0.65, 2.35],
-    look: [0.45, -0.1, -8.5],
-    camTall: [0.85, 0.78, 2.85],
-    lookTall: [0.2, -0.1, -8.5],
+    at: [-4.0, 3.55, -137.5],
+    cam: [1.1, 0.72, 2.85],
+    look: [4.2, 0.4, -14.5],
+    camTall: [0.85, 0.85, 3.35],
+    lookTall: [3.8, 0.55, -14.5],
   },
   {
     id: 'roof',
-    at: [-2.2, 4.7, -144],
-    cam: [0.95, 0.62, 2.35],
-    look: [0.2, -0.08, -7.8],
-    camTall: [0.65, 0.72, 2.85],
-    lookTall: [0.1, -0.08, -7.8],
+    at: [-1.45, 1.56, -143.2],
+    cam: [-1.2, 0.14, 5.0],
+    look: [1.9, 0.42, -9.5],
+    camTall: [-0.4, 0.45, 4.9],
+    lookTall: [1.35, 0.95, -9.5],
   },
   {
     id: 'cloud',
-    at: [0.2, 4.8, -150],
-    cam: [0.85, 0.55, 2.35],
-    look: [0.1, -0.05, -7.2],
-    camTall: [0.55, 0.65, 2.85],
-    lookTall: [0.05, -0.05, -7.2],
+    at: [-1.35, 1.66, -143.5],
+    cam: [-1.2, 0.08, 5.0],
+    look: [1.85, 0.45, -9.2],
+    camTall: [-0.35, 0.42, 4.9],
+    lookTall: [1.3, 0.98, -9.2],
   },
-  // 16. Stop 3 (It ran): elevated cleanly over the sea (y = 4.8 m), profile view at 3.6 m.
+  // 16. Stop 3 (It ran): cleanly past the Ad Portal (bay vanished), elevated over calm water.
   {
     id: 'click',
-    at: [1.2, 4.8, -156],
+    at: [0.6, 4.4, -162.5],
     cam: [-3.54, 0.44, 0.46],
     look: [1.1, 0.35, 1.2],
     camTall: [-3.85, 0.25, 0.35],
     lookTall: [0.95, 0.55, 0.6],
   },
-  // 17..19. First vertical climb of the trip: when the line runs, he rockets straight up through
-  // the cloud deck (y = 36..72) into full colour.
+  // 17..19. Climb Moment 1 (between bright sunlit clouds, astra/03-it-ran-depois.png): steep
+  // vertical surge out of It ran into daylight sky and rising cloud walls.
   {
     id: 'runs',
-    at: [0.9, 24, -148],
-    cam: [-3.35, -0.85, 1.3],
-    look: [1.0, 2.2, 0.8],
-    camTall: [-3.65, -0.95, 1.1],
-    lookTall: [0.85, 2.0, 0.6],
+    at: [0.7, 25, -158],
+    cam: [-2.95, -1.25, 1.85],
+    look: [1.0, 3.2, -1.5],
+    camTall: [-3.25, -1.3, 1.75],
+    lookTall: [0.85, 2.9, -1.5],
   },
   {
     id: 'burst',
-    at: [0.4, 68, -134],
-    cam: [1.95, -2.55, 2.35],
-    look: [-0.4, 4.2, -5],
-    camTall: [1.65, -2.65, 2.7],
-    lookTall: [-0.3, 3.8, -5],
+    at: [0.4, 68, -146],
+    cam: [1.85, -2.65, 2.35],
+    look: [-0.4, 4.8, -5.5],
+    camTall: [1.55, -2.75, 2.75],
+    lookTall: [-0.3, 4.4, -5.5],
   },
   {
     id: 'above',
-    at: [0.8, 89, -142],
-    cam: [-2.45, 0.5, 2.95],
-    look: [1.1, 1.1, -10],
-    camTall: [-2.1, 0.55, 3.4],
-    lookTall: [0.8, 1.0, -10],
+    at: [0.6, 94, -152],
+    cam: [-2.2, -0.65, 3.05],
+    look: [0.9, 2.4, -11],
+    camTall: [-1.85, -0.55, 3.55],
+    lookTall: [0.65, 2.2, -11],
   },
-  // 20..22. The climb (0.53 to 0.59, no stop): tight 3.5 m spiral behind his boots; mobile pulls
-  // back to 4.15 m centered on each upcoming ring so full double-contour arches stay inside 390x844.
+  // 20..22. Climb Moment 2 (above the clouds, between the two golden/cyan open arcs,
+  // neon/04-decolagem-anel-de-diamante.png): clean symmetric framing on desktop and 390x844 mobile.
   {
     id: 'gate1',
-    at: [6.4, 105, -165],
-    cam: [1.6, -1.2, 2.88],
-    look: [-0.9, 2.6, -12],
-    camTall: [0.85, -1.25, 3.85],
-    lookTall: [-0.35, 2.4, -12],
+    at: [4.8, 108, -170],
+    cam: [1.35, -1.15, 3.0],
+    look: [-0.7, 2.5, -12],
+    camTall: [0.75, -1.2, 3.85],
+    lookTall: [-0.3, 2.35, -12],
   },
   {
     id: 'liftoff',
-    at: [-6.6, 125, -188],
-    cam: [-1.8, -1.0, 2.84],
-    look: [1.3, 2.1, -10],
-    camTall: [-0.9, -1.1, 3.92],
-    lookTall: [0.45, 1.95, -10],
+    at: [-4.8, 126, -190],
+    cam: [-1.5, -0.95, 2.95],
+    look: [1.0, 2.1, -10.5],
+    camTall: [-0.75, -1.05, 3.92],
+    lookTall: [0.35, 1.95, -10.5],
   },
   {
     id: 'gate3',
-    at: [6.0, 148, -212],
-    cam: [1.7, -1.28, 2.8],
-    look: [-1.0, 2.9, -12],
-    camTall: [0.85, -1.25, 3.85],
-    lookTall: [-0.4, 2.6, -12],
+    at: [4.5, 148, -212],
+    cam: [1.45, -1.2, 2.9],
+    look: [-0.8, 2.8, -12],
+    camTall: [0.75, -1.2, 3.85],
+    lookTall: [-0.35, 2.5, -12],
   },
   // 23..24. Stop 4 (No net): vertical dive at 3.8 m into 100+ screens, then banking back around
   // a compiled hero board to tighten its border before snapping out through the 2 s Laravel test.

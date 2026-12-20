@@ -43,13 +43,18 @@ export const BEATS: readonly BeatSpec[] = [
   { knot: 'bay', offset: 0, s: 0.214 },
   { knot: 'loop1', offset: 0, s: 0.244 },
   { knot: 'loop3', offset: 0.5, s: 0.326 },
-  // Tide and ad at water level (0.34 to 0.44): heavy scroll, basalt point submerges, ad under chin.
-  { knot: 'shore', offset: 0, s: 0.34 },
-  { knot: 'roof', offset: 0, s: 0.38 },
-  { knot: 'cloud', offset: 0.25, s: 0.42 },
-  // First vertical climb out of the water after the click (0.53 to 0.59, no stop on liftoff).
-  { knot: 'above', offset: 0, s: 0.53 },
-  { knot: 'gate3', offset: 0, s: 0.59 },
+  // Ad Portal approach, upright reading hover (0.382..0.424), and daylight crossing (0.458).
+  { knot: 'shore', offset: 0, s: 0.352 },
+  { knot: 'roof', offset: 0, s: 0.382 },
+  { knot: 'cloud', offset: 0, s: 0.424 },
+  { knot: 'cloud', offset: 0.55, s: 0.458 },
+  // Hold at It ran while the line runs (core/journey.ts pins click+0.04 at s=0.512), then
+  // two-moment climb: sunlit clouds (burst 0.532 -> above 0.548) and above the clouds between
+  // the two luminous open arcs (liftoff 0.574 -> gate3 0.598).
+  { knot: 'burst', offset: 0, s: 0.532 },
+  { knot: 'above', offset: 0, s: 0.548 },
+  { knot: 'liftoff', offset: 0, s: 0.574 },
+  { knot: 'gate3', offset: 0, s: 0.598 },
   // Return curve to the already-working hero board (pages + 0.38), then 2 s Laravel test turn.
   { knot: 'pages', offset: 0.38, s: 0.662 },
   { knot: 'test', offset: 0.45, s: 0.692 },
@@ -113,11 +118,11 @@ export const PACE_PROFILE: readonly PaceSegment[] = [
   { from: 0.1, to: 0.21, id: 'stands', weight: 1, maxSpeed: 0.072 },
   { from: 0.21, to: 0.25, id: 'doors1', weight: 1.02, maxSpeed: 0.074 },
   { from: 0.25, to: 0.295, id: 'doors2', weight: 0.9, maxSpeed: 0.068 },
-  { from: 0.295, to: 0.34, id: 'doors34', weight: 0.76, maxSpeed: 0.06 },
-  { from: 0.34, to: 0.44, id: 'tide', weight: 0.55, maxSpeed: 0.048 },
-  { from: 0.44, to: 0.53, id: 'ran', weight: 1, maxSpeed: 0.078 },
-  { from: 0.53, to: 0.59, id: 'climb', weight: 1.15, maxSpeed: 0.095 },
-  { from: 0.59, to: 0.7, id: 'net', weight: 1, maxSpeed: 0.08 },
+  { from: 0.295, to: 0.352, id: 'doors34', weight: 0.82, maxSpeed: 0.064 },
+  { from: 0.352, to: 0.445, id: 'ad', weight: 0.68, maxSpeed: 0.044 },
+  { from: 0.445, to: 0.525, id: 'ran', weight: 1, maxSpeed: 0.078 },
+  { from: 0.525, to: 0.6, id: 'climb', weight: 1.15, maxSpeed: 0.095 },
+  { from: 0.6, to: 0.7, id: 'net', weight: 1, maxSpeed: 0.08 },
   { from: 0.7, to: 0.81, id: 'inside', weight: 1, maxSpeed: 0.082 },
   { from: 0.81, to: 0.89, id: 'corridor', weight: 1.16, maxSpeed: 0.098 },
   { from: 0.89, to: 0.95, id: 'time', weight: 1.16, maxSpeed: 0.096 },

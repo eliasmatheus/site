@@ -69,11 +69,12 @@ export function applyCamera(camera: THREE.PerspectiveCamera, pose: Pose, c: Came
   const photographic = standingPortrait || camDist > 120;
   const churchNave =
     !photographic && pose.pos.y > 3.2 && pose.pos.y < 8.2 && pose.pos.z < -42 && pose.pos.z > -92;
+  const adHover = !photographic && pose.pos.y < 2.5 && pose.pos.z < -139 && pose.pos.z > -150;
   const lockedRail =
     !photographic &&
     Math.abs(pose.cam.x - pose.pos.x) < 0.2 &&
     Math.abs(pose.look.x - pose.pos.x) < 0.2;
-  const calm = photographic || lockedRail || churchNave ? 0 : 1;
+  const calm = photographic || lockedRail || churchNave || adHover ? 0 : 1;
 
   // Runaway chase: when his helmet lamp goes out on the last AI beat and the trail shoots ahead,
   // lean forward in pursuit and pull the sightline toward the fleeing spark until he rejoins it.
