@@ -12,6 +12,7 @@ import { knotIndex } from '../core/journey';
 
 import { TIDE_COVER_Y, VIOLET_DOOR_AT } from '../flight/route';
 import { createExit, setExitLight } from './exits';
+import { emulsion } from './neon';
 import { reflectedTrail } from './return';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import type { StageModule } from '../core/stage';
@@ -19,13 +20,12 @@ import type { StageModule } from '../core/stage';
 export const water: StageModule = {
   id: 'env:water',
   owner: 'astra',
-  create({ mobile }) {
+  create({ mobile, reduced, renderer }) {
     const uniforms = {
       textureMatrix: { value: null },
       tDiffuse: { value: null },
       color: { value: null },
       uTouch: { value: new THREE.Vector4() },
-
       uResponse: { value: new THREE.Vector4() },
       uHalf: { value: 0 },
       uBay: { value: 0 },
@@ -148,7 +148,10 @@ void main() {
     const group = new THREE.Group();
     const next = createExit(0, true);
     const trail = reflectedTrail();
-    group.add(sea, next, trail.mesh);
+    // A small spray at the answer itself, before the larger cloud above.
+    const spray = emulsion(reduced ? 0 : mobile ? 1200 : 2400);
+    const forward = new THREE.Vector3();
+    group.add(sea, next, trail.mesh, spray.points);
     return {
       group,
 
@@ -166,17 +169,25 @@ void main() {
           next.lookAt(0, 0, 0);
           setExitLight(next, reveal);
         }
+        const answer = THREE.MathUtils.smoothstep(f.click, 0.76, 0.96);
+        const energy =
+          answer * (1 - THREE.MathUtils.smoothstep(f.k, knotIndex('above'), knotIndex('gate1')));
+        spray.update(f.time, energy, 0.27 * renderer.getPixelRatio());
+        if (energy > 0) {
+          f.camera.getWorldDirection(forward);
+          spray.points.position.copy(f.body).addScaledVector(forward, 4);
+          spray.points.scale.setScalar(0.21 + 0.23 * answer);
+        }
         const on = f.mood.water > 0.01;
         sea.visible = on;
         if (!on) return;
         sea.position.set(f.camera.position.x, TIDE_COVER_Y * f.half, f.camera.position.z);
         const u = mat.uniforms;
         if (u['uHalf']) u['uHalf'].value = f.half;
-        const answer = THREE.MathUtils.smoothstep(f.click, 0.86, 1);
         u['uResponse']?.value.set(
           f.body.x,
           f.body.z,
-          15 * (1 - answer),
+          (mobile ? 26 : 15) * (1 - answer),
           answer * (1 - THREE.MathUtils.smoothstep(f.k, knotIndex('runs'), knotIndex('burst'))),
         );
         u['uTouch']?.value.set(f.pointer.ndc.x, f.pointer.ndc.y, f.pointer.active, f.camera.aspect);
