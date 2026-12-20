@@ -28,6 +28,11 @@ export interface VisorAssets {
 export interface VisorFace {
   /** 0: clear, his face behind the glass. 1: sealed, the flight mirror. */
   setSeal(v: number): void;
+  /**
+   * How much light reaches his face, 0 to 1. At the opening the eclipse leaves it almost dark:
+   * there is a face, but not whose (Elias, 20/12). At Next it is lit again.
+   */
+  setLight(v: number): void;
 }
 
 /** The face and the night it reflects, or null when either cannot be loaded. Never throws. */
@@ -63,7 +68,7 @@ const FRAGMENT_PARS = /* glsl */ `
 varying vec3 vVisorP;
 varying vec3 vVisorEye;
 uniform sampler2D visorPhoto, visorSky;
-uniform float visorSeal;
+uniform float visorSeal, visorLight;
 float visorSq(float a){return a*a;}
 vec3 visorFace(vec3 p, vec3 eye, vec3 n, float seal){
  #define sq visorSq
@@ -87,7 +92,10 @@ vec3 visorFace(vec3 p, vec3 eye, vec3 n, float seal){
  (1.-smoothstep(.97,1.33,-q.y+.36*sq(q.x)));
  vec3 skin=texture2D(photo,uv).rgb*vec3(1.19,.98,.81);
  vec3 amber=vec3(1.,.43,.13);
- skin+=amber*(.17*exp(-sq((q.x+.58)/.28))+.04);
+ // In the dark only the eclipse's rim on one cheek and brow is left: a face, not whose.
+ float rimLit=exp(-sq((q.x+.62)/.2))*(1.-smoothstep(-.2,.5,q.y));
+ skin*=mix(.035+.5*rimLit,1.,visorLight);
+ skin+=amber*(.17*exp(-sq((q.x+.58)/.28))+.04)*mix(.6,1.,visorLight);
  vec2 b=(p.xy-vec2(0.,1.624))/vec2(.126,.108);
  float rim=length(b);
  // Ribbed ear cushions and sewn brow panel
@@ -144,6 +152,7 @@ export function fitVisor(model: THREE.Object3D, assets: VisorAssets): VisorFace 
   assets.face.colorSpace = THREE.NoColorSpace;
   assets.sky.colorSpace = THREE.NoColorSpace;
   const seal = { value: 0 };
+  const light = { value: 1 };
   model.traverse((m) => {
     if (!(m instanceof THREE.Mesh)) return;
     const mat = m.material as THREE.MeshStandardMaterial;
@@ -155,6 +164,7 @@ export function fitVisor(model: THREE.Object3D, assets: VisorAssets): VisorFace 
       shader.uniforms['visorPhoto'] = { value: assets.face };
       shader.uniforms['visorSky'] = { value: assets.sky };
       shader.uniforms['visorSeal'] = seal;
+      shader.uniforms['visorLight'] = light;
       shader.vertexShader =
         VERTEX_PARS + shader.vertexShader.replace('#include <project_vertex>', VERTEX);
       shader.fragmentShader =
@@ -164,6 +174,9 @@ export function fitVisor(model: THREE.Object3D, assets: VisorAssets): VisorFace 
   return {
     setSeal(v) {
       seal.value = THREE.MathUtils.clamp(v, 0, 1);
+    },
+    setLight(v) {
+      light.value = THREE.MathUtils.clamp(v, 0, 1);
     },
   };
 }

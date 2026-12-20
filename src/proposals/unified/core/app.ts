@@ -456,6 +456,7 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
   const kRuns = knotIndex('runs');
   const kClickK = knotIndex('click');
   const kHelmet = knotIndex('helmet');
+  const kFaceLit = knotIndex('home');
   const kDoor = knotIndex('door');
   const kNave = knotIndex('nave');
   const kNave2 = knotIndex('nave2');
@@ -552,6 +553,8 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
     // scroll. It clicks shut halfway, the shutter's sound.
     const seal = astronaut.hasFace ? visorAt(k) : 1;
     astronaut.setSeal(seal);
+    // His face: almost dark under the eclipse at the opening, lit when it shows again at Next.
+    astronaut.setFaceLight(smooth(kFaceLit - 1.2, kFaceLit, k));
     const sealed = seal >= 0.5;
     if (sealed !== lastSealed) {
       if (started && sealed) sound.shutter();

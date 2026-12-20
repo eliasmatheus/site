@@ -66,6 +66,8 @@ export interface Astronaut {
   readonly hasFace: boolean;
   /** 0: the visor clear, his face behind it. 1: sealed for the flight. Without the face, sealed. */
   setSeal(v: number): void;
+  /** Light on his face behind the visor, 0 (almost dark) to 1 (image/visor.ts). */
+  setFaceLight(v: number): void;
   update(o: {
     dt: number;
     fly: number;
@@ -326,6 +328,9 @@ export function createAstronaut(renderer: THREE.WebGLRenderer): Astronaut {
     ready,
     get hasFace() {
       return face !== null;
+    },
+    setFaceLight(v) {
+      face?.setLight(v);
     },
     setSeal(v) {
       face?.setSeal(v);
