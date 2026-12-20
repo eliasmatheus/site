@@ -251,7 +251,7 @@ export const distance: StageModule = {
       update(f) {
         const deck =
           THREE.MathUtils.smoothstep(f.k, kIn + 0.02, kRuns - 0.4) *
-          (1 - THREE.MathUtils.smoothstep(f.k, kOut, kGone - 0.2));
+          (1 - THREE.MathUtils.smoothstep(f.k, kOut - 0.4, kGone - 0.6));
         cumulus.update({
           renderer,
           camera: f.camera,

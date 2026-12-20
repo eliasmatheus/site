@@ -102,6 +102,8 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
     };
     // Every stage is made once at the gate so its shaders compile there, never in flight.
     slot.inst = await m.create(ctx);
+    // Named after its stage, so a capture or a profile can tell the groups apart.
+    slot.inst.group.name ||= m.id;
     scene.add(slot.inst.group);
     slots.push(slot);
   }
@@ -218,10 +220,14 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
         if (made instanceof Promise) {
           sl.loading = true;
           void made.then((inst) => {
+            inst.group.name ||= sl.module.id;
             sl.pending = inst;
             sl.loading = false;
           });
-        } else sl.pending = made;
+        } else {
+          made.group.name ||= sl.module.id;
+          sl.pending = made;
+        }
       },
       () => {
         if (!sl.pending) return;
