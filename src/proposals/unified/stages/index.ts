@@ -17,7 +17,6 @@ import { liftoff } from './liftoff';
 import { parentheses } from './parentheses';
 import { pages } from './pages';
 import { photograph } from './photograph';
-import { post } from './post';
 import { portrait } from './portrait';
 import { rebuild } from './rebuild';
 import { rigor } from './rigor';
@@ -34,7 +33,6 @@ export const MODULES: readonly StageModule[] = [
   circles,
   parentheses,
   distance,
-  post,
   click,
   liftoff,
   pages,
@@ -53,15 +51,17 @@ export const MODULES: readonly StageModule[] = [
  * environment, the portrait (seen again at the end), the church, the click's parentheses, the
  * cloud, and the stages with interface of their own in the page (rebuild's pins, the photograph).
  *
+ * The ad (stages/post.ts) is out for now: it comes back as a place, not a phone in his hand.
+ *
  * Each window is where the stage can be seen: [from knot, offset, to knot, offset]. In the order
- * of the trip (final script): the bay of doors and the tide (circles), the ad (post), the click,
+ * of the trip (final script): the bay of doors and the tide (circles), the click,
  * the climb, No net (pages, test), the corridor and the escape (rigor, scale), In time (dawn).
  */
 export const WINDOWS: Readonly<Record<string, readonly [string, number, string, number]>> = {
   circles: ['portrait', 0, 'runs', 0.4],
-  post: ['cloud', -0.55, 'click', 0.1],
   click: ['cloud', -0.3, 'liftoff', 0],
-  liftoff: ['above', -1.2, 'rebuildIn', 1.4],
+  // Made before It ran (the stop does not build), so the climb right after it is ready.
+  liftoff: ['click', -0.8, 'rebuildIn', 1.4],
   pages: ['pages', -1.5, 'test', 1.1],
   test: ['test', -0.3, 'test', 0.65],
   rigor: ['rigor', -1.5, 'scale', 1.1],
