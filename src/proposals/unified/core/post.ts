@@ -47,6 +47,17 @@ export function createPost(
   const composer = new EffectComposer(renderer, target);
   composer.addPass(new RenderPass(scene, camera));
   const bloom = new UnrealBloomPass(new THREE.Vector2(2, 2), 0.9, 0.42, 0.85);
+  // One pixel that is not a number (or is infinite in the half float target) would be blurred by
+  // the bloom over the whole screen, and the frame would go black. The bloom reads the image once,
+  // here, so that is where such a pixel is left out, and any light is capped: no cost of its own.
+  const highPass = bloom.materialHighPassFilter;
+  highPass.fragmentShader = highPass.fragmentShader.replace(
+    'vec4 texel = texture2D( tDiffuse, vUv );',
+    `vec4 texel = texture2D( tDiffuse, vUv );
+			if ( any( isnan( texel ) ) || any( isinf( texel ) ) ) texel = vec4( 0.0 );
+			texel = min( texel, vec4( 256.0 ) );`,
+  );
+  if (!highPass.fragmentShader.includes('isnan')) throw new Error('bloom guard');
   composer.addPass(bloom);
   // Lens distortion: off (not drawn at all) while nothing bends.
   const lens = new ShaderPass(LENS_SHADER);
