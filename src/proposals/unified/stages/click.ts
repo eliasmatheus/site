@@ -12,10 +12,6 @@ import { knotIndex } from '../core/journey';
 import { KNOTS, TIDE_COVER_Y } from '../flight/route';
 import { emulsion } from '../image/neon';
 
-/** The mirror of the line in the water, whose level rises with the tide (image/water.ts). */
-const MIRROR = new THREE.Matrix4();
-const FLIP = new THREE.Matrix4().makeScale(1, -1, 1);
-
 export const click: StageModule = {
   id: 'click',
   owner: 'opus',
@@ -26,7 +22,8 @@ export const click: StageModule = {
     const code = createCode(new THREE.Vector3(), new THREE.Vector3(0, 0, 1), mobile);
     const group = new THREE.Group();
     code.mesh.matrixAutoUpdate = false;
-    group.add(code.mesh, code.reflection);
+    // The sea reflects it for real (image/water.ts is a Reflector): no mirror of our own.
+    group.add(code.mesh);
     const far = mobile ? 26 : 15;
     const size = mobile ? far / 4.2 : far / 4.6;
     const side = mobile ? 0 : 0.12;
@@ -68,8 +65,6 @@ export const click: StageModule = {
         const sea = TIDE_COVER_Y * f.half;
         at.y = sea + lift;
         code.mesh.matrix.compose(at, turn, scale);
-        MIRROR.makeTranslation(0, 2 * sea, 0).multiply(FLIP);
-        code.reflection.matrix.multiplyMatrices(MIRROR, code.mesh.matrix);
         const open =
           THREE.MathUtils.smoothstep(f.click, 0.86, 1) *
           (1 - THREE.MathUtils.smoothstep(f.k, burst + 1.5, gone));

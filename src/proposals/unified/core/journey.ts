@@ -66,6 +66,9 @@ const ANCHORS: Anchor[] = [
     stop: true,
     drift: driftAt(st.id),
   })),
+  // It ran: he stays on the water until the answer has been read there (clickPhase ends at
+  // 0.515), then climbs. Neon: move this into flight/pace.ts BEATS if you prefer it there.
+  { k: indexOf('click') + 0.04, s: 0.512, stop: false, drift: 0 },
   // A beat on the very place of a stop is the stop itself.
   ...BEATS.filter((b) => !STOPS.some((st) => Math.abs(st.s - b.s) < 1e-4)).map((b) => ({
     k: indexOf(b.knot) + b.offset,
@@ -123,8 +126,8 @@ const FULL: Mood[] = (() => {
     const base = k.id === 'bay' ? { ...BASE, fly: prev.fly, lamp: prev.lamp } : prev;
     let m: Mood = { ...base, ...MOODS[k.id] };
     // Keep him standing during the in-place turn on the stone, then lift off cleanly into the gorge.
-    if (k.id === 'helmet' || k.id === 'turn') m = { ...m, fly: 0.04 };
-    else if (k.id === 'approach') m = { ...m, fly: 0.5, fov: 40 };
+    if (k.id === 'helmet' || k.id === 'turn') m = { ...m, fly: 0 };
+    else if (k.id === 'approach') m = { ...m, fly: 1, fov: 40 };
     // Keep sea-level water active and FOV tight (36 deg) through the water-level tide and click,
     // saving the cloud deck and wide climb FOV (56 deg) for the vertical burst after `click`.
     else if (k.id === 'shore') m = { ...m, water: 1, clouds: 0, fov: 40 };
@@ -185,10 +188,10 @@ const CLICK_S = STOPS.find((st) => st.id === 'ran')?.s ?? 0.49;
 
 /**
  * Where the click's line of code is, 0 to 1, across its stop. Typed by 0.3, the error from 0.3 and
- * held over the stop (0.54), fixed by 0.75, run by 0.9, and the light breaks out at 1.
+ * held over the stop (0.58), fixed by 0.75, run by 0.9, and the light breaks out at 1.
  */
-const CLICK_FROM = CLICK_S - 0.045;
-const CLICK_SPAN = 0.09;
+const CLICK_FROM = CLICK_S - 0.035;
+const CLICK_SPAN = 0.06;
 
 export function clickPhase(s: number): number {
   return clamp01((s - CLICK_FROM) / CLICK_SPAN);
