@@ -165,7 +165,16 @@ void main() {
         next.visible = reveal > 0;
         if (next.visible) {
           next.position.set(...VIOLET_DOOR_AT);
-          if (f.camera.aspect < 1) next.position.x = -6.3;
+          // In portrait the breathing pack sweeps across the left horizon.
+          // Keep the lintel above it, with both jambs inside the narrow sky.
+          if (f.camera.aspect < 1) {
+            const halfWidth =
+              (f.camera.position.z - next.position.z) / f.camera.projectionMatrix.elements[0];
+            next.position.x = -0.8 * halfWidth;
+            next.scale.set(Math.min(1, 0.078 * halfWidth), 1.55, 1);
+          } else {
+            next.scale.setScalar(1);
+          }
           next.lookAt(0, 0, 0);
           setExitLight(next, reveal);
         }
