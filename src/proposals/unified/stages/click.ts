@@ -25,8 +25,9 @@ export const click: StageModule = {
     // The sea reflects it for real (image/water.ts is a Reflector): no mirror of our own.
     group.add(code.mesh);
     const far = mobile ? 26 : 15;
-    const size = mobile ? far / 4.2 : far / 4.6;
-    const side = mobile ? 0 : 0.12;
+    // On a phone he stands left of centre: the line sits to his right, a little smaller.
+    const size = mobile ? far / 5.2 : far / 4.6;
+    const side = mobile ? 0.17 : 0.12;
     const ahead = new THREE.Vector3();
     const right = new THREE.Vector3();
     const at = new THREE.Vector3();
