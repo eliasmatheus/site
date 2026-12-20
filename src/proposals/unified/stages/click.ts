@@ -1,7 +1,7 @@
 /**
- * The click, 2020: his first line of Python in the dark cloud, typed, failing, fixed and run (the
- * line is held in the camera's frame while it happens), then the colour arriving as a cloud of
- * light grains as he breaks out of the top of the cloud.
+ * The click, 2020: his first line of Python on the water, typed, failing, fixed and run, mirrored
+ * by the sea; then the colour arriving as a cloud of light grains as he rises straight up out of
+ * the water and through the cloud.
  *
  * Owner: Opus (the line, round 2). The grains are Astra's (image/neon.ts).
  */
@@ -12,22 +12,29 @@ import { knotIndex } from '../core/journey';
 import { KNOTS } from '../flight/route';
 import { emulsion } from '../image/neon';
 
+/** Water level (image/water.ts), the mirror of the line. */
+const MIRROR = new THREE.Matrix4().makeScale(1, -1, 1);
+
 export const click: StageModule = {
   id: 'click',
   owner: 'opus',
   create({ camera, renderer, mobile, reduced }) {
-    // Ahead of him on a wide screen, above him on a phone.
-    const code = createCode(
-      new THREE.Vector3(mobile ? 0.1 : 0.55, mobile ? 1.05 : 0.4, mobile ? -4.2 : -4.6),
-      new THREE.Vector3(0, 0, 0),
-      mobile,
-    );
+    // The line stands on the water ahead of him, far enough to sit low in the frame (under his
+    // words on a phone it would be lost, so there it sits a little higher, further out), and the
+    // sea mirrors it. As he takes off, it stays on the water below.
+    const code = createCode(new THREE.Vector3(), new THREE.Vector3(0, 0, 1), mobile);
     const group = new THREE.Group();
-    // The line rides with the camera: a holder that copies it every frame, inside the stage's own
-    // group, so the line is made, compiled and freed with the rest of the stage.
-    const holder = new THREE.Group();
-    holder.add(code.mesh);
-    group.add(holder);
+    code.mesh.matrixAutoUpdate = false;
+    group.add(code.mesh, code.reflection);
+    const far = mobile ? 26 : 15;
+    const size = mobile ? far / 4.2 : far / 4.6;
+    const side = mobile ? 0 : 0.12;
+    const ahead = new THREE.Vector3();
+    const right = new THREE.Vector3();
+    const at = new THREE.Vector3();
+    const turn = new THREE.Quaternion();
+    const up = new THREE.Vector3(0, 1, 0);
+    const scale = new THREE.Vector3(size, size, size);
     const grains = emulsion(reduced ? 0 : mobile ? 60000 : 115000);
     grains.points.position.set(...(KNOTS[knotIndex('burst')]?.at ?? [0, 76, -128]));
     grains.points.position.y += 6;
@@ -35,12 +42,28 @@ export const click: StageModule = {
     group.add(grains.points);
     const burst = knotIndex('burst');
     const gone = knotIndex('liftoff');
+    // Placed once the line comes up, then left on the water: the sea holds it while he rises.
+    let placed = false;
     return {
       group,
       update(f) {
-        holder.position.copy(camera.position);
-        holder.quaternion.copy(camera.quaternion);
         code.update(f.click, f.time, f.fog);
+        if (f.click <= 0 || f.click >= 1) placed = false;
+        else if (!placed || f.click < 0.6) {
+          placed = true;
+          camera.getWorldDirection(ahead);
+          ahead.y = 0;
+          ahead.normalize();
+          right.crossVectors(ahead, up).normalize();
+          const h = ((code.mesh.geometry as THREE.PlaneGeometry).parameters.height ?? 0.7) * size;
+          at.copy(camera.position)
+            .addScaledVector(ahead, far)
+            .addScaledVector(right, far * side);
+          at.y = 0.25 + h / 2;
+          turn.setFromAxisAngle(up, Math.atan2(-ahead.x, -ahead.z));
+          code.mesh.matrix.compose(at, turn, scale);
+        }
+        code.reflection.matrix.multiplyMatrices(MIRROR, code.mesh.matrix);
         const open =
           THREE.MathUtils.smoothstep(f.click, 0.86, 1) *
           (1 - THREE.MathUtils.smoothstep(f.k, burst + 1.5, gone));

@@ -37,6 +37,11 @@ void main() {
 
 export interface Code {
   mesh: THREE.Mesh;
+  /**
+   * The same line, for its reflection on the water: the owner sets its matrix (the line's,
+   * mirrored). Same program as the line, its own strength.
+   */
+  reflection: THREE.Mesh;
   /** Where the line is in its story, 0 to 1 (journey.ts, clickPhase). */
   update(phase: number, time: number, fogDensity: number): void;
   /** The phase at which it is fixed. */
@@ -73,6 +78,21 @@ export function createCode(at: THREE.Vector3, facing: THREE.Vector3, mobile: boo
   mesh.lookAt(facing);
   mesh.frustumCulled = false;
   mesh.renderOrder = 5;
+  const reflectGain = { value: 0 };
+  const reflection = new THREE.Mesh(
+    mesh.geometry,
+    new THREE.ShaderMaterial({
+      vertexShader: VERTEX,
+      fragmentShader: FRAGMENT,
+      uniforms: { ...uniforms, uGain: reflectGain },
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    }),
+  );
+  reflection.matrixAutoUpdate = false;
+  reflection.frustumCulled = false;
+  reflection.renderOrder = 5;
 
   const font = '"JetBrains Mono Variable", ui-monospace, monospace';
   let last = '';
@@ -149,16 +169,19 @@ export function createCode(at: THREE.Vector3, facing: THREE.Vector3, mobile: boo
 
   return {
     mesh,
+    reflection,
     fixedAt: 0.86,
     update(phase, time, fogDensity) {
       const visible = phase > 0 && phase < 1;
       mesh.visible = visible;
+      reflection.visible = visible;
       if (!visible) return;
       draw(phase, Math.floor(time * 2.2) % 2 === 0);
       // In with the first letters, out in the flash.
       const inA = Math.min(1, phase / 0.06);
       const outA = 1 - Math.min(1, Math.max(0, (phase - 0.9) / 0.1));
       uniforms.uGain.value = 1.05 * inA * outA;
+      reflectGain.value = 0.32 * uniforms.uGain.value;
       uniforms.uTime.value = time;
       uniforms.uFogDensity.value = fogDensity;
     },
