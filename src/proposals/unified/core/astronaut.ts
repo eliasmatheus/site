@@ -87,21 +87,27 @@ export interface Astronaut {
      * legs apart with the knees bent and one foot ahead, arms down and away, hands open.
      */
     hover?: number;
+    /** 0 to 1: the conductor's raised right hand, reaching towards what he keeps in time. */
+    raise?: number;
   }): void;
 }
 
 /** The right arm holding something under his chin: upper arm down and forward, forearm up. */
 /** The hover, limb by limb (in his own frame: +x his left, +y up, +z his front). */
 const HOVER: readonly THREE.Vector3[] = [
-  new THREE.Vector3(0.42, -0.9, 0.06).normalize(),
-  new THREE.Vector3(0.2, -0.92, 0.3).normalize(),
-  new THREE.Vector3(-0.42, -0.9, 0.02).normalize(),
-  new THREE.Vector3(-0.22, -0.9, 0.26).normalize(),
-  new THREE.Vector3(0.16, -0.92, 0.36).normalize(),
-  new THREE.Vector3(0.05, -0.84, -0.52).normalize(),
-  new THREE.Vector3(-0.15, -0.97, -0.18).normalize(),
-  new THREE.Vector3(-0.05, -0.78, -0.62).normalize(),
+  new THREE.Vector3(0.62, -0.76, 0.1).normalize(),
+  new THREE.Vector3(0.38, -0.82, 0.34).normalize(),
+  new THREE.Vector3(-0.62, -0.76, 0.06).normalize(),
+  new THREE.Vector3(-0.4, -0.8, 0.3).normalize(),
+  new THREE.Vector3(0.34, -0.84, 0.42).normalize(),
+  new THREE.Vector3(0.12, -0.7, -0.7).normalize(),
+  new THREE.Vector3(-0.32, -0.92, -0.1).normalize(),
+  new THREE.Vector3(-0.1, -0.66, -0.74).normalize(),
 ];
+
+/** The raised right arm of the conductor: up, forward and a little out. */
+const RAISE_UPPER = new THREE.Vector3(-0.38, 0.62, 0.68).normalize();
+const RAISE_FORE = new THREE.Vector3(-0.12, 0.9, 0.42).normalize();
 
 const HOLD_UPPER = new THREE.Vector3(-0.12, -0.3, 0.95).normalize();
 const HOLD_FORE = new THREE.Vector3(0.62, 0.74, 0.25).normalize();
@@ -352,11 +358,24 @@ export function createAstronaut(renderer: THREE.WebGLRenderer): Astronaut {
     setSeal(v) {
       face?.setSeal(v);
     },
-    update({ dt, fly, lamp, color, fog, time, eye, aim, aimWeight = 0, hold = 0, hover = 0 }) {
+    update({
+      dt,
+      fly,
+      lamp,
+      color,
+      fog,
+      time,
+      eye,
+      aim,
+      aimWeight = 0,
+      hold = 0,
+      hover = 0,
+      raise = 0,
+    }) {
       mixer?.update(dt);
       root.updateMatrixWorld(true);
       // Ease the limbs into the float, as far as he flies; the right arm up to his chin to hold.
-      if (fly > 0.01 || hold > 0.01 || hover > 0.01) {
+      if (fly > 0.01 || hold > 0.01 || hover > 0.01 || raise > 0.01) {
         root.getWorldQuaternion(rootQ);
         for (const [i, l] of limbs.entries()) {
           l.bone.getWorldPosition(bw);
@@ -368,13 +387,19 @@ export function createAstronaut(renderer: THREE.WebGLRenderer): Astronaut {
             .copy(l.float)
             .lerp(HOVER[i] ?? l.float, hover)
             .lerp(held ?? l.float, hold)
+            .lerp(
+              i === 2 ? RAISE_UPPER : i === 3 ? RAISE_FORE : l.float,
+              i === 2 || i === 3 ? raise : 0,
+            )
             .add(
               bw.set(Math.sin(time * 0.6 + l.float.x * 5) * 0.06, 0, Math.cos(time * 0.5) * 0.05),
             )
             .normalize()
             .applyQuaternion(rootQ);
           q.setFromUnitVectors(cur, want);
-          q.slerpQuaternions(ident, q, Math.min(1, Math.max(fly, hover, held ? hold : 0)));
+          // Towards identity by what is left of the weight. (slerpQuaternions(ident, q, w) would
+          // copy ident into q before reading it: every limb pose came out as no rotation at all.)
+          q.slerp(ident, 1 - Math.min(1, Math.max(fly, hover, held ? Math.max(hold, raise) : 0)));
           l.bone.getWorldQuaternion(qb);
           qb.premultiply(q);
           (l.bone.parent ?? root).getWorldQuaternion(qp);
