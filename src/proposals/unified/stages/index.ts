@@ -10,6 +10,7 @@ import { rig } from '../image/look';
 import { sky } from '../image/sky';
 import { water } from '../image/water';
 import { circles } from './circles';
+import { blackhole } from './blackhole';
 import { click } from './click';
 import { dawn } from './dawn';
 import { distance } from './distance';
@@ -43,6 +44,7 @@ export const MODULES: readonly StageModule[] = [
   rigor,
   scale,
   dawn,
+  blackhole,
   photograph,
 ];
 

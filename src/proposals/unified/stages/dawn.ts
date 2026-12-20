@@ -210,7 +210,8 @@ export const dawn: StageModule = {
     ring.rotation.set(-Math.PI * 0.5 + 0.36, 0.16, -0.24);
 
     planetGroup.add(planet, ring);
-    group.add(planetGroup);
+    // The ringed planet is out: Elias chose the black hole (stages/blackhole.ts, 20/12). Its code
+    // stays for now, not drawn.
 
     // 2. Multi-agent radiant trails: 10 companion trajectories fanning out ahead of Elias as he
     // embraces AI engineering and leads multiple agents into the dawn.
