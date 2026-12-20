@@ -32,6 +32,17 @@ export function launchGate(reduced: boolean) {
       fragmentShader: `
       varying vec2 p;
       uniform float clock,veil,gain;
+      float hash(vec2 st){
+        vec3 m=fract(st.xyx*.1031);
+        m+=dot(m,m.yzx+33.33);
+        return fract((m.x+m.y)*m.z);
+      }
+      float mist(vec2 st){
+        vec2 i=floor(st),f=fract(st);
+        f=f*f*(3.-2.*f);
+        return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),
+                   mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);
+      }
       void main(){
         float r=length(p);
         float d=abs(r-4.);
@@ -39,14 +50,26 @@ export function launchGate(reduced: boolean) {
         float core=1.-smoothstep(.041-aa,.041+aa,d);
         float halo=.98*exp(-d*9.)+.28*exp(-d*1.54)+.044*exp(-d*.42);
         float bank=exp(-.46*pow(abs(p.y+3.25),2.)-.069*p.x*p.x);
-        float drift=p.x+.14*sin(p.y*.8+clock);
-        float folds=.85+.095*sin(drift*2.3+clock)+.055*sin(drift*5.4+p.y*.4-clock);
-        float aperture=1.-smoothstep(3.85,4.18,r);
         vec3 amber=vec3(1.,.254,.062);
         vec3 light=vec3(5.,2.3,1.04)*core+amber*(halo+.092*bank);
-        float density=veil*veil*veil;
-        light+=aperture*folds*(.018*amber+density*vec3(2.35,.69,.165)*(.38+.62*exp(-r*r*.13)));
-        light+=amber*exp(-d*1.9)*veil*.44;
+        // Parallax between distant backscatter and a moving bank of vapour.
+        // Only the inner lobe goes white. Leave dark space around the rim.
+        if(veil>.001){
+          vec2 q=p-vec2(-.56,.28);
+          vec2 wind=vec2(clock*.42,clock*.09);
+          float farBank=mist(mat2(.8,.6,-.6,.8)*p*vec2(.87,1.38)-wind);
+          float nearBank=mist(mat2(.92,-.39,.39,.92)*p*vec2(2.1,3.9)+wind*1.8+farBank);
+          float fog=.59*farBank+.29*nearBank+.12*mist(p*9.-wind*2.7);
+          float depth=smoothstep(.07,.96,fog);
+          float focus=exp(-dot(q,q)*.93);
+          float pool=exp(-dot(q,q)*.21);
+          float aperture=1.-smoothstep(3.68,4.08,r);
+          float density=veil*veil*veil;
+          light+=aperture*density*(vec3(5.,2.65,1.1)*focus*(1.24-depth)
+                 +vec3(1.4,.41,.112)*pool*(.1+1.14*depth)
+                 +vec3(.26,.106,.048)*depth);
+          light+=amber*exp(-d*1.8)*veil*(.3+depth*.62);
+        }
         gl_FragColor=vec4(light*gain*(1.-smoothstep(8.,11.,r)),1.);
       }`,
     }),

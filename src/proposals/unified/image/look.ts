@@ -178,8 +178,10 @@ export const rig: StageModule = {
             .normalize()
             .multiplyScalar(5)
             .add(f.body);
+          backlight.y += 2.25;
+          backlight.x -= 1.35;
           rim.position.lerp(backlight, crossingLight);
-          rim.intensity += crossingLight * 4;
+          rim.intensity += crossingLight * 8;
         }
       },
     };

@@ -34,6 +34,7 @@ export function driftingLight(count: number) {
     strength: { value: 0 },
     tint: { value: new T.Color() },
     kind: { value: 0 },
+    spray: { value: 0 },
     origin: { value: new T.Vector3() },
   };
   const material = new T.ShaderMaterial({
@@ -44,7 +45,7 @@ export function driftingLight(count: number) {
     vertexShader: `
       uniform vec3 origin, tint;
       ${POINTER_GLSL}
-      uniform float strength, clock, kind;
+      uniform float strength, clock, kind,spray;
       varying vec3 glint;
       varying vec2 spin;
       void main(){
@@ -52,6 +53,7 @@ export function driftingLight(count: number) {
         float seed=fract(position.z*71.);
         vec3 p=origin+(position-.5)*vec3(16.,10.,18.);
         p+=vec3(.44*sin(phase),.39*cos(phase+position.y*5.),.24*cos(phase));
+        p=mix(p,origin+(position-.5)*vec3(6.,5.,7.)+vec3(.19*cos(phase),.24*sin(phase),0.),spray);
         p+=pointerPush(p);
         vec4 eye=viewMatrix*vec4(p,1.);
         gl_Position=projectionMatrix*eye;
@@ -60,6 +62,7 @@ export function driftingLight(count: number) {
         float roll=phase+seed*5.;
         spin=vec2(cos(roll),sin(roll));
         gl_PointSize=clamp((12.+84.*pow(seed,5.))/max(.1,z),1.5,24.);
+        gl_PointSize*=1.-.55*spray;
         glint=mix(tint,vec3(1.),.18*seed)*(.65+.35*sin(phase*2.))*strength*gain;
         glint*=mix(.26,1.,smoothstep(.04,.29,length(gl_Position.xy/max(.1,z))));
       }`,
@@ -85,6 +88,17 @@ export function driftingLight(count: number) {
     update(f: Frame) {
       field.visible = false;
       if (!count) return;
+      const spray = 1 - T.MathUtils.smoothstep(Math.abs(f.k - knotIndex('lift')), 0.09, 0.55);
+      u.spray.value = spray;
+      if (spray > 0) {
+        field.visible = true;
+        u.clock.value = f.time;
+        u.kind.value = 0;
+        u.strength.value = 3.2 * spray;
+        u.origin.value.copy(f.body);
+        u.tint.value.set(0xffc480);
+        return;
+      }
       for (const { k, style } of anchors) {
         if (!style) continue;
         const weight = 1 - T.MathUtils.smoothstep(Math.abs(k - f.k), 0.23, 1.04);
