@@ -20,6 +20,8 @@ interface BoardSpec {
   scaleXY: readonly [number, number];
   /** Almost half (~45%) of the boards compile into real screens as he passes. */
   ships: boolean;
+  /** The single already-working board he curves back to refine on the second mile. */
+  hero: boolean;
   seed: number;
 }
 
@@ -42,10 +44,14 @@ export const pages: StageModule = {
     // Box geometry gives each board physical depth that thickens as it compiles into a real screen.
     const geo = new THREE.BoxGeometry(1.9, 1.22, 0.12);
     const compileArr = new Float32Array(count);
+    const refineArr = new Float32Array(count);
     const seedArr = new Float32Array(count);
     const compileAttr = new THREE.InstancedBufferAttribute(compileArr, 1);
     compileAttr.setUsage(THREE.DynamicDrawUsage);
+    const refineAttr = new THREE.InstancedBufferAttribute(refineArr, 1);
+    refineAttr.setUsage(THREE.DynamicDrawUsage);
     geo.setAttribute('aCompile', compileAttr);
+    geo.setAttribute('aRefine', refineAttr);
 
     const mat = new THREE.MeshStandardMaterial({
       color: '#e2f1ff',
@@ -63,8 +69,10 @@ export const pages: StageModule = {
           '#include <common>',
           `#include <common>
           attribute float aCompile;
+          attribute float aRefine;
           attribute float aSeed;
           varying float vCompile;
+          varying float vRefine;
           varying float vSeed;
           varying vec2 vBoardUv;`,
         )
@@ -72,6 +80,7 @@ export const pages: StageModule = {
           '#include <uv_vertex>',
           `#include <uv_vertex>
           vCompile = aCompile;
+          vRefine = aRefine;
           vSeed = aSeed;
           vBoardUv = uv;`,
         );
@@ -81,6 +90,7 @@ export const pages: StageModule = {
           '#include <common>',
           `#include <common>
           varying float vCompile;
+          varying float vRefine;
           varying float vSeed;
           varying vec2 vBoardUv;`,
         )
@@ -113,13 +123,26 @@ export const pages: StageModule = {
 
           // Crisp registration pulse right as a board snaps from wireframe to real screen.
           float snapFlash = exp(-pow((vCompile - 0.55) / 0.2, 2.0));
-          diffuseColor.rgb = mix(wireCol, compiledCol, vCompile) + vec3(0.24, 0.62, 0.96) * snapFlash * 0.55;
-          diffuseColor.a = mix(0.42 + wireLines * 0.5, 0.96, vCompile);`,
+          // Hero board he curves back to: a double offset border snaps into sharp alignment and
+          // leaves a bright warm-white refined corner glow on the upper-right edge.
+          float refAmt = clamp(vRefine, 0.0, 1.0);
+          float heroFlag = step(0.001, vRefine);
+          vec2 offP = p + vec2(0.032, -0.024) * (1.0 - refAmt);
+          float oX = min(offP.x, 1.0 - offP.x);
+          float oY = min(offP.y, 1.0 - offP.y);
+          float ghostBorder = (1.0 - smoothstep(0.015, 0.032, min(oX, oY))) * heroFlag;
+          float refSnap = exp(-pow((refAmt - 0.85) / 0.16, 2.0)) * heroFlag;
+          float cornerDist = length(p - vec2(0.94, 0.91));
+          float refinedCorner = exp(-cornerDist * cornerDist * 22.0) * smoothstep(0.45, 1.0, refAmt) * heroFlag;
+          vec3 refGlow = vec3(1.0, 0.96, 0.88) * (ghostBorder * (0.45 + 0.65 * refAmt) + refSnap * 0.75 + refinedCorner * 1.45);
+          diffuseColor.rgb = mix(wireCol, compiledCol, vCompile) + vec3(0.24, 0.62, 0.96) * snapFlash * 0.55 + refGlow;
+          diffuseColor.a = mix(0.42 + wireLines * 0.5, 0.96, max(vCompile, heroFlag));`,
         )
         .replace(
           '#include <emissivemap_fragment>',
           `#include <emissivemap_fragment>
-          totalEmissiveRadiance += mix(vec3(0.03, 0.08, 0.14), vec3(0.07, 0.28, 0.74), vCompile) * (0.24 + 0.42 * vCompile);`,
+          float heroGlow = smoothstep(0.35, 1.0, vRefine) * exp(-dot(vBoardUv - vec2(0.94, 0.91), vBoardUv - vec2(0.94, 0.91)) * 18.0);
+          totalEmissiveRadiance += mix(vec3(0.03, 0.08, 0.14), vec3(0.07, 0.28, 0.74), vCompile) * (0.24 + 0.42 * vCompile) + vec3(0.95, 0.92, 0.84) * heroGlow * 1.35;`,
         );
     };
     attachInsideOutside(mat);
@@ -163,20 +186,26 @@ export const pages: StageModule = {
       if (basePos.distanceTo(camSpot) < 5.5) basePos.z -= 7.5;
       if (basePos.distanceTo(pMid) < 3.4) basePos.x += basePos.x >= pMid.x ? 3.5 : -3.5;
 
-      const ships = i % 11 < 5; // ~45% of the 100+ artboards ship pixel-perfect.
+      const isHero = i === 0;
+      const finalPos = isHero
+        ? pMid
+            .clone()
+            .lerp(pEnd, 0.38)
+            .add(new THREE.Vector3(0.45, -1.0, -4.6))
+        : basePos;
+      const ships = isHero || i % 11 < 5; // ~45% of the 100+ artboards ship pixel-perfect.
       const sVal = rand();
       seedArr[i] = sVal;
 
       specs.push({
-        basePos,
-        chaosRot: new THREE.Euler(
-          (rand() - 0.5) * 0.65,
-          (rand() - 0.5) * 0.75,
-          (rand() - 0.5) * 0.4,
-        ),
-        alignedRot: new THREE.Euler(0, -col * 0.05, 0),
-        scaleXY: [0.85 + rand() * 0.45, 0.85 + rand() * 0.45],
+        basePos: finalPos,
+        chaosRot: isHero
+          ? new THREE.Euler(0.05, -0.22, 0.06)
+          : new THREE.Euler((rand() - 0.5) * 0.65, (rand() - 0.5) * 0.75, (rand() - 0.5) * 0.4),
+        alignedRot: isHero ? new THREE.Euler(0, -0.14, 0) : new THREE.Euler(0, -col * 0.05, 0),
+        scaleXY: isHero ? [1.75, 1.75] : [0.85 + rand() * 0.45, 0.85 + rand() * 0.45],
         ships,
+        hero: isHero,
         seed: sVal,
       });
     }
@@ -191,34 +220,38 @@ export const pages: StageModule = {
     return {
       group,
       update(f) {
-        // Part and dissolve the artboard field cleanly before kPages + 0.45 so Opus's Laravel
-        // test table (stages/test.ts) enters in completely unobstructed open space.
-        const clearOut = THREE.MathUtils.smoothstep(f.k, kPages + 0.08, kPages + 0.42);
-        const fade = 1 - THREE.MathUtils.smoothstep(f.k, kPages + 0.16, kPages + 0.44);
-        group.visible = f.k > kPages - 1.5 && f.k < kPages + 0.45 && fade > 0.01;
+        // Part and dissolve the normal artboard field before kPages + 0.52 while holding the hero
+        // refined board legible through the return curve (kPages + 0.25..0.55) before test.ts enters.
+        const clearOut = THREE.MathUtils.smoothstep(f.k, kPages + 0.14, kPages + 0.48);
+        const fade = 1 - THREE.MathUtils.smoothstep(f.k, kPages + 0.34, kPages + 0.6);
+        group.visible = f.k > kPages - 1.5 && f.k < kPages + 0.62 && fade > 0.01;
         if (!group.visible) return;
 
         mat.opacity = 0.96 * fade;
         const t = reduced ? 0 : f.time;
+        const heroRefine = THREE.MathUtils.smoothstep(f.k, kPages + 0.18, kPages + 0.46);
         for (let i = 0; i < count; i++) {
           const sp = specs[i];
           if (!sp) continue;
 
           // Boards in the ~45% shipped cohort compile as Elias dives past them (and stay compiled
-          // behind him so looking back shows the finished screens).
+          // behind him so looking back shows the finished screens). The hero board is already
+          // working when he loops back to tighten its border into exact registration.
           const dist = sp.basePos.distanceTo(f.body);
           const behind = sp.basePos.z > f.body.z - 2 ? 1 : 0;
           const prox = 1 - THREE.MathUtils.smoothstep(dist, 11.5, 21.5);
-          const compiled = sp.ships ? Math.max(prox, behind * 0.92) : 0;
+          const compiled = sp.hero ? 1 : sp.ships ? Math.max(prox, behind * 0.92) : 0;
           compileArr[i] = compiled;
+          refineArr[i] = sp.hero ? 0.02 + 0.98 * heroRefine : 0;
 
           const hoverY = Math.sin(t * 0.9 + sp.seed * 12) * 0.14 * (1 - compiled * 0.8);
-          const sidePush = (sp.basePos.x >= pMid.x ? 1 : -1) * clearOut * 14.0;
+          const sidePush = sp.hero ? 0 : (sp.basePos.x >= pMid.x ? 1 : -1) * clearOut * 14.0;
           dummy.position.set(sp.basePos.x + sidePush, sp.basePos.y + hoverY, sp.basePos.z);
+          const rotMix = sp.hero ? heroRefine : compiled;
           dummy.rotation.set(
-            THREE.MathUtils.lerp(sp.chaosRot.x, sp.alignedRot.x, compiled),
-            THREE.MathUtils.lerp(sp.chaosRot.y, sp.alignedRot.y, compiled),
-            THREE.MathUtils.lerp(sp.chaosRot.z, sp.alignedRot.z, compiled),
+            THREE.MathUtils.lerp(sp.chaosRot.x, sp.alignedRot.x, rotMix),
+            THREE.MathUtils.lerp(sp.chaosRot.y, sp.alignedRot.y, rotMix),
+            THREE.MathUtils.lerp(sp.chaosRot.z, sp.alignedRot.z, rotMix),
           );
           // Physically thicken from flat wireframe sheet into solid dimensional UI card.
           dummy.scale.set(sp.scaleXY[0], sp.scaleXY[1], 0.18 + compiled * 0.95);
@@ -229,6 +262,7 @@ export const pages: StageModule = {
         }
         mesh.instanceMatrix.needsUpdate = true;
         compileAttr.needsUpdate = true;
+        refineAttr.needsUpdate = true;
       },
     };
   },

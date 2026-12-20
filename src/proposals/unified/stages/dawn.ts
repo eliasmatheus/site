@@ -8,6 +8,7 @@
  */
 import * as THREE from 'three';
 import type { StageModule } from '../core/stage';
+import { REJOIN_K } from '../core/bands';
 import { knotIndex } from '../core/journey';
 import { createParticles } from '../core/particles';
 import { KNOTS } from '../flight/route';
@@ -307,12 +308,16 @@ export const dawn: StageModule = {
         ringUniforms.uTime.value = t;
         ringUniforms.uReveal.value = reveal;
 
-        const agentProg = THREE.MathUtils.smoothstep(f.k, kIn - 0.2, kDawn + 0.25) * photoFade;
+        // Wait for Elias to catch his light (REJOIN_K) and raise his hand before the orchestra
+        // enters: poise gathers in a hush (REJOIN_K -> kDawn - 0.14), then sync and the sweeping
+        // agent trails lock in on his downbeat at kDawn - 0.05 (aligned with sound.entry()).
+        const poise = THREE.MathUtils.smoothstep(f.k, REJOIN_K - 0.06, kDawn - 0.14);
+        const sync = THREE.MathUtils.smoothstep(f.k, kDawn - 0.14, kDawn - 0.02);
+        const agentProg = THREE.MathUtils.smoothstep(f.k, kDawn - 0.12, kDawn + 0.2) * photoFade;
         agentUniforms.uProgress.value = agentProg;
         agentUniforms.uTime.value = t;
 
-        const sync = THREE.MathUtils.smoothstep(f.k, kIn - 0.1, kDawn - 0.05);
-        conductor.update({ time: f.time, sync, reveal: reveal * photoFade, body: f.body });
+        conductor.update({ time: f.time, poise, sync, reveal: reveal * photoFade, body: f.body });
       },
     };
   },

@@ -16,7 +16,13 @@ import { KNOTS } from '../flight/route';
 
 export interface ConductorLayer {
   group: THREE.Group;
-  update(params: { time: number; sync: number; reveal: number; body: THREE.Vector3 }): void;
+  update(params: {
+    time: number;
+    poise: number;
+    sync: number;
+    reveal: number;
+    body: THREE.Vector3;
+  }): void;
 }
 
 const FAMILY_HEX = [
@@ -76,6 +82,7 @@ export function createConductorLayer(opts: { mobile: boolean; reduced: boolean }
 
   const swarmUniforms = {
     uTime: { value: 0 },
+    uPoise: { value: 0 },
     uSync: { value: 0 },
     uReveal: { value: 0 },
     uPx: { value: Math.min(window.devicePixelRatio || 1, opts.mobile ? 1.5 : 2) },
@@ -94,7 +101,7 @@ export function createConductorLayer(opts: { mobile: boolean; reduced: boolean }
       vertexShader: `
         attribute vec3 aColor;
         attribute vec3 aPhase;
-        uniform float uTime, uSync, uReveal, uPx;
+        uniform float uTime, uPoise, uSync, uReveal, uPx;
         varying vec3 vColor;
         varying float vPulse;
         varying float vAlpha;
@@ -102,18 +109,23 @@ export function createConductorLayer(opts: { mobile: boolean; reduced: boolean }
 
         void main() {
           vec3 p = position;
-          // Gentle orbital breathing that pulls into harmonic arcs as uSync -> 1.
+          // Three conducting phases: free independent drift -> hushed expectant poise waiting for
+          // his raised hand -> locked golden downbeat entering together on his cue.
+          float hold = uPoise * (1.0 - uSync);
           float drift = aPhase.x + uTime * mix(0.35, 0.22, uSync);
-          p.x += cos(drift) * (0.45 + 0.55 * (1.0 - uSync));
-          p.y += sin(drift * 1.2) * (0.45 + 0.45 * (1.0 - uSync));
+          float amp = mix(1.0, 0.22, hold);
+          p.x += cos(drift) * (0.45 + 0.55 * (1.0 - uSync)) * amp;
+          p.y += sin(drift * 1.2) * (0.45 + 0.45 * (1.0 - uSync)) * amp;
 
-          // Kuramoto-style phase locking: independent natural rhythms converge into one shared beat.
+          // Kuramoto-style phase locking: free blinking hushes into steady waiting glow (poise)
+          // before locking into one shared harmonic beat (sync) on the conductor's cue.
           float freePhase = uTime * aPhase.y + aPhase.x;
           float radialLag = length(p.xy - vec2(${pDawn.x.toFixed(1)}, ${pDawn.y.toFixed(1)})) * 0.045;
           float lockedPhase = uTime * 3.1 - radialLag;
           float freeBeat = pow(0.5 + 0.5 * sin(freePhase), 3.0);
+          float waitBeat = mix(freeBeat, 0.36 + 0.08 * sin(uTime * 1.4 + aPhase.x), hold);
           float syncBeat = pow(0.5 + 0.5 * sin(lockedPhase), 2.4);
-          vPulse = mix(freeBeat, syncBeat, uSync);
+          vPulse = mix(waitBeat, syncBeat, uSync);
 
           // Each family keeps its hue while gaining a warm golden harmonic core on the beat.
           vColor = mix(aColor, vec3(1.0, 0.91, 0.68), vPulse * 0.45 * uSync);
@@ -198,9 +210,10 @@ export function createConductorLayer(opts: { mobile: boolean; reduced: boolean }
 
   return {
     group,
-    update({ time, sync, reveal, body }) {
+    update({ time, poise, sync, reveal, body }) {
       const t = opts.reduced ? 1 : time;
       swarmUniforms.uTime.value = t;
+      swarmUniforms.uPoise.value = poise;
       swarmUniforms.uSync.value = sync;
       swarmUniforms.uReveal.value = reveal;
 

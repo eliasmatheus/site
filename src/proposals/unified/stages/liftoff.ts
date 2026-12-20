@@ -333,13 +333,16 @@ export const liftoff: StageModule = {
           if (!reduced) {
             g.outer.rotation.z = t * (i % 2 === 0 ? 0.16 : -0.14);
           }
-          // Double contours pull together from +/-0.95 m into exact coincidence as Elias arrives.
-          const align = THREE.MathUtils.smoothstep(f.k, g.knot - 1.25, g.knot - 0.06);
-          const sep = (1 - align) * 0.95;
+          // Double contours pull closer with each passing ring (still refining on gate 1 and 2,
+          // snapping into exact 0.00 m coincidence with a sharp flash on gate 3).
+          const align = THREE.MathUtils.smoothstep(f.k, g.knot - 1.25, g.knot - 0.04);
+          const startSep = [1.35, 0.95, 0.6][i] ?? 0.95;
+          const endSep = [0.28, 0.1, 0][i] ?? 0;
+          const sep = THREE.MathUtils.lerp(startSep, endSep, align);
           g.ghostA.position.set(sep, sep * 0.45, sep * 0.6);
           g.ghostB.position.set(-sep, -sep * 0.45, -sep * 0.6);
-          const lockFlash = Math.exp(-Math.pow((align - 0.96) / 0.12, 2));
-          g.ghostMat.opacity = 0.28 + 0.48 * (1 - align) + 0.35 * lockFlash;
+          const lockFlash = i === 2 ? Math.exp(-Math.pow((align - 0.96) / 0.12, 2)) : 0;
+          g.ghostMat.opacity = 0.28 + 0.48 * (1 - align) + 0.42 * lockFlash;
         }
       },
     };

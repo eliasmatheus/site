@@ -18,6 +18,7 @@ import {
   mountInsideOutsideControl,
   updateInsideOutside,
 } from './inside-outside';
+import { createJoint } from './structures';
 
 interface MetricPin {
   id: string;
@@ -216,6 +217,34 @@ export const rebuild: StageModule = {
     const pOut = new THREE.Vector3(...(KNOTS[kOut]?.at ?? [-3.4, 214, -306]));
     const corridorCurve = new THREE.CatmullRomCurve3([pIn, pMid, pOut], false, 'centripetal');
 
+    // 1b. Hidden church beam-and-column joints inside the rebuilt product: invisible on the
+    // outside, emerging in cool structural silver-blue when Inside / Outside (Guts View) opens.
+    // Built here in create() so the program compiles at the gate (zero flight shaders).
+    const jointMat = new THREE.MeshStandardMaterial({
+      color: '#a9c8e0',
+      roughness: 0.58,
+      metalness: 0.18,
+      emissive: '#3e6e94',
+      emissiveIntensity: 0.55,
+      transparent: true,
+      opacity: 0.001,
+      depthWrite: false,
+    });
+    attachInsideOutside(jointMat);
+    const jointsGroup = new THREE.Group();
+    for (const [frac, side, yOff, yaw] of [
+      [0.36, -1, 1.4, 0.18],
+      [0.52, 1, 1.8, -0.22],
+      [0.68, -1, 1.2, 0.14],
+    ] as const) {
+      const joint = createJoint(jointMat, 3.8);
+      const pt = corridorCurve.getPointAt(frac);
+      joint.position.set(pt.x + side * 4.2, pt.y + yOff, pt.z - 2.5);
+      joint.rotation.y = yaw + (side > 0 ? Math.PI * 0.5 : 0);
+      jointsGroup.add(joint);
+    }
+    group.add(jointsGroup);
+
     // 1. GPU-instanced architectural plates morphing from legacy chaos to ordered crystal lattice.
     const shardCount = mobile ? 220 : 380;
     const shardGeo = new THREE.BoxGeometry(1.35, 0.16, 2.2);
@@ -384,7 +413,12 @@ export const rebuild: StageModule = {
           canUnlock,
           reduced,
         });
-        void guts;
+
+        // Reveal the church's beam-and-column structural joints only in Inside / Outside view.
+        const jointAlpha = guts;
+        jointsGroup.visible = jointAlpha > 0.015;
+        jointMat.opacity = Math.min(0.92, jointAlpha * 0.92);
+        jointMat.depthWrite = jointAlpha > 0.75;
 
         // Keep Five years in flight shards hidden until after Opus's Laravel test table clears
         // (test finishes at kTest + 0.95 -> right before rebuildIn), so no rebuild plates ever

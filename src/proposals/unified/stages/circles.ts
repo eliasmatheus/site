@@ -199,11 +199,13 @@ export const circles: StageModule = {
           THREE.MathUtils.smoothstep(f.k, kApse + 0.1, kBay - 0.1) *
           (1 - THREE.MathUtils.smoothstep(f.k, kCloud + 0.45, kRuns - 0.15));
 
-        // The four light portals fade out as the tide closes the horizon (shore -> roof), leaving
-        // only the dark sea and the basalt point for the rising tide.
+        // The four light portals and bay arc fade out as the tide closes the horizon (shore ->
+        // roof) and dim with the half-light (`f.half`) so only dark water and the basalt point
+        // remain at the bottom of the trip.
         const portalVis =
           THREE.MathUtils.smoothstep(f.k, kApse + 0.15, kBay - 0.05) *
-          (1 - THREE.MathUtils.smoothstep(f.k, kLoop3 + 0.6, kRoof + 0.15));
+          (1 - THREE.MathUtils.smoothstep(f.k, kLoop3 + 0.6, kRoof + 0.15)) *
+          (1 - f.half);
 
         // Keep floating parallax stones out of the serene portrait frame, bringing them in as he
         // finishes turning into the basalt canyon.
