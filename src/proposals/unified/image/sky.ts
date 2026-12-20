@@ -78,14 +78,14 @@ void main() {
   // cloud deck let the real star field take over, including at the pole.
   float az = atan(hz.x,-hz.y);
   float longitude = (az + 0.46) * (3.0 / 3.14159265) + 0.5;
-  float lat = asin(up) * mix(1., .39, uNave);
+  // One sky, the same inside the church and out (Elias, 20/12): no stretch, no lift in the nave.
+  float lat = asin(up);
   float drift = sin(uTime * 0.055 + lat * 13.) * .004;
   vec2 uv = vec2(longitude + drift, 0.05 + lat * 1.75);
   vec3 cloud = texture2D(uClouds, uv).rgb;
   float gaps = smoothstep(.11, .37, lat);
   vec3 night = vec3(.002,.005,.014);
   vec3 storm = mix(cloud * vec3(.57,.72,.83) + night * .65,night,gaps);
-  storm += uNave * (vec3(.018,.034,.051) + cloud * (1. - gaps) * .32);
   storm += vec3(.099,.024,.008) * exp(-abs(e - .003)*230.) * pow(ahead,4.);
 
   // A low sea bank scatters the light across the horizon beyond each
