@@ -131,6 +131,38 @@ export interface Church {
   }): void;
 }
 
+/**
+ * The joint where the beam meets the column, the one his lamp climbs to in the nave: a column of
+ * 40 by 40 cm, the tie beam (V 28×55) going one way and the eaves beam (30×60) the other, as at the
+ * corner of every frame of the church. A piece to recognise later, under the product he rebuilt
+ * (stages/rebuild.ts, Neon). Origin at the node, on the column's axis at the top of the beams; the
+ * column goes down (-Y), the tie beam along +X, the eaves beam along -Z, `reach` metres each.
+ * Shares one box geometry; pass a material, or it makes the church's concrete.
+ */
+export function createJoint(
+  material: THREE.Material = new THREE.MeshStandardMaterial({
+    color: 0x8e9ba5,
+    roughness: 0.82,
+    metalness: 0,
+  }),
+  reach = 3,
+): THREE.Group {
+  const group = new THREE.Group();
+  group.name = 'joint';
+  const box = new THREE.BoxGeometry(1, 1, 1);
+  const part = (name: string, size: P, at: P): void => {
+    const m = new THREE.Mesh(box, material);
+    m.name = name;
+    m.scale.set(...size);
+    m.position.set(...at);
+    group.add(m);
+  };
+  part('column', [0.4, reach, 0.4], [0, -reach / 2, 0]);
+  part('tie beam', [reach, 0.55, 0.28], [reach / 2, -0.275, 0]);
+  part('eaves beam', [0.3, 0.6, reach], [0, -0.3, -reach / 2]);
+  return group;
+}
+
 /** His shadow from the first pass (core/shadow.ts), handed over once the suit has loaded. */
 let shadowMap: THREE.Texture | null = null;
 let onShadow: ((map: THREE.Texture) => void) | null = null;
