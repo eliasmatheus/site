@@ -189,17 +189,19 @@ export const KNOTS: readonly Knot[] = [
   {
     id: 'roof',
     // Feet well clear of the water, hanging in the air (Opus, integration; was y 1.56).
-    at: [-1.45, 2.3, -143.2],
+    at: [-1.45, 3.0, -143.2],
     // Wide on arrival (Opus, integration): the whole portal inside the dark bay, its pillars, the
     // storm and the light of the doorway on the water, before the frame closes in at `cloud`.
-    cam: [-2.6, 1.0, 15.5],
-    look: [1.9, 3.4, -9.5],
-    camTall: [-1.2, 2.8, 17.5],
-    lookTall: [1.6, 6.2, -9.5],
+    // A little above him, looking down enough to see the water under his boots and his
+    // reflection in it (Opus, integration).
+    cam: [-2.6, 2.4, 15.5],
+    look: [1.9, 1.7, -9.5],
+    camTall: [-1.2, 2.6, 17.5],
+    lookTall: [1.6, 3.6, -9.5],
   },
   {
     id: 'cloud',
-    at: [-1.35, 2.4, -143.5],
+    at: [-1.35, 3.1, -143.5],
     cam: [-1.6, 1.0, 8.5],
     look: [1.85, 2.8, -9.2],
     camTall: [-0.7, 1.3, 9.5],

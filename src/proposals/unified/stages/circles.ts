@@ -225,8 +225,8 @@ export const circles: StageModule = {
           // camera would cross the frame in front of the portal (Opus, integration).
           const far = THREE.MathUtils.smoothstep(
             p.mesh.position.distanceTo(f.camera.position),
-            22,
-            38,
+            85,
+            125,
           );
           const near = 1 - THREE.MathUtils.smoothstep(f.k, kLoop3 + 0.5, kRoof) * (1 - far);
           p.mesh.visible = portalVis * near > 0.01;

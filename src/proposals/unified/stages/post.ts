@@ -337,8 +337,9 @@ export const post: StageModule = {
         }
       `,
     });
-    const arcLower = createHangingArc(APERTURE_W / 2 - 0.08, 6.65, 1.05, arcMat);
-    const arcUpper = createHangingArc(APERTURE_W / 2 - 0.08, 7.55, 0.92, arcMat);
+    // High in the doorway, clear of the words (Opus, integration; were at 6.65 and 7.55).
+    const arcLower = createHangingArc(APERTURE_W / 2 - 0.08, 11.8, 1.05, arcMat);
+    const arcUpper = createHangingArc(APERTURE_W / 2 - 0.08, 12.7, 0.92, arcMat);
     portalRoot.add(arcLower, arcUpper);
 
     // 5. 3D glowing light lettering floating naturally inside the portal space (never a 2D HUD card).
