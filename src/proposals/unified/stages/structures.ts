@@ -11,6 +11,7 @@
 import * as THREE from 'three';
 import type { StageModule } from '../core/stage';
 import { knotIndex } from '../core/journey';
+import { newPose, poseAt } from '../core/flight';
 import { attachInsideOutside } from './inside-outside';
 
 type P = readonly [number, number, number];
@@ -128,16 +129,22 @@ export interface Church {
     /** 0 to 1: how far the frame has come out of the haze. */
     emerge: number;
     fogColor: THREE.Color;
+    /** His shadow: where it stands (world, his waist), how present (0 to 1), and the time. */
+    ghost: { at: THREE.Vector3; opacity: number; time: number };
   }): void;
 }
 
 /**
  * The joint where the beam meets the column, the one his lamp climbs to in the nave: a column of
  * 40 by 40 cm, the tie beam (V 28×55) going one way and the eaves beam (30×60) the other, as at the
- * corner of every frame of the church. A piece to recognise later, under the product he rebuilt
- * (stages/rebuild.ts, Neon). Origin at the node, on the column's axis at the top of the beams; the
- * column goes down (-Y), the tie beam along +X, the eaves beam along -Z, `reach` metres each.
- * Shares one box geometry; pass a material, or it makes the church's concrete.
+ * corner of every frame of the church, and what makes it this joint and no other: a haunch under
+ * the tie beam and a steel plate with four bolts on its face. A piece to recognise later, under the
+ * product he rebuilt (stages/rebuild.ts, Neon).
+ *
+ * Origin at the node, on the column's axis, at the top of the tie beam; the column goes down (-Y),
+ * the tie beam along +X, the eaves beam along -Z, `reach` metres each; the plate faces +Z. Pass a
+ * material for the concrete, or it makes the church's. `members: false` leaves out the column and
+ * the beams, for a frame that already has them (the church).
  */
 export function createJoint(
   material: THREE.Material = new THREE.MeshStandardMaterial({
@@ -146,22 +153,56 @@ export function createJoint(
     metalness: 0,
   }),
   reach = 3,
+  { members = true }: { members?: boolean } = {},
 ): THREE.Group {
   const group = new THREE.Group();
   group.name = 'joint';
   const box = new THREE.BoxGeometry(1, 1, 1);
-  const part = (name: string, size: P, at: P): void => {
-    const m = new THREE.Mesh(box, material);
+  const part = (name: string, size: P, at: P, mat = material, turn = 0): THREE.Mesh => {
+    const m = new THREE.Mesh(box, mat);
     m.name = name;
     m.scale.set(...size);
     m.position.set(...at);
+    m.rotation.z = turn;
     group.add(m);
+    return m;
   };
-  part('column', [0.4, reach, 0.4], [0, -reach / 2, 0]);
-  part('tie beam', [reach, 0.55, 0.28], [reach / 2, -0.275, 0]);
-  part('eaves beam', [0.3, 0.6, reach], [0, -0.3, -reach / 2]);
+  if (members) {
+    part('column', [0.4, reach, 0.4], [0, -reach / 2, 0]);
+    part('tie beam', [reach, 0.55, 0.28], [reach / 2, -0.275, 0]);
+    part('eaves beam', [0.3, 0.6, reach], [0, -0.3, -reach / 2]);
+  }
+  // The haunch: from the column's face, 1.3 m down, to the underside of the beam, 1.2 m out.
+  const a = new THREE.Vector2(0.2, -1.35);
+  const b = new THREE.Vector2(1.2, -0.55);
+  const mid = a.clone().add(b).multiplyScalar(0.5);
+  const run = b.clone().sub(a);
+  part('haunch', [run.length(), 0.22, 0.24], [mid.x, mid.y, 0], material, Math.atan2(run.y, run.x));
+  // The plate and its bolts, on the face that looks down the nave.
+  const steel = new THREE.MeshStandardMaterial({
+    color: 0x46525e,
+    roughness: 0.42,
+    metalness: 0.6,
+  });
+  part('plate', [0.95, 0.95, 0.02], [0.55, -0.75, 0.16], steel);
+  const bolt = new THREE.CylinderGeometry(0.035, 0.035, 0.05, 10).rotateX(Math.PI / 2);
+  for (const [x, y] of [
+    [0.25, -0.45],
+    [0.85, -0.45],
+    [0.25, -1.05],
+    [0.6, -0.75],
+  ] as const) {
+    const m = new THREE.Mesh(bolt, steel);
+    m.name = 'bolt';
+    m.position.set(x, y, 0.18);
+    group.add(m);
+  }
   return group;
 }
+
+/** The joints his lamp climbs to (world): the first pass (frame at z -76), the second (-82). */
+export const JOINT_FIRST = new THREE.Vector3(-HALF, TOP + 0.275, FRAMES[4] ?? -76);
+export const JOINT_SECOND = new THREE.Vector3(-HALF, TOP + 0.275, FRAMES[5] ?? -82);
 
 /** His shadow from the first pass (core/shadow.ts), handed over once the suit has loaded. */
 let shadowMap: THREE.Texture | null = null;
@@ -502,19 +543,31 @@ varying vec2 vRevealUv;`,
     shadow.position.set(-1.7, 8.3, SHADOW_Z - 1.2);
     group.add(shadow);
   };
+  // The two joints his lamp climbs to, made recognisable: the haunch, the plate and its bolts.
+  for (const at of [JOINT_FIRST, JOINT_SECOND]) {
+    const joint = createJoint(mat, 3, { members: false });
+    joint.position.copy(at);
+    group.add(joint);
+  }
   if (shadowMap) makeShadow(shadowMap);
   else onShadow = makeShadow;
   return {
     group,
-    update({ lampPos, lampDir, camera, presence, dt, emerge, fogColor }) {
+    update({ lampPos, lampDir, camera, presence, dt, emerge, fogColor, ghost }) {
       viewer = camera;
       if (shadow) {
-        // Turned to whoever looks, upright.
+        // Where he stood, still at it: upright, turned to whoever looks, a slow nod as it studies
+        // the joint (no nod with reduced motion: the time stands still).
+        shadow.position.copy(ghost.at);
+        shadow.position.y += 0.1 + Math.sin(ghost.time * 0.7) * 0.03;
         shadow.rotation.y = Math.atan2(
           camera.position.x - shadow.position.x,
           camera.position.z - shadow.position.z,
         );
-        (shadow.material as THREE.MeshBasicMaterial).opacity = 0.88 * emerge;
+        shadow.rotation.x = -0.06 + Math.sin(ghost.time * 0.45) * 0.05;
+        const m = shadow.material as THREE.MeshBasicMaterial;
+        m.opacity = 0.88 * emerge * ghost.opacity;
+        shadow.visible = m.opacity > 0.01;
       }
       lineUniforms.uLampPos.value.copy(lampPos);
       lineUniforms.uOn.value = presence;
@@ -586,6 +639,16 @@ export const structures: StageModule = {
     // On the descent home it goes back into the haze so the second portrait has a clear horizon.
     const kGone = knotIndex('photograph');
     const kHome = knotIndex('descent');
+    // His shadow stays where he stopped on the first pass, studying the joint, as he flies on;
+    // by the second pass it has moved on to the next joint, still at it. It changes places while
+    // both are out of sight, behind the camera.
+    const kNave = knotIndex('nave');
+    const kNave2 = knotIndex('nave2');
+    const stood = newPose();
+    poseAt(kNave, stood);
+    const firstGhost = stood.pos.clone();
+    const secondGhost = new THREE.Vector3(-1.7, 8.3, JOINT_SECOND.z - 1.2);
+    const ghost = { at: new THREE.Vector3(), opacity: 0, time: 0 };
     return {
       group,
       update(f) {
@@ -596,6 +659,9 @@ export const structures: StageModule = {
         const emerge = smooth(kAppear, kClear, f.k) * (1 - smooth(kGone, kHome, f.k));
         group.visible = emerge > 0.01 && (f.camera.position.y < 80 || f.mood.water > 0.5);
         islandMat.opacity = emerge;
+        ghost.at.copy(f.k < (kNave + kNave2) / 2 ? firstGhost : secondGhost);
+        ghost.opacity = smooth(kNave + 0.08, kNave + 0.35, f.k);
+        ghost.time = f.time;
         islandMat.depthWrite = emerge > 0.98;
         church.update({
           lampPos: f.lampPos,
@@ -605,6 +671,7 @@ export const structures: StageModule = {
           dt: f.dt,
           emerge,
           fogColor: f.fogColor,
+          ghost,
         });
       },
     };
