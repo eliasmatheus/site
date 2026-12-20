@@ -64,6 +64,10 @@ export interface Frame {
    * sound and the moods read it together, and each halves itself by it.
    */
   half: number;
+  /** The ad in his hand (the tide): 0 to 1, as his right hand comes up under his chin. */
+  hold: number;
+  /** His right hand (world). */
+  hand: THREE.Vector3;
   /** His lamp out, 0 to 1: at the last beat of the escape, until he catches his light. */
   lampOut: number;
   /** The head of the light (knot): `trailHead - k` is how far it runs ahead of him. */

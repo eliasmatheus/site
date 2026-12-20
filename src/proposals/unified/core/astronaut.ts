@@ -59,6 +59,8 @@ export interface Astronaut {
   lampDir: THREE.Vector3;
   /** Lamp offset from his waist in his own frame, once loaded. */
   lampLocal: THREE.Vector3;
+  /** His right hand (world), once loaded. */
+  handPos: THREE.Vector3;
   ready: Promise<void>;
   /** Elias's face loaded behind the visor (image/visor.ts). */
   readonly hasFace: boolean;
@@ -76,14 +78,22 @@ export interface Astronaut {
     /** Where a stage wants the lamps to point (world direction), and how much (0 to 1). */
     aim?: THREE.Vector3;
     aimWeight?: number;
+    /** 0 to 1: his right hand comes up under his chin, holding something small (the ad). */
+    hold?: number;
   }): void;
 }
+
+/** The right arm holding something under his chin: upper arm down and forward, forearm up. */
+const HOLD_UPPER = new THREE.Vector3(-0.12, -0.3, 0.95).normalize();
+const HOLD_FORE = new THREE.Vector3(0.62, 0.74, 0.25).normalize();
 
 export function createAstronaut(renderer: THREE.WebGLRenderer): Astronaut {
   const root = new THREE.Group();
   const lampPos = new THREE.Vector3();
   const lampDir = new THREE.Vector3(0, 0, -1);
   const lampLocal = new THREE.Vector3(0, 0.75, 0.2);
+  const handPos = new THREE.Vector3();
+  let rightHand: THREE.Object3D | null = null;
   const anchor = new THREE.Object3D();
   const aimAt = new THREE.Object3D();
   let mixer: THREE.AnimationMixer | null = null;
@@ -238,6 +248,7 @@ export function createAstronaut(renderer: THREE.WebGLRenderer): Astronaut {
             limb('LeftForeArm', 'LeftHand', 0.22, -0.5, 0.8);
             limb('RightArm', 'RightForeArm', -0.42, -0.78, 0.32);
             limb('RightForeArm', 'RightHand', -0.22, -0.5, 0.8);
+            rightHand = bones.get('RightHand') ?? null;
             limb('LeftUpLeg', 'LeftLeg', 0.13, -1, -0.1);
             limb('LeftLeg', 'LeftFoot', 0.06, -0.8, -0.55);
             limb('RightUpLeg', 'RightLeg', -0.1, -1, 0.06);
@@ -309,6 +320,7 @@ export function createAstronaut(renderer: THREE.WebGLRenderer): Astronaut {
     lampPos,
     lampDir,
     lampLocal,
+    handPos,
     ready,
     get hasFace() {
       return face !== null;
@@ -316,26 +328,28 @@ export function createAstronaut(renderer: THREE.WebGLRenderer): Astronaut {
     setSeal(v) {
       face?.setSeal(v);
     },
-    update({ dt, fly, lamp, color, fog, time, eye, aim, aimWeight = 0 }) {
+    update({ dt, fly, lamp, color, fog, time, eye, aim, aimWeight = 0, hold = 0 }) {
       mixer?.update(dt);
       root.updateMatrixWorld(true);
-      // Ease the limbs into the float, as far as he flies.
-      if (fly > 0.01) {
+      // Ease the limbs into the float, as far as he flies; the right arm up to his chin to hold.
+      if (fly > 0.01 || hold > 0.01) {
         root.getWorldQuaternion(rootQ);
-        for (const l of limbs) {
+        for (const [i, l] of limbs.entries()) {
           l.bone.getWorldPosition(bw);
           l.child.getWorldPosition(cw);
           cur.subVectors(cw, bw).normalize();
+          const held = i === 2 ? HOLD_UPPER : i === 3 ? HOLD_FORE : null;
           // A slow drift, so he is never a statue.
           want
             .copy(l.float)
+            .lerp(held ?? l.float, hold)
             .add(
               bw.set(Math.sin(time * 0.6 + l.float.x * 5) * 0.06, 0, Math.cos(time * 0.5) * 0.05),
             )
             .normalize()
             .applyQuaternion(rootQ);
           q.setFromUnitVectors(cur, want);
-          q.slerpQuaternions(ident, q, Math.min(1, fly));
+          q.slerpQuaternions(ident, q, Math.min(1, Math.max(fly, held ? hold : 0)));
           l.bone.getWorldQuaternion(qb);
           qb.premultiply(q);
           (l.bone.parent ?? root).getWorldQuaternion(qp);
@@ -378,6 +392,7 @@ export function createAstronaut(renderer: THREE.WebGLRenderer): Astronaut {
       }
       beamUniforms.uLampPos.value.copy(lampPos);
       beamUniforms.uLampDir.value.copy(lampDir);
+      rightHand?.getWorldPosition(handPos);
     },
   };
 }
