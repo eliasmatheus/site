@@ -149,7 +149,7 @@ export const MOODS: Record<string, Partial<Mood>> = {
     fogColor: [0.12, 0.009, 0.052],
   },
   dawnIn: { dawn: 0.8, exposure: 1.21, stars: 1, fog: 0.0015, fogColor: [0.084, 0.057, 0.039] },
-  dawn: { lamp: 1.35, dawn: 1, exposure: 1.3, bloom: 0.56, sat: 1.15, fov: 46 },
+  dawn: { lamp: 0.45, dawn: 1, exposure: 1.05, bloom: 0.074, sat: 1.02, fov: 54 },
   photograph: {
     water: 1,
     storm: 0.85,

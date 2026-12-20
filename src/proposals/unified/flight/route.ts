@@ -328,25 +328,23 @@ export const KNOTS: readonly Knot[] = [
     camTall: [1.25, -0.2, 3.3],
     lookTall: [-0.7, 1.0, -13],
   },
-  // 30..31. Stop 6 (In time): camera sits at 4.3 m desktop / 4.57 m mobile (strictly <= 5.2 m),
-  // slightly behind his left shoulder so Elias has strong foreground presence on the right-center,
-  // his conducting hand opens into clear dark space separated from both his backpack and the
-  // upper-left sun, and his head stays well inside the narrow mobile frame.
+  // His right hand opens into the dark centre of the accretion disk.
   {
     id: 'dawnIn',
     at: [1.5, 236, -340],
-    cam: [-0.35, 0.15, 4.15],
-    look: [-2.1, 1.35, -15],
-    camTall: [0.15, 0.1, 4.45],
-    lookTall: [-1.8, 1.35, -15],
+    cam: [0.42, 0.15, 4.15],
+    look: [1.7, 1.35, -15],
+    camTall: [0.4, 0.1, 4.45],
+    lookTall: [1.6, 1.35, -15],
   },
   {
     id: 'dawn',
     at: [0, 246, -372],
-    cam: [-0.55, -0.28, 4.25],
-    look: [-2.5, 1.55, -14.5],
-    camTall: [0.25, -0.35, 4.55],
-    lookTall: [-2.1, 1.45, -14.5],
+    turn: -1.05,
+    cam: [0.71, -0.03, 3.64],
+    look: [2.68, -0.49, -14.5],
+    camTall: [-0.09, -0.19, 3.65],
+    lookTall: [2.05, 0.62, -14.5],
   },
   // 32..34. Return to the water (0.95 to 0.982): crest forward past `dawn` so Elias stays upright
   // while conducting, then sweep west of the church island ([0, -70], r = 30 m) at 3.0 m over his
