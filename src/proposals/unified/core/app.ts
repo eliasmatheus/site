@@ -629,7 +629,8 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
     const near = stopNear(s);
     lifecycle(k, scroll.speed, near.presence < 0.5 && Math.abs(scroll.speed) < 0.03, shot !== null);
     for (const sl of slots) sl.inst?.update(frame);
-    const head = trailHeadAt(k);
+    // prefers-reduced-motion: the light never runs off ahead of him.
+    const head = reduced ? k : trailHeadAt(k);
     frame.trailHead = head;
     trail.update({
       k,
