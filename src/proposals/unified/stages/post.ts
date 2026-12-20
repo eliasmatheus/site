@@ -12,6 +12,7 @@
 import * as THREE from 'three';
 import { knotIndex } from '../core/journey';
 import type { StageModule } from '../core/stage';
+import { cloudVolume } from './cumulus';
 import { AD_PORTAL_AT, AD_PORTAL_YAW } from '../flight/route';
 import { wetBasalt } from '../image/basalt';
 import { attachInsideOutside } from './inside-outside';
@@ -159,6 +160,7 @@ export const post: StageModule = {
       uTime: { value: 0 },
       uVis: { value: 0 },
       uCross: { value: 0 },
+      uNoise: { value: cloudVolume() },
     };
     const windowMat = new THREE.ShaderMaterial({
       transparent: true,
@@ -178,6 +180,8 @@ export const post: StageModule = {
       `,
       fragmentShader: /* glsl */ `
         precision highp float;
+        precision highp sampler3D;
+        uniform sampler3D uNoise;
         uniform float uTime, uVis, uCross;
         varying vec2 vUv;
         varying vec3 vViewDir;
@@ -208,41 +212,35 @@ export const post: StageModule = {
 
         void main() {
           vec2 uv = vUv;
-          // Subtle parallax inside the doorway so the daylight world has real depth behind the piers.
-          vec2 par = vViewDir.xy * 0.22;
-          float y = uv.y;
-
-          // Rich photographic daylight sky inside the doorway (below HDR bloom threshold): warm
-          // golden sunrise horizon at the waterline transitioning into deep cerulean blue above.
-          vec3 lowGold = vec3(0.84, 0.46, 0.14);
-          vec3 midPeach = vec3(0.46, 0.42, 0.38);
-          vec3 highBlue = vec3(0.06, 0.28, 0.54);
-          vec3 topSky = vec3(0.03, 0.17, 0.38);
-          vec3 sky = mix(lowGold, midPeach, smoothstep(0.03, 0.22, y));
-          sky = mix(sky, highBlue, smoothstep(0.18, 0.48, y));
-          sky = mix(sky, topSky, smoothstep(0.52, 1.0, y));
-
-          // Sculpted sunlit cumulus clouds drifting across the daylight side.
-          vec2 cp = vec2((uv.x + par.x) * 2.6 + uTime * 0.025, (y + par.y * 0.4) * 3.8);
-          float c1 = fbm(cp);
-          float c2 = fbm(cp * 1.9 - vec2(uTime * 0.03, 0.0));
-          float cloudBand = smoothstep(0.06, 0.26, y) * (1.0 - smoothstep(0.42, 0.78, y));
-          float cloudMask = smoothstep(0.46, 0.76, c1 * 0.68 + c2 * 0.32) * cloudBand;
-          vec3 cloudLit = mix(vec3(0.84, 0.58, 0.32), vec3(0.76, 0.76, 0.8), smoothstep(0.2, 0.58, y));
-          vec3 cloudShade = vec3(0.14, 0.22, 0.34);
-          vec3 cloudCol = mix(cloudShade, cloudLit, smoothstep(0.32, 0.78, c2 + y * 0.2));
-          vec3 col = mix(sky, cloudCol, cloudMask * 0.82);
-
-          // Soft vertical golden light-curtain near the sunlit threshold water.
-          float centerBeam = exp(-pow((uv.x - 0.5) / 0.22, 2.0));
-          float waterMist = exp(-y * 5.2) * (0.65 + 0.35 * sin(uv.x * 16.0 + uTime * 0.8));
-          float shafts = pow(0.5 + 0.5 * sin(uv.x * 22.0 + c1 * 4.0 - uTime * 0.4), 3.0) * (1.0 - y) * centerBeam;
-          col += vec3(0.88, 0.6, 0.26) * (waterMist * 0.3 + shafts * 0.12);
+          // The day beyond the doorway, seen for real: the direction of the look in the world, a
+          // low sun ahead, a sea of bright cumulus below the horizon and towers rising out of it
+          // (the climb's cloud volume, stages/cumulus.ts). Brighter than the bay: the light comes
+          // from within (Opus, integration).
+          vec3 d = normalize(vViewDir);
+          // A window with depth: the doorway's own coordinates moved by the direction of the
+          // look, so the far clouds slide as he and the camera move.
+          vec2 p = vec2(uv.x * 1.5 + d.x * 2.2, uv.y * 1.1 + d.y * 2.2);
+          vec3 zenith = vec3(0.07, 0.24, 0.58);
+          vec3 horizon = vec3(0.95, 0.66, 0.4);
+          vec3 sky = mix(horizon, zenith, smoothstep(0.08, 0.75, uv.y));
+          // The low sun, behind the clouds to the right.
+          vec2 sunAt = vec2(0.72, 0.3);
+          float sun = exp(-length((uv - sunAt) * vec2(1.0, 2.1)) * 7.0);
+          sky += vec3(1.6, 1.1, 0.6) * sun;
+          float n = texture(uNoise, vec3(p * 0.55, 0.31 + uTime * 0.002)).r * 0.72 +
+            texture(uNoise, vec3(p * 1.7, 0.63)).g * 0.28;
+          float cloud = smoothstep(0.4, 0.6, n - (uv.y - 0.38) * 0.55);
+          // Lit from above and from the sun: bright crowns, shadowed bases.
+          float n2 = texture(uNoise, vec3((p + vec2(0.05, 0.07)) * 0.55, 0.31 + uTime * 0.002)).r;
+          float lit = smoothstep(0.25, 0.75, n - n2 * 0.6 + uv.y * 0.35 + sun * 0.6);
+          vec3 cloudCol = mix(vec3(0.22, 0.27, 0.38), vec3(1.45, 1.22, 0.96), lit);
+          vec3 col = mix(sky, cloudCol, cloud);
+          // Light from within, held under the bloom except at the sun.
+          col *= 0.7;
 
           // Subtle inner rim radiance kissing the glowing jambs (never flooding the interior).
           float edgeX = min(uv.x, 1.0 - uv.x);
-          float jambGlow = exp(-edgeX * 28.0);
-          col += vec3(0.95, 0.74, 0.42) * jambGlow * 0.32;
+          col += vec3(0.95, 0.74, 0.42) * exp(-edgeX * 28.0) * 0.32;
 
           // Warm daylight surge only during the actual doorway crossing.
           col = mix(col, vec3(0.98, 0.92, 0.82) * 1.15, uCross * 0.55);
@@ -372,7 +370,9 @@ export const post: StageModule = {
           float shimmer = 0.96 + 0.04 * sin(uTime * 1.6 + vUv.x * 4.0);
           float a = s.a * uVis;
           if (a < 0.01) discard;
-          gl_FragColor = vec4(s.rgb * 1.12 * shimmer, a);
+          // Light of the place, not print: the core runs hot enough for the bloom to take it.
+          float core = smoothstep(0.82, 1.0, dot(s.rgb, vec3(0.333)));
+          gl_FragColor = vec4(s.rgb * (1.12 + 1.6 * core) * shimmer, a);
         }
       `,
     });

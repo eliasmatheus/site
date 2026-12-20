@@ -154,7 +154,9 @@ float density(vec3 p, bool cheap) {
   // Towers stand around the lane he climbs, so he rises between clouds, not in clear air.
   float r = distance(p.xz, uLane);
   float towers = smoothstep(uLaneRadius * 2.4, uLaneRadius * 4.5, r) * (1.0 - smoothstep(45.0, 110.0, r));
-  float d = s.r * profile * (1.0 + 0.55 * towers) - (1.0 - uCover - 0.18 * towers);
+  // Far off the deck closes into a sea of cloud: seen from above, no water between.
+  float sea = smoothstep(50.0, 170.0, r);
+  float d = s.r * profile * (1.0 + 0.55 * towers + 0.5 * sea) - (1.0 - uCover - 0.18 * towers - 0.3 * sea);
   // A clear lane where he climbs.
   d *= smoothstep(uLaneRadius, uLaneRadius * 2.6, r);
   if (d <= 0.0) return 0.0;
@@ -245,6 +247,12 @@ export interface Cumulus {
     time: number;
     lane: THREE.Vector2;
   }): void;
+}
+
+/** The cloud noise volume (made once, shared): the ad's doorway draws its daylight with it too. */
+export function cloudVolume(): THREE.Data3DTexture {
+  volume ??= makeVolume();
+  return volume;
 }
 
 export function createCumulus(renderer: THREE.WebGLRenderer, mobile: boolean): Cumulus {
