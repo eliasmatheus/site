@@ -2,8 +2,8 @@
  * The test, in flight, between the contract and the new job: read an endpoint, show a table, in
  * Laravel, never having touched a backend. The last React sheet turns edge on and comes back as
  * the first row of a bare table; the rows load; then, row by row, the table takes on the jade of
- * the company's site ahead. The date on the film turns from February 28 to March 1 (core/copy.ts
- * captions), with no empty frame between.
+ * the company's site ahead, in about two seconds and without a word. The date on the film turns
+ * from February 28 to March 1 (core/copy.ts runs), with no empty frame between.
  *
  * Owner: Opus (table, sheet and date), Astra (the jade of the facade).
  */
@@ -147,7 +147,6 @@ export const test: StageModule = {
   owner: 'opus',
   create({ mobile }) {
     const group = new THREE.Group();
-    const kPages = knotIndex('pages');
     const kTest = knotIndex('test');
     const smooth = THREE.MathUtils.smoothstep;
 
@@ -216,15 +215,17 @@ export const test: StageModule = {
     return {
       group,
       update(f) {
-        const k = f.k;
-        group.visible = k > kPages + 0.1 && k < kTest + 1;
+        // About two seconds of flight, around the turn of the date (no words): from the last
+        // React sheet to the table in the company's colours, gone as the new job begins.
+        const u = (f.k - (kTest - 0.25)) / 0.85;
+        group.visible = u > 0 && u < 1;
         if (!group.visible) return;
         const lit = Math.min(2.5, 1 / Math.max(0.3, f.mood.exposure));
         for (const m of mats) m.color.setScalar(lit);
 
-        // Coming in from the right as the pages end, passing to the left as the job begins.
-        const pass = smooth(k, kPages + 0.2, kTest + 0.9);
-        const away = smooth(k, kTest + 0.55, kTest + 0.95);
+        // Coming in from the right, passing to the left as the job begins.
+        const pass = smooth(u, 0, 0.95);
+        const away = smooth(u, 0.78, 1);
         place.set(
           mobile ? 0.6 - 1.2 * pass : 2.7 - 3 * pass - 4 * away,
           mobile ? 2.3 : 0.9,
@@ -235,20 +236,19 @@ export const test: StageModule = {
         const fade = 1 - away;
 
         // The sheet turns edge on; the first row turns back from edge on in its place.
-        const sheetIn = smooth(k, kPages + 0.1, kPages + 0.22);
-        const turn = smooth(k, kPages + 0.24, kPages + 0.36);
+        const sheetIn = smooth(u, 0, 0.06);
+        const turn = smooth(u, 0.06, 0.15);
         sheetPivot.rotation.y = turn * Math.PI * 0.5;
         sheetMat.opacity = sheetIn * (1 - smooth(turn, 0.85, 1));
-        const back = smooth(k, kPages + 0.36, kPages + 0.44);
+        const back = smooth(u, 0.15, 0.22);
 
-        // Then the rows load from the endpoint, and later take the colours of the facade.
-        const facadeOn = smooth(k, kPages + 0.7, kTest - 0.1);
+        // Then the rows load from the endpoint, and take the colours of the facade.
+        const facadeOn = smooth(u, 0.3, 0.55);
         facadeMat.opacity = facadeOn * 0.9 * fade;
         rows.forEach((r, i) => {
-          const loaded =
-            i === 0 ? back : smooth(k, kPages + 0.42 + i * 0.04, kPages + 0.48 + i * 0.04);
+          const loaded = i === 0 ? back : smooth(u, 0.2 + i * 0.03, 0.25 + i * 0.03);
           if (i === 0) r.pivot.rotation.y = (1 - back) * -Math.PI * 0.5;
-          const dress = smooth(k, kTest - 0.12 + i * 0.06, kTest + i * 0.06);
+          const dress = smooth(u, 0.42 + i * 0.04, 0.5 + i * 0.04);
           r.bare.opacity = loaded * (1 - dress) * fade;
           r.dressed.opacity = loaded * dress * fade;
           // A dressed row settles a hair forward: the table gains depth as it gains colour.

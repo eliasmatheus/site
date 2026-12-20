@@ -59,11 +59,11 @@ export const MODULES: readonly StageModule[] = [
  */
 export const WINDOWS: Readonly<Record<string, readonly [string, number, string, number]>> = {
   circles: ['portrait', 0, 'runs', 0.4],
-  post: ['cloud', -0.45, 'click', 0.1],
+  post: ['cloud', -0.55, 'click', 0.1],
   click: ['cloud', -0.3, 'liftoff', 0],
   liftoff: ['above', -1.2, 'rebuildIn', 1.4],
   pages: ['pages', -1.5, 'test', 1.1],
-  test: ['pages', 0.1, 'test', 1],
+  test: ['test', -0.3, 'test', 0.65],
   rigor: ['rigor', -1.5, 'scale', 1.1],
   scale: ['rigor', 0.15, 'scale', 1.15],
   dawn: ['scale', -0.12, 'photograph', 0],
