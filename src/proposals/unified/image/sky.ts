@@ -240,7 +240,7 @@ export const sky: StageModule = {
     };
     // Apart from the circle on the water, never touching it (Elias, 20/12): high between the
     // circle and his helmet on a wide screen, above his right shoulder on a phone (Opus).
-    const ember = new THREE.Vector3(-0.306, 0.222, -1).normalize();
+    const ember = new THREE.Vector3(-0.342, 0.185, -1).normalize();
     const tallEmber = new THREE.Vector3(0.096, 0.32, -1).normalize();
     // High and to the right above the deck, clear of his body (Opus, integration).
     const sunbreak = new THREE.Vector3(0.38, 0.27, -1).normalize();
@@ -328,7 +328,7 @@ export const sky: StageModule = {
           smooth(f.k, knotIndex('burst') - 0.55, knotIndex('above')) *
           (1 - smooth(f.k, knotIndex('gate1'), knotIndex('gate3')));
         const axis = f.k < knotIndex('lift') ? (f.camera.aspect < 1 ? tallEmber : ember) : sunbreak;
-        const radius = axis === sunbreak ? 0.084 : axis === tallEmber ? 0.092 : 0.06;
+        const radius = axis === sunbreak ? 0.084 : axis === tallEmber ? 0.092 : 0.05;
         uniforms.uPhase.value = emberPhase + diamondPhase;
         uniforms.uEclipse.value.set(axis.x, axis.y, axis.z, radius);
         uniforms.uDiamond.value
