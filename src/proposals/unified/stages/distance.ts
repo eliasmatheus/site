@@ -238,7 +238,7 @@ export const distance: StageModule = {
     const clouds = createClouds(renderer.getPixelRatio(), mobile);
     // The climb's cumulus (stages/cumulus.ts): from just after the click, through the deck, to
     // well above it, until the boards of No net take the frame.
-    const cumulus = createCumulus(mobile);
+    const cumulus = createCumulus(renderer, mobile);
     const group = new THREE.Group();
     group.add(clouds.group, cumulus.object);
     const kIn = knotIndex('click');

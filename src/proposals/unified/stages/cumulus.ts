@@ -247,7 +247,7 @@ export interface Cumulus {
   }): void;
 }
 
-export function createCumulus(mobile: boolean): Cumulus {
+export function createCumulus(renderer: THREE.WebGLRenderer, mobile: boolean): Cumulus {
   volume ??= makeVolume();
   const steps = mobile ? 26 : 40;
   const scale = mobile ? 0.42 : 0.4;
@@ -313,6 +313,13 @@ export function createCumulus(mobile: boolean): Cumulus {
   );
   lay.frustumCulled = false;
   lay.renderOrder = -0.5;
+  // Its own scene is never part of the main one: compile its program here, at the gate.
+  {
+    const before = renderer.getRenderTarget();
+    renderer.setRenderTarget(target);
+    renderer.compile(marchScene, flat);
+    renderer.setRenderTarget(before);
+  }
   const viewProj = new THREE.Matrix4();
   const size = new THREE.Vector2();
   const clear = new THREE.Color();
