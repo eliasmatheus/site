@@ -190,7 +190,7 @@ export function createCode(at: THREE.Vector3, facing: THREE.Vector3, mobile: boo
       // In with the first letters, out in the flash.
       const inA = Math.min(1, phase / 0.06);
       const outA = 1 - Math.min(1, Math.max(0, (phase - 0.9) / 0.1));
-      uniforms.uGain.value = 1.05 * inA * outA;
+      uniforms.uGain.value = 1.45 * inA * outA;
       reflectGain.value = 0.32 * uniforms.uGain.value;
       uniforms.uTime.value = time;
       uniforms.uFogDensity.value = fogDensity;

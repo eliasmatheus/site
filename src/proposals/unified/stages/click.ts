@@ -26,8 +26,9 @@ export const click: StageModule = {
     group.add(code.mesh);
     const far = mobile ? 26 : 15;
     // On a phone he stands left of centre: the line sits to his right, a little smaller.
-    const size = mobile ? far / 5.2 : far / 4.6;
-    const side = mobile ? 0.17 : 0.12;
+    // Large enough to read from where he hangs (Opus, integration).
+    const size = mobile ? far / 4.3 : far / 3.7;
+    const side = mobile ? 0.17 : 0.3;
     const ahead = new THREE.Vector3();
     const right = new THREE.Vector3();
     const at = new THREE.Vector3();
