@@ -64,7 +64,7 @@ export const liftoff: StageModule = {
       outer: THREE.Mesh;
       ghostA: THREE.Mesh;
       ghostB: THREE.Mesh;
-      ghostMat: THREE.MeshBasicMaterial;
+      ghostOpacity: { value: number };
     }> = [];
 
     // 1. Three sculpted luminous gateways along the curved 2020 climb. Mobile uses tighter radii
@@ -86,26 +86,29 @@ export const liftoff: StageModule = {
       gateRoot.position.copy(here);
       gateRoot.lookAt(here.clone().add(tangent));
 
-      const color = new THREE.Color(spec.colorHex);
       const u = { uTime: { value: 0 }, uPulse: { value: 0 } };
       gateUniforms.push(u);
 
-      // Primary glowing optical ring with traveling arc pulse.
+      // Primary sweeping open luminous arcs (neon/04-decolagem-anel-de-diamante.png): warm golden
+      // diamond-ring outer arc tapering cleanly near the top/bottom poles so left and right crescents
+      // frame Elias above the clouds rather than forming closed bullseye circles.
       const coreRing = new THREE.Mesh(
-        new THREE.TorusGeometry(radius, 0.065, 10, 120),
+        new THREE.TorusGeometry(radius, 0.068, 10, 128),
         new THREE.ShaderMaterial({
           transparent: true,
           depthWrite: false,
           blending: THREE.AdditiveBlending,
           uniforms: {
-            uColor: { value: color },
+            uColor: { value: new THREE.Color('#ffd992') },
             uTime: u.uTime,
             uPulse: u.uPulse,
           },
           vertexShader: `
             varying vec2 vUv;
+            varying vec3 vLocal;
             void main() {
               vUv = uv;
+              vLocal = position;
               gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
             }
           `,
@@ -114,27 +117,31 @@ export const liftoff: StageModule = {
             uniform vec3 uColor;
             uniform float uTime, uPulse;
             varying vec2 vUv;
+            varying vec3 vLocal;
             void main() {
-              float arc = 0.62 + 0.38 * sin(vUv.x * 12.566 - uTime * 2.6);
-              float hot = pow(0.5 + 0.5 * sin(vUv.x * 6.283 + uTime * 1.4), 6.0);
-              vec3 col = mix(uColor, vec3(1.0, 0.96, 0.88), hot * 0.65);
-              float gain = (1.35 + uPulse * 1.25) * arc;
-              gl_FragColor = vec4(col * gain, 0.92);
+              float ang = atan(vLocal.y, vLocal.x);
+              // Open crescent arcs: bright along left and right limbs, fading gracefully to 0 at poles.
+              float sideArc = smoothstep(0.18, 0.52, abs(cos(ang)));
+              float shimmer = 0.72 + 0.28 * sin(ang * 4.0 - uTime * 1.8);
+              float hot = pow(max(0.0, cos(ang - 0.55)), 6.0) + pow(max(0.0, cos(ang + 2.55)), 6.0);
+              vec3 col = mix(uColor, vec3(1.0, 0.98, 0.93), clamp(hot * 0.75, 0.0, 1.0));
+              float gain = (1.35 + uPulse * 1.15) * shimmer * sideArc;
+              gl_FragColor = vec4(col * gain, 0.94 * sideArc);
             }
           `,
         }),
       );
 
-      // Soft outer optical halo & segmented precision telemetry arc.
+      // Soft outer optical halo & delicate sparkling crescent glow matching the open limbs.
       const outerHalo = new THREE.Mesh(
-        new THREE.RingGeometry(radius * 0.94, radius * 1.32, 96, 1),
+        new THREE.RingGeometry(radius * 0.92, radius * 1.28, 96, 1),
         new THREE.ShaderMaterial({
           transparent: true,
           depthWrite: false,
           side: THREE.DoubleSide,
           blending: THREE.AdditiveBlending,
           uniforms: {
-            uColor: { value: color },
+            uColor: { value: new THREE.Color('#ffba66') },
             uTime: u.uTime,
             uPulse: u.uPulse,
           },
@@ -153,25 +160,48 @@ export const liftoff: StageModule = {
             void main() {
               float r = length(vPos);
               float ang = atan(vPos.y, vPos.x);
-              float ring = exp(-pow((r - ${(radius * 1.04).toFixed(2)}) / 0.52, 2.0));
-              float ticks = smoothstep(0.65, 0.95, sin(ang * 24.0 + uTime * 0.5));
-              float a = ring * (0.28 + 0.22 * ticks) * (0.75 + uPulse * 0.7);
-              gl_FragColor = vec4(uColor * a * 1.6, a);
+              float sideArc = smoothstep(0.16, 0.52, abs(cos(ang)));
+              float ring = exp(-pow((r - ${(radius * 1.02).toFixed(2)}) / 0.48, 2.0));
+              float dust = 0.72 + 0.28 * sin(ang * 28.0 + uTime * 0.6);
+              float a = ring * sideArc * dust * (0.34 + uPulse * 0.36);
+              gl_FragColor = vec4(uColor * a * 1.65, a);
             }
           `,
         }),
       );
 
-      // Double offset registration contours that converge into sharp coincidence as he passes
-      // (refining every design until it snaps right).
-      const ghostMat = new THREE.MeshBasicMaterial({
-        color: color.clone().lerp(new THREE.Color('#fff4df'), 0.45),
+      // Paired inner cool cyan-ice open crescent arc (the second arc of the diamond-ring climb)
+      // pulling closer to the warm golden outer arc as Elias ascends past each gate.
+      const ghostMat = new THREE.ShaderMaterial({
         transparent: true,
-        opacity: 0.74,
-        blending: THREE.AdditiveBlending,
         depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        uniforms: {
+          uOpacity: { value: 0.85 },
+          uTime: u.uTime,
+        },
+        vertexShader: `
+          varying vec3 vLocal;
+          void main() {
+            vLocal = position;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }
+        `,
+        fragmentShader: `
+          precision highp float;
+          uniform float uOpacity, uTime;
+          varying vec3 vLocal;
+          void main() {
+            float ang = atan(vLocal.y, vLocal.x);
+            float sideArc = smoothstep(0.22, 0.58, abs(cos(ang)));
+            float pulse = 0.82 + 0.18 * sin(ang * 3.0 + uTime * 1.5);
+            vec3 col = mix(vec3(0.36, 0.88, 1.0), vec3(0.9, 0.98, 1.0), 0.38);
+            float a = sideArc * pulse * uOpacity;
+            gl_FragColor = vec4(col * a * 1.75, a);
+          }
+        `,
       });
-      const ghostGeo = new THREE.TorusGeometry(radius * 1.01, 0.044, 8, 96);
+      const ghostGeo = new THREE.TorusGeometry(radius * 0.9, 0.048, 8, 96);
       const ghostA = new THREE.Mesh(ghostGeo, ghostMat);
       const ghostB = new THREE.Mesh(ghostGeo, ghostMat);
 
@@ -184,17 +214,20 @@ export const liftoff: StageModule = {
         outer: outerHalo,
         ghostA,
         ghostB,
-        ghostMat,
+        ghostOpacity: ghostMat.uniforms['uOpacity'] as { value: number },
       });
     }
 
-    // 2. Ascending velocity light-drop streaks streaming upward along the 2020 climb.
-    const dropCount = mobile ? 340 : 680;
+    // 2. Ascending velocity light-drop streaks + vertical golden star-spark column along the
+    // Moment 1 sunlit climb (runs -> burst -> above, astra/03-it-ran-depois.png).
+    const dropCount = mobile ? 360 : 720;
     const dropPos = new Float32Array(dropCount * 3);
     const dropSeed = new Float32Array(dropCount * 3);
+    const kRuns = knotIndex('runs');
     const kStart = knotIndex('above');
     const kEnd = knotIndex('rebuildIn');
-    const pA = new THREE.Vector3(...(KNOTS[kStart]?.at ?? [0, 89, -142]));
+    const pRuns = new THREE.Vector3(...(KNOTS[kRuns]?.at ?? [0.7, 25, -158]));
+    const pA = new THREE.Vector3(...(KNOTS[kStart]?.at ?? [0.6, 94, -152]));
     const pB = new THREE.Vector3(...(KNOTS[kEnd]?.at ?? [-4.6, 173, -244]));
 
     let seed = 2020;
@@ -203,17 +236,29 @@ export const liftoff: StageModule = {
       return (seed - 1) / 2147483646;
     };
 
+    const columnCount = Math.floor(dropCount * 0.16);
     for (let i = 0; i < dropCount; i++) {
-      const f = rand();
-      const px = THREE.MathUtils.lerp(pA.x, pB.x, f) + (rand() - 0.5) * 44;
-      const py = THREE.MathUtils.lerp(pA.y, pB.y, f) + (rand() - 0.5) * 18;
-      const pz = THREE.MathUtils.lerp(pA.z, pB.z, f) + (rand() - 0.5) * 26;
-      dropPos[i * 3] = px;
-      dropPos[i * 3 + 1] = py;
-      dropPos[i * 3 + 2] = pz;
-      dropSeed[i * 3] = rand();
-      dropSeed[i * 3 + 1] = rand();
-      dropSeed[i * 3 + 2] = f;
+      if (i < columnCount) {
+        // Rising vertical column of warm golden stars leading upward through the Moment 1 clouds.
+        const f = i / Math.max(1, columnCount - 1);
+        dropPos[i * 3] = THREE.MathUtils.lerp(pRuns.x + 2.8, pA.x + 1.4, f) + (rand() - 0.5) * 0.35;
+        dropPos[i * 3 + 1] = THREE.MathUtils.lerp(pRuns.y - 16, pA.y + 8, f);
+        dropPos[i * 3 + 2] = THREE.MathUtils.lerp(pRuns.z - 6, pA.z - 8, f) + (rand() - 0.5) * 0.35;
+        dropSeed[i * 3] = rand();
+        dropSeed[i * 3 + 1] = 0.85 + rand() * 0.35;
+        dropSeed[i * 3 + 2] = 0.08;
+      } else {
+        const f = rand();
+        const px = THREE.MathUtils.lerp(pA.x, pB.x, f) + (rand() - 0.5) * 44;
+        const py = THREE.MathUtils.lerp(pA.y, pB.y, f) + (rand() - 0.5) * 18;
+        const pz = THREE.MathUtils.lerp(pA.z, pB.z, f) + (rand() - 0.5) * 26;
+        dropPos[i * 3] = px;
+        dropPos[i * 3 + 1] = py;
+        dropPos[i * 3 + 2] = pz;
+        dropSeed[i * 3] = rand();
+        dropSeed[i * 3 + 1] = rand();
+        dropSeed[i * 3 + 2] = f;
+      }
     }
 
     const dropGeo = new THREE.BufferGeometry();
@@ -307,19 +352,21 @@ export const liftoff: StageModule = {
     heralds.frustumCulled = false;
     group.add(heralds);
 
-    const from = knotIndex('above');
+    const from = knotIndex('runs');
     const to = knotIndex('pages');
 
     return {
       group,
       update(f) {
-        group.visible = f.k > from - 1.2 && f.k < to + 0.25;
+        group.visible = f.k > from - 0.4 && f.k < to + 0.25;
         if (!group.visible) return;
         const dustEnv =
-          THREE.MathUtils.smoothstep(f.k, from - 1.15, from - 0.3) *
+          THREE.MathUtils.smoothstep(f.k, from - 0.2, from + 0.8) *
           (1 - THREE.MathUtils.smoothstep(f.k, to - 0.45, to + 0.2));
         const speedBoost = 0.58 + 0.42 * Math.min(1, Math.abs(f.speed) * 14);
         flightDust.update(f, dustEnv * speedBoost);
+        // Keep herald plates hidden until passing the upper diamond-ring arcs so Moment 2 sky stays pure.
+        heralds.visible = f.k > k3 - 0.15;
 
         const t = reduced ? 1 : f.time;
         const speedMag = Math.min(1.4, Math.abs(f.speed) * 14);
@@ -333,19 +380,16 @@ export const liftoff: StageModule = {
           const prox = Math.exp(-Math.pow((f.k - g.knot) / 0.85, 2));
           u.uTime.value = t;
           u.uPulse.value = prox;
-          if (!reduced) {
-            g.outer.rotation.z = t * (i % 2 === 0 ? 0.16 : -0.14);
-          }
-          // Double contours pull closer with each passing ring (still refining on gate 1 and 2,
-          // snapping into exact 0.00 m coincidence with a sharp flash on gate 3).
+          // Paired warm-gold & cool-cyan open arcs pull closer into clean concentric alignment as
+          // Elias climbs above the clouds through each gate (zero text plates).
           const align = THREE.MathUtils.smoothstep(f.k, g.knot - 1.25, g.knot - 0.04);
-          const startSep = [1.55, 1.05, 0.65][i] ?? 1.05;
-          const endSep = [0.3, 0.1, 0][i] ?? 0;
+          const startSep = [1.15, 0.78, 0.48][i] ?? 0.78;
+          const endSep = [0.22, 0.08, 0][i] ?? 0;
           const sep = THREE.MathUtils.lerp(startSep, endSep, align) * rScale;
-          g.ghostA.position.set(sep, sep * 0.45, sep * 0.6);
-          g.ghostB.position.set(-sep, -sep * 0.45, -sep * 0.6);
+          g.ghostA.position.set(sep * 0.65, sep * 0.18, sep * 0.45);
+          g.ghostB.position.set(-sep * 0.65, -sep * 0.18, -sep * 0.45);
           const lockFlash = i === 2 ? Math.exp(-Math.pow((align - 0.96) / 0.12, 2)) : 0;
-          g.ghostMat.opacity = 0.28 + 0.48 * (1 - align) + 0.42 * lockFlash;
+          g.ghostOpacity.value = 0.48 + 0.36 * (1 - align) + 0.32 * lockFlash;
         }
       },
     };

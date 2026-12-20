@@ -178,12 +178,13 @@ export const circles: StageModule = {
     const kLoop3 = knotIndex('loop3');
     const kRoof = knotIndex('roof');
     const kCloud = knotIndex('cloud');
-    const kRuns = knotIndex('runs');
 
     return {
       group,
       update(f) {
-        group.visible = f.k < kRuns + 0.3;
+        // Cut the entire bay scenario cleanly to invisible the moment Elias crosses the Ad Portal
+        // (kCloud + 0.52): once through the doorway, zero bay portals or water arcs remain.
+        group.visible = f.k < kCloud + 0.55;
         if (!group.visible) return;
 
         // Canyon basalt & portrait rocks disappear cleanly right inside the ring's light veil
@@ -196,12 +197,12 @@ export const circles: StageModule = {
         // Keep bay outcrops and loose floating pebbles completely off after the ring crossing.
         const basinVis = 0;
 
-        // The four light portals and bay arc fade out as the tide closes the horizon (shore ->
-        // roof) and dim with the half-light (`f.half`).
+        // The four light portals dim down as Elias approaches the Ad Portal (remaining faintly
+        // legible in the dark sea behind/beside him) and vanish completely upon crossing it.
+        const approachDim = 1 - 0.72 * THREE.MathUtils.smoothstep(f.k, kLoop3 + 0.5, kRoof + 0.1);
+        const portalCut = 1 - THREE.MathUtils.smoothstep(f.k, kCloud + 0.28, kCloud + 0.52);
         const portalVis =
-          THREE.MathUtils.smoothstep(f.k, kApse + 0.15, kBay - 0.05) *
-          (1 - THREE.MathUtils.smoothstep(f.k, kLoop3 + 0.6, kRoof + 0.15)) *
-          (1 - f.half);
+          THREE.MathUtils.smoothstep(f.k, kApse + 0.15, kBay - 0.05) * approachDim * portalCut;
 
         // Floating parallax pebbles exist only inside the opening canyon before crossing the ring.
         const shardVis = THREE.MathUtils.smoothstep(f.k, 1.15, 2.05) * canyonVis;
@@ -209,14 +210,15 @@ export const circles: StageModule = {
 
         const dustEnv =
           THREE.MathUtils.smoothstep(f.k, 0.8, 1.8) *
-          (1 - THREE.MathUtils.smoothstep(f.k, kCloud + 0.4, kRuns));
+          (1 - THREE.MathUtils.smoothstep(f.k, kCloud + 0.2, kCloud + 0.5));
         const speedBoost = 0.56 + 0.44 * Math.min(1, Math.abs(f.speed) * 14);
         flightDust.update(f, dustEnv * speedBoost);
 
         arcUniforms.uTime.value = reduced ? 1 : f.time;
         arcUniforms.uBody.value.copy(f.body);
-        arcUniforms.uVis.value = portalVis;
-        waterArc.visible = portalVis > 0.01;
+        arcUniforms.uVis.value =
+          portalVis * (1 - 0.8 * THREE.MathUtils.smoothstep(f.k, kLoop3 + 0.4, kRoof));
+        waterArc.visible = arcUniforms.uVis.value > 0.01;
 
         for (const p of portals) {
           p.mesh.visible = portalVis > 0.01;

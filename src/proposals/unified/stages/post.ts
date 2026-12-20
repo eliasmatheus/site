@@ -1,120 +1,422 @@
 /**
- * The ad, 2020 (final script): at the bottom, with the tide over the stone and the light at half,
- * a small white light comes on in his hand, the size of a phone, under his chin. After years of
- * looking at doors on the horizon, the answer was this close. No words on it: the words of the
- * moment are captions (core/copy.ts). It trembles as it comes on, holds, and lets go at the click,
- * where the answer is in the water.
+ * The ad place, 2020 (Fase 2, neon/02-portal-do-anuncio.png): a wide dark-stone architectural
+ * doorway rising out of the mirror sea with luminous warm-gold inner jambs, a parallax daylight
+ * sky and sunlit clouds glowing through the opening, two suspended warm-white light arcs, and
+ * 3D glowing architectural light lettering floating inside the portal space:
+ *   "Learn to code. Pay only once you are working in tech."
  *
- * Drawn from scratch: no logo, no name, no interface of a real network.
+ * Crossing this doorway leaves the bay behind completely and opens into It ran and the bright climb.
  *
- * Owner: Opus (the light in his hand), Astra (its light on the suit and the visor, image/).
+ * Owner: Neon (the ad place, portal architecture, daylight aperture, and 3D light lettering).
  */
 import * as THREE from 'three';
 import { knotIndex } from '../core/journey';
 import type { StageModule } from '../core/stage';
+import { AD_PORTAL_AT, AD_PORTAL_YAW } from '../flight/route';
+import { wetBasalt } from '../image/basalt';
+import { attachInsideOutside } from './inside-outside';
 
-/** A phone, in metres. */
-const W = 0.075;
-const H = 0.155;
+/** Clear opening dimensions of the wide Ad Portal (metres). */
+export const AD_PORTAL_APERTURE = { width: 7.4, height: 15.5 } as const;
 
-/** The screen: a white glow with two soft grey bars, nothing to read. */
-function screenTexture(): THREE.CanvasTexture {
+const APERTURE_W = AD_PORTAL_APERTURE.width;
+const APERTURE_H = AD_PORTAL_APERTURE.height;
+const PIER_W = 1.15;
+const PIER_D = 1.55;
+const LINTEL_H = 1.15;
+
+/**
+ * Renders the ad's message as pure luminous architectural light lettering on a transparent
+ * high-DPI canvas (zero box, zero card border, zero 2D HUD plate). Sized so it remains crisp and
+ * readable in 3D perspective on both 1440x900 desktop and 390x844 mobile.
+ */
+function createLightLetteringTexture(): THREE.CanvasTexture {
   const c = document.createElement('canvas');
-  c.width = 120;
-  c.height = 248;
+  c.width = 2048;
+  c.height = 768;
   const g = c.getContext('2d');
   if (g) {
-    g.fillStyle = '#f6f8ff';
-    g.beginPath();
-    g.roundRect(2, 2, 116, 244, 18);
-    g.fill();
-    const grad = g.createLinearGradient(0, 40, 0, 170);
-    grad.addColorStop(0, 'rgba(255, 220, 170, 0.9)');
-    grad.addColorStop(1, 'rgba(255, 245, 230, 0.2)');
-    g.fillStyle = grad;
-    g.fillRect(12, 40, 96, 120);
-    g.fillStyle = 'rgba(80, 90, 110, 0.28)';
-    g.fillRect(14, 176, 80, 9);
-    g.fillRect(14, 194, 56, 9);
+    g.clearRect(0, 0, c.width, c.height);
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+
+    const drawGlowingLine = (
+      text: string,
+      y: number,
+      font: string,
+      glowBlur: number,
+      coreColor: string,
+    ) => {
+      g.font = font;
+      // Deep atmospheric shadow halo so luminous warm-white letters stay razor-crisp over daylight sky.
+      g.shadowColor = 'rgba(6, 14, 26, 0.95)';
+      g.shadowBlur = 28;
+      g.shadowOffsetY = 4;
+      g.fillStyle = 'rgba(8, 18, 34, 0.72)';
+      g.fillText(text, c.width / 2, y);
+
+      // Controlled golden outer halo.
+      g.shadowColor = 'rgba(255, 194, 112, 0.85)';
+      g.shadowBlur = glowBlur;
+      g.shadowOffsetY = 0;
+      g.fillStyle = 'rgba(255, 232, 188, 0.94)';
+      g.fillText(text, c.width / 2, y);
+
+      // Crisp incandescent inner core.
+      g.shadowColor = 'rgba(255, 248, 232, 0.9)';
+      g.shadowBlur = 8;
+      g.fillStyle = coreColor;
+      g.fillText(text, c.width / 2, y);
+    };
+
+    drawGlowingLine(
+      'Learn to code.',
+      215,
+      '600 132px Georgia, "Times New Roman", serif',
+      42,
+      '#fffbf2',
+    );
+    drawGlowingLine(
+      'Pay only once you are',
+      415,
+      '500 84px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+      30,
+      '#fff7e6',
+    );
+    drawGlowingLine(
+      'working in tech.',
+      535,
+      '500 84px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+      30,
+      '#fff7e6',
+    );
   }
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  return tex;
 }
 
-/** A soft round glow, for the light it throws. */
-function glowTexture(): THREE.CanvasTexture {
-  const c = document.createElement('canvas');
-  c.width = c.height = 64;
-  const g = c.getContext('2d');
-  if (g) {
-    const rg = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-    rg.addColorStop(0, 'rgba(255,255,255,1)');
-    rg.addColorStop(0.3, 'rgba(255,255,255,0.3)');
-    rg.addColorStop(1, 'rgba(255,255,255,0)');
-    g.fillStyle = rg;
-    g.fillRect(0, 0, 64, 64);
+/** Creates a delicate hanging warm-white luminous crescent arc spanning the inner portal opening. */
+function createHangingArc(
+  spanX: number,
+  yTop: number,
+  sag: number,
+  mat: THREE.ShaderMaterial,
+): THREE.Mesh {
+  const pts: THREE.Vector3[] = [];
+  const segs = 32;
+  for (let i = 0; i <= segs; i++) {
+    const u = i / segs;
+    const x = THREE.MathUtils.lerp(-spanX, spanX, u);
+    const y = yTop - Math.sin(u * Math.PI) * sag;
+    pts.push(new THREE.Vector3(x, y, 0.14));
   }
-  return new THREE.CanvasTexture(c);
+  const curve = new THREE.CatmullRomCurve3(pts);
+  return new THREE.Mesh(new THREE.TubeGeometry(curve, 48, 0.045, 8, false), mat);
 }
 
 export const post: StageModule = {
   id: 'post',
-  owner: 'opus',
+  owner: 'neon',
   create({ reduced }) {
     const group = new THREE.Group();
-    const kAd = knotIndex('cloud');
+    const portalRoot = new THREE.Group();
+    portalRoot.position.set(...AD_PORTAL_AT);
+    portalRoot.rotation.y = AD_PORTAL_YAW;
+    group.add(portalRoot);
+
+    const kLoop3 = knotIndex('loop3');
+    const kShore = knotIndex('shore');
+    const kCloud = knotIndex('cloud');
     const kClick = knotIndex('click');
+    const kRuns = knotIndex('runs');
 
-    const screenMat = new THREE.MeshBasicMaterial({
-      map: screenTexture(),
+    // 1. Monolithic dark obsidian/basalt piers and overhead lintel rising out of the mirror sea.
+    const stoneMat = new THREE.MeshStandardMaterial({
+      color: '#141b24',
+      roughness: 0.42,
+      metalness: 0.18,
+    });
+    attachInsideOutside(stoneMat);
+    wetBasalt(stoneMat);
+
+    const pierGeo = new THREE.BoxGeometry(PIER_W, APERTURE_H + 0.8, PIER_D);
+    const leftPier = new THREE.Mesh(pierGeo, stoneMat);
+    leftPier.position.set(-(APERTURE_W / 2 + PIER_W / 2), APERTURE_H / 2 + 0.1, 0);
+    const rightPier = new THREE.Mesh(pierGeo, stoneMat);
+    rightPier.position.set(APERTURE_W / 2 + PIER_W / 2, APERTURE_H / 2 + 0.1, 0);
+    const lintel = new THREE.Mesh(
+      new THREE.BoxGeometry(APERTURE_W + PIER_W * 2, LINTEL_H, PIER_D),
+      stoneMat,
+    );
+    lintel.position.set(0, APERTURE_H + LINTEL_H / 2, 0);
+    portalRoot.add(leftPier, rightPier, lintel);
+
+    // 2. Parallax daylight window inside the portal opening: cerulean sky, sunlit cumulus clouds,
+    // golden horizon glow, and rising mist curtain seen cleanly through the doorway.
+    const windowUniforms = {
+      uTime: { value: 0 },
+      uVis: { value: 0 },
+      uCross: { value: 0 },
+    };
+    const windowMat = new THREE.ShaderMaterial({
       transparent: true,
-      opacity: 0,
-      fog: false,
       depthWrite: false,
+      fog: false,
       side: THREE.DoubleSide,
-    });
-    const screen = new THREE.Mesh(new THREE.PlaneGeometry(W, H), screenMat);
-    screen.renderOrder = 6;
-    group.add(screen);
-    const glowMat = new THREE.SpriteMaterial({
-      map: glowTexture(),
-      color: new THREE.Color(0xeaf0ff),
-      transparent: true,
-      opacity: 0,
-      fog: false,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-    });
-    const glow = new THREE.Sprite(glowMat);
-    glow.renderOrder = 7;
-    group.add(glow);
+      uniforms: windowUniforms,
+      vertexShader: /* glsl */ `
+        varying vec2 vUv;
+        varying vec3 vViewDir;
+        void main() {
+          vUv = uv;
+          vec4 wp = modelMatrix * vec4(position, 1.0);
+          vViewDir = normalize(wp.xyz - cameraPosition);
+          gl_Position = projectionMatrix * viewMatrix * wp;
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        precision highp float;
+        uniform float uTime, uVis, uCross;
+        varying vec2 vUv;
+        varying vec3 vViewDir;
 
-    const toFace = new THREE.Vector3();
+        float hash(vec2 p) {
+          return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+        }
+        float noise(vec2 p) {
+          vec2 i = floor(p);
+          vec2 f = fract(p);
+          f = f * f * (3.0 - 2.0 * f);
+          return mix(
+            mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
+            mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x),
+            f.y
+          );
+        }
+        float fbm(vec2 p) {
+          float v = 0.0;
+          float a = 0.52;
+          for (int i = 0; i < 4; i++) {
+            v += a * noise(p);
+            p = p * 2.04 + vec2(11.3, 5.7);
+            a *= 0.48;
+          }
+          return v;
+        }
+
+        void main() {
+          vec2 uv = vUv;
+          // Subtle parallax inside the doorway so the daylight world has real depth behind the piers.
+          vec2 par = vViewDir.xy * 0.22;
+          float y = uv.y;
+
+          // Rich photographic daylight sky inside the doorway (below HDR bloom threshold): warm
+          // golden sunrise horizon at the waterline transitioning into deep cerulean blue above.
+          vec3 lowGold = vec3(0.84, 0.46, 0.14);
+          vec3 midPeach = vec3(0.46, 0.42, 0.38);
+          vec3 highBlue = vec3(0.06, 0.28, 0.54);
+          vec3 topSky = vec3(0.03, 0.17, 0.38);
+          vec3 sky = mix(lowGold, midPeach, smoothstep(0.03, 0.22, y));
+          sky = mix(sky, highBlue, smoothstep(0.18, 0.48, y));
+          sky = mix(sky, topSky, smoothstep(0.52, 1.0, y));
+
+          // Sculpted sunlit cumulus clouds drifting across the daylight side.
+          vec2 cp = vec2((uv.x + par.x) * 2.6 + uTime * 0.025, (y + par.y * 0.4) * 3.8);
+          float c1 = fbm(cp);
+          float c2 = fbm(cp * 1.9 - vec2(uTime * 0.03, 0.0));
+          float cloudBand = smoothstep(0.06, 0.26, y) * (1.0 - smoothstep(0.42, 0.78, y));
+          float cloudMask = smoothstep(0.46, 0.76, c1 * 0.68 + c2 * 0.32) * cloudBand;
+          vec3 cloudLit = mix(vec3(0.84, 0.58, 0.32), vec3(0.76, 0.76, 0.8), smoothstep(0.2, 0.58, y));
+          vec3 cloudShade = vec3(0.14, 0.22, 0.34);
+          vec3 cloudCol = mix(cloudShade, cloudLit, smoothstep(0.32, 0.78, c2 + y * 0.2));
+          vec3 col = mix(sky, cloudCol, cloudMask * 0.82);
+
+          // Soft vertical golden light-curtain near the sunlit threshold water.
+          float centerBeam = exp(-pow((uv.x - 0.5) / 0.22, 2.0));
+          float waterMist = exp(-y * 5.2) * (0.65 + 0.35 * sin(uv.x * 16.0 + uTime * 0.8));
+          float shafts = pow(0.5 + 0.5 * sin(uv.x * 22.0 + c1 * 4.0 - uTime * 0.4), 3.0) * (1.0 - y) * centerBeam;
+          col += vec3(0.88, 0.6, 0.26) * (waterMist * 0.3 + shafts * 0.12);
+
+          // Subtle inner rim radiance kissing the glowing jambs (never flooding the interior).
+          float edgeX = min(uv.x, 1.0 - uv.x);
+          float jambGlow = exp(-edgeX * 28.0);
+          col += vec3(0.95, 0.74, 0.42) * jambGlow * 0.32;
+
+          // Warm daylight surge only during the actual doorway crossing.
+          col = mix(col, vec3(0.98, 0.92, 0.82) * 1.15, uCross * 0.55);
+
+          gl_FragColor = vec4(col, uVis);
+          #include <colorspace_fragment>
+        }
+      `,
+    });
+    const daylightWindow = new THREE.Mesh(
+      new THREE.PlaneGeometry(APERTURE_W + 0.04, APERTURE_H + 0.04),
+      windowMat,
+    );
+    daylightWindow.position.set(0, APERTURE_H / 2, -0.32);
+    portalRoot.add(daylightWindow);
+
+    // 3. Luminous warm-white / golden inner jamb light channels + water threshold glow strip
+    // (produces the rich rippled golden reflection down Astra's Reflector mirror sea).
+    const jambUniforms = {
+      uTime: { value: 0 },
+      uVis: { value: 0 },
+    };
+    const jambMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      fog: false,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      uniforms: jambUniforms,
+      vertexShader: /* glsl */ `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        precision highp float;
+        uniform float uTime, uVis;
+        varying vec2 vUv;
+        void main() {
+          float core = exp(-pow((vUv.x - 0.5) * 5.2, 2.0));
+          float pulse = 0.92 + 0.08 * sin(vUv.y * 6.0 - uTime * 1.1);
+          vec3 col = mix(vec3(0.95, 0.64, 0.26), vec3(1.0, 0.96, 0.88), core);
+          float a = (0.28 + 0.82 * core) * pulse * uVis;
+          gl_FragColor = vec4(col * a * 1.28, clamp(a, 0.0, 1.0));
+        }
+      `,
+    });
+
+    const jambGeo = new THREE.PlaneGeometry(0.16, APERTURE_H);
+    const leftJamb = new THREE.Mesh(jambGeo, jambMat);
+    leftJamb.position.set(-APERTURE_W / 2 + 0.02, APERTURE_H / 2, 0.78);
+    const rightJamb = new THREE.Mesh(jambGeo, jambMat);
+    rightJamb.position.set(APERTURE_W / 2 - 0.02, APERTURE_H / 2, 0.78);
+    // Inner face light strips visible from oblique angles.
+    const leftInner = new THREE.Mesh(new THREE.PlaneGeometry(PIER_D * 0.55, APERTURE_H), jambMat);
+    leftInner.rotation.y = Math.PI / 2;
+    leftInner.position.set(-APERTURE_W / 2 + 0.01, APERTURE_H / 2, 0.25);
+    const rightInner = new THREE.Mesh(new THREE.PlaneGeometry(PIER_D * 0.55, APERTURE_H), jambMat);
+    rightInner.rotation.y = -Math.PI / 2;
+    rightInner.position.set(APERTURE_W / 2 - 0.01, APERTURE_H / 2, 0.25);
+    // Warm sunlit threshold light resting just above y = 0 water so the mirror catches a broad pool.
+    const threshold = new THREE.Mesh(new THREE.PlaneGeometry(APERTURE_W * 1.02, 0.55), jambMat);
+    threshold.rotation.x = -Math.PI / 2;
+    threshold.position.set(0, 0.04, 0.35);
+    portalRoot.add(leftJamb, rightJamb, leftInner, rightInner, threshold);
+
+    // 4. Two hanging warm-white light arcs suspended in the upper aperture (signature motif of
+    // neon/02-portal-do-anuncio.png echoing the opening circle and upper climb arcs).
+    const arcUniforms = { uVis: { value: 0 } };
+    const arcMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      fog: false,
+      blending: THREE.AdditiveBlending,
+      uniforms: arcUniforms,
+      vertexShader: /* glsl */ `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        precision highp float;
+        uniform float uVis;
+        varying vec2 vUv;
+        void main() {
+          float edge = smoothstep(0.0, 0.08, vUv.x) * smoothstep(1.0, 0.92, vUv.x);
+          vec3 col = vec3(1.0, 0.93, 0.8) * 1.35;
+          gl_FragColor = vec4(col * edge * uVis, edge * uVis);
+        }
+      `,
+    });
+    const arcLower = createHangingArc(APERTURE_W / 2 - 0.08, 6.65, 1.05, arcMat);
+    const arcUpper = createHangingArc(APERTURE_W / 2 - 0.08, 7.55, 0.92, arcMat);
+    portalRoot.add(arcLower, arcUpper);
+
+    // 5. 3D glowing light lettering floating naturally inside the portal space (never a 2D HUD card).
+    const textTex = createLightLetteringTexture();
+    const textUniforms = {
+      uMap: { value: textTex },
+      uVis: { value: 0 },
+      uTime: { value: 0 },
+    };
+    const textMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      fog: false,
+      side: THREE.DoubleSide,
+      uniforms: textUniforms,
+      vertexShader: /* glsl */ `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: /* glsl */ `
+        precision highp float;
+        uniform sampler2D uMap;
+        uniform float uVis, uTime;
+        varying vec2 vUv;
+        void main() {
+          vec4 s = texture2D(uMap, vUv);
+          float shimmer = 0.96 + 0.04 * sin(uTime * 1.6 + vUv.x * 4.0);
+          float a = s.a * uVis;
+          if (a < 0.01) discard;
+          gl_FragColor = vec4(s.rgb * 1.12 * shimmer, a);
+        }
+      `,
+    });
+    const textPlane = new THREE.Mesh(new THREE.PlaneGeometry(6.2, 2.35), textMat);
+    textPlane.position.set(0, 4.35, 0.28);
+    textPlane.renderOrder = 5;
+    portalRoot.add(textPlane);
+
     const smooth = THREE.MathUtils.smoothstep;
+
     return {
       group,
       update(f) {
         const k = f.k;
-        // Off while f.hold is 0 (core/app.ts): the ad comes back as a place, not a phone.
-        group.visible = f.hold > 0.01 && k > kAd - 0.5 && k < kClick + 0.1;
+        const enter = smooth(k, kLoop3 + 0.2, kShore + 0.25);
+        const exit = 1 - smooth(k, kClick + 0.05, kRuns - 0.25);
+        const vis = enter * exit;
+        group.visible = vis > 0.005;
         if (!group.visible) return;
-        // It comes on like a phone in the dark: a tremble, then on; out as the line runs.
-        let on = smooth(k, kAd - 0.2, kAd - 0.02) * (1 - smooth(k, kClick - 0.25, kClick));
-        if (!reduced && on > 0 && on < 1)
-          on *= 0.55 + 0.45 * Math.sin(f.time * 31) * Math.sin(f.time * 7);
-        on *= f.hold;
-        // In his hand, a little in front of it, turned up to his face (the lamp is at his helmet).
-        toFace.subVectors(f.lampPos, f.hand).normalize();
-        screen.position.copy(f.hand).addScaledVector(toFace, 0.06);
-        screen.lookAt(f.lampPos);
-        // A lit screen in the dark is as bright as anything around it.
-        const lit = Math.min(3, 1.1 / Math.max(0.25, f.mood.exposure));
-        screenMat.color.setScalar(lit);
-        screenMat.opacity = on;
-        glow.position.copy(screen.position);
-        glow.scale.setScalar(0.55 + 0.05 * Math.sin(f.time * 5));
-        glowMat.opacity = 0.55 * on;
+
+        const t = reduced ? 1 : f.time;
+        // Crossing flash peaks right as Elias passes through the z = -152.5 doorway (cloud + 0.45).
+        const cross =
+          smooth(k, kCloud + 0.22, kCloud + 0.48) * (1 - smooth(k, kCloud + 0.56, kClick - 0.1));
+        // 3D lettering stays fully bright while he hovers and reads (shore..cloud + 0.14), then
+        // dissolves cleanly BEFORE he passes through the doorway plane so he never clips text.
+        const textFade =
+          smooth(k, kShore + 0.15, kShore + 0.75) * (1 - smooth(k, kCloud + 0.12, kCloud + 0.34));
+
+        // Gently rise the monolith out of the distant horizon fog as he exits the bay turns.
+        portalRoot.position.y = -(1 - enter) * 4.5;
+
+        windowUniforms.uTime.value = t;
+        windowUniforms.uVis.value = vis;
+        windowUniforms.uCross.value = cross;
+        jambUniforms.uTime.value = t;
+        jambUniforms.uVis.value = vis;
+        arcUniforms.uVis.value = vis;
+        textUniforms.uTime.value = t;
+        textUniforms.uVis.value = vis * textFade;
+        textPlane.visible = textUniforms.uVis.value > 0.01;
+      },
+      dispose() {
+        textTex.dispose();
       },
     };
   },

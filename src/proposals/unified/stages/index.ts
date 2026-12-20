@@ -18,6 +18,7 @@ import { parentheses } from './parentheses';
 import { pages } from './pages';
 import { photograph } from './photograph';
 import { portrait } from './portrait';
+import { post } from './post';
 import { rebuild } from './rebuild';
 import { rigor } from './rigor';
 import { scale } from './scale';
@@ -32,6 +33,7 @@ export const MODULES: readonly StageModule[] = [
   structures,
   circles,
   parentheses,
+  post,
   distance,
   click,
   liftoff,
@@ -58,7 +60,7 @@ export const MODULES: readonly StageModule[] = [
  * the climb, No net (pages, test), the corridor and the escape (rigor, scale), In time (dawn).
  */
 export const WINDOWS: Readonly<Record<string, readonly [string, number, string, number]>> = {
-  circles: ['portrait', 0, 'runs', 0.4],
+  circles: ['portrait', 0, 'cloud', 0.6],
   click: ['cloud', -0.3, 'liftoff', 0],
   // Made before It ran (the stop does not build), so the climb right after it is ready.
   liftoff: ['click', -0.8, 'rebuildIn', 1.4],
