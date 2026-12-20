@@ -1,16 +1,14 @@
 /**
  * The pace of the trip: the eight stops of the final script (2026-12-19-roteiro/final/ROTEIRO.md),
- * pinned flight beats (opening turn, basalt cliffs, circle crossing, bay orbit, tide, climb, test,
- * corridor + accelerating AI scale, return dive), per-stretch weight and speed-ceiling profiles,
- * and total wheel/touch span.
+ * pinned flight beats (three-part opening, four progressively slower turns around the basalt point,
+ * water-level tide, vertical climb, 2 s test turn, corridor + geometrically accelerating AI beats,
+ * and shoulder-mounted return dive), per-stretch weight and speed-ceiling profiles, and wheel span.
  *
- * Owner: Neon (the flight). Opus plugs the new eight stop ids into core/journey.ts in step 2;
- * legacy stop aliases stay here until then so nothing breaks in between.
+ * Owner: Neon (the flight).
  */
 
 /** Scroll position of each stop, 0 to 1 (section 3 of final/ROTEIRO.md). */
 export const STOP_AT: Record<string, number> = {
-  // Final eight stops (0 to 7).
   portrait: 0,
   stands: 0.15,
   doors: 0.29,
@@ -19,11 +17,6 @@ export const STOP_AT: Record<string, number> = {
   inside: 0.76,
   time: 0.93,
   next: 1,
-  // Legacy aliases kept until step 2 swaps core/journey.ts and core/copy.ts.
-  circles: 0.15,
-  click: 0.49,
-  pages: 0.64,
-  conductor: 0.93,
 };
 
 export interface BeatSpec {
@@ -34,18 +27,22 @@ export interface BeatSpec {
 
 /**
  * Flight beats pinned to explicit scroll positions (no settle, no stop card). Gives the three-part
- * opening (0..0.10), the church-to-bay transition, the water-level tide (0.34..0.44), the vertical
- * climb (0.53..0.59), the 2 s test turn, the corridor + geometrically accelerating AI ladder
- * (0.81..0.89), and the shoulder-mounted descent (0.95..0.99) intentional timing.
+ * opening (0..0.10), the four progressively slower bay turns around the basalt point (0.21..0.34),
+ * the water-level tide (0.34..0.44), the vertical climb (0.53..0.59), the 2 s test turn, the
+ * corridor + geometrically accelerating AI beats (1.3 : 0.9 : 0.6 : 0.4 across 0.81..0.89), and
+ * the shoulder-mounted descent (0.95..0.99) intentional timing.
  */
 export const BEATS: readonly BeatSpec[] = [
   // Opening (0 to 0.10) in three beats: turn in place, basalt cliffs, sustained circle crossing.
   { knot: 'turn', offset: -0.04, s: 0.03 },
   { knot: 'approach', offset: 0, s: 0.07 },
   { knot: 'lift', offset: 0.12, s: 0.1 },
-  // Church exit into the dark mirror bay of four portals (0.21 to 0.34, Doors centered at 0.29).
-  { knot: 'bay', offset: 0, s: 0.215 },
-  { knot: 'loop2', offset: 0, s: 0.29 },
+  // Church second pass by his lingering shadow before exiting to the bay.
+  { knot: 'nave2', offset: 0, s: 0.182 },
+  // Doors (0.21 to 0.34): four progressively slower turns around BASALT_POINT (loop2 is stop 0.29).
+  { knot: 'bay', offset: 0, s: 0.212 },
+  { knot: 'loop1', offset: 0, s: 0.244 },
+  { knot: 'loop3', offset: 0.5, s: 0.326 },
   // Tide and ad at water level (0.34 to 0.44): heavy scroll, basalt point submerges, ad under chin.
   { knot: 'shore', offset: 0, s: 0.34 },
   { knot: 'roof', offset: 0, s: 0.38 },
@@ -53,8 +50,9 @@ export const BEATS: readonly BeatSpec[] = [
   // First vertical climb out of the water after the click (0.53 to 0.59, no stop on liftoff).
   { knot: 'above', offset: 0, s: 0.53 },
   { knot: 'gate3', offset: 0, s: 0.59 },
-  // Quick 2 s Laravel test turn between No net and Inside and out.
-  { knot: 'test', offset: 0.45, s: 0.685 },
+  // Return curve to the already-working hero board (pages + 0.38), then 2 s Laravel test turn.
+  { knot: 'pages', offset: 0.38, s: 0.662 },
+  { knot: 'test', offset: 0.45, s: 0.692 },
   // Corridor (rigor irises, 0.81..0.835) + four geometrically accelerating AI beats (1.3 : 0.9 : 0.6 : 0.4).
   { knot: 'rigor', offset: -0.15, s: 0.81 },
   { knot: 'rigor', offset: 0.35, s: 0.835 },
@@ -75,15 +73,11 @@ export const DRIFT = 0.22;
 export const STOP_DRIFT: Readonly<Record<string, number>> = {
   portrait: 0.18,
   stands: 0.12,
-  circles: 0.12,
   doors: 0.18,
   ran: 0.14,
-  click: 0.14,
   net: 0.24,
-  pages: 0.24,
   inside: 0.22,
-  time: 0.18,
-  conductor: 0.18,
+  time: 0.16,
   next: 0.18,
 };
 
@@ -109,24 +103,27 @@ export interface PaceSegment {
 
 /**
  * Per-stretch motion profiles. The opening stays strictly capped so a hard flick never skips the
- * turn, cliffs, or circle crossing; the tide (0.34..0.44) adds physical weight (0.55x); the final
- * third (0.81..1.00, 19% of scroll) runs lighter and faster than the middle with zero caption brake.
+ * turn, cliffs, or circle crossing; Doors decelerates smoothly across its four turns into the
+ * 0.55x tide (0.34..0.44); the final third (0.81..1.00, 19% of scroll) stays lighter and faster
+ * than the middle with zero caption brake.
  */
 export const PACE_PROFILE: readonly PaceSegment[] = [
   { from: 0, to: 0.1, id: 'opening', weight: 0.92, maxSpeed: 0.045 },
   { from: 0.1, to: 0.21, id: 'stands', weight: 1, maxSpeed: 0.072 },
-  { from: 0.21, to: 0.34, id: 'doors', weight: 0.95, maxSpeed: 0.07 },
+  { from: 0.21, to: 0.25, id: 'doors1', weight: 1.02, maxSpeed: 0.074 },
+  { from: 0.25, to: 0.295, id: 'doors2', weight: 0.9, maxSpeed: 0.068 },
+  { from: 0.295, to: 0.34, id: 'doors34', weight: 0.76, maxSpeed: 0.06 },
   { from: 0.34, to: 0.44, id: 'tide', weight: 0.55, maxSpeed: 0.048 },
   { from: 0.44, to: 0.53, id: 'ran', weight: 1, maxSpeed: 0.078 },
   { from: 0.53, to: 0.59, id: 'climb', weight: 1.15, maxSpeed: 0.095 },
   { from: 0.59, to: 0.7, id: 'net', weight: 1, maxSpeed: 0.08 },
   { from: 0.7, to: 0.81, id: 'inside', weight: 1, maxSpeed: 0.082 },
-  { from: 0.81, to: 0.89, id: 'corridor', weight: 1.28, maxSpeed: 0.1 },
-  { from: 0.89, to: 0.95, id: 'time', weight: 1.18, maxSpeed: 0.096 },
-  { from: 0.95, to: 1, id: 'return', weight: 1.22, maxSpeed: 0.098 },
+  { from: 0.81, to: 0.89, id: 'corridor', weight: 1.16, maxSpeed: 0.098 },
+  { from: 0.89, to: 0.95, id: 'time', weight: 1.16, maxSpeed: 0.096 },
+  { from: 0.95, to: 1, id: 'return', weight: 1.2, maxSpeed: 0.098 },
 ];
 
-const BLEND = 0.015;
+const BLEND = 0.014;
 
 /** Smoothly blended pace parameters (`weight`, `maxSpeed`) at scroll position `s`. */
 export function paceAt(s: number): { weight: number; maxSpeed: number } {
@@ -140,7 +137,6 @@ export function paceAt(s: number): { weight: number; maxSpeed: number } {
     }
   }
   const cur = PACE_PROFILE[idx] ?? { from: 0, to: 1, id: 'default', weight: 1, maxSpeed: 0.08 };
-  // Smooth blend across segment boundaries so weight and ceiling never step abruptly.
   const prev = PACE_PROFILE[idx - 1];
   if (prev && x - cur.from < BLEND) {
     const t = Math.min(1, Math.max(0, (x - cur.from) / BLEND));
