@@ -146,10 +146,10 @@ void main() {
     float outside=smoothstep(-.001,.001,limb);
     vec3 shadow=mix(vec3(.004,.002,.006),vec3(.003,.007,.012),uDay);
     col=mix(shadow+fire*(.001+ridge*.006),col,outside);
-    float corona=exp(-abs(limb)*115.)*(.23+2.*ridge+.45*cloud.r+1.6*uDay);
+    float corona=exp(-abs(limb)*115.)*(.23+2.*ridge+.45*cloud.r+.8*uDay);
     // In daylight the ring burns white and throws rays: a black disc in a crown, not a grey ball.
     float rays=.5+.5*sin(atan(d.x-uEclipse.x,d.y-uEclipse.y)*23.+cloud.g*6.);
-    col+=vec3(1.,.86,.62)*uDay*outside*(exp(-limb*16.)*(.35+.4*rays)+exp(-limb*5.)*.18);
+    col+=vec3(1.,.86,.62)*uDay*outside*(exp(-limb*16.)*(.2+.25*rays)+exp(-limb*5.)*.08);
     col+=fire*(corona+glare*(.115+outside*.78));
     col+=vec3(1.,.72,.39)*(5.*exp(-jewel*210.)+.92*exp(-jewel*62.));
     col=mix(background,col,uPhase);
@@ -247,6 +247,8 @@ export const sky: StageModule = {
     const tallEmber = new THREE.Vector3(0.096, 0.32, -1).normalize();
     // High and to the right above the deck, clear of his body (Opus, integration).
     const sunbreak = new THREE.Vector3(0.38, 0.27, -1).normalize();
+    const adWide = new THREE.Vector3(-0.26, 0.34, -1).normalize();
+    const adTall = new THREE.Vector3(-0.2, 0.62, -1).normalize();
     const horizon = new THREE.Vector3(-0.38, 0.064, -1).normalize();
     const dome = new THREE.Mesh(
       new THREE.SphereGeometry(900, 48, 24),
@@ -332,10 +334,26 @@ export const sky: StageModule = {
         const day = daylight(f.k);
         const diamondPhase =
           smooth(f.k, knotIndex('burst') - 0.55, knotIndex('above')) *
-          (1 - smooth(f.k, knotIndex('gate1'), knotIndex('gate3')));
-        const axis = f.k < knotIndex('lift') ? (f.camera.aspect < 1 ? tallEmber : ember) : sunbreak;
-        const radius = axis === sunbreak ? 0.084 : axis === tallEmber ? 0.092 : 0.05;
-        uniforms.uPhase.value = emberPhase + diamondPhase;
+          // Whole and opaque all the way across the deck, then gone before the boards.
+          (1 - smooth(f.k, knotIndex('gate3'), knotIndex('pages')));
+        // At the ad's place the storm keeps its eclipse, outside the portal, up and to the left
+        // (neon/02; Opus, integration).
+        const adPhase =
+          smooth(f.k, knotIndex('shore') - 0.4, knotIndex('roof')) *
+          (1 - smooth(f.k, knotIndex('cloud') + 0.3, knotIndex('click')));
+        const axis =
+          f.k < knotIndex('lift')
+            ? f.camera.aspect < 1
+              ? tallEmber
+              : ember
+            : adPhase > 0.001
+              ? f.camera.aspect < 1
+                ? adTall
+                : adWide
+              : sunbreak;
+        const radius =
+          axis === sunbreak ? 0.084 : axis === tallEmber ? 0.092 : axis === ember ? 0.05 : 0.07;
+        uniforms.uPhase.value = Math.min(1, emberPhase + diamondPhase + adPhase);
         uniforms.uEclipse.value.set(axis.x, axis.y, axis.z, radius);
         uniforms.uDiamond.value
           .set(-axis.z, 0, axis.x)
@@ -353,7 +371,8 @@ export const sky: StageModule = {
         const y = f.camera.position.y;
         const inside =
           THREE.MathUtils.smoothstep(y, 30, 42) * (1 - THREE.MathUtils.smoothstep(y, 64, 74));
-        uniforms.uFogMix.value = Math.max(inside * m.clouds * 0.95, 0.97 * f.half);
+        // The tide darkens the sky, but leaves its storm and its horizon (was 0.97: a black bay).
+        uniforms.uFogMix.value = Math.max(inside * m.clouds * 0.95, 0.3 * f.half);
         starUniforms.uGain.value =
           (1 - day) *
           (1 - f.half) *
