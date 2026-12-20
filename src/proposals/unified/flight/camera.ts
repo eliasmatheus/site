@@ -30,40 +30,22 @@ const lastCam = new THREE.Vector3();
 const aim = new THREE.Vector3();
 const chasePose = newPose();
 const chaseDir = new THREE.Vector3();
-const backCam = new THREE.Vector3();
-const backAim = new THREE.Vector3();
 let speedS = 0;
 let rollS = 0;
 let chaseS = 0;
 let primed = false;
 
-const kNave = knotIndex('nave');
-const kNave2 = knotIndex('nave2');
-const navePos = new THREE.Vector3(...(KNOTS[kNave]?.at ?? [0, 6.6, -64]));
-const zNave = navePos.z;
-const zNave2 = KNOTS[kNave2]?.at[2] ?? -76.5;
-
 const kScale = knotIndex('scale');
 const kDawnIn = knotIndex('dawnIn');
 const kDawn = knotIndex('dawn');
+const kReturn = knotIndex('return');
+const kDescent = knotIndex('descent');
 const zScale = KNOTS[kScale]?.at[2] ?? -332;
 const zDawnIn = KNOTS[kDawnIn]?.at[2] ?? -340;
 const zDawn = KNOTS[kDawn]?.at[2] ?? -372;
-
-/** Estimates knot `k` along the strictly monotonic nave -> nave2 church leg. */
-function naveLegKnot(pos: THREE.Vector3): number | null {
-  if (
-    pos.y < 5.0 ||
-    pos.y > 8.5 ||
-    Math.abs(pos.x) > 4.0 ||
-    pos.z > zNave - 0.3 ||
-    pos.z < zNave2 + 0.2
-  ) {
-    return null;
-  }
-  const f = THREE.MathUtils.clamp((pos.z - zNave) / Math.min(-0.1, zNave2 - zNave), 0, 1);
-  return kNave + (kNave2 - kNave) * f;
-}
+const zReturn = KNOTS[kReturn]?.at[2] ?? -48;
+const zDescent = KNOTS[kDescent]?.at[2] ?? -0.55;
+const returnAim = new THREE.Vector3();
 
 /** Estimates knot `k` along the strictly monotonic scale -> dawnIn -> dawn pursuit leg. */
 function pursuitKnot(pos: THREE.Vector3): number | null {
@@ -81,12 +63,12 @@ export function applyCamera(camera: THREE.PerspectiveCamera, pose: Pose, c: Came
   const dt = Math.min(0.05, Math.max(0.001, c.dt));
 
   // Suppress handheld drift & roll on stationary portraits, inside the straight church nave
-  // (y in [4.2, 8.2], z in [-86, -42]), and along the locked rigor axial rail.
+  // (y in [3.2, 8.2], z in [-92, -42]), and along the locked rigor axial rail.
   const camDist = pose.cam.distanceTo(pose.pos);
   const standingPortrait = camDist < 2.85 && pose.pos.y < 2.22;
   const photographic = standingPortrait || camDist > 120;
   const churchNave =
-    !photographic && pose.pos.y > 4.2 && pose.pos.y < 8.2 && pose.pos.z < -42 && pose.pos.z > -86;
+    !photographic && pose.pos.y > 3.2 && pose.pos.y < 8.2 && pose.pos.z < -42 && pose.pos.z > -92;
   const lockedRail =
     !photographic &&
     Math.abs(pose.cam.x - pose.pos.x) < 0.2 &&
@@ -129,28 +111,26 @@ export function applyCamera(camera: THREE.PerspectiveCamera, pose: Pose, c: Came
     aim.lerp(pose.pos, 0.22 * (1 - camera.aspect));
   }
 
-  // First lingering shadow in the church (nave + 0.12..0.60): orbit around his left shoulder
-  // while keeping him anchored in sight, peaking ahead-left at nave + 0.30..0.44 so both Elias
-  // and his shadow standing at nave ([0, 6.6, -64]) share the frame cleanly.
-  const nk = naveLegKnot(pose.pos);
-  if (nk !== null) {
-    const backIn = THREE.MathUtils.smoothstep(nk, kNave + 0.1, kNave + 0.28);
-    const backOut = 1 - THREE.MathUtils.smoothstep(nk, kNave + 0.44, kNave + 0.62);
-    const backW = backIn * backOut;
-    if (backW > 0.002) {
-      const swing = Math.sin(backW * Math.PI);
-      backCam.set(
-        pose.pos.x + (tall ? -1.45 : -1.55),
-        pose.pos.y + (tall ? 0.62 : 0.55),
-        pose.pos.z + (tall ? -3.55 : -3.05),
-      );
-      backAim.copy(navePos).lerp(pose.pos, 0.42);
-      backAim.y += 0.22;
-      camera.position.lerp(backCam, backW);
-      camera.position.x -= swing * (tall ? 1.55 : 1.75);
-      aim.lerp(backAim, backW);
-      aim.lerp(pose.pos, swing * 0.82);
-    }
+  // Final descent orbit (return -> descent): keep Elias continuously inside the frame as the
+  // camera swings from behind his shoulder over the reflected sea around to the frontal portrait.
+  if (
+    pose.pos.x < -1.5 &&
+    pose.pos.y > 2.2 &&
+    pose.pos.y < 32 &&
+    pose.pos.z > zReturn - 2 &&
+    pose.pos.z < zDescent - 0.1
+  ) {
+    const rf = THREE.MathUtils.clamp(
+      (pose.pos.z - zReturn) / Math.max(0.5, zDescent - zReturn),
+      0,
+      1,
+    );
+    const rSwing = Math.sin(rf * Math.PI);
+    camera.position.x += rSwing * (tall ? 1.15 : 1.35);
+    camera.position.y += rSwing * 0.35;
+    returnAim.copy(pose.pos);
+    returnAim.y += 0.35;
+    aim.lerp(returnAim, rSwing * 0.94);
   }
 
   // Active chase toward the runaway trail head: tighten camera behind him and lock eyes ahead.
@@ -186,8 +166,18 @@ export function applyCamera(camera: THREE.PerspectiveCamera, pose: Pose, c: Came
   if (Math.abs(rollS) > 1e-4) camera.rotateZ(rollS);
 
   // Portrait FOV widening + velocity FOV kick (up to +9.5 deg) + runaway pursuit surge (+7 deg).
-  const widen = tall ? Math.min(1.85, (1.15 / Math.max(0.35, camera.aspect)) ** 0.62) : 1;
-  const fovKick = c.reduced || photographic ? 0 : 9.5 * speedS + 7.0 * chaseS;
+  // Keep FOV steady during the opening approach to the ring (y < 5.5, z > -22) so no dolly-zoom
+  // makes the stationary ring appear to move toward the camera; around In time (dawn) cap portrait
+  // widening so Elias holds commanding scale on narrow mobile screens (~62 deg instead of 73.5 deg).
+  const openingApproach =
+    pose.pos.y < 5.5 ? 1 - THREE.MathUtils.smoothstep(-pose.pos.z, 16, 26) : 0;
+  const dawnZone =
+    THREE.MathUtils.smoothstep(pose.pos.y, 230, 242) *
+    THREE.MathUtils.smoothstep(-pose.pos.z, 338, 360);
+  const maxWiden = THREE.MathUtils.lerp(1.85, 1.44, dawnZone);
+  const widen = tall ? Math.min(maxWiden, (1.15 / Math.max(0.35, camera.aspect)) ** 0.62) : 1;
+  const fovKick =
+    c.reduced || photographic ? 0 : 9.5 * speedS * (1 - openingApproach) + 7.0 * chaseS;
   const fov = c.fov + fovKick;
   camera.fov = (2 * Math.atan(Math.tan((fov * Math.PI) / 360) * widen) * 180) / Math.PI;
   camera.updateProjectionMatrix();

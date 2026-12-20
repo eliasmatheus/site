@@ -37,10 +37,10 @@ export const BEATS: readonly BeatSpec[] = [
   { knot: 'turn', offset: -0.04, s: 0.03 },
   { knot: 'approach', offset: 0, s: 0.07 },
   { knot: 'lift', offset: 0.12, s: 0.1 },
-  // Church second pass by his lingering shadow before exiting to the bay.
-  { knot: 'nave2', offset: 0, s: 0.182 },
-  // Doors (0.21 to 0.34): four progressively slower turns around BASALT_POINT (loop2 is stop 0.29).
-  { knot: 'bay', offset: 0, s: 0.212 },
+  // Church second pass before exiting cleanly through the apse to the bay.
+  { knot: 'nave2', offset: 0, s: 0.184 },
+  // Doors (0.21 to 0.34): four progressively slower turns around the bay (loop2 is stop 0.29).
+  { knot: 'bay', offset: 0, s: 0.214 },
   { knot: 'loop1', offset: 0, s: 0.244 },
   { knot: 'loop3', offset: 0.5, s: 0.326 },
   // Tide and ad at water level (0.34 to 0.44): heavy scroll, basalt point submerges, ad under chin.
@@ -60,10 +60,11 @@ export const BEATS: readonly BeatSpec[] = [
   { knot: 'scale', offset: 0.15, s: 0.874 },
   { knot: 'scale', offset: 0.55, s: 0.884 },
   { knot: 'scale', offset: 0.85, s: 0.89 },
-  // Return to the water (0.95 to 0.99): shoulder-mounted descent seeing the trail reflected.
-  { knot: 'photograph', offset: 0, s: 0.955 },
-  { knot: 'return', offset: 0, s: 0.98 },
-  { knot: 'descent', offset: 0, s: 0.992 },
+  // Return to the water (0.948 to 0.976): shoulder-mounted descent seeing the trail reflected,
+  // settling cleanly into the frontal portrait before the Next stop text fades in.
+  { knot: 'photograph', offset: 0, s: 0.948 },
+  { knot: 'return', offset: 0, s: 0.962 },
+  { knot: 'descent', offset: 0, s: 0.976 },
 ];
 
 /** Default stop drift share of mean speed: a slow breath, never a dead halt. */
