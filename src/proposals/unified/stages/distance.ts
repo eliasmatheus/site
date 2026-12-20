@@ -240,7 +240,8 @@ export const distance: StageModule = {
         clouds.update({
           time: f.time,
           camera: f.camera,
-          opacity: f.mood.clouds,
+          // Not at the bottom: the tide is at sea level, under an open sky that closes in.
+          opacity: f.mood.clouds * (1 - f.half),
           lampPos: f.lampPos,
           lampColor: f.lampColor,
           lamp: f.lamp,

@@ -10,7 +10,7 @@ import { applyCamera } from '../flight/camera';
 import { createAstronaut } from './astronaut';
 import { disposeObject } from './dispose';
 import { silhouette } from './shadow';
-import { engraveShadow } from '../stages/structures';
+import { JOINT_FIRST, JOINT_SECOND, engraveShadow } from '../stages/structures';
 import { REJOIN_K, bandAt, halfLightAt, lampOutAt, trailHeadAt } from './bands';
 import { captions, runs, stretches, years } from './copy';
 import { newPose, poseAt } from './flight';
@@ -463,7 +463,18 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
   const kNave = knotIndex('nave');
   const kNave2 = knotIndex('nave2');
   const kApse = knotIndex('apse');
-  const naveAim = new THREE.Vector3(0.1, 0.65, -0.76).normalize();
+  // In the nave his lamp climbs the column's edge to the joint where the beam meets it, holds on it,
+  // then finds the same joint on the frame ahead for the second pass (stages/structures.ts).
+  const columnFoot = JOINT_FIRST.clone().setY(1);
+  const aimPoint = new THREE.Vector3();
+  const naveAim = new THREE.Vector3();
+  // The ad, a light in his hand under his chin (stages/post.ts): from as he lowers his head to the
+  // click, where the answer is in the water.
+  const kAd = knotIndex('cloud');
+  // The conductor's entry: the gesture, and the ensemble keeping time after it (core/sound.ts).
+  const kEntry = knotIndex('dawn') - 0.05;
+  const kBeatEnd = knotIndex('photograph');
+  let lastK = 0;
   // The pointer field and the lens, shared by every stage (core/pointer.ts, core/lens.ts).
   const pointerField = createPointer({ reduced, canvas });
   const lens = createLens();
@@ -489,6 +500,8 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
     pointer: pointerField.field,
     lens,
     half: 0,
+    hold: 0,
+    hand: astronaut.handPos,
     lampOut: 0,
     trailHead: 0,
     exposure: trail.exposure,
@@ -585,7 +598,13 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
     fog.density = mood.fog;
     renderer.toneMappingExposure = mood.exposure * (0.05 + 0.95 * intro);
 
+    aimPoint.lerpVectors(columnFoot, JOINT_FIRST, smooth(kDoor, kNave - 0.05, k));
+    aimPoint.lerp(JOINT_SECOND, smooth(kNave + 0.4, kNave2 - 0.2, k));
+    naveAim.subVectors(aimPoint, astronaut.lampPos).normalize();
+    const hold =
+      smooth(kAd - 0.45, kAd - 0.15, k) * (1 - smooth(kClickK - 0.35, kClickK - 0.05, k));
     astronaut.update({
+      hold,
       // Reduced motion: his idle animation holds too.
       dt: reduced ? 0 : dt,
       fly: mood.fly,
@@ -594,7 +613,6 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
       fog: mood.fog,
       time: reduced ? 0 : time,
       eye: camera.position,
-      // In the nave the lamps look up at the beam ahead, so the light reaches the chords at 12 m.
       aim: naveAim,
       aimWeight: smooth(kDoor - 0.3, kNave - 0.2, k) * (1 - smooth(kNave2 - 0.2, kApse, k)),
     });
@@ -611,6 +629,7 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
     frame.lamp = lamp;
     frame.fog = mood.fog;
     frame.half = halfLightAt(k);
+    frame.hold = hold;
     frame.lampOut = lampOut;
     // Stages are made in quiet moments: not while the words of a stop are on, not in a fast flight.
     const near = stopNear(s);
@@ -626,7 +645,8 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
       colour,
       fogDensity: mood.fog,
       fogColor,
-      gain: 0.9 + 0.6 * colour + flash,
+      // At the bottom the light is half what it was (core/bands.ts, halfLightAt).
+      gain: (0.9 + 0.6 * colour + flash) * (1 - 0.5 * frame.half),
       time: frame.time,
       // The hairline was for the photograph seen from far; the final script has no such stop.
       wide: 0,
@@ -658,7 +678,12 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
     if (click >= 0.3 && lastClick < 0.3) sound.error();
     if (click >= 0.76 && lastClick < 0.76) sound.fixed();
     lastClick = click;
+    // The conductor gives the entry and the ensemble comes in; it keeps time while he conducts.
+    if (k >= kEntry && lastK < kEntry && started) sound.entry();
+    lastK = k;
     sound.update({
+      half: frame.half,
+      beat: smooth(kEntry, kEntry + 0.12, k) * (1 - smooth(kBeatEnd - 0.4, kBeatEnd, k)),
       sea: mood.water,
       speed: scroll.speed,
       dark: 1 - Math.min(1, mood.exposure * (0.4 + 0.6 * Math.max(mood.sat, colour))),
@@ -705,11 +730,18 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
       }
     }
     const waiting = near.stop.id === 'time' && k < REJOIN_K;
-    if (near.stop.id !== lastStopId && near.presence > 0.5 && !waiting) {
-      lastStopId = near.stop.id;
-      if (frameEl) frameEl.textContent = String(Math.max(0, near.index)).padStart(2, '0');
+    // The counter: the stop he is at, or in flight the last one passed.
+    let passed = 0;
+    STOPS.forEach((st, i) => {
+      if (st.s <= s + 1e-3) passed = i;
+    });
+    const atStop = near.presence > 0.5 && !waiting ? near.index : passed;
+    const shownStop = STOPS[atStop]?.id ?? 'portrait';
+    if (shownStop !== lastStopId) {
+      lastStopId = shownStop;
+      if (frameEl) frameEl.textContent = String(atStop).padStart(2, '0');
       for (const b of chapterButtons) {
-        b.setAttribute('aria-current', String(b.dataset['chapter'] === near.stop.id));
+        b.setAttribute('aria-current', String(b.dataset['chapter'] === shownStop));
       }
     }
     if (captionEl && caption !== captionShown) {

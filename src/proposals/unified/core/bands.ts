@@ -78,7 +78,8 @@ export function bandTexture(from: number, to: number, width = 512): THREE.DataTe
  * where it waits; he catches up with it as the conductor. Returns how far out his lamp is (0 to 1)
  * and where the head of the trail is (never behind him, never going back as he flies on).
  */
-const OUT_K = knotIndex('scale') + 0.5;
+/** The last of the four beats of the escape (flight/pace.ts BEATS): there the lamp goes out. */
+const OUT_K = knotIndex('scale') + 0.55;
 /** Where the light waits for him; reaching it, his lamp comes back, gold. */
 const WAIT_K = knotIndex('dawn') - 0.25;
 /** The knot where he has caught up with his light again (the conductor's words wait for it). */

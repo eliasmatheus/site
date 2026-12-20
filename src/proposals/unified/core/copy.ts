@@ -33,7 +33,7 @@ export const copy: StopCopy[] = [
     kicker: '01',
     label: 'What stands',
     title: 'I made things <em>stand.</em>',
-    body: ['Structures, churches too. I loved solving their problems. I admired engineering.'],
+    body: ['I loved solving their problems, and I admired engineering.'],
   },
   {
     id: 'doors',
@@ -218,8 +218,8 @@ export const captions: Caption[] = [
   },
   {
     knot: 'scale',
-    offset: 0.45,
-    span: 0.45,
+    offset: 0.7,
+    span: 0.4,
     text: 'The way I worked died. It scared me. It thrilled me too.',
   },
   // Back to the water, with the whole trail reflected.
