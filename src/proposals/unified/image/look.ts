@@ -17,16 +17,39 @@ import { loopGLSL } from './return';
 import panorama from './storm.webp?url';
 import type { StageModule } from '../core/stage';
 
+const edgeLight = { value: 0 };
 const glassLight = { value: 0 };
 
 /** Dress the suit's materials once the model has loaded (called by core/astronaut.ts). */
 export function dressSuit(model: THREE.Object3D): void {
   const sky = new THREE.TextureLoader().load(panorama);
   sky.colorSpace = THREE.SRGBColorSpace;
+  const lit = new Set<THREE.Material>();
   model.traverse((m) => {
     if (!(m instanceof THREE.Mesh)) return;
     const mat = m.material as THREE.MeshStandardMaterial;
-    if (!mat.name.includes('Visor')) return;
+    if (!mat.name.includes('Visor')) {
+      if (!(mat instanceof THREE.MeshStandardMaterial) || lit.has(mat)) return;
+      lit.add(mat);
+      mat.customProgramCacheKey = () => 'crossing-rim';
+      mat.onBeforeCompile = (shader) => {
+        shader.uniforms['uEdgeLight'] = edgeLight;
+        shader.fragmentShader =
+          'uniform float uEdgeLight;\n' +
+          shader.fragmentShader.replace(
+            '#include <opaque_fragment>',
+            `
+          if(uEdgeLight>0.){
+            float edge=1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.);
+            float facing=clamp(.64-.37*normal.x+.29*normal.y,0.,1.);
+            outgoingLight+=vec3(1.43,.49,.15)*uEdgeLight*pow(edge,3.8)*facing;
+          }
+          #include <opaque_fragment>
+        `,
+          );
+      };
+      return;
+    }
     // The suit shares a blueprint hook. Keep the visor program distinct.
     mat.customProgramCacheKey = () => 'storm-visor';
     mat.onBeforeCompile = (shader) => {
@@ -102,6 +125,7 @@ export const rig: StageModule = {
         // Reuse the conductor's light, keeping the number of lights constant.
         const approach = 1 - THREE.MathUtils.smoothstep(f.k, knotIndex('lift'), knotIndex('bay'));
         const crossingLight = crossing(f.k);
+        edgeLight.value = crossingLight;
         baton.intensity = 0;
         if (approach > 0) {
           baton.color.set(0xff984c);
