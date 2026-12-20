@@ -29,6 +29,7 @@ void main() {
 const FRAGMENT = /* glsl */ `
 uniform float uHead, uFrom, uTo, uClickK, uColour, uFogDensity, uGain, uTime;
 uniform vec3 uFogColor, uBody;
+uniform float uBayGone, uSwellTo;
 uniform sampler2D uBands;
 varying float vK;
 varying vec3 vWorld;
@@ -54,6 +55,8 @@ void main() {
   fog *= smoothstep(0.8, 9.0, fd);
   // Never from his body: the light is a line behind him, a few metres out, not a tail.
   fog *= smoothstep(1.6, 4.0, distance(vWorld, uBody));
+  // At the ad's place the turns of the bay are behind him: they leave the frame.
+  fog *= 1.0 - uBayGone * smoothstep(uSwellTo - 0.2, uSwellTo - 0.6, vK);
   gl_FragColor = vec4(col * a * fog, 1.0);
 }`;
 
@@ -142,6 +145,7 @@ export function createTrail(lampLocal: THREE.Vector3, mobile: boolean): Trail {
     uTime: { value: 0 },
     uFogColor: { value: new THREE.Color() },
     uBody: { value: new THREE.Vector3() },
+    uBayGone: { value: 0 },
     uBands: { value: bandTexture(FROM, to) },
     uSwell: { value: 0 },
     uSwellFrom: { value: knotIndex('bay') - 0.4 },
@@ -235,6 +239,7 @@ export function createTrail(lampLocal: THREE.Vector3, mobile: boolean): Trail {
     update(o) {
       exposure.head = o.head;
       uniforms.uBody.value.copy(o.body);
+      uniforms.uBayGone.value = THREE.MathUtils.smoothstep(o.k, kShore, kShore + 0.7);
       // The bay's old turns stand out while he is there, and thin again as the tide comes in.
       uniforms.uSwell.value =
         THREE.MathUtils.smoothstep(o.k, kBay - 0.2, kBay + 0.4) *

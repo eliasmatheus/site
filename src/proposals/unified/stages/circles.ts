@@ -217,18 +217,26 @@ export const circles: StageModule = {
         arcUniforms.uTime.value = reduced ? 1 : f.time;
         arcUniforms.uBody.value.copy(f.body);
         arcUniforms.uVis.value =
-          portalVis * (1 - 0.8 * THREE.MathUtils.smoothstep(f.k, kLoop3 + 0.4, kRoof));
+          portalVis * (1 - THREE.MathUtils.smoothstep(f.k, kLoop3 + 0.4, kRoof));
         waterArc.visible = arcUniforms.uVis.value > 0.01;
 
         for (const p of portals) {
-          p.mesh.visible = portalVis > 0.01;
+          // At the ad's place only the far ones stay, small in the dark bay; one close to the
+          // camera would cross the frame in front of the portal (Opus, integration).
+          const far = THREE.MathUtils.smoothstep(
+            p.mesh.position.distanceTo(f.camera.position),
+            22,
+            38,
+          );
+          const near = 1 - THREE.MathUtils.smoothstep(f.k, kLoop3 + 0.5, kRoof) * (1 - far);
+          p.mesh.visible = portalVis * near > 0.01;
           if (!p.mesh.visible) continue;
           p.mesh.position.y = -(1 - portalVis) * 9.5;
           // Each portal glows quietly in the mist (0.14) and flares smoothly to 1.0 as Elias
           // approaches it, dimming back down once his curved trail turns away.
           const distK = Math.abs(f.k - p.kPeak);
           const active = 0.14 + 0.86 * (1 - THREE.MathUtils.smoothstep(distK, 0.18, 0.95));
-          setExitLight(p.mesh, active * portalVis);
+          setExitLight(p.mesh, active * portalVis * near);
         }
       },
     };

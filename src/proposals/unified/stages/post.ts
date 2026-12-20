@@ -18,7 +18,8 @@ import { wetBasalt } from '../image/basalt';
 import { attachInsideOutside } from './inside-outside';
 
 /** Clear opening dimensions of the wide Ad Portal (metres). */
-export const AD_PORTAL_APERTURE = { width: 7.4, height: 15.5 } as const;
+// Wider, as Elias asked (Opus, integration; was 7.4 m).
+export const AD_PORTAL_APERTURE = { width: 10.5, height: 15.5 } as const;
 
 const APERTURE_W = AD_PORTAL_APERTURE.width;
 const APERTURE_H = AD_PORTAL_APERTURE.height;
@@ -80,15 +81,15 @@ function createLightLetteringTexture(): THREE.CanvasTexture {
     drawGlowingLine(
       'Pay only once you are',
       415,
-      '500 84px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
-      30,
+      '600 108px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+      34,
       '#fff7e6',
     );
     drawGlowingLine(
       'working in tech.',
       535,
-      '500 84px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
-      30,
+      '600 108px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+      34,
       '#fff7e6',
     );
   }
@@ -376,8 +377,9 @@ export const post: StageModule = {
         }
       `,
     });
-    const textPlane = new THREE.Mesh(new THREE.PlaneGeometry(6.2, 2.35), textMat);
-    textPlane.position.set(0, 4.35, 0.28);
+    const textPlane = new THREE.Mesh(new THREE.PlaneGeometry(9.0, 3.4), textMat);
+    // Above his head, where he looks: large enough to read from the arrival's wide frame.
+    textPlane.position.set(0, 7.2, 0.28);
     textPlane.renderOrder = 5;
     portalRoot.add(textPlane);
 
@@ -406,7 +408,8 @@ export const post: StageModule = {
         portalRoot.position.y = -(1 - enter) * 4.5;
 
         windowUniforms.uTime.value = t;
-        windowUniforms.uVis.value = vis;
+        // The day opens as he crosses: once he is through, the painted window would cover him.
+        windowUniforms.uVis.value = vis * (1 - smooth(k, kCloud + 0.3, kCloud + 0.44));
         windowUniforms.uCross.value = cross;
         jambUniforms.uTime.value = t;
         jambUniforms.uVis.value = vis;
