@@ -9,11 +9,12 @@ import * as THREE from 'three';
 import type { StageModule } from '../core/stage';
 import { createCode } from '../core/code';
 import { knotIndex } from '../core/journey';
-import { KNOTS } from '../flight/route';
+import { KNOTS, TIDE_COVER_Y } from '../flight/route';
 import { emulsion } from '../image/neon';
 
-/** Water level (image/water.ts), the mirror of the line. */
-const MIRROR = new THREE.Matrix4().makeScale(1, -1, 1);
+/** The mirror of the line in the water, whose level rises with the tide (image/water.ts). */
+const MIRROR = new THREE.Matrix4();
+const FLIP = new THREE.Matrix4().makeScale(1, -1, 1);
 
 export const click: StageModule = {
   id: 'click',
@@ -44,6 +45,7 @@ export const click: StageModule = {
     const gone = knotIndex('liftoff');
     // Placed once the line comes up, then left on the water: the sea holds it while he rises.
     let placed = false;
+    let lift = 0;
     return {
       group,
       update(f) {
@@ -59,10 +61,14 @@ export const click: StageModule = {
           at.copy(camera.position)
             .addScaledVector(ahead, far)
             .addScaledVector(right, far * side);
-          at.y = 0.25 + h / 2;
+          lift = 0.25 + h / 2;
           turn.setFromAxisAngle(up, Math.atan2(-ahead.x, -ahead.z));
-          code.mesh.matrix.compose(at, turn, scale);
         }
+        // On the water, wherever the tide has it.
+        const sea = TIDE_COVER_Y * f.half;
+        at.y = sea + lift;
+        code.mesh.matrix.compose(at, turn, scale);
+        MIRROR.makeTranslation(0, 2 * sea, 0).multiply(FLIP);
         code.reflection.matrix.multiplyMatrices(MIRROR, code.mesh.matrix);
         const open =
           THREE.MathUtils.smoothstep(f.click, 0.86, 1) *
