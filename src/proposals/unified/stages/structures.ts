@@ -658,13 +658,17 @@ export const structures: StageModule = {
         // the photograph; the drawing only near it.
         const emerge = smooth(kAppear, kClear, f.k) * (1 - smooth(kGone, kHome, f.k));
         group.visible = emerge > 0.01 && (f.camera.position.y < 80 || f.mood.water > 0.5);
-        islandMat.opacity = emerge;
+        // The island leaves with the church as he goes out through the apse: seen from the bay
+        // it read as a flat red-brown patch on the water (Elias's iPhone, Doors; Opus, 20/12).
+        const islandOn = emerge * (1 - smooth(to - 0.6, to - 0.1, f.k));
+        islandMat.opacity = islandOn;
+        island.visible = islandOn > 0.005;
         ghost.at.copy(f.k < (kNave + kNave2) / 2 ? firstGhost : secondGhost);
         // No shadow: Elias read the two as defects in the church (20/12). The silhouette is no
         // longer made at the gate (core/app.ts), so nothing is drawn here.
         ghost.opacity = smooth(kNave + 0.08, kNave + 0.35, f.k);
         ghost.time = f.time;
-        islandMat.depthWrite = emerge > 0.98;
+        islandMat.depthWrite = islandOn > 0.98;
         church.update({
           lampPos: f.lampPos,
           lampDir: f.lampDir,
