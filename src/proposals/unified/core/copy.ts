@@ -172,7 +172,8 @@ export const captions: Caption[] = [
     knot: 'cloud',
     offset: 0.4,
     span: 0.45,
-    text: 'Learn to code. Pay only once you are working in tech. I signed up.',
+    // The portal of the ad carries its words (Neon); the caption only says what he did.
+    text: 'I signed up.',
     stamp: "'20",
   },
   // Out of the click, once he is through the cloud and the title of It ran has gone.
