@@ -13,8 +13,8 @@ import { knotIndex } from './journey';
 const BANDS: readonly { knot: string; offset: number; hex: string }[] = [
   // Coral at his boots, in the portrait.
   { knot: 'portrait', offset: 0, hex: '#ff6741' },
-  // Silver blue over the bay and in the church: the engineer.
-  { knot: 'bay', offset: -0.6, hex: '#afcada' },
+  // Silver blue in the church and over the bay: the engineer.
+  { knot: 'door', offset: -0.6, hex: '#afcada' },
   // Amber through the gap: the post.
   { knot: 'roof', offset: 0.25, hex: '#ffb548' },
   // Apricot as the line runs: the click and the four months.

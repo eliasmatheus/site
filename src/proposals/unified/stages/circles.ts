@@ -15,6 +15,7 @@ import { knotIndex } from '../core/journey';
 import { createParticles } from '../core/particles';
 import { createExit, setExitLight } from '../image/exits';
 import { PALETTE } from '../image/palette';
+import { BASALT_POINT, BASALT_POINT_CREST } from '../flight/route';
 import { createBasaltLandscape } from './basalt';
 
 interface PortalPlacement {
@@ -29,12 +30,15 @@ interface PortalPlacement {
   scale: number;
 }
 
+/** Shifted back (-70 m) so the bay of four portals follows the church, orbiting BASALT_POINT. */
+const BASIN_Z_SHIFT = -70;
+
 const PORTALS: readonly PortalPlacement[] = [
   // 0: Warm-white to soft-amber tall rectangle, dead-ahead right-center entering the basin.
   {
     index: 0,
-    pos: [14.5, -63.5],
-    face: [-2.0, -45.0],
+    pos: [14.5, -63.5 + BASIN_Z_SHIFT],
+    face: [-2.0, -45.0 + BASIN_Z_SHIFT],
     kPeakKnot: 'bay',
     kOffset: 0.45,
     scale: 1.5,
@@ -42,8 +46,8 @@ const PORTALS: readonly PortalPlacement[] = [
   // 1: Pale ice-blue arch, glowing cleanly along the far curve ahead-left (clear of portal 0).
   {
     index: 1,
-    pos: [4.5, -88.5],
-    face: [10.0, -60.0],
+    pos: [4.5, -88.5 + BASIN_Z_SHIFT],
+    face: [10.0, -60.0 + BASIN_Z_SHIFT],
     kPeakKnot: 'loop1',
     kOffset: 0.35,
     scale: 1.48,
@@ -51,8 +55,8 @@ const PORTALS: readonly PortalPlacement[] = [
   // 2: Dimmed molten-orange triangle, waiting on the far western bend.
   {
     index: 2,
-    pos: [-14.5, -86.5],
-    face: [2.0, -68.0],
+    pos: [-14.5, -86.5 + BASIN_Z_SHIFT],
+    face: [2.0, -68.0 + BASIN_Z_SHIFT],
     kPeakKnot: 'loop2',
     kOffset: 0.35,
     scale: 1.44,
@@ -60,8 +64,8 @@ const PORTALS: readonly PortalPlacement[] = [
   // 3: Faint cold steel-blue twin vertical bars, cleanly separated along the outer western rim.
   {
     index: 3,
-    pos: [-27.5, -75.0],
-    face: [-8.0, -56.0],
+    pos: [-27.5, -75.0 + BASIN_Z_SHIFT],
+    face: [-8.0, -56.0 + BASIN_Z_SHIFT],
     kPeakKnot: 'loop3',
     kOffset: 0.25,
     scale: 1.42,
@@ -75,11 +79,14 @@ export const circles: StageModule = {
     const { mobile, reduced } = ctx;
     const group = new THREE.Group();
 
-    // Wet volcanic basalt canyon, portrait sea-stacks, portal-base rocks, and parallax pebbles.
+    // Wet volcanic basalt canyon, portrait sea-stacks, portal-base crags, central basalt point,
+    // and parallax pebbles.
     const basalt = createBasaltLandscape({
       mobile,
       reduced,
       portals: PORTALS.map((p) => ({ pos: p.pos, face: p.face })),
+      basinCenter: [BASALT_POINT[0], BASALT_POINT[2]],
+      basaltPointCrest: BASALT_POINT_CREST,
     });
     group.add(basalt.group);
 
@@ -117,8 +124,8 @@ export const circles: StageModule = {
       });
     }
 
-    // Subtle broken water-surface ring tracing the loop until it opens toward the church.
-    const loopCenter = new THREE.Vector3(-1.5, 0.06, -63);
+    // Subtle broken water-surface ring tracing the loop around the central basalt point.
+    const loopCenter = new THREE.Vector3(BASALT_POINT[0], 0.06, BASALT_POINT[2]);
     const arcUniforms = {
       uTime: { value: 0 },
       uBody: { value: new THREE.Vector3() },
@@ -166,54 +173,63 @@ export const circles: StageModule = {
     group.add(waterArc);
 
     const kLift = knotIndex('lift');
+    const kDoor = knotIndex('door');
+    const kApse = knotIndex('apse');
     const kBay = knotIndex('bay');
     const kLoop3 = knotIndex('loop3');
-    const kShore = knotIndex('shore');
-    const kDoor = knotIndex('door');
+    const kRoof = knotIndex('roof');
+    const kCloud = knotIndex('cloud');
+    const kRuns = knotIndex('runs');
 
     return {
       group,
       update(f) {
-        group.visible = f.k < kDoor + 0.8;
+        group.visible = f.k < kRuns + 0.3;
         if (!group.visible) return;
 
-        // Canyon basalt & portrait rocks are present from k=0 on wide viewports; on tall mobile
-        // screens they rise smoothly as takeoff begins so the halo behind his shoulders stays clear.
-        const canyonIn = f.camera.aspect < 1 ? THREE.MathUtils.smoothstep(f.k, 0.35, 1.05) : 1;
+        // Canyon basalt & portrait rocks stay clear behind the mobile portrait, then submerge
+        // cleanly after the circle crossing so they never intrude on the church ahead.
+        const canyonIn = f.camera.aspect < 1 ? THREE.MathUtils.smoothstep(f.k, 0.7, 1.7) : 1;
         const canyonVis =
-          canyonIn * (1 - THREE.MathUtils.smoothstep(f.k, kBay + 0.15, kBay + 0.95));
+          canyonIn * (1 - THREE.MathUtils.smoothstep(f.k, kLift + 0.15, kDoor - 0.15));
 
-        // Basin portals & base rocks emerge as he clears the eclipse and lower below the water
-        // before he enters the church nave.
+        // Basin basalt crags & central basalt point emerge after leaving the church apse and stay
+        // present through the water-level tide until vertical liftoff at `runs`.
         const basinVis =
-          THREE.MathUtils.smoothstep(f.k, kLift + 0.35, kBay - 0.15) *
-          (1 - THREE.MathUtils.smoothstep(f.k, kLoop3 + 0.65, kShore + 0.4));
+          THREE.MathUtils.smoothstep(f.k, kApse + 0.1, kBay - 0.1) *
+          (1 - THREE.MathUtils.smoothstep(f.k, kCloud + 0.45, kRuns - 0.15));
 
-        // Keep floating parallax stones out of the serene portrait frame, bringing them in smoothly
-        // as he takes off into the basalt canyon.
-        const shardVis = THREE.MathUtils.smoothstep(f.k, 0.45, 1.15);
+        // The four light portals fade out as the tide closes the horizon (shore -> roof), leaving
+        // only the dark sea and the basalt point for the rising tide.
+        const portalVis =
+          THREE.MathUtils.smoothstep(f.k, kApse + 0.15, kBay - 0.05) *
+          (1 - THREE.MathUtils.smoothstep(f.k, kLoop3 + 0.6, kRoof + 0.15));
+
+        // Keep floating parallax stones out of the serene portrait frame, bringing them in as he
+        // finishes turning into the basalt canyon.
+        const shardVis = THREE.MathUtils.smoothstep(f.k, 1.15, 2.05);
         basalt.update(f, canyonVis, basinVis, shardVis);
 
         const dustEnv =
-          THREE.MathUtils.smoothstep(f.k, 0.15, 0.85) *
-          (1 - THREE.MathUtils.smoothstep(f.k, kDoor - 0.25, kDoor + 0.65));
+          THREE.MathUtils.smoothstep(f.k, 0.8, 1.8) *
+          (1 - THREE.MathUtils.smoothstep(f.k, kCloud + 0.4, kRuns));
         const speedBoost = 0.56 + 0.44 * Math.min(1, Math.abs(f.speed) * 14);
         flightDust.update(f, dustEnv * speedBoost);
 
         arcUniforms.uTime.value = reduced ? 1 : f.time;
         arcUniforms.uBody.value.copy(f.body);
-        arcUniforms.uVis.value = basinVis;
-        waterArc.visible = basinVis > 0.01;
+        arcUniforms.uVis.value = portalVis;
+        waterArc.visible = portalVis > 0.01;
 
         for (const p of portals) {
-          p.mesh.visible = basinVis > 0.01;
+          p.mesh.visible = portalVis > 0.01;
           if (!p.mesh.visible) continue;
-          p.mesh.position.y = -(1 - basinVis) * 9.5;
+          p.mesh.position.y = -(1 - portalVis) * 9.5;
           // Each portal glows quietly in the mist (0.14) and flares smoothly to 1.0 as Elias
           // approaches it, dimming back down once his curved trail turns away.
           const distK = Math.abs(f.k - p.kPeak);
           const active = 0.14 + 0.86 * (1 - THREE.MathUtils.smoothstep(distK, 0.18, 0.95));
-          setExitLight(p.mesh, active * basinVis);
+          setExitLight(p.mesh, active * portalVis);
         }
       },
     };

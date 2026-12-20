@@ -238,8 +238,10 @@ export function createBasaltLandscape(opts: {
   mobile: boolean;
   reduced: boolean;
   portals: readonly PortalAnchor[];
+  basinCenter: readonly [number, number];
+  basaltPointCrest: number;
 }): BasaltLandscape {
-  const { mobile, reduced, portals } = opts;
+  const { mobile, reduced, portals, basinCenter, basaltPointCrest } = opts;
   const rand = mulberry(20261219);
   const group = new THREE.Group();
 
@@ -466,8 +468,12 @@ export function createBasaltLandscape(opts: {
     }
   }
 
+  // Central basalt point inside the bay orbit that Elias circles and the rising tide covers
+  // (crest at `basaltPointCrest` = 2.25 m; fully covered when tide reaches y = 2.40 m).
+  const rimCenter = new THREE.Vector2(basinCenter[0], basinCenter[1]);
+  pushOutcrop(rimCenter.x, rimCenter.y, 2.6, basaltPointCrest / 1.08, 2.2, 0.42, 0.04);
+
   // Broad, low craggy dark volcanic headlands along the distant rim of the dark mirror basin.
-  const rimCenter = new THREE.Vector2(-1.5, -63);
   const rimCount = mobile ? 6 : 9;
   for (let i = 0; i < rimCount; i++) {
     const ang = (i / rimCount) * Math.PI * 2 + 0.22;
@@ -543,8 +549,9 @@ export function createBasaltLandscape(opts: {
       if (canyonMesh.visible) {
         canyonMesh.position.y = -(1 - canyonVis) * 10.5;
         // Right-hand canyon headlands stay submerged below the waterline at k=0 so the starry sky
-        // breathes cleanly behind Elias's helmet, rising into full cliffs as takeoff begins.
-        const rightRise = THREE.MathUtils.smoothstep(f.k, 0.32, 1.08);
+        // breathes cleanly behind Elias's helmet, rising during the in-place turn (k=0.85..1.85)
+        // so both walls stand full height before he flies between them.
+        const rightRise = THREE.MathUtils.smoothstep(f.k, 0.85, 1.85);
         if (Math.abs(rightRise - lastRightRise) > 0.001) {
           lastRightRise = rightRise;
           for (let i = 0; i < canyonMasses.length; i++) {

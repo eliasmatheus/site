@@ -26,7 +26,9 @@ const GROUND = 1;
 const TOP = 12;
 const RIDGE = 18;
 const HALF = 7;
-const FRAMES = [-120, -126, -132, -138, -144, -150];
+/** Shifted forward (+68 m) so the church sits directly after the opening circle, before the bay. */
+const Z_SHIFT = 68;
+const FRAMES = [-120, -126, -132, -138, -144, -150].map((z) => z + Z_SHIFT);
 
 function frame(): Beam[] {
   const beams: Beam[] = [];
@@ -73,7 +75,7 @@ function frame(): Beam[] {
   }
   // The bell tower, at the left of the facade.
   const [x0, x1] = [-13.5, -9];
-  const [z0t, z1t] = [-124.5, -120];
+  const [z0t, z1t] = [-124.5 + Z_SHIFT, -120 + Z_SHIFT];
   const tx = [x0, x1];
   const tz = [z0t, z1t];
   const H = 31;
@@ -233,7 +235,7 @@ varying vec2 vRevealUv;`,
   for (let i = 1; i < 8; i++) {
     const t = Math.PI * (i / 8);
     const x = Math.cos(t) * HALF;
-    const z = -150 - Math.sin(t) * HALF * 1.15;
+    const z = (FRAMES[FRAMES.length - 1] ?? -82) - Math.sin(t) * HALF * 1.15;
     for (const [dx, dz] of [
       [-0.12, -0.12],
       [0.12, -0.12],
@@ -271,7 +273,7 @@ varying vec2 vRevealUv;`,
     }
   };
   const gy = GROUND + 0.03;
-  for (const x of [-HALF, HALF]) seg([x, gy, -112], [x, gy, -164]);
+  for (const x of [-HALF, HALF]) seg([x, gy, -112 + Z_SHIFT], [x, gy, -164 + Z_SHIFT]);
   for (const z of FRAMES) seg([-HALF - 6, gy, z], [HALF + 6, gy, z]);
   // A section line up each column face towards the camera's side, and along the tie beams.
   for (const z of FRAMES) {
@@ -421,10 +423,10 @@ varying vec2 vRevealUv;`,
       if (n % 2) tag(`T${n}`, '26×42', [2.2, 14.2, z], [18, 15]);
       else tag(`V${10 + n}`, '24×40', [-HALF + 1.4, 6.2, z], [18, 15]);
     });
-    tag('A', '', [-HALF, GROUND + 0.6, -111], [24, 20], true);
-    tag('B', '', [HALF, GROUND + 0.6, -111], [24, 20], true);
-    tag('V20', '30×60', [-HALF + 0.4, TOP - 0.6, -129], [19, 16]);
-    tag('V21', '30×60', [HALF - 0.4, TOP - 0.6, -141], [19, 16]);
+    tag('A', '', [-HALF, GROUND + 0.6, -111 + Z_SHIFT], [24, 20], true);
+    tag('B', '', [HALF, GROUND + 0.6, -111 + Z_SHIFT], [24, 20], true);
+    tag('V20', '30×60', [-HALF + 0.4, TOP - 0.6, -129 + Z_SHIFT], [19, 16]);
+    tag('V21', '30×60', [HALF - 0.4, TOP - 0.6, -141 + Z_SHIFT], [19, 16]);
     // Bay dimensions, centre of each bay, under the eaves.
     for (let i = 0; i < FRAMES.length - 1; i++) {
       const z = ((FRAMES[i] ?? 0) + (FRAMES[i + 1] ?? 0)) / 2;
@@ -536,20 +538,20 @@ export const structures: StageModule = {
     group.add(church.group);
     // The island it stands on: a low, wide slab of dark stone just above the water.
     const island = new THREE.Mesh(
-      new THREE.CylinderGeometry(34, 38, 1.2, 64, 1),
+      new THREE.CylinderGeometry(26, 30, 1.2, 64, 1),
       new THREE.MeshStandardMaterial({ color: 0x111e29, roughness: 1, transparent: true }),
     );
     const islandMat = island.material;
-    island.position.set(0, 0.4, -140);
-    island.scale.set(1, 1, 1.35);
+    island.position.set(0, 0.4, -70);
+    island.scale.set(1, 1, 1.05);
     group.add(island);
-    // Behind the portrait the frame is not there yet (the face keeps a clean ground); it comes out
-    // of the haze once the helmet is on and he takes off over the bay.
-    const kAppear = knotIndex('helmet') + 0.35;
-    const kClear = knotIndex('bay');
-    const from = knotIndex('shore');
-    const to = knotIndex('roof');
-    // After the photograph it goes back into the haze: the second portrait has a clear ground.
+    // Behind the portrait and opening basalt canyon the church stays hidden; it emerges cleanly
+    // out of the circle's light veil as he crosses `lift`, before the bay of four portals.
+    const kAppear = knotIndex('lift') - 0.25;
+    const kClear = knotIndex('lift') + 0.35;
+    const from = knotIndex('door') - 0.5;
+    const to = knotIndex('bay');
+    // On the descent home it goes back into the haze so the second portrait has a clear horizon.
     const kGone = knotIndex('photograph');
     const kHome = knotIndex('descent');
     return {

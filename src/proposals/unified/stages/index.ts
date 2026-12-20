@@ -56,7 +56,7 @@ export const MODULES: readonly StageModule[] = [
  * Each window is where the stage can be seen: [from knot, offset, to knot, offset].
  */
 export const WINDOWS: Readonly<Record<string, readonly [string, number, string, number]>> = {
-  circles: ['portrait', 0, 'door', 0.8],
+  circles: ['portrait', 0, 'runs', 0.4],
   post: ['cloud', -0.45, 'click', 0.1],
   click: ['cloud', -0.3, 'liftoff', 0],
   liftoff: ['above', -1.2, 'rebuildIn', 1.4],
