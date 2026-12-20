@@ -12,10 +12,16 @@ import { knotIndex } from './journey';
 const VERTEX = /* glsl */ `
 varying float vK;
 varying vec3 vWorld;
-uniform float uFrom, uTo;
+varying float vSwell;
+uniform float uFrom, uTo, uHead, uSwell, uSwellFrom, uSwellTo;
 void main() {
   vK = mix(uFrom, uTo, uv.x);
-  vec4 w = modelMatrix * vec4(position, 1.0);
+  // In the bay the turns he has already made stand out, a hand thick, for him to cross again.
+  float older = smoothstep(uHead - 0.25, uHead - 0.6, vK);
+  float inBay = smoothstep(uSwellFrom, uSwellFrom + 0.3, vK) * smoothstep(uSwellTo, uSwellTo - 0.3, vK);
+  vSwell = uSwell * older * inBay;
+  vec3 p = position + normal * 0.06 * vSwell;
+  vec4 w = modelMatrix * vec4(p, 1.0);
   vWorld = w.xyz;
   gl_Position = projectionMatrix * viewMatrix * w;
 }`;
@@ -26,6 +32,7 @@ uniform vec3 uFogColor;
 uniform sampler2D uBands;
 varying float vK;
 varying vec3 vWorld;
+varying float vSwell;
 float h1(float x) { return fract(sin(x * 91.7) * 43758.5453); }
 float n1(float x) { float i = floor(x); float f = fract(x); return mix(h1(i), h1(i + 1.0), f * f * (3.0 - 2.0 * f)); }
 void main() {
@@ -40,7 +47,7 @@ void main() {
   vec3 band = texture2D(uBands, vec2((vK - uFrom) / (uTo - uFrom), 0.5)).rgb;
   float coloured = smoothstep(uClickK, uClickK + 0.15, vK) * uColour;
   vec3 col = band * (1.0 + 0.6 * coloured);
-  float a = start * head * breath * hot * uGain;
+  float a = start * head * breath * hot * uGain * (1.0 + 2.5 * vSwell);
   float fd = length(cameraPosition - vWorld);
   float fog = exp(-(uFogDensity * fd * 0.8) * (uFogDensity * fd * 0.8));
   // Close to the lens a thin line would turn into a bar of light: let it go.
@@ -131,7 +138,12 @@ export function createTrail(lampLocal: THREE.Vector3, mobile: boolean): Trail {
     uTime: { value: 0 },
     uFogColor: { value: new THREE.Color() },
     uBands: { value: bandTexture(FROM, to) },
+    uSwell: { value: 0 },
+    uSwellFrom: { value: knotIndex('bay') - 0.4 },
+    uSwellTo: { value: knotIndex('shore') + 0.2 },
   };
+  const kBay = knotIndex('bay');
+  const kShore = knotIndex('shore');
   const mesh = new THREE.Mesh(
     geo,
     new THREE.ShaderMaterial({
@@ -217,6 +229,10 @@ export function createTrail(lampLocal: THREE.Vector3, mobile: boolean): Trail {
     exposure,
     update(o) {
       exposure.head = o.head;
+      // The bay's old turns stand out while he is there, and thin again as the tide comes in.
+      uniforms.uSwell.value =
+        THREE.MathUtils.smoothstep(o.k, kBay - 0.2, kBay + 0.4) *
+        (1 - THREE.MathUtils.smoothstep(o.k, kShore, kShore + 0.8));
       const i = Math.round(((o.k - FROM) / (to - FROM)) * (count - 1));
       if (i >= 0 && i < count) dwell[i] = (dwell[i] ?? 0) + o.dt;
       dwellAge += o.dt;
