@@ -13,7 +13,6 @@ import { KNOTS } from '../flight/route';
 import { bandAt } from '../core/bands';
 import { knotIndex } from '../core/journey';
 import { PALETTE } from './palette';
-import { loopGLSL } from './return';
 import panorama from './storm.webp?url';
 import type { StageModule } from '../core/stage';
 
@@ -60,7 +59,7 @@ export function dressSuit(model: THREE.Object3D): void {
       shader.uniforms['uGlassLight'] = glassLight;
       shader.uniforms['stormGlass'] = { value: sky };
       shader.fragmentShader =
-        `uniform vec3 uSignal; uniform sampler2D stormGlass; uniform float uGlassLight; ${loopGLSL}\n` +
+        `uniform vec3 uSignal; uniform sampler2D stormGlass; uniform float uGlassLight;\n` +
         shader.fragmentShader.replace(
           '#include <opaque_fragment>',
           /* glsl */ `
@@ -80,12 +79,10 @@ outgoingLight *= 1.-.8*uSignal.z;
 vec2 glint=abs(rn.xy-vec2(.08,-.48));
 outgoingLight+=vec3(.85,.94,1.)*uSignal.x*(3.*exp(-max(glint.x*12.,glint.y*19.))+.24*exp(-length(glint)*4.));
 outgoingLight+=vec3(1.,.33,.075)*uSignal.y*exp(-abs(h+.13+.09*rn.x)*19.);
-vec3 ray = inverseTransformDirection(-vViewPosition, viewMatrix);
-vec2 onSea = cameraPosition.xz + ray.xz * (cameraPosition.y / max(.001,-ray.y));
-float loop = bayLoop(onSea) * step(.001,-ray.y);
+
 vec3 gilt = vec3(.46,.17,.046)*exp(-abs(h)*10.) + sky*vec3(.73,.45,.27);
 outgoingLight = mix(outgoingLight, vec3(.026,.016,.023) + gilt + vec3(.65,.38,.19)*rim +
-  vec3(1.,.68,.24) * (loop * 2. + exp(-arc * 78.)), uGlassLight);
+  vec3(1.,.68,.24) * exp(-arc * 78.), uGlassLight);
 #include <opaque_fragment>`,
         );
     };

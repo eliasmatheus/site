@@ -10,8 +10,9 @@
 import * as THREE from 'three';
 import { knotIndex } from '../core/journey';
 
-import { TIDE_COVER_Y } from '../flight/route';
-import { loopGLSL } from './return';
+import { TIDE_COVER_Y, VIOLET_DOOR_AT } from '../flight/route';
+import { createExit, setExitLight } from './exits';
+import { reflectedTrail } from './return';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import type { StageModule } from '../core/stage';
 
@@ -24,7 +25,7 @@ export const water: StageModule = {
       tDiffuse: { value: null },
       color: { value: null },
       uTouch: { value: new THREE.Vector4() },
-      uReturn: { value: 0 },
+
       uResponse: { value: new THREE.Vector4() },
       uHalf: { value: 0 },
       uBay: { value: 0 },
@@ -58,8 +59,8 @@ void main() {
 uniform sampler2D tDiffuse, uShore;
 uniform vec4 uTouch;
 uniform vec4 uResponse; uniform float uHalf,uBay;
-uniform float clock, uLamp, uFog, uReturn;
-${loopGLSL}
+uniform float clock, uLamp, uFog;
+
 uniform vec3 uLampPos, uLampDir, uLampColor, uFogColor;
 varying vec4 projected;
 varying vec3 world;
@@ -134,17 +135,6 @@ void main() {
     float crest=abs(radius-uResponse.z+.19*ripple);
     col+=vec3(1.,.29,.052)*uResponse.w*(exp(-crest*3.)+.16*exp(-crest*.5))*(1.+ripple);
   }
-  // Two streaks leave the old orbit and separate towards the horizon.
-  float run = max(0., -world.z);
-  float strand = world.x + .44 * run - .58 * sin(.24*run) + .17*ripple;
-  float gap = .57 + .13 * run;
-  float delta = abs(abs(strand) - gap);
-  float width = .021 + run * .0039;
-  float ray = exp(-delta/width) + .35*exp(-delta/(width*4.));
-  float fade = smoothstep(1.,5.,run) * (1.-smoothstep(70.,170.,run));
-  col *= 1. - .55*uReturn*ray*fade;
-  col += uReturn * (vec3(.52,.31,.09)*bayLoop(world.xz + .4*ripple) +
-    vec3(.54,.15,2.2)*ray*fade*(.91+.5*ripple));
   gl_FragColor = vec4(col, 1.0);
   #include <colorspace_fragment>
 }`,
@@ -155,10 +145,27 @@ void main() {
     const target = sea.getRenderTarget();
     target.depthTexture = new THREE.DepthTexture(target.width, target.height);
     mat.uniforms['uShore'] = { value: target.depthTexture };
+    const group = new THREE.Group();
+    const next = createExit(0, true);
+    const trail = reflectedTrail();
+    group.add(sea, next, trail.mesh);
     return {
-      group: sea,
+      group,
 
       update(f) {
+        trail.update(f);
+        const reveal = THREE.MathUtils.smoothstep(
+          f.k,
+          knotIndex('descent') - 0.35,
+          knotIndex('home') - 0.15,
+        );
+        next.visible = reveal > 0;
+        if (next.visible) {
+          next.position.set(...VIOLET_DOOR_AT);
+          if (f.camera.aspect < 1) next.position.x = -6.3;
+          next.lookAt(0, 0, 0);
+          setExitLight(next, reveal);
+        }
         const on = f.mood.water > 0.01;
         sea.visible = on;
         if (!on) return;
@@ -176,12 +183,6 @@ void main() {
         if (u['uBay'])
           u['uBay'].value =
             1 - THREE.MathUtils.smoothstep(f.k, knotIndex('shore'), knotIndex('roof'));
-        if (u['uReturn'])
-          u['uReturn'].value = THREE.MathUtils.smoothstep(
-            f.k,
-            knotIndex('descent'),
-            knotIndex('home'),
-          );
         if (u['clock']) u['clock'].value = f.time;
         u['uLampPos']?.value.copy(f.lampPos);
         u['uLampDir']?.value.copy(f.lampDir);

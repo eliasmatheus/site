@@ -22,14 +22,17 @@ export function setExitLight(group: T.Group, active: number) {
   source.position.y += 2.5 * group.scale.y;
 }
 
-export function createExit(index: number) {
+export function createExit(index: number, next = false) {
   const group = new T.Group();
-  const source = sources[index];
+  const source = next
+    ? { color: new T.Color(0x8050ff), position: new T.Vector3(), power: { value: 0 } }
+    : sources[index];
   if (!source) throw new RangeError('Unknown exit');
   source.power.value = 0;
   lights.set(group, source);
   const mat = new T.ShaderMaterial({
     uniforms: {
+      future: { value: next ? 1 : 0 },
       shape: { value: index },
       tint: { value: source.color },
       power: source.power,
@@ -38,7 +41,7 @@ export function createExit(index: number) {
     depthWrite: false,
     side: T.DoubleSide,
     forceSinglePass: true,
-    blending: T.AdditiveBlending,
+    blending: next ? T.NormalBlending : T.AdditiveBlending,
     vertexShader: `
       varying vec2 p;
       void main(){
@@ -47,7 +50,7 @@ export function createExit(index: number) {
       }`,
     fragmentShader: `
       varying vec2 p;
-      uniform float shape,power;
+      uniform float shape,power,future;
       uniform vec3 tint;
       void main(){
         vec2 q=vec2(abs(p.x),p.y);
@@ -77,6 +80,12 @@ export function createExit(index: number) {
         float white=shape<.5?.15:.026;
         vec3 hue=mix(vec3(.16,.36,.61),tint,clearance);
         vec3 light=hue*scattering+mix(hue,vec3(1.),white*power)*core*2.15;
+        if(future>.5){
+          float glow=exp(-d*1.7);
+          vec3 violet=mix(vec3(.031,.008,.095),tint*2.8+vec3(.48,.23,.4)*core,core+.16*glow);
+          gl_FragColor=vec4(violet,power*min(1.,core+glow*1.3+.44*step(q.x,1.45)*step(q.y,6.)));
+          return;
+        }
         gl_FragColor=vec4(light*gain*(1.-smoothstep(5.,7.,q.x))*(1.-smoothstep(8.,10.,q.y)),1.);
       }`,
   });
