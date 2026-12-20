@@ -80,7 +80,6 @@ export function launchGate(reduced: boolean) {
       }`,
     }),
   );
-  const normal = new T.Vector3();
   return {
     gate,
     update(f: Frame) {
@@ -89,12 +88,7 @@ export function launchGate(reduced: boolean) {
       const slide = f.camera.aspect < 1 ? smooth(f.k, 0.5, 1.45) : 1;
       gate.position.lerpVectors(tall, destination, slide);
       gate.rotation.y = 0.56 * slide;
-      normal.set(Math.sin(gate.rotation.y), 0, Math.cos(gate.rotation.y));
-      // Carry the veil forward until both shoulders have cleared the threshold.
-      gate.position.addScaledVector(
-        normal,
-        -Math.max(0, normal.dot(f.body) - normal.dot(gate.position) + 1.3),
-      );
+      // The circle stands still in the world: he flies to it, it does not come to him.
       uniforms.clock.value = reduced ? 0 : f.time * 0.35;
       uniforms.silver.value = smooth(f.k, lift - 0.08, lift + 0.09);
       uniforms.veil.value = crossing(f.k);
