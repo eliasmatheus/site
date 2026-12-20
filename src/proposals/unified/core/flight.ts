@@ -44,6 +44,12 @@ const fwd = new THREE.Vector3();
 const side = new THREE.Vector3();
 const m = new THREE.Matrix4();
 const roll = new THREE.Quaternion();
+const climbQ = new THREE.Quaternion();
+const away = new THREE.Vector3();
+const cUp = new THREE.Vector3();
+const cFwd = new THREE.Vector3();
+const cSide = new THREE.Vector3();
+const m2 = new THREE.Matrix4();
 const yaw = new THREE.Quaternion();
 
 /** The direction he is heading at `k`. */
@@ -82,6 +88,26 @@ export function poseAt(k: number, out: Pose, tall = false): Pose {
   side.crossVectors(up, fwd).normalize();
   m.makeBasis(side, up, fwd);
   out.quat.setFromRotationMatrix(m);
+  // Climbing straight up he would stand: instead he flies diagonally, head forward and up, away
+  // from the camera, belly down, the way one flies, not stands (Elias, 20/12).
+  const steep = THREE.MathUtils.smoothstep(Math.abs(tan.y), 0.55, 0.85) * fly;
+  if (steep > 0.001) {
+    away.subVectors(out.pos, out.cam).setY(0);
+    if (away.lengthSq() < 1e-4) away.set(0, 0, -1);
+    away.normalize();
+    cUp
+      .copy(Y)
+      .multiplyScalar(Math.sign(tan.y) * 0.62)
+      .addScaledVector(away, 0.78)
+      .normalize();
+    cFwd.copy(away).addScaledVector(cUp, -away.dot(cUp)).normalize();
+    // Belly down: the front of the suit (+z) faces away and down from his head.
+    cFwd.addScaledVector(Y, -0.9).addScaledVector(cUp, -cFwd.dot(cUp)).normalize();
+    cSide.crossVectors(cUp, cFwd).normalize();
+    m2.makeBasis(cSide, cUp, cFwd);
+    climbQ.setFromRotationMatrix(m2);
+    out.quat.slerp(climbQ, steep);
+  }
   // Banking into turns.
   heading(k + 0.15, tan2);
   const lateral = tan2.sub(tan).dot(side);

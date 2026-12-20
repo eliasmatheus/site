@@ -245,7 +245,7 @@ export const distance: StageModule = {
     const kRuns = knotIndex('runs');
     const kOut = knotIndex('gate3');
     const kGone = knotIndex('pages');
-    const lane = new THREE.Vector2(0.8, -145);
+    const lane = new THREE.Vector2(0.6, -152);
     return {
       group,
       update(f) {
