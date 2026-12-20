@@ -34,6 +34,13 @@ export function boot(): void {
         onProgress: (p) => setProgress(0.35 + p * 0.65),
       });
       setProgress(1);
+      // The audio graph, made while the visitor reads the gate, not in the click's frame.
+      if (shot === null) {
+        const idle = window.requestIdleCallback ?? ((f: () => void) => window.setTimeout(f, 200));
+        idle(() => {
+          if (entered === null) sound.prepare();
+        });
+      }
       start = (withSound) => app.start(withSound);
       if (shot !== null) app.start(false);
       else if (entered !== null) app.start(entered);

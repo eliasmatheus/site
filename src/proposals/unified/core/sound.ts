@@ -10,6 +10,11 @@
 
 export interface Sound {
   start(on: boolean): void;
+  /**
+   * Makes the audio graph ahead of time, silent and suspended (creating an AudioContext can take
+   * a long frame); the click then only resumes it. Called at the gate once loading is done.
+   */
+  prepare(): void;
   setOn(on: boolean): void;
   readonly on: boolean;
   update(o: { sea: number; speed: number; dark: number; colour: number; height: number }): void;
@@ -249,12 +254,17 @@ export function createSound(): Sound {
     get on() {
       return on;
     },
-    start(withSound) {
+    prepare() {
       if (!ctx) build();
+    },
+    start(withSound) {
+      // Muted, nothing is made: the audio graph and its noise cost a long frame at the click.
+      // It is made the first time sound is turned on (always inside a click).
       api.setOn(withSound);
     },
     setOn(v) {
       on = v;
+      if (v && !ctx) build();
       apply(0.4);
     },
     update({ sea, speed, dark, colour, height }) {
