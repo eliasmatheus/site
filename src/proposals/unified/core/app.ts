@@ -165,8 +165,52 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
     await done;
   };
   /**
+   * Sends geometry to the GPU ahead of its first real frame: the scene drawn once into the 1 by 1
+   * compile target with `objects` (and their parents) shown and never culled, everything else of
+   * `root` hidden. three.js has no call for that; drawing is how it uploads. Same lights and
+   * target as a real frame, so no program is built for it.
+   */
+  const upload = (root: THREE.Object3D, objects: THREE.Object3D[]): void => {
+    const changed: [THREE.Object3D, boolean, boolean][] = [];
+    const keep = new Set<THREE.Object3D>();
+    for (const o of objects) {
+      let x: THREE.Object3D | null = o;
+      while (x && x !== scene) {
+        keep.add(x);
+        x = x.parent;
+      }
+    }
+    root.traverse((o) => {
+      changed.push([o, o.visible, o.frustumCulled]);
+      // Lights stay as they are: the count of lights is part of every program.
+      if ((o as Partial<THREE.Light>).isLight) return;
+      o.visible = keep.has(o) || o === root;
+      if (keep.has(o)) o.frustumCulled = false;
+    });
+    const attached = root !== scene && root.parent === null;
+    if (attached) scene.add(root);
+    const before = renderer.getRenderTarget();
+    renderer.setRenderTarget(compileTarget);
+    renderer.render(scene, camera);
+    renderer.setRenderTarget(before);
+    if (attached) scene.remove(root);
+    for (const [o, v, c] of changed) {
+      o.visible = v;
+      o.frustumCulled = c;
+    }
+  };
+  /** The things that draw, in a group: what `upload` takes, a few per frame. */
+  const drawables = (root: THREE.Object3D): THREE.Object3D[] => {
+    const out: THREE.Object3D[] = [];
+    root.traverse((o) => {
+      if ((o as Partial<THREE.Mesh>).geometry) out.push(o);
+    });
+    return out;
+  };
+  /**
    * Making a stage is split into steps, one per frame: create it, compile it (programs are warm
-   * from the gate, so this is quick), send its textures to the GPU a few at a time, then show it.
+   * from the gate, so this is quick), send its textures and its geometry to the GPU a few at a
+   * time, then show it.
    */
   const plan = (sl: Slot): void => {
     sl.steps = [
@@ -207,6 +251,13 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
           uploads.push(() => {
             for (const t of batch) renderer.initTexture(t);
           });
+        }
+        // And the geometry, a few objects per frame (core: upload).
+        const group = sl.pending.group;
+        const parts = drawables(group);
+        for (let i = 0; i < parts.length; i += 4) {
+          const batch = parts.slice(i, i + 4);
+          uploads.push(() => upload(group, batch));
         }
         sl.steps.splice(0, 0, ...uploads);
       },
@@ -293,6 +344,10 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
   post.warm();
   // Compiled: now the stages that live only near the flight let go of the rest until needed.
   for (const sl of slots) if (sl.lazy) free(sl, warm);
+  // Geometry too, of everything that stays, the parts kept hidden until their moment included:
+  // otherwise each one is sent to the GPU in the frame it first shows (a long frame in the
+  // opening).
+  upload(scene, drawables(scene));
   o.onProgress(1);
 
   // Interface.
@@ -505,12 +560,13 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
     renderer.toneMappingExposure = mood.exposure * (0.05 + 0.95 * intro);
 
     astronaut.update({
-      dt,
+      // Reduced motion: his idle animation holds too.
+      dt: reduced ? 0 : dt,
       fly: mood.fly,
       lamp,
       color: lampColor,
       fog: mood.fog,
-      time,
+      time: reduced ? 0 : time,
       eye: camera.position,
       // In the nave the lamps look up at the beam ahead, so the light reaches the chords at 12 m.
       aim: naveAim,
@@ -518,7 +574,8 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
     });
     frame.s = s;
     frame.k = k;
-    frame.time = time;
+    // prefers-reduced-motion: the world holds still (every stage animates with f.time).
+    frame.time = reduced ? 0 : time;
     frame.dt = dt;
     frame.speed = scroll.speed;
     frame.mood = mood;
@@ -539,7 +596,7 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
       fogDensity: mood.fog,
       fogColor,
       gain: 0.9 + 0.6 * colour + flash,
-      time,
+      time: frame.time,
       // A hairline at the photograph, gone again as he flies home.
       wide: smooth(kDawn + 0.2, kPhoto, k) * (1 - smooth(kPhoto + 0.15, kPhoto + 0.6, k)),
     });
@@ -583,7 +640,12 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
     for (const [id, el] of articles) {
       // The conductor's words wait until he has caught up with his light (core/bands.ts).
       const on =
-        live && id === near.stop.id && near.presence > 0.5 && !(id === 'conductor' && k < REJOIN_K);
+        live &&
+        id === near.stop.id &&
+        near.presence > 0.5 &&
+        !(id === 'conductor' && k < REJOIN_K) &&
+        // The portrait's words leave as the camera leaves the portrait for his shoulder.
+        !(id === 'portrait' && k > kHelmet + 0.1);
       if (el.classList.contains('on') !== on) {
         el.classList.toggle('on', on);
         el.setAttribute('aria-hidden', String(!on));
