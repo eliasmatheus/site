@@ -121,18 +121,61 @@ export const PACE_PROFILE: readonly PaceSegment[] = [
   { from: 0.295, to: 0.352, id: 'doors34', weight: 0.82, maxSpeed: 0.064 },
   { from: 0.352, to: 0.445, id: 'ad', weight: 0.68, maxSpeed: 0.044 },
   { from: 0.445, to: 0.525, id: 'ran', weight: 1, maxSpeed: 0.078 },
-  { from: 0.525, to: 0.6, id: 'climb', weight: 1.15, maxSpeed: 0.095 },
+  { from: 0.525, to: 0.6, id: 'climb', weight: 1.25, maxSpeed: 0.095 },
   { from: 0.6, to: 0.7, id: 'net', weight: 1, maxSpeed: 0.08 },
-  { from: 0.7, to: 0.81, id: 'inside', weight: 1, maxSpeed: 0.082 },
-  { from: 0.81, to: 0.89, id: 'corridor', weight: 1.16, maxSpeed: 0.098 },
+  { from: 0.7, to: 0.81, id: 'inside', weight: 1.12, maxSpeed: 0.082 },
+  { from: 0.81, to: 0.89, id: 'corridor', weight: 1.55, maxSpeed: 0.098 },
   { from: 0.89, to: 0.95, id: 'time', weight: 1.16, maxSpeed: 0.096 },
-  { from: 0.95, to: 1, id: 'return', weight: 1.2, maxSpeed: 0.098 },
+  { from: 0.95, to: 1, id: 'return', weight: 1.4, maxSpeed: 0.098 },
 ];
 
 const BLEND = 0.014;
 
+/**
+ * Where the trip holds a little so a line in flight can be read whole (Elias, 20/12: "it starts and
+ * ends without giving a chance to read"). Around `at` (scroll), over `half` on each side, the same
+ * wheel moves the flight less, down to `weight` of the stretch's own at the centre, eased in and
+ * out (a cosine), so there is no bump. The words also stay up until read (core/app.ts).
+ */
+export interface Hold {
+  at: number;
+  half: number;
+  weight: number;
+  /** The line it is for (only for reading this table). */
+  line: string;
+}
+
+export const HOLDS: readonly Hold[] = [
+  { at: 0.19, half: 0.03, weight: 0.3, line: 'Church, second pass: every beam' },
+  {
+    at: 0.42,
+    half: 0.02,
+    weight: 0.7,
+    line: 'The ad, arriving: it showed up while I was scrolling',
+  },
+  { at: 0.49, half: 0.03, weight: 0.72, line: 'It ran: the stop with the longest line' },
+  { at: 0.662, half: 0.016, weight: 0.45, line: 'No net: this one already worked' },
+  { at: 0.893, half: 0.026, weight: 0.25, line: 'The lamp goes out: the way I worked died' },
+];
+
+/** How much the holds weigh at `s` (1 away from any). */
+export function holdAt(s: number): number {
+  let h = 1;
+  for (const x of HOLDS) {
+    const u = Math.abs(s - x.at) / x.half;
+    if (u < 1) h = Math.min(h, 1 - (1 - x.weight) * (0.5 + 0.5 * Math.cos(Math.PI * u)));
+  }
+  return h;
+}
+
 /** Smoothly blended pace parameters (`weight`, `maxSpeed`) at scroll position `s`. */
 export function paceAt(s: number): { weight: number; maxSpeed: number } {
+  const p = stretchAt(s);
+  const h = holdAt(s);
+  return h < 1 ? { weight: p.weight * h, maxSpeed: p.maxSpeed * h } : p;
+}
+
+function stretchAt(s: number): { weight: number; maxSpeed: number } {
   const x = Math.min(1, Math.max(0, s));
   let idx = PACE_PROFILE.length - 1;
   for (let i = 0; i < PACE_PROFILE.length; i++) {

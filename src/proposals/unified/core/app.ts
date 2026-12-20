@@ -366,11 +366,17 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
   const captionAt = captions.map((c) => knotIndex(c.knot) + c.offset);
   let captionShown = -1;
   /**
-   * A caption stays at least this long once it has come up, so it can be read at any speed: the
-   * flight is never held back for it (flight/pace.ts), the words are.
+   * A caption stays up until it has been read (about 16 characters a second, after a moment to
+   * find it), even once the flight has carried it past its window: the trip also holds a little
+   * around the lines that need it (flight/pace.ts, HOLDS). It gives way to the next caption, to the
+   * words of a stop it arrives at, or to a jump (keys, the chapter list).
    */
-  const CAPTION_HOLD = 1.6;
-  let captionUntil = 0;
+  const captionRead = captions.map((c) => Math.max(1.8, 0.6 + c.text.length / 16));
+  /** How far past its window (knots) a caption may still be finishing. */
+  const CAPTION_LINGER = 1.6;
+  /** Seconds the shown caption has been on screen, and the stop whose words it took over. */
+  let captionSeen = 0;
+  let captionOver: StopId | null = null;
   /** When the words of a stop were last on screen (seconds of the app's clock). */
   let wordsLastOn = -10;
   const stretchAt = stretches.map((st) => ({
@@ -742,8 +748,8 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
     // Interface.
     const live = root.dataset['state'] === 'live';
     // Captions for the moments that happen in flight. One inside its window takes the place of a
-    // stop's words (the second pass in the church, the board he goes back to); once it leaves its
-    // window it holds a moment longer, unless a stop's words come up.
+    // stop's words (the second pass in the church, the board he goes back to); past its window it
+    // stays until read, unless the next one comes, or the words of another stop.
     let inWindow = -1;
     {
       let best = Infinity;
@@ -756,15 +762,15 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
       });
     }
     let caption = -1;
-    if (inWindow >= 0) {
-      caption = inWindow;
-      captionUntil = time + CAPTION_HOLD;
-    } else if (
+    if (inWindow >= 0) caption = inWindow;
+    else if (
       captionShown >= 0 &&
-      time < captionUntil &&
-      near.presence <= 0.5 &&
-      // Not over the next place: a jump (keys, the chapter list) takes the words with it.
-      Math.abs(k - (captionAt[captionShown] ?? k)) < (captions[captionShown]?.span ?? 0)
+      captionSeen < (captionRead[captionShown] ?? 0) &&
+      // Arriving at another stop, its words come first.
+      !(near.presence > 0.8 && near.stop.id !== captionOver) &&
+      // A jump takes the words with it.
+      Math.abs(k - (captionAt[captionShown] ?? k)) <
+        (captions[captionShown]?.span ?? 0) / 2 + CAPTION_LINGER
     ) {
       caption = captionShown;
     }
@@ -777,7 +783,7 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
         !(id === 'time' && k < REJOIN_K) &&
         // The portrait's words leave as the camera leaves the portrait for his shoulder.
         !(id === 'portrait' && k > kHelmet + 0.1) &&
-        inWindow < 0;
+        caption < 0;
       if (el.classList.contains('on') !== on) {
         el.classList.toggle('on', on);
         el.setAttribute('aria-hidden', String(!on));
@@ -791,7 +797,7 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
       if (st.s <= s + 1e-3) passed = i;
     });
     // A stop counts once its words are up (a caption in its window keeps them, and the count, back).
-    const atStop = near.presence > 0.5 && !waiting && inWindow < 0 ? near.index : passed;
+    const atStop = near.presence > 0.5 && !waiting && caption < 0 ? near.index : passed;
     const shownStop = STOPS[atStop]?.id ?? 'portrait';
     if (shownStop !== lastStopId) {
       lastStopId = shownStop;
@@ -802,16 +808,21 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
     }
     // A caption waits for a stop's words to have left (their fade), never over them.
     const clear = time - wordsLastOn > 0.55;
+    if (caption !== captionShown) {
+      captionSeen = 0;
+      captionOver = near.presence > 0.5 ? near.stop.id : null;
+    }
+    const captionOn = caption >= 0 && clear && live;
+    if (captionOn) captionSeen += dt;
     if (
       captionEl &&
-      (caption !== captionShown ||
-        captionEl.classList.contains('on') !== (caption >= 0 && clear && live))
+      (caption !== captionShown || captionEl.classList.contains('on') !== captionOn)
     ) {
-      captionShown = caption;
       const c = captions[caption];
       if (c) captionEl.textContent = c.text;
-      captionEl.classList.toggle('on', !!c && live && clear);
+      captionEl.classList.toggle('on', captionOn);
     }
+    captionShown = caption;
     if (stampEl) {
       const settled = near.presence > 0.5 && near.stop.id !== 'time';
       const stretch = settled ? undefined : stretchAt.find((st) => k >= st.from && k < st.to);
