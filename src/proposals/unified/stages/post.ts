@@ -136,10 +136,13 @@ export const post: StageModule = {
     const kRuns = knotIndex('runs');
 
     // 1. Monolithic dark obsidian/basalt piers and overhead lintel rising out of the mirror sea.
+    // Transparent from the start (compiled at the gate), so it can fade as the camera reaches the
+    // doorway instead of leaving the frame in one step.
     const stoneMat = new THREE.MeshStandardMaterial({
       color: '#141b24',
       roughness: 0.42,
       metalness: 0.18,
+      transparent: true,
     });
     attachInsideOutside(stoneMat);
     wetBasalt(stoneMat);
@@ -161,7 +164,6 @@ export const post: StageModule = {
     const windowUniforms = {
       uTime: { value: 0 },
       uVis: { value: 0 },
-      uCross: { value: 0 },
       uNoise: { value: cloudVolume() },
     };
     const windowMat = new THREE.ShaderMaterial({
@@ -184,7 +186,7 @@ export const post: StageModule = {
         precision highp float;
         precision highp sampler3D;
         uniform sampler3D uNoise;
-        uniform float uTime, uVis, uCross;
+        uniform float uTime, uVis;
         varying vec2 vUv;
         varying vec3 vViewDir;
 
@@ -244,8 +246,6 @@ export const post: StageModule = {
           float edgeX = min(uv.x, 1.0 - uv.x);
           col += vec3(0.95, 0.74, 0.42) * exp(-edgeX * 28.0) * 0.32;
 
-          // Warm daylight surge only during the actual doorway crossing.
-          col = mix(col, vec3(0.98, 0.92, 0.82) * 1.15, uCross * 0.55);
 
           gl_FragColor = vec4(col, uVis);
           #include <colorspace_fragment>
@@ -415,13 +415,11 @@ export const post: StageModule = {
         if (!group.visible) return;
         // With the camera beside him at the threshold, the stone and its sill would fill the lens
         // as a flat slab on the water: within a few metres of the doorway only its light stays.
-        const nearStone = camLocal.z > 2.5;
+        stoneMat.opacity = smooth(camLocal.z, 3.5, 6);
+        const nearStone = stoneMat.opacity > 0.01;
         for (const m of solid) m.visible = nearStone;
 
         const t = reduced ? 1 : f.time;
-        // Crossing flash peaks right as Elias passes through the z = -152.5 doorway (cloud + 0.45).
-        const cross =
-          smooth(k, kCloud + 0.22, kCloud + 0.48) * (1 - smooth(k, kCloud + 0.56, kClick - 0.1));
         // 3D lettering stays fully bright while he hovers and reads (shore..cloud + 0.14), then
         // dissolves cleanly BEFORE he passes through the doorway plane so he never clips text.
         const textFade =
@@ -431,11 +429,11 @@ export const post: StageModule = {
         portalRoot.position.y = -(1 - enter) * 4.5;
 
         windowUniforms.uTime.value = t;
-        // The day opens as he crosses: once he is through, the painted window would cover him.
-        // The day opens as he crosses, when the world beyond turns to day too (core/journey.ts
-        // moodAt, image/look.ts daylight): through the gap there is sky, never the bay's fog.
-        windowUniforms.uVis.value = vis * (1 - smooth(k, kCloud + 0.38, kCloud + 0.5));
-        windowUniforms.uCross.value = cross;
+        // The window of day stays whole while it fills the frame and leaves only as the camera
+        // reaches the doorway (4 to 2 m), when the world beyond is already day (core/journey.ts
+        // moodAt, image/look.ts daylight, cloud + 0.3 to + 0.42). No white surge and no fade on
+        // the half light: either would be a flat grey frame (Elias, 21/12).
+        windowUniforms.uVis.value = vis * smooth(camLocal.z, 2, 4);
         jambUniforms.uTime.value = t;
         jambUniforms.uVis.value = vis;
         sillVis.value = vis * smooth(camLocal.z, 4.5, 9);

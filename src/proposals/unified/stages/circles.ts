@@ -183,7 +183,7 @@ export const circles: StageModule = {
       group,
       update(f) {
         // Cut the entire bay scenario cleanly in the Ad Portal itself, as the day opens there
-        // (cloud + 0.38 to + 0.5, core/journey.ts moodAt): through the doorway no bay portal, no
+        // (cloud + 0.3 to + 0.42, core/journey.ts moodAt): through the doorway no bay portal, no
         // orange arc hanging loose in the day (Opus, integration; was cloud + 0.55).
         group.visible = f.k < kCloud + 0.4;
         if (!group.visible) return;

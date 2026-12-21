@@ -341,7 +341,7 @@ export const sky: StageModule = {
         const adPhase =
           smooth(f.k, knotIndex('shore') - 0.4, knotIndex('roof')) *
           // Gone before the portal: seen from the other side it would hang loose in the day.
-          (1 - smooth(f.k, knotIndex('cloud') + 0.26, knotIndex('cloud') + 0.4));
+          (1 - smooth(f.k, knotIndex('cloud') + 0.2, knotIndex('cloud') + 0.32));
         const axis =
           f.k < knotIndex('lift')
             ? f.camera.aspect < 1

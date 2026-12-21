@@ -101,7 +101,7 @@ export function naveLight(k: number): number {
 export function daylight(k: number): number {
   return (
     // The day is there as soon as he is through the portal (Opus, integration; was to click).
-    THREE.MathUtils.smoothstep(k, knotIndex('cloud') + 0.38, knotIndex('cloud') + 0.52) *
+    THREE.MathUtils.smoothstep(k, knotIndex('cloud') + 0.3, knotIndex('cloud') + 0.42) *
     (1 - THREE.MathUtils.smoothstep(k, knotIndex('liftoff'), knotIndex('pages')))
   );
 }
