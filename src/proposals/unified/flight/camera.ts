@@ -67,20 +67,31 @@ const OPEN_MIN_WIDE = 1.2;
 /** How much of that turn the sightline follows (the rest keeps it on where he goes). */
 const OPEN_AIM = 1;
 const kLoop3 = knotIndex('loop3');
-const kPhotograph = knotIndex('photograph');
 /**
- * His extent in his own frame (metres: +x his left, +y up, +z his front), in flight or hanging:
- * helmet top and visor, pack, hands, hips and the pointed feet.
+ * His extent in his own frame (metres: +x his left, +y up, +z his front), in flight or hanging,
+ * measured on the skinned suit: the pack's corners, the helmet, hands, hips and the pointed feet.
  */
 const BODY: readonly (readonly [number, number, number])[] = [
-  [0, 0.9, 0.05],
-  [0, 0.62, 0.34],
-  [0, 0.45, -0.48],
-  [0.4, -0.3, 0.1],
-  [-0.4, -0.3, 0.1],
-  [0, -0.1, 0],
-  [0.16, -1.12, -0.3],
-  [-0.16, -1.12, -0.3],
+  // The pack's corners, in flight and hanging (it rides higher when he is upright).
+  [0.28, 0.62, -0.56],
+  [-0.24, 0.62, -0.56],
+  [0.28, 0.85, -0.37],
+  [-0.24, 0.85, -0.37],
+  [0.28, 0.04, -0.56],
+  [-0.24, 0.04, -0.56],
+  // The helmet: top, visor, sides.
+  [0, 0.97, 0.02],
+  [0, 0.76, 0.32],
+  [0.17, 0.86, 0.1],
+  [-0.17, 0.86, 0.1],
+  // Hands, hips and the pointed feet.
+  [0.62, 0.12, 0.1],
+  [-0.62, 0.12, 0.1],
+  [0, 0, 0.05],
+  [0.36, -0.92, 0],
+  [-0.36, -0.92, 0],
+  [0.2, -0.9, 0.22],
+  [-0.2, -0.9, 0.22],
 ];
 /**
  * The bay's four portals (stages/circles.ts, PORTALS: XZ, the knot where he faces each most, and
@@ -317,12 +328,14 @@ export function applyCamera(camera: THREE.PerspectiveCamera, pose: Pose, c: Came
 
 /**
  * Where a frame must hold all of him (0 to 1): over the bay (Elias: never cut by the edge, nor
- * behind the words) and leaving In time, where the dive took the top of his helmet out.
+ * behind the words), and from leaving In time down to the water, where the dive took the top of
+ * his helmet and the pack out.
  */
 function fitWeight(k: number): number {
   const sm = THREE.MathUtils.smoothstep;
   const bay = sm(k, kApse + 0.02, kApse + 0.3) * (1 - sm(k, kLoop3 + 0.55, kLoop3 + 0.95));
-  const dive = sm(k, kDawn + 0.3, kDawn + 0.55) * (1 - sm(k, kPhotograph + 0.4, kPhotograph + 0.8));
+  // ...and on the dive back down to the water, until the landing's own portrait takes over.
+  const dive = sm(k, kDawn + 0.3, kDawn + 0.55) * (1 - sm(k, kDescent - 0.15, kDescent + 0.25));
   return Math.max(bay, dive);
 }
 
@@ -366,7 +379,8 @@ function fitBody(
   const x0 = tall ? -0.8 : -0.86;
   const x1 = tall ? 0.8 : 0.86;
   const y0 = THREE.MathUtils.lerp(tall ? -0.8 : -0.84, tall ? -0.3 : -0.34, words);
-  const y1 = tall ? 0.74 : 0.8;
+  // Below the header (his name, Sound, Work), with air.
+  const y1 = tall ? 0.66 : 0.72;
   if (!bodyBox(camera, pose, box)) return;
   const scale = Math.max(
     ((box[1] ?? 0) - (box[0] ?? 0)) / (x1 - x0),
