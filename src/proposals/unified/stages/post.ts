@@ -131,6 +131,7 @@ export const post: StageModule = {
     const kLoop3 = knotIndex('loop3');
     const kShore = knotIndex('shore');
     const kCloud = knotIndex('cloud');
+    const camLocal = new THREE.Vector3();
     const kClick = knotIndex('click');
     const kRuns = knotIndex('runs');
 
@@ -393,7 +394,9 @@ export const post: StageModule = {
         const enter = smooth(k, kLoop3 + 0.2, kShore + 0.25);
         const exit = 1 - smooth(k, kClick + 0.05, kRuns - 0.25);
         const vis = enter * exit;
-        group.visible = vis > 0.005;
+        // Once the camera itself is through, the portal is behind it: none of its stone in frame.
+        portalRoot.worldToLocal(camLocal.copy(f.camera.position));
+        group.visible = vis > 0.005 && camLocal.z > 0.3;
         if (!group.visible) return;
 
         const t = reduced ? 1 : f.time;
@@ -410,7 +413,9 @@ export const post: StageModule = {
 
         windowUniforms.uTime.value = t;
         // The day opens as he crosses: once he is through, the painted window would cover him.
-        windowUniforms.uVis.value = vis * (1 - smooth(k, kCloud + 0.3, kCloud + 0.44));
+        // The day opens as he crosses, when the world beyond turns to day too (core/journey.ts
+        // moodAt, image/look.ts daylight): through the gap there is sky, never the bay's fog.
+        windowUniforms.uVis.value = vis * (1 - smooth(k, kCloud + 0.38, kCloud + 0.5));
         windowUniforms.uCross.value = cross;
         jambUniforms.uTime.value = t;
         jambUniforms.uVis.value = vis;

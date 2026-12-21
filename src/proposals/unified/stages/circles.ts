@@ -182,9 +182,10 @@ export const circles: StageModule = {
     return {
       group,
       update(f) {
-        // Cut the entire bay scenario cleanly to invisible the moment Elias crosses the Ad Portal
-        // (kCloud + 0.52): once through the doorway, zero bay portals or water arcs remain.
-        group.visible = f.k < kCloud + 0.55;
+        // Cut the entire bay scenario cleanly in the Ad Portal itself, as the day opens there
+        // (cloud + 0.38 to + 0.5, core/journey.ts moodAt): through the doorway no bay portal, no
+        // orange arc hanging loose in the day (Opus, integration; was cloud + 0.55).
+        group.visible = f.k < kCloud + 0.4;
         if (!group.visible) return;
 
         // Canyon basalt & portrait rocks disappear cleanly right inside the ring's light veil

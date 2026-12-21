@@ -117,7 +117,7 @@ export const parentheses: StageModule = {
       },
     ];
     const tmp = new THREE.Vector3();
-    const kRoof = knotIndex('roof');
+    const kClick = knotIndex('click');
     const kGone = knotIndex('liftoff') + 0.5;
     // Round 6: the opening is the sunken circle (image/gate.ts); the parentheses wait in the
     // cloud for the click, unseen before it.
@@ -145,7 +145,9 @@ export const parentheses: StageModule = {
         );
         // Round 5: the opening has Astra's apertures (image/gate.ts); the parentheses wait in the
         // cloud for the click, unseen before it.
-        p.group.visible = f.k > kRoof - 0.1 && f.k < kGone;
+        // Only from the click on, where the line is fixed: before it, past the ad's portal, one
+        // of them hung as a loose orange arc in the new day (Elias, 20/12; Opus).
+        p.group.visible = f.k > kClick - 0.15 && f.k < kGone;
       },
     };
   },
