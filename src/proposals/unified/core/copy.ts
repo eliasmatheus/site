@@ -26,7 +26,10 @@ export const copy: StopCopy[] = [
     kicker: 'Elias Matheus',
     label: 'Software engineer',
     title: 'Let’s turn big ideas <em>into things that stand.</em>',
-    body: ['Scroll, and I will take you back.'],
+    body: [
+      'I build products end to end, conducting an orchestra of AI agents.',
+      'Scroll, and I will take you back.',
+    ],
   },
   {
     id: 'stands',
