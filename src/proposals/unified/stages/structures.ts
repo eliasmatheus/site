@@ -1,10 +1,15 @@
 /**
- * The frame of a church still being built, on the plateau over the bay: concrete columns, beams
- * and roof trusses, a bell tower, an open apse. Everything is a beam between two points, drawn as
- * one instanced box. Under it, the drawing it came from: the column grid in dash-dot lines with
- * its bubbles, the bay dimensions, and a tag on every member (name and section, in cm). His lamp
- * is what reveals it: the frame falls back to a dim silhouette outside its reach, the edges of
- * what it touches draw themselves, and the tags come up where it points, readable at any size.
+ * The structural design of a small church, on the plateau over the bay, as its skeleton stands
+ * before the walls: cast-in-place reinforced concrete throughout (docs in the round's MEMORIAL.md,
+ * outside the repository). Six gabled portal frames 6 m apart carry concrete purlins; eaves beams
+ * and a ring beam at +5.00 brace them along the nave; a lower chancel with a slab closes it at the
+ * back; an independent bell tower stands left of the facade; every column sits on a pad footing,
+ * tied at the floor by ground beams. Everything is a member between two points, drawn as one
+ * instanced box. Under it, the drawing it came from: the axes in dash-dot lines with their
+ * bubbles, the footings outlined on the ground, the bay dimensions, and a tag on every member
+ * (name and section, in cm, as on the drawing). His lamp is what reveals it: the frame falls back
+ * to a dim silhouette outside its reach, the edges of what it touches draw themselves, and the
+ * tags come up where it points, readable at any size.
  *
  * Owner: Opus. Colours with Astra (moods and the values marked below).
  */
@@ -18,80 +23,227 @@ type P = readonly [number, number, number];
 interface Beam {
   a: P;
   b: P;
-  /** Width and depth of the section, metres. */
+  /** Section of the box, metres: `w` along its local X, `d` along its local Z (see `member`). */
   w: number;
   d: number;
 }
 
-const GROUND = 1;
-const TOP = 12;
-const RIDGE = 18;
+/** The rock of the plateau, where the footings bear: the skeleton stands before the backfill. */
+const ROCK = 0.2;
+/** Floor level (0.00 on the drawing): the top of the ground beams, 70 cm over the rock. */
+const GROUND = 0.9;
+/** Pad footings: a 25 cm base (h0) and a 25 cm chamfer (h1), as on his setting-out plan. */
+const H0 = 0.25;
+const H1 = 0.25;
+/** The knee of every portal frame, +10.00. */
+const KNEE = GROUND + 10;
+/** Roof pitch, 30 %: the ridge at +12.10. */
+const PITCH = 0.3;
 const HALF = 7;
+const RIDGE = KNEE + HALF * PITCH;
+/** Ring beam at +5.00, above the door. */
+const RING = GROUND + 5;
+/** Chancel beams and slab, top at +7.00. */
+const CHANCEL = GROUND + 7;
 /** Shifted forward (+68 m) so the church sits directly after the opening circle, before the bay. */
 const Z_SHIFT = 68;
+/** Axes 1 to 6: the portal frames, 6 m apart (axis 1 is the facade, axis 6 the chancel arch). */
 const FRAMES = [-120, -126, -132, -138, -144, -150].map((z) => z + Z_SHIFT);
+const Z1 = FRAMES[0] ?? -52;
+const Z6 = FRAMES[FRAMES.length - 1] ?? -82;
+/** Axis 7: the back of the chancel. */
+const Z7 = Z6 - 6;
+/** Axes A to F across: the portal columns, the door columns, the chancel columns. */
+const AXES_X = { A: -HALF, B: -4, C: -2.4, D: 2.4, E: 4, F: HALF } as const;
+/** The bell tower, left of the facade, its own structure (a joint of 1.7 m to the nave). */
+const TOWER_X = [-13.5, -9] as const;
+const TOWER_Z = [Z1, Z1 - 4.5] as const;
+const TOWER_LEVELS = [5, 9, 13, 17, 21].map((y) => GROUND + y - 1);
+const TOWER_APEX = GROUND + 24;
 
-function frame(): Beam[] {
-  const beams: Beam[] = [];
-  const col = (x: number, z: number, top = TOP, s = 0.4): void => {
-    beams.push({ a: [x, GROUND, z], b: [x, top, z], w: s, d: s });
-  };
-  for (const z of FRAMES) {
-    col(-HALF, z);
-    col(HALF, z);
-    // Tie beam, rafters, king post, struts.
-    beams.push({ a: [-HALF, TOP, z], b: [HALF, TOP, z], w: 0.28, d: 0.55 });
-    beams.push({ a: [-HALF - 0.4, TOP - 0.2, z], b: [0, RIDGE, z], w: 0.26, d: 0.42 });
-    beams.push({ a: [HALF + 0.4, TOP - 0.2, z], b: [0, RIDGE, z], w: 0.26, d: 0.42 });
-    beams.push({ a: [0, TOP, z], b: [0, RIDGE, z], w: 0.22, d: 0.22 });
-    beams.push({ a: [0, TOP + 0.4, z], b: [-3.5, 15, z], w: 0.18, d: 0.18 });
-    beams.push({ a: [0, TOP + 0.4, z], b: [3.5, 15, z], w: 0.18, d: 0.18 });
-    // The gallery beams at mid height.
-    beams.push({ a: [-HALF, 6.5, z], b: [-HALF + 2.6, 6.5, z], w: 0.24, d: 0.4 });
-    beams.push({ a: [HALF, 6.5, z], b: [HALF - 2.6, 6.5, z], w: 0.24, d: 0.4 });
-  }
-  const z0 = FRAMES[0] ?? -120;
-  const z1 = FRAMES[FRAMES.length - 1] ?? -150;
-  // Along the nave: eaves, gallery, ridge, purlins.
-  for (const x of [-HALF, HALF]) {
-    beams.push({ a: [x, TOP, z0], b: [x, TOP, z1], w: 0.3, d: 0.6 });
-    beams.push({ a: [x, 6.5, z0], b: [x, 6.5, z1], w: 0.26, d: 0.45 });
-  }
-  beams.push({ a: [0, RIDGE, z0], b: [0, RIDGE, z1], w: 0.24, d: 0.36 });
-  for (const x of [-3.5, 3.5]) beams.push({ a: [x, 15, z0], b: [x, 15, z1], w: 0.18, d: 0.26 });
-  // The door in the facade.
-  for (const x of [-2.2, 2.2]) beams.push({ a: [x, GROUND, z0], b: [x, 6, z0], w: 0.34, d: 0.34 });
-  beams.push({ a: [-2.4, 6, z0], b: [2.4, 6, z0], w: 0.3, d: 0.5 });
-  // The apse: columns on a half circle behind the last frame, a ring beam on top, open sky.
-  const cz = z1;
-  let prev: P | null = null;
-  for (let i = 0; i <= 8; i++) {
-    const t = Math.PI * (i / 8);
-    const x = Math.cos(t) * HALF;
-    const z = cz - Math.sin(t) * HALF * 1.15;
-    if (i > 0 && i < 8) col(x, z, TOP - 1, 0.36);
-    const p: P = [x, TOP - 1, z];
-    if (prev) beams.push({ a: prev, b: p, w: 0.26, d: 0.5 });
-    prev = p;
-  }
-  // The bell tower, at the left of the facade.
-  const [x0, x1] = [-13.5, -9];
-  const [z0t, z1t] = [-124.5 + Z_SHIFT, -120 + Z_SHIFT];
-  const tx = [x0, x1];
-  const tz = [z0t, z1t];
-  const H = 31;
-  for (const x of tx) for (const z of tz) col(x, z, H, 0.46);
-  for (let y = 5.5; y <= H; y += 5) {
-    beams.push({ a: [x0, y, z0t], b: [x1, y, z0t], w: 0.24, d: 0.42 });
-    beams.push({ a: [x0, y, z1t], b: [x1, y, z1t], w: 0.24, d: 0.42 });
-    beams.push({ a: [x0, y, z0t], b: [x0, y, z1t], w: 0.24, d: 0.42 });
-    beams.push({ a: [x1, y, z0t], b: [x1, y, z1t], w: 0.24, d: 0.42 });
-  }
-  // Its spire, four rafters to a point.
-  const apex: P = [(x0 + x1) / 2, H + 7, (z0t + z1t) / 2];
-  for (const x of tx) for (const z of tz) beams.push({ a: [x, H, z], b: apex, w: 0.2, d: 0.2 });
-  return beams;
+/**
+ * Every member of the frame, with its name and section (cm) for the tags: the same list as the
+ * memorial. A section is width × depth: for a beam, depth is the vertical one; for a column, the
+ * first figure is across the nave (X) and the second along it (Z).
+ */
+interface Member {
+  name: string;
+  size: string;
+  beams: Beam[];
 }
+
+/** A member along X or in the plane of a frame: `h` is its depth, `b` its width (along Z). */
+const inFrame = (a: P, b: P, bw: number, h: number): Beam => ({ a, b, w: h, d: bw });
+/** A member along Z: `b` its width (along X), `h` its depth. */
+const alongNave = (a: P, b: P, bw: number, h: number): Beam => ({ a, b, w: bw, d: h });
+/** A column, `dx` across the nave, `dz` along it, from the top of its footing to `top`. */
+const column = (x: number, z: number, top: number, dx: number, dz: number): Beam => ({
+  a: [x, ROCK + H0, z],
+  b: [x, top, z],
+  w: dx,
+  d: dz,
+});
+/** The underside of the rafter's axis at a given x. */
+const rafterY = (x: number): number => KNEE + (HALF - Math.abs(x)) * PITCH;
+
+function members(): Member[] {
+  const list: Member[] = [];
+  const add = (name: string, size: string, ...beams: Beam[]): void => {
+    list.push({ name, size, beams });
+  };
+  const { A, B, C, D, E, F } = AXES_X;
+  // Columns, numbered as on a setting-out plan: axis by axis, from A to F.
+  let n = 1;
+  FRAMES.forEach((z, i) => {
+    add(`P${n++}`, '25×60', column(A, z, KNEE + 0.3, 0.6, 0.25));
+    if (i === 0) {
+      // The facade's door columns, up to the rafter: they take the wind on the gable.
+      add(`P${n++}`, '20×40', column(C, z, rafterY(C), 0.2, 0.4));
+      add(`P${n++}`, '20×40', column(D, z, rafterY(D), 0.2, 0.4));
+    }
+    if (i === FRAMES.length - 1) {
+      // The chancel arch columns, up to the rafter as well.
+      add(`P${n++}`, '25×40', column(B, z, rafterY(B), 0.25, 0.4));
+      add(`P${n++}`, '25×40', column(E, z, rafterY(E), 0.25, 0.4));
+    }
+    add(`P${n++}`, '25×60', column(F, z, KNEE + 0.3, 0.6, 0.25));
+  });
+  add(`P${n++}`, '25×25', column(B, Z7, CHANCEL, 0.25, 0.25));
+  add(`P${n++}`, '25×25', column(E, Z7, CHANCEL, 0.25, 0.25));
+  for (const z of TOWER_Z)
+    for (const x of TOWER_X) add(`P${n++}`, '30×30', column(x, z, TOWER_LEVELS[4] ?? 21, 0.3, 0.3));
+  // The portal frames' rafters, one per axis, at 30 %.
+  FRAMES.forEach((z, i) => {
+    add(
+      `V${i + 1}`,
+      '25×60',
+      inFrame([A, KNEE, z], [0, RIDGE, z], 0.25, 0.6),
+      inFrame([F, KNEE, z], [0, RIDGE, z], 0.25, 0.6),
+    );
+  });
+  // Along the nave: eaves beams at the knee and the ring beam at +5.00.
+  add('V7', '20×50', alongNave([A, KNEE - 0.25, Z1], [A, KNEE - 0.25, Z6], 0.2, 0.5));
+  add('V8', '20×50', alongNave([F, KNEE - 0.25, Z1], [F, KNEE - 0.25, Z6], 0.2, 0.5));
+  add('V9', '20×40', alongNave([A, RING - 0.2, Z1], [A, RING - 0.2, Z6], 0.2, 0.4));
+  add('V10', '20×40', alongNave([F, RING - 0.2, Z1], [F, RING - 0.2, Z6], 0.2, 0.4));
+  // The facade's ring beam, over the door too (its lintel).
+  add('V11', '20×50', inFrame([A, RING, Z1], [F, RING, Z1], 0.2, 0.5));
+  // The chancel: the arch beam, its sides and its back, and the slab on them.
+  add('V12', '20×65', inFrame([B, CHANCEL - 0.325, Z6], [E, CHANCEL - 0.325, Z6], 0.2, 0.65));
+  add('V13', '20×50', alongNave([B, CHANCEL - 0.25, Z6], [B, CHANCEL - 0.25, Z7], 0.2, 0.5));
+  add('V14', '20×50', alongNave([E, CHANCEL - 0.25, Z6], [E, CHANCEL - 0.25, Z7], 0.2, 0.5));
+  add('V15', '20×50', inFrame([B, CHANCEL - 0.25, Z7], [E, CHANCEL - 0.25, Z7], 0.2, 0.5));
+  add(
+    'L1',
+    'h=10',
+    alongNave([0, CHANCEL - 0.05, Z6 - 0.1], [0, CHANCEL - 0.05, Z7 + 0.1], 8, 0.1),
+  );
+  // Purlins on the rafters, the middle one at the ridge.
+  [-4.67, -2.33, 0, 2.33, 4.67].forEach((x, i) => {
+    const y = rafterY(x) + 0.3 / Math.cos(Math.atan(PITCH)) + 0.15;
+    add(`T${i + 1}`, '15×30', alongNave([x, y, Z1], [x, y, Z6], 0.15, 0.3));
+  });
+  // Foundation beams, their top at the floor, from column to column: along both rows, along the
+  // facade, the chancel and its arch, and across the nave on every frame, where they also tie the
+  // footings against the frames' outward thrust. Below the floor: the nave stays a clear span.
+  const gy = GROUND - 0.2;
+  add('VB1', '20×40', alongNave([A, gy, Z1], [A, gy, Z6], 0.2, 0.4));
+  add('VB2', '20×40', alongNave([F, gy, Z1], [F, gy, Z6], 0.2, 0.4));
+  add('VB3', '20×40', inFrame([A, gy, Z1], [F, gy, Z1], 0.2, 0.4));
+  add('VB4', '20×40', inFrame([A, gy, Z6], [F, gy, Z6], 0.2, 0.4));
+  add('VB5', '20×40', alongNave([B, gy, Z6], [B, gy, Z7], 0.2, 0.4));
+  add('VB6', '20×40', alongNave([E, gy, Z6], [E, gy, Z7], 0.2, 0.4));
+  add('VB7', '20×40', inFrame([B, gy, Z7], [E, gy, Z7], 0.2, 0.4));
+  FRAMES.slice(1, -1).forEach((z, i) => {
+    add(`VB${9 + i}`, '20×40', inFrame([A, gy, z], [F, gy, z], 0.2, 0.4));
+  });
+  // The tower: a ring of beams every 4 m, the bell slab at +16.00, a pyramid roof of four rafters.
+  const [x0, x1] = TOWER_X;
+  const [z0, z1] = TOWER_Z;
+  const ring = (y: number, bw: number, h: number): Beam[] => [
+    inFrame([x0, y, z0], [x1, y, z0], bw, h),
+    inFrame([x0, y, z1], [x1, y, z1], bw, h),
+    alongNave([x0, y, z0], [x0, y, z1], bw, h),
+    alongNave([x1, y, z0], [x1, y, z1], bw, h),
+  ];
+  add('VB8', '20×40', ...ring(gy, 0.2, 0.4));
+  TOWER_LEVELS.forEach((y, i) => add(`V${16 + i}`, '20×40', ...ring(y - 0.2, 0.2, 0.4)));
+  const bell = TOWER_LEVELS[3] ?? 17;
+  add(
+    'L2',
+    'h=10',
+    alongNave(
+      [(x0 + x1) / 2, bell - 0.05, z0 - 0.1],
+      [(x0 + x1) / 2, bell - 0.05, z1 + 0.1],
+      4.3,
+      0.1,
+    ),
+  );
+  const top = TOWER_LEVELS[4] ?? 21;
+  const apex: P = [(x0 + x1) / 2, TOWER_APEX, (z0 + z1) / 2];
+  add(
+    'V21',
+    '15×30',
+    ...[x0, x1].flatMap((x) =>
+      [z0, z1].map((z) => ({ a: [x, top, z] as P, b: apex, w: 0.15, d: 0.3 })),
+    ),
+  );
+  return list;
+}
+
+/**
+ * Where a member's tag goes: on a column, on the face towards the middle of the nave at his
+ * height; on a beam or slab, just under it, a little way along (purlins staggered so their tags
+ * do not stack).
+ */
+function labelAt(m: Member): P | null {
+  const first = m.beams[0];
+  if (!first) return null;
+  const [ax, ay, az] = first.a;
+  const [bx, by, bz] = first.b;
+  if (ax === bx && az === bz) {
+    const inward = ax < 0 ? 1 : -1;
+    const y = Math.min(by - 1.2, GROUND + 7.3);
+    return [ax + inward * (first.w / 2 + 0.05), y, az + first.d / 2 + 0.05];
+  }
+  const purlin = /^T(\d)$/.exec(m.name);
+  const t = purlin
+    ? Number(purlin[1]) / 6
+    : m.name.startsWith('V') && Number(m.name.slice(1)) <= 6
+      ? 0.35
+      : 0.5;
+  const x = ax + (bx - ax) * t;
+  const y = ay + (by - ay) * t;
+  const z = az + (bz - az) * t;
+  const under = Math.max(first.w, first.d) > 1 ? 0.15 : Math.min(first.w, first.d) / 2 + 0.35;
+  return [x, y - under, z];
+}
+
+/** Pad footings under every column (cm): the portal frames', the door and chancel ones, the tower's. */
+const FOOTINGS: { at: [number, number]; size: number; name: string }[] = (() => {
+  const out: { at: [number, number]; size: number; name: string }[] = [];
+  const { A, B, C, D, E, F } = AXES_X;
+  let n = 1;
+  const pad = (x: number, z: number, size: number): void => {
+    out.push({ at: [x, z], size, name: `S${n++}` });
+  };
+  FRAMES.forEach((z, i) => {
+    pad(A, z, 150);
+    if (i === 0) {
+      pad(C, z, 100);
+      pad(D, z, 100);
+    }
+    if (i === FRAMES.length - 1) {
+      pad(B, z, 120);
+      pad(E, z, 120);
+    }
+    pad(F, z, 150);
+  });
+  pad(B, Z7, 100);
+  pad(E, Z7, 100);
+  for (const z of TOWER_Z) for (const x of TOWER_X) pad(x, z, 180);
+  return out;
+})();
 
 const LINE_VERTEX = /* glsl */ `
 attribute float aDist;
@@ -135,16 +287,15 @@ export interface Church {
 }
 
 /**
- * The joint where the beam meets the column, the one his lamp climbs to in the nave: a column of
- * 40 by 40 cm, the tie beam (V 28×55) going one way and the eaves beam (30×60) the other, as at the
- * corner of every frame of the church, and what makes it this joint and no other: a haunch under
- * the tie beam and a steel plate with four bolts on its face. A piece to recognise later, under the
+ * The knee of a portal frame, the joint his lamp climbs to in the nave: the column (25×60, its
+ * depth across the nave), the rafter leaving it at 30 % (25×60) and the eaves beam along the nave
+ * (20×50), as at the top of every column of axes A and F. A piece to recognise later, under the
  * product he rebuilt (stages/rebuild.ts, Neon).
  *
- * Origin at the node, on the column's axis, at the top of the tie beam; the column goes down (-Y),
- * the tie beam along +X, the eaves beam along -Z, `reach` metres each; the plate faces +Z. Pass a
- * material for the concrete, or it makes the church's. `members: false` leaves out the column and
- * the beams, for a frame that already has them (the church).
+ * Origin at the node, on the column's axis, at the rafter's axis; the column goes down (-Y), the
+ * rafter rises along +X, the eaves beam runs along -Z, `reach` metres each. Pass a material for
+ * the concrete, or it makes the church's. `members: false` leaves the group empty (kept for
+ * callers that only want the node's place).
  */
 export function createJoint(
   material: THREE.Material = new THREE.MeshStandardMaterial({
@@ -157,9 +308,10 @@ export function createJoint(
 ): THREE.Group {
   const group = new THREE.Group();
   group.name = 'joint';
+  if (!members) return group;
   const box = new THREE.BoxGeometry(1, 1, 1);
-  const part = (name: string, size: P, at: P, mat = material, turn = 0): THREE.Mesh => {
-    const m = new THREE.Mesh(box, mat);
+  const part = (name: string, size: P, at: P, turn = 0): THREE.Mesh => {
+    const m = new THREE.Mesh(box, material);
     m.name = name;
     m.scale.set(...size);
     m.position.set(...at);
@@ -167,42 +319,21 @@ export function createJoint(
     group.add(m);
     return m;
   };
-  if (members) {
-    part('column', [0.4, reach, 0.4], [0, -reach / 2, 0]);
-    part('tie beam', [reach, 0.55, 0.28], [reach / 2, -0.275, 0]);
-    part('eaves beam', [0.3, 0.6, reach], [0, -0.3, -reach / 2]);
-  }
-  // The haunch: from the column's face, 1.3 m down, to the underside of the beam, 1.2 m out.
-  const a = new THREE.Vector2(0.2, -1.35);
-  const b = new THREE.Vector2(1.2, -0.55);
-  const mid = a.clone().add(b).multiplyScalar(0.5);
-  const run = b.clone().sub(a);
-  part('haunch', [run.length(), 0.22, 0.24], [mid.x, mid.y, 0], material, Math.atan2(run.y, run.x));
-  // The plate and its bolts, on the face that looks down the nave.
-  const steel = new THREE.MeshStandardMaterial({
-    color: 0x46525e,
-    roughness: 0.42,
-    metalness: 0.6,
-  });
-  part('plate', [0.95, 0.95, 0.02], [0.55, -0.75, 0.16], steel);
-  const bolt = new THREE.CylinderGeometry(0.035, 0.035, 0.05, 10).rotateX(Math.PI / 2);
-  for (const [x, y] of [
-    [0.25, -0.45],
-    [0.85, -0.45],
-    [0.25, -1.05],
-    [0.6, -0.75],
-  ] as const) {
-    const m = new THREE.Mesh(bolt, steel);
-    m.name = 'bolt';
-    m.position.set(x, y, 0.18);
-    group.add(m);
-  }
+  part('column', [0.6, reach + 0.3, 0.25], [0, -(reach - 0.3) / 2, 0]);
+  const slope = Math.atan(PITCH);
+  part(
+    'rafter',
+    [reach, 0.6, 0.25],
+    [(Math.cos(slope) * reach) / 2, (Math.sin(slope) * reach) / 2, 0],
+    slope,
+  );
+  part('eaves beam', [0.2, 0.5, reach], [0, -0.25, -reach / 2]);
   return group;
 }
 
-/** The joints his lamp climbs to (world): the first pass (frame at z -76), the second (-82). */
-export const JOINT_FIRST = new THREE.Vector3(-HALF, TOP + 0.275, FRAMES[4] ?? -76);
-export const JOINT_SECOND = new THREE.Vector3(-HALF, TOP + 0.275, FRAMES[5] ?? -82);
+/** The knees his lamp climbs to (world, inner corner): the first pass (axis 5), the second (6). */
+export const JOINT_FIRST = new THREE.Vector3(-HALF + 0.3, KNEE - 0.3, FRAMES[4] ?? -76);
+export const JOINT_SECOND = new THREE.Vector3(-HALF + 0.3, KNEE - 0.3, FRAMES[5] ?? -82);
 
 /** His shadow from the first pass (core/shadow.ts), handed over once the suit has loaded. */
 let shadowMap: THREE.Texture | null = null;
@@ -212,12 +343,13 @@ export function engraveShadow(map: THREE.Texture): void {
   onShadow?.(map);
 }
 
-/** The beam he passes the second time: the last tie beam, the same section as the first (V 28×55). */
+/** Where his shadow stood the second time: the last frame (axis 6). */
 const SHADOW_Z = FRAMES[FRAMES.length - 1] ?? -150;
 
 export function createChurch(): Church {
   const group = new THREE.Group();
-  const beams = frame();
+  const all = members();
+  const beams = all.flatMap((m) => m.beams);
   const box = new THREE.BoxGeometry(1, 1, 1);
   const mat = new THREE.MeshStandardMaterial({ color: 0x8e9ba5, roughness: 0.82, metalness: 0 });
   // His lamp reveals the frame: outside its reach the concrete keeps only `uFloor` of its light;
@@ -303,26 +435,21 @@ varying vec2 vRevealUv;`,
   mesh.instanceMatrix.needsUpdate = true;
   group.add(mesh);
 
-  // Rebar left sticking out of the apse columns: the work is not finished.
-  const rebar: number[] = [];
-  for (let i = 1; i < 8; i++) {
-    const t = Math.PI * (i / 8);
-    const x = Math.cos(t) * HALF;
-    const z = (FRAMES[FRAMES.length - 1] ?? -82) - Math.sin(t) * HALF * 1.15;
-    for (const [dx, dz] of [
-      [-0.12, -0.12],
-      [0.12, -0.12],
-      [-0.12, 0.12],
-      [0.12, 0.12],
-    ] as const) {
-      rebar.push(x + dx, TOP - 0.75, z + dz, x + dx * 1.4, TOP + 0.6 + (i % 3) * 0.2, z + dz * 1.4);
-    }
-  }
-  const rg = new THREE.BufferGeometry();
-  rg.setAttribute('position', new THREE.Float32BufferAttribute(rebar, 3));
-  group.add(
-    new THREE.LineSegments(rg, new THREE.LineBasicMaterial({ color: 0x494856, fog: true })),
-  );
+  // The footings, in sight on the rock: each a square base (h0) and a chamfer up to the column
+  // (h1), the same concrete and the same program as the frame.
+  const chamfer = new THREE.CylinderGeometry(0.5 * 0.4 * Math.SQRT2, 0.5 * Math.SQRT2, 1, 4, 1);
+  chamfer.rotateY(Math.PI / 4);
+  const pads = new THREE.InstancedMesh(box, mat, FOOTINGS.length);
+  const tops = new THREE.InstancedMesh(chamfer, mat, FOOTINGS.length);
+  const unit = new THREE.Quaternion();
+  FOOTINGS.forEach((f, i) => {
+    const size = f.size / 100;
+    m.compose(mid.set(f.at[0], ROCK + H0 / 2, f.at[1]), unit, sc.set(size, H0, size));
+    pads.setMatrixAt(i, m);
+    m.compose(mid.set(f.at[0], ROCK + H0 + H1 / 2, f.at[1]), unit, sc.set(size, H1, size));
+    tops.setMatrixAt(i, m);
+  });
+  group.add(pads, tops);
 
   // The drawing: column axes on the ground, dash-dot, one per row and one per frame.
   const axis: number[] = [];
@@ -345,15 +472,11 @@ varying vec2 vRevealUv;`,
       dist.push(len * t0, len * t1);
     }
   };
-  const gy = GROUND + 0.03;
-  for (const x of [-HALF, HALF]) seg([x, gy, -112 + Z_SHIFT], [x, gy, -164 + Z_SHIFT]);
-  for (const z of FRAMES) seg([-HALF - 6, gy, z], [HALF + 6, gy, z]);
-  // A section line up each column face towards the camera's side, and along the tie beams.
-  for (const z of FRAMES) {
-    seg([-HALF + 0.3, GROUND, z + 0.3], [-HALF + 0.3, TOP, z + 0.3]);
-    seg([HALF - 0.3, GROUND, z + 0.3], [HALF - 0.3, TOP, z + 0.3]);
-    seg([-HALF, TOP - 0.45, z + 0.3], [HALF, TOP - 0.45, z + 0.3]);
-  }
+  const gy = ROCK + 0.03;
+  // Axes A to F along the nave, 1 to 7 across it, a little past the outermost columns.
+  for (const x of Object.values(AXES_X)) seg([x, gy, Z1 + 5], [x, gy, Z7 - 3]);
+  for (const z of [...FRAMES, Z7]) seg([-HALF - 3, gy, z], [HALF + 6, gy, z]);
+  for (const x of TOWER_X) seg([x, gy, Z1 + 5], [x, gy, (TOWER_Z[1] ?? Z1) - 3]);
   const ag = new THREE.BufferGeometry();
   ag.setAttribute('position', new THREE.Float32BufferAttribute(axis, 3));
   ag.setAttribute('aDist', new THREE.Float32BufferAttribute(dist, 1));
@@ -377,19 +500,19 @@ varying vec2 vRevealUv;`,
   axes.frustumCulled = false;
   group.add(axes);
 
-  // The bay dimensions: a dimension line under each eave, ticks at the frames.
+  // The dimension lines (solid: the dash pattern never starts).
   const dims: number[] = [];
   const dimDist: number[] = [];
-  for (const x of [-HALF + 0.6, HALF - 0.6]) {
-    const y = TOP - 1.2;
-    const z0 = FRAMES[0] ?? -120;
-    const z1 = FRAMES[FRAMES.length - 1] ?? -150;
-    dims.push(x, y, z0, x, y, z1);
-    dimDist.push(0, 0.5);
-    for (const z of FRAMES) {
-      dims.push(x, y - 0.25, z + 0.25, x, y + 0.25, z - 0.25);
-      dimDist.push(0, 0.5);
-    }
+  const line = (p: P, q2: P): void => {
+    dims.push(...p, ...q2);
+    dimDist.push(0.2, 0.2);
+  };
+  // On the rock beyond row F, as on a plan: the dimension line, a tick at every axis.
+  {
+    const x = HALF + 2.5;
+    const y = ROCK + 0.04;
+    line([x, y, Z1], [x, y, Z7]);
+    for (const z of [...FRAMES, Z7]) line([x - 0.3, y, z + 0.3], [x + 0.3, y, z - 0.3]);
   }
   const dg = new THREE.BufferGeometry();
   dg.setAttribute('position', new THREE.Float32BufferAttribute(dims, 3));
@@ -425,7 +548,7 @@ varying vec2 vRevealUv;`,
     if (!ctx) return;
     const fs = 44;
     ctx.font = `600 ${fs}px ${font}`;
-    const gap = size ? ctx.measureText('  ').width : 0;
+    const gap = name && size ? ctx.measureText('  ').width : 0;
     const wName = ctx.measureText(name).width;
     const wSize = size ? ctx.measureText(size).width : 0;
     const padX = 18;
@@ -433,34 +556,34 @@ varying vec2 vRevealUv;`,
     c.height = Math.ceil(bubble ? fs * 1.7 : fs * 1.6);
     ctx.font = `600 ${fs}px ${font}`;
     ctx.textBaseline = 'middle';
+    // Lettered as on the drawing, not stuck on it: no plate, a soft dark halo for the night
+    // behind, the name in the drawing's coral, the section in its ink, a hairline under both
+    // that runs back to the member.
+    ctx.shadowColor = 'rgba(3, 8, 14, 0.85)';
+    ctx.shadowBlur = 10;
     if (bubble) {
-      ctx.strokeStyle = '#e7f6ff';
-      ctx.lineWidth = 4;
-      ctx.fillStyle = 'rgba(5, 12, 20, 0.7)';
+      ctx.strokeStyle = 'rgba(231, 246, 255, 0.85)';
+      ctx.lineWidth = 2.5;
       ctx.beginPath();
-      ctx.arc(c.width / 2, c.height / 2, c.width / 2 - 4, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.arc(c.width / 2, c.height / 2, c.width / 2 - 5, 0, Math.PI * 2);
       ctx.stroke();
       ctx.fillStyle = '#e7f6ff';
       ctx.textAlign = 'center';
       ctx.fillText(name, c.width / 2, c.height / 2 + 2);
     } else {
-      // A dark plate with a hairline border and a notch pointing at the member.
-      const r = 10;
-      ctx.fillStyle = 'rgba(5, 12, 20, 0.78)';
-      ctx.strokeStyle = 'rgba(231, 246, 255, 0.55)';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.roundRect(8, 3, c.width - 11, c.height - 6, r);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#ff9b6b';
-      ctx.fillRect(0, c.height / 2 - 3, 12, 6);
+      const y = c.height / 2 - 2;
       ctx.textAlign = 'left';
-      ctx.fillStyle = '#ffb08a';
-      ctx.fillText(name, 8 + padX, c.height / 2 + 2);
+      ctx.fillStyle = '#ff9b6b';
+      ctx.fillText(name, 8 + padX, y);
       ctx.fillStyle = '#e7f6ff';
-      ctx.fillText(size, 8 + padX + wName + gap, c.height / 2 + 2);
+      ctx.fillText(size, 8 + padX + wName + gap, y);
+      ctx.shadowBlur = 4;
+      ctx.strokeStyle = 'rgba(231, 246, 255, 0.7)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, c.height - 7);
+      ctx.lineTo(c.width - 4, c.height - 7);
+      ctx.stroke();
     }
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
@@ -474,8 +597,8 @@ varying vec2 vRevealUv;`,
       fog: false,
     });
     const sprite = new THREE.Sprite(sm);
-    // Anchored at its notch (the left middle), so it points at the member.
-    if (!bubble) sprite.center.set(0, 0.5);
+    // Anchored at the start of its hairline (bottom left), so the line runs from the member.
+    if (!bubble) sprite.center.set(0, 0.12);
     sprite.position.set(...at);
     sprite.renderOrder = 8;
     sprite.userData['aspect'] = c.width / c.height;
@@ -483,28 +606,34 @@ varying vec2 vRevealUv;`,
     tags.push({ sprite, at: sprite.position, px, shown: 0 });
   };
   const build = (): void => {
-    FRAMES.forEach((z, i) => {
-      const n = i + 1;
-      // Bubbles of the column grid, on the ground beyond the right row.
-      tag(String(n), '', [HALF + 7, GROUND + 0.6, z], [24, 20], true);
-      // Columns, both rows, at his height.
-      tag(`P${2 * n - 1}`, '40×40', [-HALF + 0.3, 8.3, z + 0.3], [19, 16]);
-      tag(`P${2 * n}`, '40×40', [HALF - 0.3, 8.3, z + 0.3], [19, 16]);
-      // Tie beam, from below.
-      tag(`V${n}`, '28×55', [-1.6, TOP - 0.45, z], [19, 16]);
-      // Rafter and gallery beam on alternate sides.
-      if (n % 2) tag(`T${n}`, '26×42', [2.2, 14.2, z], [18, 15]);
-      else tag(`V${10 + n}`, '24×40', [-HALF + 1.4, 6.2, z], [18, 15]);
-    });
-    tag('A', '', [-HALF, GROUND + 0.6, -111 + Z_SHIFT], [24, 20], true);
-    tag('B', '', [HALF, GROUND + 0.6, -111 + Z_SHIFT], [24, 20], true);
-    tag('V20', '30×60', [-HALF + 0.4, TOP - 0.6, -129 + Z_SHIFT], [19, 16]);
-    tag('V21', '30×60', [HALF - 0.4, TOP - 0.6, -141 + Z_SHIFT], [19, 16]);
-    // Bay dimensions, centre of each bay, under the eaves.
-    for (let i = 0; i < FRAMES.length - 1; i++) {
-      const z = ((FRAMES[i] ?? 0) + (FRAMES[i + 1] ?? 0)) / 2;
-      tag('L', '6.00', [-HALF + 0.6, TOP - 1.7, z], [17, 14]);
+    // Bubbles: numbers beyond the right row, letters in front of the facade.
+    [...FRAMES, Z7].forEach((z, i) =>
+      tag(String(i + 1), '', [HALF + 7, ROCK + 0.6, z], [24, 20], true),
+    );
+    for (const [k, x] of Object.entries(AXES_X))
+      tag(k, '', [x, ROCK + 0.6, Z1 + 6], [24, 20], true);
+    // Every member, at the place a draughtsman would letter it.
+    for (const m of all) {
+      const at = labelAt(m);
+      if (at)
+        tag(
+          m.name,
+          m.size,
+          at,
+          m.name.startsWith('P') || m.name.startsWith('V') ? [19, 16] : [18, 15],
+        );
     }
+    for (const f of FOOTINGS) {
+      const h = f.size / 200;
+      tag(f.name, `${f.size}×${f.size}`, [f.at[0] + h, ROCK + H0, f.at[1] + h], [17, 14]);
+    }
+    // Bay dimensions (cm), centre of each bay, on the dimension line; the span, by the facade.
+    const zs = [...FRAMES, Z7];
+    for (let i = 0; i < zs.length - 1; i++) {
+      const z = ((zs[i] ?? 0) + (zs[i + 1] ?? 0)) / 2;
+      tag('', '600', [HALF + 2.6, ROCK + 0.3, z], [17, 14]);
+    }
+    tag('', '1400', [-1, ROCK + 0.4, Z1 + 2.5], [17, 14]);
   };
   // The tags wait for the drawing font.
   if (document.fonts?.load) {
@@ -543,12 +672,6 @@ varying vec2 vRevealUv;`,
     shadow.position.set(-1.7, 8.3, SHADOW_Z - 1.2);
     group.add(shadow);
   };
-  // The two joints his lamp climbs to, made recognisable: the haunch, the plate and its bolts.
-  for (const at of [JOINT_FIRST, JOINT_SECOND]) {
-    const joint = createJoint(mat, 3, { members: false });
-    joint.position.copy(at);
-    group.add(joint);
-  }
   if (shadowMap) makeShadow(shadowMap);
   else onShadow = makeShadow;
   return {
@@ -621,13 +744,14 @@ export const structures: StageModule = {
     const church = createChurch();
     const group = new THREE.Group();
     group.add(church.group);
-    // The island it stands on: a low, wide slab of dark stone just above the water.
+    // The island it stands on: a low, wide slab of dark rock just above the water, where the
+    // footings bear (its top at 20 cm, ROCK).
     const island = new THREE.Mesh(
-      new THREE.CylinderGeometry(26, 30, 1.2, 64, 1),
+      new THREE.CylinderGeometry(26, 30, 0.4, 64, 1),
       new THREE.MeshStandardMaterial({ color: 0x111e29, roughness: 1, transparent: true }),
     );
     const islandMat = island.material;
-    island.position.set(0, 0.4, -70);
+    island.position.set(0, 0, -70);
     island.scale.set(1, 1, 1.05);
     group.add(island);
     // Behind the portrait and opening basalt canyon the church stays hidden; it emerges cleanly
