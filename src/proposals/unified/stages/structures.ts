@@ -216,7 +216,9 @@ function labelAt(m: Member): P | null {
   const y = ay + (by - ay) * t;
   const z = az + (bz - az) * t;
   const under = Math.max(first.w, first.d) > 1 ? 0.15 : Math.min(first.w, first.d) / 2 + 0.35;
-  return [x, y - under, z];
+  // A slab's tag sits a quarter of the way across it, clear of the beam's at its middle.
+  const across = Math.max(first.w, first.d) > 1 ? first.w / 4 : 0;
+  return [x + across, y - under, z];
 }
 
 /** Pad footings under every column (cm): the portal frames', the door and chancel ones, the tower's. */
