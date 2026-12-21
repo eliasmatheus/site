@@ -377,6 +377,8 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
   /** Seconds the shown caption has been on screen, and the stop whose words it took over. */
   let captionSeen = 0;
   let captionOver: StopId | null = null;
+  /** 0 to 1: a stop's words or a caption on screen, eased (flight/camera.ts keeps him clear). */
+  let wordsUp = 0;
   /** When the words of a stop were last on screen (seconds of the app's clock). */
   let wordsLastOn = -10;
   const stretchAt = stretches.map((st) => ({
@@ -636,6 +638,7 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
       pointer,
       reduced,
       k,
+      words: wordsUp,
     });
     camera.updateMatrixWorld();
     pointerField.update(camera, frame.body, dt);
@@ -821,6 +824,13 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
       captionOver = near.presence > 0.5 ? near.stop.id : null;
     }
     const captionOn = caption >= 0 && clear && live;
+    // Words on screen, eased as they fade, for the camera to keep him clear of them next frame.
+    // A stop's words are foreseen as it nears (they come on at presence 0.5).
+    const wordsSoon = Math.max(
+      time - wordsLastOn < 0.05 || captionOn ? 1 : 0,
+      Math.min(1, Math.max(0, (near.presence - 0.15) / 0.3)),
+    );
+    wordsUp += (wordsSoon - wordsUp) * (1 - Math.exp(-dt * 6));
     if (captionOn) captionSeen += dt;
     if (
       captionEl &&

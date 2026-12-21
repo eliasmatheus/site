@@ -24,6 +24,8 @@ export interface CameraInput {
   reduced: boolean;
   /** Knot position of the moment (core/journey.ts, knotAt). */
   k?: number;
+  /** 0 to 1: a stop's words or a caption are on screen (bottom left; across the bottom on a phone). */
+  words?: number;
 }
 
 const Y_AXIS = new THREE.Vector3(0, 1, 0);
@@ -59,9 +61,41 @@ const openOff = new THREE.Vector3();
  * whole helmet: he read as looking down at the water. It never sits closer to his back than this
  * (radians), always on the same side, so his helmet shows in profile, looking ahead.
  */
-const OPEN_MIN = 0.96;
+const OPEN_MIN = 1.1;
 /** A wide frame has room for more of his profile. */
 const OPEN_MIN_WIDE = 1.2;
+/** How much of that turn the sightline follows (the rest keeps it on where he goes). */
+const OPEN_AIM = 1;
+const kLoop3 = knotIndex('loop3');
+const kPhotograph = knotIndex('photograph');
+/**
+ * His extent in his own frame (metres: +x his left, +y up, +z his front), in flight or hanging:
+ * helmet top and visor, pack, hands, hips and the pointed feet.
+ */
+const BODY: readonly (readonly [number, number, number])[] = [
+  [0, 0.9, 0.05],
+  [0, 0.62, 0.34],
+  [0, 0.45, -0.48],
+  [0.4, -0.3, 0.1],
+  [-0.4, -0.3, 0.1],
+  [0, -0.1, 0],
+  [0.16, -1.12, -0.3],
+  [-0.16, -1.12, -0.3],
+];
+/**
+ * The bay's four portals (stages/circles.ts, PORTALS: XZ, the knot where he faces each most, and
+ * the middle of its light above the water). Copied, so the camera does not load the stage.
+ */
+const BAY_PORTALS: readonly { at: readonly [number, number, number]; k: number }[] = [
+  { at: [14.5, 5, -133.5], k: knotIndex('bay') + 0.45 },
+  { at: [4.5, 5, -158.5], k: knotIndex('loop1') + 0.35 },
+  { at: [-14.5, 4.5, -156.5], k: knotIndex('loop2') + 0.35 },
+  { at: [-27.5, 4.5, -145], k: knotIndex('loop3') + 0.25 },
+];
+const fitPt = new THREE.Vector3();
+const fitFwd = new THREE.Vector3();
+const fitRight = new THREE.Vector3();
+const fitUp = new THREE.Vector3();
 const kCloud = knotIndex('cloud');
 const kClick = knotIndex('click');
 const crossPose = newPose();
@@ -134,7 +168,7 @@ export function applyCamera(camera: THREE.PerspectiveCamera, pose: Pose, c: Came
   const kNow = c.k ?? -10;
   let openTurn = 0;
   const open =
-    THREE.MathUtils.smoothstep(kNow, kApse + 0.35, kApse + 0.85) *
+    THREE.MathUtils.smoothstep(kNow, kApse + 0.12, kApse + 0.5) *
     (1 - THREE.MathUtils.smoothstep(kNow, kLoop2 + 0.15, kLoop2 + 0.6));
   if (open > 0.001 && !c.reduced) {
     poseAt(kNow + 0.15, openPose, tall);
@@ -159,9 +193,13 @@ export function applyCamera(camera: THREE.PerspectiveCamera, pose: Pose, c: Came
 
   // Portrait: gently favour the astronaut so narrow frames never lose his shoulders or flag.
   aim.copy(pose.look);
-  // The opened chase turns its sightline about him by as much as it moved round him.
+  // The opened chase turns its sightline only partly with it: it keeps looking where he goes,
+  // the portal ahead in frame, and fitBody keeps him whole beside it.
   if (openTurn > 1e-4) {
-    aim.sub(pose.pos).applyAxisAngle(Y_AXIS, -openTurn).add(pose.pos);
+    aim
+      .sub(pose.pos)
+      .applyAxisAngle(Y_AXIS, -openTurn * OPEN_AIM)
+      .add(pose.pos);
     // And it keeps him higher in the frame, clear of the stop's words.
     aim.lerp(pose.pos, Math.min(1, openTurn / OPEN_MIN) * (tall ? 0.15 : 0.3));
   }
@@ -268,4 +306,169 @@ export function applyCamera(camera: THREE.PerspectiveCamera, pose: Pose, c: Came
   const fov = c.fov + fovKick;
   camera.fov = (2 * Math.atan(Math.tan((fov * Math.PI) / 360) * widen) * 180) / Math.PI;
   camera.updateProjectionMatrix();
+
+  // Hold all of him in frame, clear of the words, where it is asked (fitWeight).
+  const fw = c.reduced ? 0 : fitWeight(kNow);
+  if (fw > 0.001) {
+    fitBody(camera, pose, aim, tall, c.words ?? 0, fw, rollS);
+    keepPortal(camera, pose, aim, kNow, tall, fw, rollS);
+  }
+}
+
+/**
+ * Where a frame must hold all of him (0 to 1): over the bay (Elias: never cut by the edge, nor
+ * behind the words) and leaving In time, where the dive took the top of his helmet out.
+ */
+function fitWeight(k: number): number {
+  const sm = THREE.MathUtils.smoothstep;
+  const bay = sm(k, kApse + 0.02, kApse + 0.3) * (1 - sm(k, kLoop3 + 0.55, kLoop3 + 0.95));
+  const dive = sm(k, kDawn + 0.3, kDawn + 0.55) * (1 - sm(k, kPhotograph + 0.4, kPhotograph + 0.8));
+  return Math.max(bay, dive);
+}
+
+/** His extent on screen (NDC), with the camera as it is. */
+function bodyBox(camera: THREE.PerspectiveCamera, pose: Pose, out: number[]): boolean {
+  camera.updateMatrixWorld();
+  const tanV = Math.tan((camera.fov * Math.PI) / 360);
+  const tanH = tanV * camera.aspect;
+  out[0] = out[2] = Infinity;
+  out[1] = out[3] = -Infinity;
+  for (const b of BODY) {
+    fitPt.set(b[0], b[1], b[2]).applyQuaternion(pose.quat).add(pose.pos);
+    fitPt.applyMatrix4(camera.matrixWorldInverse);
+    if (fitPt.z > -0.2) return false;
+    const x = fitPt.x / -fitPt.z / tanH;
+    const y = fitPt.y / -fitPt.z / tanV;
+    out[0] = Math.min(out[0], x);
+    out[1] = Math.max(out[1], x);
+    out[2] = Math.min(out[2], y);
+    out[3] = Math.max(out[3], y);
+  }
+  return true;
+}
+const box = [0, 0, 0, 0];
+
+/**
+ * Keeps all of him inside the frame and above the words: backs the camera off along its own
+ * sightline as far as he needs, then turns it just enough to bring him inside. Nothing moves
+ * when he already fits.
+ */
+function fitBody(
+  camera: THREE.PerspectiveCamera,
+  pose: Pose,
+  aim: THREE.Vector3,
+  tall: boolean,
+  words: number,
+  w: number,
+  roll: number,
+): void {
+  // The safe frame (NDC): clear of the edges and the header, and of the words' band below.
+  const x0 = tall ? -0.8 : -0.86;
+  const x1 = tall ? 0.8 : 0.86;
+  const y0 = THREE.MathUtils.lerp(tall ? -0.8 : -0.84, tall ? -0.3 : -0.34, words);
+  const y1 = tall ? 0.74 : 0.8;
+  if (!bodyBox(camera, pose, box)) return;
+  const scale = Math.max(
+    ((box[1] ?? 0) - (box[0] ?? 0)) / (x1 - x0),
+    ((box[3] ?? 0) - (box[2] ?? 0)) / (y1 - y0),
+  );
+  if (scale > 1) {
+    camera.getWorldDirection(fitFwd);
+    const d = camera.position.distanceTo(pose.pos);
+    camera.position.addScaledVector(fitFwd, -d * (scale - 1) * w);
+    camera.lookAt(aim);
+    if (Math.abs(roll) > 1e-4) camera.rotateZ(roll);
+    if (!bodyBox(camera, pose, box)) return;
+  }
+  // Turning the camera by an angle moves him the other way on screen; twice, as it is not linear.
+  const tanV = Math.tan((camera.fov * Math.PI) / 360);
+  const tanH = tanV * camera.aspect;
+  for (let pass = 0; pass < 2; pass++) {
+    if (pass > 0 && !bodyBox(camera, pose, box)) return;
+    const dx = Math.max(0, x0 - (box[0] ?? 0)) + Math.min(0, x1 - (box[1] ?? 0));
+    const dy = Math.max(0, y0 - (box[2] ?? 0)) + Math.min(0, y1 - (box[3] ?? 0));
+    if (Math.abs(dx) + Math.abs(dy) < 1e-3) return;
+    const reach = camera.position.distanceTo(aim);
+    camera.updateMatrixWorld();
+    fitRight.setFromMatrixColumn(camera.matrixWorld, 0);
+    fitUp.setFromMatrixColumn(camera.matrixWorld, 1);
+    aim
+      .addScaledVector(fitRight, -dx * tanH * reach * w)
+      .addScaledVector(fitUp, -dy * tanV * reach * w);
+    camera.lookAt(aim);
+    if (Math.abs(roll) > 1e-4) camera.rotateZ(roll);
+  }
+}
+
+/**
+ * Over the bay, the portal he is flying to stays in frame too, as far as his own place in the
+ * frame allows (he comes first): the view turns towards it only while his body stays inside.
+ */
+function keepPortal(
+  camera: THREE.PerspectiveCamera,
+  pose: Pose,
+  aim: THREE.Vector3,
+  k: number,
+  tall: boolean,
+  w: number,
+  roll: number,
+): void {
+  const x0 = tall ? -0.8 : -0.86;
+  const x1 = tall ? 0.8 : 0.86;
+  const edge = tall ? 0.72 : 0.8;
+  const tanV = Math.tan((camera.fov * Math.PI) / 360);
+  const tanH = tanV * camera.aspect;
+  const start = camera.position.distanceTo(pose.pos);
+  for (let pass = 0; pass < 3; pass++) {
+    if (!bodyBox(camera, pose, box)) return;
+    // How far each portal he is near would have the frame turn, weighted; the strongest one
+    // decides how much room he must leave it.
+    let want = 0;
+    let sum = 0;
+    let px = 0;
+    let top = 0;
+    for (const p of BAY_PORTALS) {
+      const near = Math.max(0, 1 - Math.abs(k - p.k) / 1.1);
+      if (near <= 0) continue;
+      fitPt.set(p.at[0], p.at[1], p.at[2]).applyMatrix4(camera.matrixWorldInverse);
+      // A portal going behind him leaves the frame's care gradually.
+      const weight = near * THREE.MathUtils.smoothstep(-fitPt.z, 2, 9);
+      if (weight <= 0) continue;
+      const x = fitPt.x / -fitPt.z / tanH;
+      want += (Math.max(0, -edge - x) + Math.min(0, edge - x)) * weight;
+      sum += weight;
+      if (weight > top) {
+        top = weight;
+        px = x;
+      }
+    }
+    if (sum <= 0.05) return;
+    want /= sum;
+    const strength = Math.min(1, sum) * w;
+    const b0 = box[0] ?? 0;
+    const b1 = box[1] ?? 0;
+    if (Math.abs(want) < 1e-3) return;
+    // If he and the portal cannot share the frame, back off until they can (he gets smaller).
+    const centre = (b0 + b1) / 2;
+    const half = (b1 - b0) / 2;
+    const room = (px < 0 ? x1 + edge : edge - x0) - Math.abs(centre - px);
+    const d = camera.position.distanceTo(pose.pos);
+    const far = start * 1.3 - d;
+    if (half > room && far > 0.01) {
+      const f = room > 0.05 ? half / room : 1.3;
+      camera.getWorldDirection(fitFwd);
+      camera.position.addScaledVector(fitFwd, -Math.min(far, d * (f - 1)) * strength);
+      camera.lookAt(aim);
+      if (Math.abs(roll) > 1e-4) camera.rotateZ(roll);
+      continue;
+    }
+    // Turn towards it, but not so far that he leaves his own frame.
+    const shift = THREE.MathUtils.clamp(want, x0 - b0, x1 - b1);
+    if (Math.abs(shift) < 1e-3) return;
+    const reach = camera.position.distanceTo(aim);
+    fitRight.setFromMatrixColumn(camera.matrixWorld, 0);
+    aim.addScaledVector(fitRight, -shift * tanH * reach * strength);
+    camera.lookAt(aim);
+    if (Math.abs(roll) > 1e-4) camera.rotateZ(roll);
+  }
 }
