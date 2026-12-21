@@ -166,11 +166,11 @@ function faceAt(k: number, pos: THREE.Vector3, out: THREE.Vector3): number {
 }
 
 /** How far the body is carried above the line of flight, chest up (radians). */
-const ATTACK = 0.3;
+const ATTACK = 0.42;
 /** Most the back arches to bring the helmet up (radians, spread over the spine). */
-const ARCH_MAX = 0.35;
+const ARCH_MAX = 0.55;
 /** Most he lifts his head on the neck (radians). */
-const LIFT_MAX = 0.85;
+const LIFT_MAX = 0.32;
 /** The visor looks a little below the front of his chest (the suit's model). */
 const VISOR_DIP = 0.17;
 /** He looks a little below the line ahead, where he is going, not at the sky. */
@@ -239,9 +239,9 @@ export function poseAt(k: number, out: Pose, tall = false, flyNow?: number): Pos
   // He looks where he goes, a little below the line ahead.
   out.gaze.copy(head).addScaledVector(Y, -GAZE_DIP).normalize();
   // What brings the visor (his chest's front, F, and the visor's own dip) up to the gaze, in his
-  // own plane: a third from the back, the rest from the neck.
+  // own plane: mostly from the back, the rest from the neck (more would open the collar).
   const need = Math.atan2(out.gaze.dot(U), out.gaze.dot(F)) + VISOR_DIP;
-  const arch = clamp(need * 0.3, 0, ARCH_MAX);
+  const arch = clamp(need * 0.62, 0, ARCH_MAX);
   const straight = 1 - 0.4 * steep;
   out.arch = arch * fly * straight;
   out.lift = clamp(need - arch, 0, LIFT_MAX) * fly * straight;

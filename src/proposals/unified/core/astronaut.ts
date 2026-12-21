@@ -113,12 +113,94 @@ const HOVER: readonly THREE.Vector3[] = [
 
 /** Share of the arch carried by each bone of the back, from the waist up. */
 const ARCH_SHARE: readonly number[] = [0.42, 0.34, 0.24];
-/** Height band (metres, feet at 0) where the helmet's weight passes from the chest to the neck. */
-const HELMET_COLLAR = [1.45, 1.52] as const;
+/**
+ * Where a piece of the suit counts as the helmet (its centre, metres, feet at 0, +z his front):
+ * above the collar ring (1.52 at its centre), in front of the pack, between the shoulders.
+ */
+const HELMET_ABOVE = 1.555;
+const HELMET_FRONT = -0.05;
+const HELMET_HALF_WIDTH = 0.2;
 
 /** The right arm holding something under his chin: upper arm down and forward, forearm up. */
 const HOLD_UPPER = new THREE.Vector3(-0.12, -0.3, 0.95).normalize();
 const HOLD_FORE = new THREE.Vector3(0.62, 0.74, 0.25).normalize();
+
+/**
+ * Passes the helmet's pieces of `geometry` from the chest bone (`chest`) to the neck bone (`neck`).
+ * A piece is a connected part of the mesh (vertices at the same place count as joined, across UV
+ * seams); it moves as a whole when it hangs on the chest alone and sits on the head: above the
+ * collar, in front of the pack and between the shoulders. Rigid, so nothing stretches.
+ */
+function moveHelmetToNeck(geometry: THREE.BufferGeometry, chest: number, neck: number): void {
+  const pos = geometry.getAttribute('position');
+  const idx = geometry.getAttribute('skinIndex');
+  const wt = geometry.getAttribute('skinWeight');
+  const index = geometry.getIndex();
+  if (!pos || !idx || !wt || !index) return;
+  const n = pos.count;
+  const parent = new Int32Array(n);
+  for (let v = 0; v < n; v++) parent[v] = v;
+  const find = (x: number): number => {
+    while (parent[x] !== x) {
+      const p = parent[parent[x] ?? x] ?? x;
+      parent[x] = p;
+      x = p;
+    }
+    return x;
+  };
+  const join = (a: number, b: number): void => {
+    const ra = find(a);
+    const rb = find(b);
+    if (ra !== rb) parent[ra] = rb;
+  };
+  for (let t = 0; t + 2 < index.count; t += 3) {
+    join(index.getX(t), index.getX(t + 1));
+    join(index.getX(t), index.getX(t + 2));
+  }
+  const at = new Map<string, number>();
+  for (let v = 0; v < n; v++) {
+    const key = `${pos.getX(v).toFixed(4)},${pos.getY(v).toFixed(4)},${pos.getZ(v).toFixed(4)}`;
+    const other = at.get(key);
+    if (other === undefined) at.set(key, v);
+    else join(v, other);
+  }
+  // Per piece: centre, and whether every vertex hangs on the chest alone.
+  const sum = new Map<number, { x: number; y: number; z: number; n: number; chest: boolean }>();
+  for (let v = 0; v < n; v++) {
+    const r = find(v);
+    let p = sum.get(r);
+    if (!p) {
+      p = { x: 0, y: 0, z: 0, n: 0, chest: true };
+      sum.set(r, p);
+    }
+    p.x += pos.getX(v);
+    p.y += pos.getY(v);
+    p.z += pos.getZ(v);
+    p.n++;
+    let w = 0;
+    if (idx.getX(v) === chest) w += wt.getX(v);
+    if (idx.getY(v) === chest) w += wt.getY(v);
+    if (idx.getZ(v) === chest) w += wt.getZ(v);
+    if (idx.getW(v) === chest) w += wt.getW(v);
+    if (w < 0.98) p.chest = false;
+  }
+  let moved = false;
+  for (let v = 0; v < n; v++) {
+    const p = sum.get(find(v));
+    if (!p || !p.chest) continue;
+    const y = p.y / p.n;
+    const z = p.z / p.n;
+    const x = p.x / p.n;
+    if (y < HELMET_ABOVE || z < HELMET_FRONT || Math.abs(x) > HELMET_HALF_WIDTH) continue;
+    idx.setXYZW(v, neck, 0, 0, 0);
+    wt.setXYZW(v, 1, 0, 0, 0);
+    moved = true;
+  }
+  if (moved) {
+    idx.needsUpdate = true;
+    wt.needsUpdate = true;
+  }
+}
 
 export function createAstronaut(renderer: THREE.WebGLRenderer): Astronaut {
   const root = new THREE.Group();
@@ -131,6 +213,8 @@ export function createAstronaut(renderer: THREE.WebGLRenderer): Astronaut {
   const aimAt = new THREE.Object3D();
   let mixer: THREE.AnimationMixer | null = null;
   const limbs: Limb[] = [];
+  /** His feet: pointed in flight, along the shin, not at a right angle as when he stands. */
+  const feet: { shin: THREE.Object3D; foot: THREE.Object3D; toe: THREE.Object3D }[] = [];
   /** Spine, Spine1, Spine2: the back he arches to look ahead. */
   const back: THREE.Object3D[] = [];
   const neckRest = new THREE.Quaternion();
@@ -240,8 +324,9 @@ export function createAstronaut(renderer: THREE.WebGLRenderer): Astronaut {
             model.updateMatrixWorld(true);
 
             // The helmet rides the neck: in flight he lifts his head to where he goes (the suit's
-            // helmet was weighted to the chest alone). Its vertices, and only those, pass to the
-            // neck, blended over its collar so nothing tears.
+            // helmet was weighted to the chest alone). Whole pieces of the mesh pass to the neck,
+            // never part of one, so the helmet turns rigidly (shell, visor, lamps and the face
+            // inside); the collar and the pack stay on the chest.
             const neck = bones.get('Neck') ?? null;
             model.traverse((o) => {
               const ch = chest as THREE.Object3D | null;
@@ -249,27 +334,7 @@ export function createAstronaut(renderer: THREE.WebGLRenderer): Astronaut {
               const ni = o.skeleton.bones.indexOf(neck as THREE.Bone);
               const si = o.skeleton.bones.indexOf(ch as THREE.Bone);
               if (ni < 0 || si < 0) return;
-              const g = o.geometry;
-              const pos = g.getAttribute('position');
-              const idx = g.getAttribute('skinIndex');
-              const wt = g.getAttribute('skinWeight');
-              if (!pos || !idx || !wt) return;
-              for (let v = 0; v < pos.count; v++) {
-                const y = pos.getY(v);
-                if (y < HELMET_COLLAR[0] || Math.hypot(pos.getX(v), pos.getZ(v) - 0.03) > 0.235)
-                  continue;
-                let w = 0;
-                if (idx.getX(v) === si) w += wt.getX(v);
-                if (idx.getY(v) === si) w += wt.getY(v);
-                if (idx.getZ(v) === si) w += wt.getZ(v);
-                if (idx.getW(v) === si) w += wt.getW(v);
-                if (w < 0.98) continue;
-                const b = THREE.MathUtils.smoothstep(y, HELMET_COLLAR[0], HELMET_COLLAR[1]);
-                idx.setXYZW(v, si, ni, 0, 0);
-                wt.setXYZW(v, 1 - b, b, 0, 0);
-              }
-              idx.needsUpdate = true;
-              wt.needsUpdate = true;
+              moveHelmetToNeck(o.geometry, si, ni);
             });
             if (neck) {
               back.push(neck);
@@ -329,6 +394,12 @@ export function createAstronaut(renderer: THREE.WebGLRenderer): Astronaut {
             limb('LeftLeg', 'LeftFoot', 0.04, -1, -0.2);
             limb('RightUpLeg', 'RightLeg', -0.06, -1, -0.06);
             limb('RightLeg', 'RightFoot', -0.03, -1, -0.28);
+            for (const side of ['Left', 'Right']) {
+              const shin = bones.get(`${side}Leg`);
+              const foot = bones.get(`${side}Foot`);
+              const toe = bones.get(`${side}ToeBase`);
+              if (shin && foot && toe) feet.push({ shin, foot, toe });
+            }
             for (const id of ['Spine', 'Spine1', 'Spine2']) {
               const bone = bones.get(id);
               if (bone) back.splice(back.length - (neck ? 1 : 0), 0, bone);
@@ -486,6 +557,27 @@ export function createAstronaut(renderer: THREE.WebGLRenderer): Astronaut {
           (l.bone.parent ?? root).getWorldQuaternion(qp);
           l.bone.quaternion.copy(qp.invert().multiply(qb));
           l.bone.updateMatrixWorld(true);
+        }
+      }
+      // The feet: in flight pointed, nearly in line with the shin (that is what sells the flight,
+      // Elias); hanging, half relaxed; standing, as they are.
+      const point = Math.max(fly * 0.97, hover * 0.45);
+      if (point > 0.01) {
+        for (const f of feet) {
+          f.shin.getWorldPosition(bw);
+          f.foot.getWorldPosition(cw);
+          want.subVectors(cw, bw).normalize();
+          f.toe.getWorldPosition(bw);
+          cur.subVectors(bw, cw).normalize();
+          // A little short of straight: a foot, not a stick.
+          want.multiplyScalar(0.82).addScaledVector(cur, 0.18).normalize();
+          q.setFromUnitVectors(cur, want);
+          q.slerp(ident, 1 - point);
+          f.foot.getWorldQuaternion(qb);
+          qb.premultiply(q);
+          (f.foot.parent ?? root).getWorldQuaternion(qp);
+          f.foot.quaternion.copy(qp.invert().multiply(qb));
+          f.foot.updateMatrixWorld(true);
         }
       }
       // Seen head-on, and more so in fog, the lamps would bloom over the whole helmet.
