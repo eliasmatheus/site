@@ -306,10 +306,25 @@ export const post: StageModule = {
     rightInner.rotation.y = -Math.PI / 2;
     rightInner.position.set(APERTURE_W / 2 - 0.01, APERTURE_H / 2, 0.25);
     // Warm sunlit threshold light resting just above y = 0 water so the mirror catches a broad pool.
-    const threshold = new THREE.Mesh(new THREE.PlaneGeometry(APERTURE_W * 1.02, 0.55), jambMat);
+    // Its own fade (same shader, so the same program): close to the camera it read as a flat
+    // slab on the water at the crossing (Elias, 20/12).
+    const sillMat = jambMat.clone();
+    const sillVis = { value: 0 };
+    sillMat.uniforms = { uTime: jambUniforms.uTime, uVis: sillVis };
+    const threshold = new THREE.Mesh(new THREE.PlaneGeometry(APERTURE_W * 1.02, 0.55), sillMat);
     threshold.rotation.x = -Math.PI / 2;
     threshold.position.set(0, 0.04, 0.35);
     portalRoot.add(leftJamb, rightJamb, leftInner, rightInner, threshold);
+    const solid = [
+      leftPier,
+      rightPier,
+      lintel,
+      leftJamb,
+      rightJamb,
+      leftInner,
+      rightInner,
+      threshold,
+    ];
 
     // 4. Two hanging warm-white light arcs suspended in the upper aperture (signature motif of
     // neon/02-portal-do-anuncio.png echoing the opening circle and upper climb arcs).
@@ -398,6 +413,10 @@ export const post: StageModule = {
         portalRoot.worldToLocal(camLocal.copy(f.camera.position));
         group.visible = vis > 0.005 && camLocal.z > 0.3;
         if (!group.visible) return;
+        // With the camera beside him at the threshold, the stone and its sill would fill the lens
+        // as a flat slab on the water: within a few metres of the doorway only its light stays.
+        const nearStone = camLocal.z > 2.5;
+        for (const m of solid) m.visible = nearStone;
 
         const t = reduced ? 1 : f.time;
         // Crossing flash peaks right as Elias passes through the z = -152.5 doorway (cloud + 0.45).
@@ -419,6 +438,7 @@ export const post: StageModule = {
         windowUniforms.uCross.value = cross;
         jambUniforms.uTime.value = t;
         jambUniforms.uVis.value = vis;
+        sillVis.value = vis * smooth(camLocal.z, 4.5, 9);
         arcUniforms.uVis.value = vis;
         textUniforms.uTime.value = t;
         textUniforms.uVis.value = vis * textFade;
