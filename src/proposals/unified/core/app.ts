@@ -628,7 +628,15 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
       astronaut.root.rotateY(Math.sin(time * 0.53 + 0.7) * 0.035 * held.fly);
     }
     frame.body.copy(astronaut.root.position);
-    applyCamera(camera, pose, { fov: mood.fov, speed: scroll.speed, time, dt, pointer, reduced });
+    applyCamera(camera, pose, {
+      fov: mood.fov,
+      speed: scroll.speed,
+      time,
+      dt,
+      pointer,
+      reduced,
+      k,
+    });
     camera.updateMatrixWorld();
     pointerField.update(camera, frame.body, dt);
     // The lens moments here; stages add theirs in update.

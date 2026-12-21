@@ -74,6 +74,7 @@ const K = {
   approach: at('approach'),
   shore: at('shore'),
   roof: at('roof'),
+  cloud: at('cloud'),
   click: at('click'),
   above: at('above'),
   gate3: at('gate3'),
@@ -86,8 +87,11 @@ const K = {
 const UPRIGHT: readonly (readonly [number, number, number, number, boolean])[] = [
   // The stone at the start: standing, lifting off into the gorge.
   [-1, 0, K.turn + 0.2, K.approach - 0.05, false],
-  // The ad's place and It ran: hanging over the water until the climb.
-  [K.shore + 0.15, K.roof - 0.1, K.click + 0.08, K.click + 0.62, true],
+  // The ad's place: he stops before the portal, upright, taking it in (Elias liked it); when he
+  // moves again he leans back into flight and crosses it flying (Elias, 20/12).
+  [K.shore + 0.15, K.roof - 0.1, K.cloud + 0.06, K.cloud + 0.3, true],
+  // It ran: past the portal he slows and hangs again by the line, until the climb.
+  [K.cloud + 0.7, K.click - 0.06, K.click + 0.08, K.click + 0.62, true],
   // Above the clouds, among the arcs.
   [K.above - 0.75, K.above - 0.1, K.gate3 + 0.05, K.gate3 + 0.65, true],
   // Before the black hole, facing it.

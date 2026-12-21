@@ -22,6 +22,8 @@ export interface CameraInput {
   /** Mouse position, -1 to 1 (0 on touch screens). */
   pointer: THREE.Vector2;
   reduced: boolean;
+  /** Knot position of the moment (core/journey.ts, knotAt). */
+  k?: number;
 }
 
 const pointerS = new THREE.Vector2();
@@ -46,6 +48,13 @@ const zDawn = KNOTS[kDawn]?.at[2] ?? -372;
 const zReturn = KNOTS[kReturn]?.at[2] ?? -48;
 const zDescent = KNOTS[kDescent]?.at[2] ?? -0.55;
 const returnAim = new THREE.Vector3();
+const kCloud = knotIndex('cloud');
+const kClick = knotIndex('click');
+const crossPose = newPose();
+const crossDir = new THREE.Vector3();
+const crossCam = new THREE.Vector3();
+const crossAim = new THREE.Vector3();
+const crossSide = new THREE.Vector3();
 
 /** Estimates knot `k` along the strictly monotonic scale -> dawnIn -> dawn pursuit leg. */
 function pursuitKnot(pos: THREE.Vector3): number | null {
@@ -133,6 +142,33 @@ export function applyCamera(camera: THREE.PerspectiveCamera, pose: Pose, c: Came
     returnAim.copy(pose.pos);
     returnAim.y += 0.35;
     aim.lerp(returnAim, rSwing * 0.94);
+  }
+
+  // Through the ad's portal: once he leans into flight the camera flies beside him, a
+  // little above, looking ahead past him, so he crosses it in frame instead of dropping out
+  // of the bottom; it lets go as he slows to hang by the line of It ran.
+  const k = c.k ?? -10;
+  const cross =
+    THREE.MathUtils.smoothstep(k, kCloud + 0.05, kCloud + 0.3) *
+    (1 - THREE.MathUtils.smoothstep(k, kClick - 0.4, kClick - 0.02));
+  if (cross > 0.001) {
+    poseAt(Math.min(kClick, k + 0.12), crossPose, tall);
+    crossDir.subVectors(crossPose.pos, pose.pos).setY(0);
+    if (crossDir.lengthSq() > 1e-4) {
+      crossDir.normalize();
+      // Three quarters from his left, a little above him: straight behind, a body leaning into
+      // flight foreshortens into one standing; from the side the lean and the pointed feet read.
+      crossSide.set(crossDir.z, 0, -crossDir.x);
+      crossCam
+        .copy(pose.pos)
+        .addScaledVector(crossDir, tall ? -3.4 : -3.0)
+        .addScaledVector(crossSide, tall ? 2.2 : 3.1);
+      crossCam.y += tall ? 0.9 : 0.75;
+      camera.position.lerp(crossCam, cross);
+      crossAim.copy(pose.pos).addScaledVector(crossDir, tall ? 0.6 : 1.6);
+      crossAim.y -= 0.15;
+      aim.lerp(crossAim, cross);
+    }
   }
 
   // Active chase toward the runaway trail head: tighten camera behind him and lock eyes ahead.
