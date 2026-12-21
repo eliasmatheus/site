@@ -169,6 +169,19 @@ function faceAt(k: number, pos: THREE.Vector3, out: THREE.Vector3): number {
   return w;
 }
 
+/**
+ * Through the ad's portal the route dips towards the water; he rises over the dip instead, so
+ * his boots clear the doorway's foot plainly, on screen too (Elias: never touch without a reason).
+ * Metres, 0 outside the crossing.
+ */
+const CROSS_LIFT = 0.9;
+function crossLift(k: number): number {
+  const a = K.cloud + 0.06;
+  const m = K.cloud + 0.45;
+  const b = K.click - 0.06;
+  return CROSS_LIFT * ease(a, m, k) * (1 - ease(m, b, k));
+}
+
 /** How far the body is carried above the line of flight, chest up (radians). */
 const ATTACK = 0.42;
 /** Most the back arches to bring the helmet up (radians, spread over the spine). */
@@ -186,6 +199,7 @@ const GAZE_DIP = 0.1;
  */
 export function poseAt(k: number, out: Pose, tall = false, flyNow?: number): Pose {
   body.getPoint(t(k), out.pos);
+  out.pos.y += crossLift(k);
   (tall ? camTall : cam).getPoint(t(k), out.cam);
   (tall ? lookTall : look).getPoint(t(k), out.look);
   stanceAt(k, stance);

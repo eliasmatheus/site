@@ -156,17 +156,19 @@ export function applyCamera(camera: THREE.PerspectiveCamera, pose: Pose, c: Came
     crossDir.subVectors(crossPose.pos, pose.pos).setY(0);
     if (crossDir.lengthSq() > 1e-4) {
       crossDir.normalize();
-      // Three quarters from his left, a little above him: straight behind, a body leaning into
+      // Three quarters from his left: straight behind, a body leaning into
       // flight foreshortens into one standing; from the side the lean and the pointed feet read.
       crossSide.set(crossDir.z, 0, -crossDir.x);
       crossCam
         .copy(pose.pos)
         .addScaledVector(crossDir, tall ? -3.4 : -3.0)
         .addScaledVector(crossSide, tall ? 2.2 : 3.1);
-      crossCam.y += tall ? 0.9 : 0.75;
+      // Level with him: from above, the doorway's foot on the water, metres ahead, lined up
+      // with his boots on screen as if he were stepping on it.
+      crossCam.y += tall ? -0.05 : 0.05;
       camera.position.lerp(crossCam, cross);
       crossAim.copy(pose.pos).addScaledVector(crossDir, tall ? 0.6 : 1.6);
-      crossAim.y -= 0.15;
+      crossAim.y += 0.1;
       aim.lerp(crossAim, cross);
     }
   }
