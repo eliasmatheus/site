@@ -111,7 +111,8 @@ export function trailHeadAt(k: number): number {
  * the light is in colour.
  */
 const HALF_IN = [knotIndex('shore') - 0.2, knotIndex('roof')] as const;
-const HALF_OUT = [knotIndex('cloud') + 0.3, knotIndex('click') + 0.1] as const;
+// The half light of 2020 ends in the portal: on the other side there is colour.
+const HALF_OUT = [knotIndex('cloud') + 0.36, knotIndex('cloud') + 0.5] as const;
 
 export function halfLightAt(k: number): number {
   return (

@@ -157,10 +157,14 @@ const FULL: Mood[] = (() => {
 })();
 
 /** Mood at a fractional knot position, eased between knots. */
+const CLOUD_K = KNOTS.findIndex((k) => k.id === 'cloud');
+
 export function moodAt(k: number): Mood {
   const n = KNOTS.length;
   const i = Math.min(n - 2, Math.max(0, Math.floor(k)));
-  const t = smooth(clamp01(k - i));
+  // From the ad's place to the click the look turns in the portal itself (cloud + 0.38 to
+  // + 0.52): the dark of 2020 on this side, the day on the other, no grey in between.
+  const t = i === CLOUD_K ? smooth(clamp01((k - i - 0.38) / 0.14)) : smooth(clamp01(k - i));
   const a = FULL[i] ?? BASE;
   const b = FULL[i + 1] ?? BASE;
   const m = { ...a };

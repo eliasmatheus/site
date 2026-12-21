@@ -100,7 +100,8 @@ export function naveLight(k: number): number {
 /** The doorway admits daylight before the climb, through the last high arc. */
 export function daylight(k: number): number {
   return (
-    THREE.MathUtils.smoothstep(k, knotIndex('cloud') + 0.45, knotIndex('click')) *
+    // The day is there as soon as he is through the portal (Opus, integration; was to click).
+    THREE.MathUtils.smoothstep(k, knotIndex('cloud') + 0.38, knotIndex('cloud') + 0.52) *
     (1 - THREE.MathUtils.smoothstep(k, knotIndex('liftoff'), knotIndex('pages')))
   );
 }

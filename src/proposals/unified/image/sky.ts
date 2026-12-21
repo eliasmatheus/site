@@ -340,7 +340,8 @@ export const sky: StageModule = {
         // (neon/02; Opus, integration).
         const adPhase =
           smooth(f.k, knotIndex('shore') - 0.4, knotIndex('roof')) *
-          (1 - smooth(f.k, knotIndex('cloud') + 0.3, knotIndex('click')));
+          // Gone before the portal: seen from the other side it would hang loose in the day.
+          (1 - smooth(f.k, knotIndex('cloud') + 0.26, knotIndex('cloud') + 0.4));
         const axis =
           f.k < knotIndex('lift')
             ? f.camera.aspect < 1
