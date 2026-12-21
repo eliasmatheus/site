@@ -580,6 +580,28 @@ import { copy, chapters } from '../../../proposals/unified/core/copy';
     .body {
       font-size: 16px;
     }
+    /* The opening's words sit over his legs and boots on a phone: a soft shade behind them, well
+       below the visor and the eclipse, keeps them legible. */
+    .copy article[data-stop='portrait'] {
+      isolation: isolate;
+    }
+    .copy article[data-stop='portrait']::before {
+      content: '';
+      position: absolute;
+      z-index: -1;
+      inset: -56px calc(-1 * var(--pad)) -48px;
+      background: linear-gradient(
+        to bottom,
+        rgba(5, 6, 10, 0),
+        rgba(5, 6, 10, 0.58) 34%,
+        rgba(5, 6, 10, 0.7)
+      );
+      pointer-events: none;
+    }
+    .copy article[data-stop='portrait'] .kicker,
+    .copy article[data-stop='portrait'] h1 {
+      text-shadow: 0 1px 12px rgba(5, 6, 10, 0.6);
+    }
     .stamp {
       left: var(--pad);
       right: auto;
