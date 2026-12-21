@@ -26,6 +26,7 @@ export interface CameraInput {
   k?: number;
 }
 
+const Y_AXIS = new THREE.Vector3(0, 1, 0);
 const pointerS = new THREE.Vector2();
 const lastLook = new THREE.Vector3();
 const lastCam = new THREE.Vector3();
@@ -48,6 +49,19 @@ const zDawn = KNOTS[kDawn]?.at[2] ?? -372;
 const zReturn = KNOTS[kReturn]?.at[2] ?? -48;
 const zDescent = KNOTS[kDescent]?.at[2] ?? -0.55;
 const returnAim = new THREE.Vector3();
+const kApse = knotIndex('apse');
+const kLoop2 = knotIndex('loop2');
+const openPose = newPose();
+const openHead = new THREE.Vector3();
+const openOff = new THREE.Vector3();
+/**
+ * Over the bay the camera rode almost straight behind him, and from there the pack hides his
+ * whole helmet: he read as looking down at the water. It never sits closer to his back than this
+ * (radians), always on the same side, so his helmet shows in profile, looking ahead.
+ */
+const OPEN_MIN = 0.96;
+/** A wide frame has room for more of his profile. */
+const OPEN_MIN_WIDE = 1.2;
 const kCloud = knotIndex('cloud');
 const kClick = knotIndex('click');
 const crossPose = newPose();
@@ -116,8 +130,41 @@ export function applyCamera(camera: THREE.PerspectiveCamera, pose: Pose, c: Came
     camera.position.y += (Math.sin(c.time * 0.23 + 1.0) * 0.045 - pointerS.y * 0.14) * driftScale;
   }
 
+  // Over the bay, open the chase to three quarters from his left (see OPEN_MIN).
+  const kNow = c.k ?? -10;
+  let openTurn = 0;
+  const open =
+    THREE.MathUtils.smoothstep(kNow, kApse + 0.35, kApse + 0.85) *
+    (1 - THREE.MathUtils.smoothstep(kNow, kLoop2 + 0.15, kLoop2 + 0.6));
+  if (open > 0.001 && !c.reduced) {
+    poseAt(kNow + 0.15, openPose, tall);
+    openHead.subVectors(openPose.pos, pose.pos).setY(0);
+    openOff.subVectors(camera.position, pose.pos);
+    const flat = Math.hypot(openOff.x, openOff.z);
+    if (openHead.lengthSq() > 1e-4 && flat > 0.5) {
+      openHead.normalize();
+      // Signed angle of the camera from straight behind him (negative: his left).
+      const phi = Math.atan2(
+        openHead.x * openOff.z - openHead.z * openOff.x,
+        -(openHead.x * openOff.x + openHead.z * openOff.z),
+      );
+      openTurn = Math.max(0, phi + (tall ? OPEN_MIN : OPEN_MIN_WIDE)) * open;
+      if (openTurn > 1e-4) {
+        openOff.applyAxisAngle(Y_AXIS, -openTurn);
+        openOff.y += 0.3 * open;
+        camera.position.copy(pose.pos).add(openOff);
+      }
+    }
+  }
+
   // Portrait: gently favour the astronaut so narrow frames never lose his shoulders or flag.
   aim.copy(pose.look);
+  // The opened chase turns its sightline about him by as much as it moved round him.
+  if (openTurn > 1e-4) {
+    aim.sub(pose.pos).applyAxisAngle(Y_AXIS, -openTurn).add(pose.pos);
+    // And it keeps him higher in the frame, clear of the stop's words.
+    aim.lerp(pose.pos, Math.min(1, openTurn / OPEN_MIN) * (tall ? 0.15 : 0.3));
+  }
   if (tall && !photographic) {
     aim.lerp(pose.pos, 0.22 * (1 - camera.aspect));
   }
