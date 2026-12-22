@@ -61,7 +61,14 @@ const WAVE_GLSL = [
  * Spray where the circle goes into the sea: a backlit plume of vapour torn off the foot, lit by
  * the ring. One quad facing the camera, drawn additively; nothing when motion is reduced.
  */
-function ringSpray(): { mesh: THREE.Mesh; uniforms: Record<string, THREE.IUniform> } {
+function ringSpray(): {
+  mesh: THREE.Mesh;
+  uniforms: {
+    clock: THREE.IUniform<number>;
+    amount: THREE.IUniform<number>;
+    seed: THREE.IUniform<number>;
+  };
+} {
   const uniforms = { clock: { value: 0 }, amount: { value: 0 }, seed: { value: 0 } };
   const mesh = new THREE.Mesh(
     new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0),
@@ -451,7 +458,7 @@ void main() {
     const forward = new THREE.Vector3();
     const sprays = reduced ? [] : [ringSpray(), ringSpray()];
     sprays.forEach((sp, i) => {
-      sp.uniforms['seed']!.value = i * 0.61 + 0.2;
+      sp.uniforms.seed.value = i * 0.61 + 0.2;
       group.add(sp.mesh);
     });
     group.add(sea, next, trail.mesh, spray.points);
@@ -534,8 +541,8 @@ void main() {
             );
             sp.mesh.quaternion.copy(f.camera.quaternion);
             sp.mesh.scale.set(3.4 * (portrait ? 1.4 : 1), 2.6 * (portrait ? 1.4 : 1), 1);
-            sp.uniforms['clock']!.value = f.time;
-            sp.uniforms['amount']!.value = ring * f.mood.water * 0.95;
+            sp.uniforms.clock.value = f.time;
+            sp.uniforms.amount.value = ring * f.mood.water * 0.95;
           });
         } else u['uRing']?.value.setW(0);
         if (u['clock']) u['clock'].value = reduced ? f.time * 0.3 : f.time;
