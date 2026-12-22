@@ -3,10 +3,10 @@
  * before the walls: cast-in-place reinforced concrete throughout (docs in the round's MEMORIAL.md,
  * outside the repository). Six gabled portal frames 6 m apart carry concrete purlins; eaves beams
  * and a ring beam at +5.00 brace them along the nave; a lower chancel with a slab closes it at the
- * back; an independent bell tower stands left of the facade; every column sits on a pad footing,
+ * back (no bell tower: his churches seldom have one); every column sits on a pad footing,
  * tied at the floor by ground beams. Everything is a member between two points, drawn as one
  * instanced box. Under it, the drawing it came from: the axes in dash-dot lines with their
- * bubbles, the footings outlined on the ground, the bay dimensions, and a tag on every member
+ * bubbles, the footings in sight on the rock, the bay dimensions, and a tag on every member
  * (name and section, in cm, as on the drawing). His lamp is what reveals it: the frame falls back
  * to a dim silhouette outside its reach, the edges of what it touches draw themselves, and the
  * tags come up where it points, readable at any size.
@@ -55,11 +55,6 @@ const Z6 = FRAMES[FRAMES.length - 1] ?? -82;
 const Z7 = Z6 - 6;
 /** Axes A to F across: the portal columns, the door columns, the chancel columns. */
 const AXES_X = { A: -HALF, B: -4, C: -2.4, D: 2.4, E: 4, F: HALF } as const;
-/** The bell tower, left of the facade, its own structure (a joint of 1.7 m to the nave). */
-const TOWER_X = [-13.5, -9] as const;
-const TOWER_Z = [Z1, Z1 - 4.5] as const;
-const TOWER_LEVELS = [5, 9, 13, 17, 21].map((y) => GROUND + y - 1);
-const TOWER_APEX = GROUND + 24;
 
 /**
  * Every member of the frame, with its name and section (cm) for the tags: the same list as the
@@ -110,8 +105,6 @@ function members(): Member[] {
   });
   add(`P${n++}`, '25×25', column(B, Z7, CHANCEL, 0.25, 0.25));
   add(`P${n++}`, '25×25', column(E, Z7, CHANCEL, 0.25, 0.25));
-  for (const z of TOWER_Z)
-    for (const x of TOWER_X) add(`P${n++}`, '30×30', column(x, z, TOWER_LEVELS[4] ?? 21, 0.3, 0.3));
   // The portal frames' rafters, one per axis, at 30 %.
   FRAMES.forEach((z, i) => {
     add(
@@ -155,39 +148,8 @@ function members(): Member[] {
   add('VB6', '20×40', alongNave([E, gy, Z6], [E, gy, Z7], 0.2, 0.4));
   add('VB7', '20×40', inFrame([B, gy, Z7], [E, gy, Z7], 0.2, 0.4));
   FRAMES.slice(1, -1).forEach((z, i) => {
-    add(`VB${9 + i}`, '20×40', inFrame([A, gy, z], [F, gy, z], 0.2, 0.4));
+    add(`VB${8 + i}`, '20×40', inFrame([A, gy, z], [F, gy, z], 0.2, 0.4));
   });
-  // The tower: a ring of beams every 4 m, the bell slab at +16.00, a pyramid roof of four rafters.
-  const [x0, x1] = TOWER_X;
-  const [z0, z1] = TOWER_Z;
-  const ring = (y: number, bw: number, h: number): Beam[] => [
-    inFrame([x0, y, z0], [x1, y, z0], bw, h),
-    inFrame([x0, y, z1], [x1, y, z1], bw, h),
-    alongNave([x0, y, z0], [x0, y, z1], bw, h),
-    alongNave([x1, y, z0], [x1, y, z1], bw, h),
-  ];
-  add('VB8', '20×40', ...ring(gy, 0.2, 0.4));
-  TOWER_LEVELS.forEach((y, i) => add(`V${16 + i}`, '20×40', ...ring(y - 0.2, 0.2, 0.4)));
-  const bell = TOWER_LEVELS[3] ?? 17;
-  add(
-    'L2',
-    'h=10',
-    alongNave(
-      [(x0 + x1) / 2, bell - 0.05, z0 - 0.1],
-      [(x0 + x1) / 2, bell - 0.05, z1 + 0.1],
-      4.3,
-      0.1,
-    ),
-  );
-  const top = TOWER_LEVELS[4] ?? 21;
-  const apex: P = [(x0 + x1) / 2, TOWER_APEX, (z0 + z1) / 2];
-  add(
-    'V21',
-    '15×30',
-    ...[x0, x1].flatMap((x) =>
-      [z0, z1].map((z) => ({ a: [x, top, z] as P, b: apex, w: 0.15, d: 0.3 })),
-    ),
-  );
   return list;
 }
 
@@ -221,7 +183,7 @@ function labelAt(m: Member): P | null {
   return [x + across, y - under, z];
 }
 
-/** Pad footings under every column (cm): the portal frames', the door and chancel ones, the tower's. */
+/** Pad footings under every column (cm): the portal frames', the door and the chancel ones. */
 const FOOTINGS: { at: [number, number]; size: number; name: string }[] = (() => {
   const out: { at: [number, number]; size: number; name: string }[] = [];
   const { A, B, C, D, E, F } = AXES_X;
@@ -243,7 +205,6 @@ const FOOTINGS: { at: [number, number]; size: number; name: string }[] = (() => 
   });
   pad(B, Z7, 100);
   pad(E, Z7, 100);
-  for (const z of TOWER_Z) for (const x of TOWER_X) pad(x, z, 180);
   return out;
 })();
 
@@ -478,7 +439,6 @@ varying vec2 vRevealUv;`,
   // Axes A to F along the nave, 1 to 7 across it, a little past the outermost columns.
   for (const x of Object.values(AXES_X)) seg([x, gy, Z1 + 5], [x, gy, Z7 - 3]);
   for (const z of [...FRAMES, Z7]) seg([-HALF - 3, gy, z], [HALF + 6, gy, z]);
-  for (const x of TOWER_X) seg([x, gy, Z1 + 5], [x, gy, (TOWER_Z[1] ?? Z1) - 3]);
   const ag = new THREE.BufferGeometry();
   ag.setAttribute('position', new THREE.Float32BufferAttribute(axis, 3));
   ag.setAttribute('aDist', new THREE.Float32BufferAttribute(dist, 1));
