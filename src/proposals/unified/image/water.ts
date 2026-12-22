@@ -16,6 +16,7 @@ import { knotIndex } from '../core/journey';
 import { TIDE_COVER_Y, VIOLET_DOOR_AT } from '../flight/route';
 import { createExit, setExitLight } from './exits';
 import { openingEclipse } from './eclipse';
+import { impactSpray } from './impact-spray';
 import { emulsion } from './neon';
 import { reflectedTrail } from './return';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
@@ -133,7 +134,9 @@ void main() {
   vec2 q = vUv;
   float t = clock + seed * 7.;
   // Bursts: the plume swells and falls back as each crest hits the ring.
-  float burst = .55 + .45 * sin(t * 1.3 + seed * 3.) * sin(t * .71 + 1.);
+  float side = seed < .5 ? -1. : 1.;
+  float birth = clock - .26;
+  float burst = .5 + .5 * cos(3.73 * birth + side * 1.8 + .65 * sin(birth));
   float h = q.y / (.45 + .55 * burst);
   // A splash: a white skirt torn sideways at the waterline, a plume of vapour above it.
   float skirt = exp(-pow(abs(q.x - .5) / .22, 2.)) * exp(-q.y * 14.) * smoothstep(0., .015, q.y);
@@ -142,7 +145,13 @@ void main() {
   vec2 n = vec2(q.x * 7., q.y * 4.5 - t * 1.4);
   float puff = noise(n + seed * 9.) * .6 + noise(n * 2.7 + vec2(0., -t * .9)) * .4;
   float tear = smoothstep(.35, .9, puff + .3 * (1. - h));
-  float d = body * tear * (.6 + .9 * (1. - smoothstep(0., .2, q.y))) + skirt * (.5 + .8 * tear);
+  // The falling edge divides into jets. The finest spray travels beyond
+  // the sheet as individual ballistic drops.
+  vec2 streak = vec2((q.x - .5 - side * h * .19) / (.12 + h), h);
+  float jets = noise(streak * vec2(12., 6.) - vec2(seed, t * 4.));
+  float fleck = noise(n * 7. + vec2(0., -t * 3.));
+  float sheet = smoothstep(.34, .74, .42 * jets + .34 * puff + .24 * fleck - .43 * h + .19);
+  float d = body * (.29 * tear + 2.6 * sheet) + skirt * (.23 + .94 * fleck);
   // White at the root, warm where the ring's light passes through the vapour.
   vec3 c = mix(vec3(1., .97, .92) * 1.3, vec3(1., .6, .33), smoothstep(.05, .5, q.y)) * (1.15 - .55 * h);
   gl_FragColor = vec4(c * d * amount, 1.);
@@ -165,6 +174,7 @@ export const water: StageModule = {
       uResponse: { value: new THREE.Vector4() },
       uHalf: { value: 0 },
       uEmber: { value: 0 },
+      uCopy: { value: 0 },
       uState: { value: 1 },
       uSun: { value: new THREE.Vector3(0, 1, 0) },
       uRing: { value: new THREE.Vector4() },
@@ -255,7 +265,7 @@ void main() {
         fragmentShader: /* glsl */ `
 uniform sampler2D tDiffuse, uShore, uRipple;
 uniform vec4 uTouch;
-uniform vec4 uResponse; uniform float uHalf,uBay,uEmber;
+uniform vec4 uResponse; uniform float uHalf,uBay,uEmber,uCopy;
 uniform float clock, uLamp, uFog, uState;
 uniform vec3 uLampPos, uLampDir, uLampColor, uFogColor, uSun;
 uniform vec4 uRing; uniform vec2 uRingAxis;
@@ -387,16 +397,20 @@ void main() {
   float spill = smoothstep(.63, 1.14, breaker.x + .21 * breaker.y + .57 * ripple);
   float wake = smoothstep(-.85, .96, breaker.x - .85 * breaker.y + .33 * ripple);
   float breaking = smoothstep(.29, .8, crest + .21 * S.w + .3 * ripple);
-  float froth = abs(chopNoise.w + grain.z * .55 + broad.z * .38);
-  float lace = (1. - smoothstep(.02, .23, froth)) * smoothstep(.15, .78, wind + .2 * broad.w);
-  float whitecap = breaking * (.035 + .72 * lace) + strength *
-    (spill * (.24 + .64 * lace + .43 * ripple) + wake * (.035 + .62 * lace));
+  // The anchored filaments stay on the rocks as the moving sheet recedes.
+  vec4 bubbles = texture2D(uRipple, p / 3.8 + .018 * broad.xy, -.45) - .5;
+  float froth = abs(chopNoise.w + grain.z * .55 + broad.z * .38 + .47 * bubbles.x);
+  float lace = (1. - smoothstep(.012, .145, froth)) * smoothstep(.15, .78, wind + .2 * broad.w);
+  float whitecap = breaking * (.044 + .94 * lace) + strength *
+    (spill * (.24 + .64 * lace + .43 * ripple) + wake * (.027 + .83 * lace));
   whitecap *= uEmber * (1. - smoothstep(18., 48., dist));
   // Swash over the submerged skirt of the starting ledge.
   float skirt = length(p / vec2(1.48, 1.14)) - 1.;
   float wash = max(0., skirt + .13 * broad.y + .08 * ripple);
   float surge = smoothstep(-.25, .45, shortSea.w + .35 * breaker.x);
-  foam += uEmber * exp(-wash * (3.5 - 2.1 * surge)) * (.28 + 1.65 * lace) * (.52 + surge);
+  float trapped = (1. - smoothstep(.015, .115, abs(bubbles.y + .46 * bubbles.w))) * (.7 + .3 * surge);
+  foam += uEmber * .75 * trapped * (exp(-wash * 3.) + 1. - smoothstep(.04, .7, height));
+  foam += uEmber * exp(-wash * (3.5 - 2.1 * surge)) * (.18 + 1.25 * lace) * (.52 + surge);
   foam += uEmber * (1. - smoothstep(.08, 1.65, height)) * (.12 + .8 * lace) * (.4 + surge);
   // Foam where the circle goes into the sea, lit by its own light.
   vec3 ringLight = vec3(0.);
@@ -411,7 +425,9 @@ void main() {
       // Lace: churned water near the foot, threads of foam drifting out from it.
       float churn = smoothstep(-.05, .45, chopNoise.w + grain.w + .6 * broad.w + .2 * crest);
       float threads = 1. - smoothstep(.02, .2, abs(chopNoise.w + grain.w + .3 * broad.w));
-      float f = exp(-r * r * .48) * (.16 + .85 * churn) + exp(-r * .35) * threads * .65;
+      float bore = smoothstep(.12, .86, .45 * breaker.x + crest + ripple + .32);
+      float f = exp(-r * r * .54) * (.39 + .57 * churn + .42 * bore)
+        + exp(-r * .34) * (.8 * threads + .86 * lace) * (.48 + bore);
       ringFoam += f * uRing.w;
       ringLight += vec3(1., .55, .25) * exp(-r * .35) * uRing.w;
     }
@@ -422,7 +438,7 @@ void main() {
   float white = clamp(whitecap + ringFoam, 0., 1.);
   if (white > .001) {
     vec3 foamLight = vec3(.24, .31, .38) + .17 * texture2D(tDiffuse, mirror + vec2(0., .06)).rgb;
-    col = mix(col, foamLight + ringLight * .4, white * .85);
+    col = mix(col, foamLight + ringLight * vec3(.49, .69, 1.24), white * .85);
   }
 
   // His lamp on the water: a soft pool where the beam lands, and glitter on the facets.
@@ -441,9 +457,9 @@ void main() {
   vec2 sc = screen.xy / screen.w;
   float copy = (1. - smoothstep(-.55, -.05, sc.y)) * (uTouch.w < 1. ? 1. : 1. - smoothstep(-.05, .35, sc.x));
   float bright = dot(col, vec3(.3, .55, .15));
-  col /= 1. + copy * 2.2 * bright * uEmber;
+  col /= 1. + copy * 2.2 * bright * uCopy;
   float shade = 1. - smoothstep(-.63, -.18, sc.y);
-  col *= 1. - shade * uEmber * (uTouch.w < 1. ? .86 : .48);
+  col *= 1. - shade * uCopy * (uTouch.w < 1. ? .86 : .48);
   float f = uFog * dist * .38;
   col = mix(col, uFogColor, 1. - exp(-f * f));
   col *= 1. - .5 * uHalf;
@@ -469,6 +485,11 @@ void main() {
     // A small spray at the answer itself, before the larger cloud above.
     const spray = emulsion(reduced ? 0 : mobile ? 1200 : 2400);
     const forward = new THREE.Vector3();
+    const drops = reduced ? null : impactSpray(mobile);
+    if (drops) {
+      drops.uniforms.axis.value.copy(uniforms.uRingAxis.value);
+      group.add(drops.points);
+    }
     const sprays = reduced ? [] : [ringSpray(), ringSpray()];
     sprays.forEach((sp, i) => {
       sp.uniforms.seed.value = i * 0.61 + 0.2;
@@ -512,6 +533,7 @@ void main() {
         }
         const on = f.mood.water > 0.01;
         sea.visible = on;
+        if (drops) drops.points.visible = false;
         for (const sp of sprays) sp.mesh.visible = false;
         if (!on) return;
         sea.position.set(f.camera.position.x, TIDE_COVER_Y * f.half, f.camera.position.z);
@@ -524,8 +546,10 @@ void main() {
           answer * (1 - THREE.MathUtils.smoothstep(f.k, knotIndex('runs'), knotIndex('burst'))),
         );
         u['uTouch']?.value.set(f.pointer.ndc.x, f.pointer.ndc.y, f.pointer.active, f.camera.aspect);
-        const ember = 1 - THREE.MathUtils.smoothstep(f.k, 1, knotIndex('lift'));
+        const lift = knotIndex('lift');
+        const ember = 1 - THREE.MathUtils.smoothstep(f.k, lift - 0.58, lift + 0.16);
         const bay = 1 - THREE.MathUtils.smoothstep(f.k, knotIndex('shore'), knotIndex('roof'));
+        if (u['uCopy']) u['uCopy'].value = 1 - THREE.MathUtils.smoothstep(f.s, 0.003, 0.017);
         if (u['uEmber']) u['uEmber'].value = ember;
         if (u['uBay']) u['uBay'].value = bay;
         // The storm's sea at the opening; calmer where he hangs over his reflection, calmer
@@ -534,7 +558,6 @@ void main() {
         // The same eclipse the sky draws (image/sky.ts).
         if (u['uSun']) openingEclipse(u['uSun'].value, f.camera.aspect < 1, f.s);
         // Where the circle (image/gate.ts) goes into the sea: two points either side of its foot.
-        const lift = knotIndex('lift');
         const ring = 1 - THREE.MathUtils.smoothstep(f.k, lift + 0.02, lift + 0.24);
         if (ring > 0) {
           const portrait = f.camera.aspect < 1;
@@ -544,6 +567,12 @@ void main() {
           const cz = -14.3 - Math.sin(0.56) * shift;
           const half = Math.sqrt(Math.max(0, radius * radius - 2.5 * 2.5));
           u['uRing']?.value.set(cx, cz, half, ring);
+          if (drops) {
+            drops.points.visible = true;
+            drops.uniforms.ring.value.set(cx, cz, half, ring);
+            drops.uniforms.clock.value = f.time;
+            drops.uniforms.pixels.value = renderer.domElement.height * 0.5;
+          }
           sprays.forEach((sp, i) => {
             const side = i === 0 ? -1 : 1;
             sp.mesh.visible = true;
@@ -553,9 +582,9 @@ void main() {
               cz - side * half * Math.sin(0.56),
             );
             sp.mesh.quaternion.copy(f.camera.quaternion);
-            sp.mesh.scale.set(3.4 * (portrait ? 1.4 : 1), 2.6 * (portrait ? 1.4 : 1), 1);
+            sp.mesh.scale.set(3.6 * (portrait ? 1.57 : 1), 2.35 * (portrait ? 1.55 : 1), 1);
             sp.uniforms.clock.value = f.time;
-            sp.uniforms.amount.value = ring * f.mood.water * 0.67;
+            sp.uniforms.amount.value = ring * f.mood.water * 0.49;
           });
         } else u['uRing']?.value.setW(0);
         if (u['clock']) u['clock'].value = reduced ? f.time * 0.3 : f.time;

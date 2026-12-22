@@ -16,7 +16,7 @@ export function wetBasalt(material: MeshStandardMaterial) {
         `
       #include <begin_vertex>
       vRock=position;
-      vHeight=position.y;
+      vHeight=(modelMatrix*vec4(position,1.)).y;
       #ifdef USE_INSTANCING
         vHeight=(modelMatrix*instanceMatrix*vec4(position,1.)).y;
         vec3 size=vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));
@@ -66,7 +66,12 @@ export function wetBasalt(material: MeshStandardMaterial) {
           '#include <opaque_fragment>',
           `
       outgoingLight=outgoingLight/(1.+1.8*outgoingLight);
+      // Water drains off the raised faces first. Leave thin, broken
+      // lines of bubbles in the damp joints above the wash.
+      float joint=1.-smoothstep(.015,.12,abs(band-.5+.09*(grain-.5)));
+      float retained=joint*(1.-smoothstep(.06,.46,waterline))*smoothstep(.26,.69,grit);
       float lip=1.-smoothstep(.012,.046+fwidth(waterline),abs(waterline));
+      outgoingLight+=vec3(.32,.37,.41)*retained;
       outgoingLight+=vec3(.16,.205,.26)*lip*(.32+.68*grain);
       #include <opaque_fragment>
     `,
