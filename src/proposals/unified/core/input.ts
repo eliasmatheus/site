@@ -266,6 +266,14 @@ export function createScroll(opts: { reduced: boolean }): Scroll {
     if (!api.enabled) return;
     if (e.target instanceof HTMLElement && e.target.closest('input, textarea')) return;
     const k = e.key;
+    // On a focused button or link, Space and Enter belong to it: they press it, never fly.
+    if (
+      (k === ' ' || k === 'Enter') &&
+      e.target instanceof Element &&
+      e.target.closest('button, a[href], [role="button"], select, summary')
+    ) {
+      return;
+    }
     if (k === 'ArrowDown' || k === 'PageDown' || (k === ' ' && !e.shiftKey)) {
       e.preventDefault();
       api.step(1);
