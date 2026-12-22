@@ -11,7 +11,7 @@ import { createAstronaut } from './astronaut';
 import { disposeObject } from './dispose';
 import { JOINT_FIRST, JOINT_SECOND } from '../stages/structures';
 import { REJOIN_K, bandAt, halfLightAt, lampOutAt, trailHeadAt } from './bands';
-import { captions, runs, stretches, years } from './copy';
+import { captions, copy, runs, stretches, years } from './copy';
 import { newPose, poseAt, stanceAt } from './flight';
 import { createScroll } from './input';
 import {
@@ -362,6 +362,20 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
   const chapterButtons = [...root.querySelectorAll<HTMLButtonElement>('[data-chapter]')];
   const frameEl = q<HTMLElement>('[data-frame]');
   const stampEl = q<HTMLElement>('[data-stamp]');
+  /**
+   * The stop's name for a screen reader, said once as the flight arrives at it (its words come
+   * on). The caption has its own live region; this one only names the place.
+   */
+  const announceEl = q<HTMLElement>('[data-announce]');
+  const stopNames = new Map<StopId, string>(
+    copy.map((c) => [
+      c.id,
+      c.id === 'portrait'
+        ? `${c.kicker}, ${c.label}`
+        : `Stop ${Number(c.kicker)} of ${copy.length - 1}: ${c.chapter ?? c.label}`,
+    ]),
+  );
+  let announced: StopId | null = null;
   const captionEl = q<HTMLElement>('[data-caption]');
   const captionAt = captions.map((c) => knotIndex(c.knot) + c.offset);
   let captionShown = -1;
@@ -799,7 +813,13 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
         el.classList.toggle('on', on);
         el.setAttribute('aria-hidden', String(!on));
       }
-      if (on) wordsLastOn = time;
+      if (on) {
+        wordsLastOn = time;
+        if (announceEl && id !== announced) {
+          announced = id;
+          announceEl.textContent = stopNames.get(id) ?? '';
+        }
+      }
     }
     const waiting = near.stop.id === 'time' && k < REJOIN_K;
     // The counter: the stop he is at, or in flight the last one passed.
