@@ -204,7 +204,7 @@ export const circles: StageModule = {
           THREE.MathUtils.smoothstep(f.k, kApse + 0.15, kBay - 0.05) * approachDim * portalCut;
 
         // Floating parallax pebbles exist only inside the opening canyon before crossing the ring.
-        const shardVis = THREE.MathUtils.smoothstep(f.k, 1.15, 2.05) * canyonVis;
+        const shardVis = THREE.MathUtils.smoothstep(f.k, 3.12, 3.75) * canyonVis;
         basalt.update(f, canyonVis, basinVis, shardVis);
 
         const dustEnv =

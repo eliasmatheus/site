@@ -270,7 +270,7 @@ export function createBasaltLandscape(opts: {
   // gorge. Inner wall thickness is ~0.62 * sx so clearances of 11.4..12.8 m leave the r=4 circle
   // ([-9, 3.3, -14.3]) and the central light trail completely unobstructed on desktop and mobile.
   // All right-hand headlands use portraitClear: true so the starry sky behind Elias's helmet stays
-  // completely open at k = 0, then rise organically as the camera orbits behind his shoulder.
+  // completely open at k = 0, then rise as he reaches the ring.
   const canyonMasses: CanyonMass[] = [
     // Near-left towering foreground headland entering on takeoff (off-left in portrait, bold in approach).
     {
@@ -322,7 +322,7 @@ export function createBasaltLandscape(opts: {
       portraitClear: false,
     },
     // Right-hand approach canyon wall (all portraitClear: true so k = 0 portrait sky behind
-    // Elias's helmet and shoulders stays 100% open and calm, rising cleanly by k = 1.08).
+    // Elias's helmet and shoulders stays 100% open and calm, rising on the final approach).
     {
       x: axis.x * 10.4 + right.x * 11.6,
       z: axis.y * 10.4 + right.y * 11.6,
@@ -549,10 +549,9 @@ export function createBasaltLandscape(opts: {
       canyonMesh.visible = canyonVis > 0.01;
       if (canyonMesh.visible) {
         canyonMesh.position.y = -(1 - canyonVis) * 10.5;
-        // Right-hand canyon headlands stay submerged below the waterline at k=0 so the starry sky
-        // breathes cleanly behind Elias's helmet, rising during the in-place turn (k=0.85..1.85)
-        // so both walls stand full height before he flies between them.
-        const rise = THREE.MathUtils.smoothstep(f.k, 0.85, 1.85);
+        // Keep the shore low throughout the launch. The gorge rises only
+        // on the last approach to the ring and stays outside the flight corridor.
+        const rise = THREE.MathUtils.smoothstep(f.k, 3.12, 3.96);
         const tall = f.camera.aspect < 1;
         if (Math.abs(rise - lastRise) > 0.001 || tall !== lastTall) {
           lastTall = tall;
@@ -560,8 +559,8 @@ export function createBasaltLandscape(opts: {
           for (let i = 0; i < canyonMasses.length; i++) {
             const m = canyonMasses[i];
             if (!m) continue;
-            // Expose only the broken tops on the left until the turn. Move away from the flight path,
-            // preserving the corridor and restoring the entire gorge before liftoff.
+            // Expose only the broken tops on the left until the approach. Move away from the flight path,
+            // preserving the corridor and restoring the entire gorge at the crossing.
             const exposed = m.portraitClear ? -1.8 : Math.min(1.46, m.sy * 0.46);
             const yOff = -0.35 - (1 - rise) * (m.sy - exposed);
             const setback = tall && !m.portraitClear ? 2.3 * (1 - rise) : 0;
