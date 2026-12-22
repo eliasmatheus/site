@@ -241,10 +241,10 @@ export const sky: StageModule = {
       uFogMix: { value: 0 },
       uTime: { value: 0 },
     };
-    // Apart from the circle on the water, never touching it (Elias, 20/12): high between the
-    // circle and his helmet on a wide screen, above his right shoulder on a phone (Opus).
-    const ember = new THREE.Vector3(-0.342, 0.185, -1).normalize();
-    const tallEmber = new THREE.Vector3(0.096, 0.32, -1).normalize();
+    // The opening's large eclipse (Neon, primeira vista r2): high on the left of the first view,
+    // apart from the circle on the water and never touching it (flight/camera.ts, OPENING).
+    const ember = new THREE.Vector3(-0.486, 0.17, -0.857).normalize();
+    const tallEmber = new THREE.Vector3(-0.053, 0.314, -0.948).normalize();
     // High and to the right above the deck, clear of his body (Opus, integration).
     const sunbreak = new THREE.Vector3(0.38, 0.27, -1).normalize();
     const adWide = new THREE.Vector3(-0.26, 0.34, -1).normalize();
@@ -353,7 +353,7 @@ export const sky: StageModule = {
                 : adWide
               : sunbreak;
         const radius =
-          axis === sunbreak ? 0.084 : axis === tallEmber ? 0.092 : axis === ember ? 0.05 : 0.07;
+          axis === sunbreak ? 0.084 : axis === tallEmber ? 0.11 : axis === ember ? 0.083 : 0.07;
         uniforms.uPhase.value = Math.min(1, emberPhase + diamondPhase + adPhase);
         uniforms.uEclipse.value.set(axis.x, axis.y, axis.z, radius);
         uniforms.uDiamond.value

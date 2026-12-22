@@ -48,18 +48,17 @@ export const AD_PORTAL_YAW = 0.08;
 export const VIOLET_DOOR_AT: readonly [number, number, number] = [-18, 0, -34];
 
 export const KNOTS: readonly Knot[] = [
-  // 0. Portrait: standing on the starting basalt stone, facing straight toward the camera
-  // (heading is ~-148 deg; -Math.PI - 0.40 aligns his face directly toward cam [+0.32, 0.56, 2.38]).
+  // 0. The meeting on the stone (about 3% of the trip; the opening's own camera before it,
+  // flight/camera.ts OPENING): low and level, a little in front of him to his right, he stands in
+  // three quarters on the right of the frame, the circle open behind him on the left.
   {
     id: 'portrait',
     at: [0, 1.95, 0],
-    cam: [0.32, 0.56, 2.38],
-    look: [-0.46, 0.5, 0],
-    // On a phone the body filled the width: further back and a little higher, the stone under his
-    // boots, the water and the circle beside him, his face still in the upper third.
-    camTall: [0.1, 0.8, 3.4],
-    lookTall: [-0.2, 0.5, 0],
-    turn: -Math.PI - 0.4,
+    cam: [1.39, 0.2, 3.96],
+    look: [-4.57, 0.2, -4.07],
+    camTall: [1.6, 0.35, 6.2],
+    lookTall: [-3.2, 0.6, -6.5],
+    turn: -4.06,
   },
   // 1. Visor seals while he stays standing on the stone facing the camera; camera begins a
   // smooth rightward orbit around his shoulder before flight begins.

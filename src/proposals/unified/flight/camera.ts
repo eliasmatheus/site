@@ -26,7 +26,29 @@ export interface CameraInput {
   k?: number;
   /** 0 to 1: a stop's words or a caption are on screen (bottom left; across the bottom on a phone). */
   words?: number;
+  /** The scroll position, 0 to 1: the opening's own camera hands over to the route by OPENING.until. */
+  s?: number;
 }
+
+/**
+ * The first view, before he is in it (Neon, primeira vista r2): low over the waves, the circle
+ * standing open in the right third of the water, the eclipse high on the left, him out of frame on
+ * his stone to the right. One plane: as the scroll starts the camera runs in low over the water and
+ * turns right until it finds him on the stone (the portrait knot, flight/route.ts), at about 3% of
+ * the trip. World metres, sea level at y = 0. Recorded for the sea's calibration in
+ * reference/handoff/2026-12-21-primeira-vista/codigo/CAMERA.md: keep the two in step.
+ */
+export const OPENING = {
+  /** Scroll where the route's camera has taken over (the meeting on the stone). */
+  until: 0.03,
+  wide: { cam: [-4, 1.55, 10], look: [-10.7, 1.69, -8.84], fov: 31 },
+  tall: { cam: [-12, 1.6, 17], look: [-11.06, 1.6, -2.98], fov: 64 },
+} as const;
+const openCam = new THREE.Vector3();
+const openLook = new THREE.Vector3();
+const openQ = new THREE.Quaternion();
+const routeQ = new THREE.Quaternion();
+const openM = new THREE.Matrix4();
 
 const Y_AXIS = new THREE.Vector3(0, 1, 0);
 const pointerS = new THREE.Vector2();
@@ -323,6 +345,33 @@ export function applyCamera(camera: THREE.PerspectiveCamera, pose: Pose, c: Came
   if (fw > 0.001) {
     fitBody(camera, pose, aim, tall, c.words ?? 0, fw, rollS);
     keepPortal(camera, pose, aim, kNow, tall, fw, rollS);
+  }
+
+  // The opening's own camera, eased into the route's by OPENING.until (zero slope at both ends).
+  const u = THREE.MathUtils.clamp((c.s ?? 1) / OPENING.until, 0, 1);
+  const hand = u * u * u * (u * (u * 6 - 15) + 10);
+  if (hand < 1) {
+    const o = tall ? OPENING.tall : OPENING.wide;
+    openCam.set(...o.cam);
+    openLook.set(...o.look);
+    if (!c.reduced) {
+      // The same breath and pointer parallax as the route's camera, a little softer.
+      openCam.x += Math.sin(c.time * 0.31) * 0.05 + pointerS.x * 0.3;
+      openCam.y += Math.sin(c.time * 0.23 + 1.0) * 0.04 - pointerS.y * 0.12;
+    }
+    openM.lookAt(openCam, openLook, Y_AXIS);
+    openQ.setFromRotationMatrix(openM);
+    routeQ.copy(camera.quaternion);
+    // Low over the water all the way in: the height eases on its own, later than the rest, so the
+    // run in stays close to the waves until it rises to meet him.
+    const lift = hand * hand;
+    const y = THREE.MathUtils.lerp(openCam.y, camera.position.y, lift);
+    camera.position.lerp(openCam, 1 - hand);
+    camera.position.y = y;
+    camera.quaternion.slerpQuaternions(openQ, routeQ, hand);
+    const routeFov = camera.fov;
+    camera.fov = THREE.MathUtils.lerp(o.fov, routeFov, hand);
+    camera.updateProjectionMatrix();
   }
 }
 
