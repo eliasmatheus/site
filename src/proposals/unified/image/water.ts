@@ -78,8 +78,8 @@ function rippleMap() {
 
 /** Concentric rings keep the resolution under the camera through every turn of the flight. */
 function seaGrid(mobile: boolean) {
-  const rings = mobile ? 84 : 94;
-  const grid = new THREE.RingGeometry(0, 1, mobile ? 160 : 176, rings);
+  const rings = mobile ? 76 : 94;
+  const grid = new THREE.RingGeometry(0, 1, mobile ? 128 : 176, rings);
   const p = grid.getAttribute('position');
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i);
@@ -189,8 +189,8 @@ export const water: StageModule = {
       uFogColor: { value: new THREE.Color() },
     };
     const sea = new Reflector(seaGrid(mobile), {
-      textureWidth: mobile ? 320 : 800,
-      textureHeight: mobile ? 540 : 500,
+      textureWidth: mobile ? 256 : 800,
+      textureHeight: mobile ? 432 : 500,
       multisample: 0,
       shader: {
         name: 'Mirror',

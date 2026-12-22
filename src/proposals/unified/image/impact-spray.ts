@@ -3,7 +3,7 @@ import * as THREE from 'three';
 /** Two fans of droplets share a draw call. Each launch samples the impact
  * at its birth, so a falling drop never accelerates with the next burst. */
 export function impactSpray(mobile: boolean) {
-  const count = mobile ? 1350 : 2600;
+  const count = mobile ? 960 : 2600;
   const seeds = new Float32Array(count * 3);
   let seed = 78132;
   for (let i = 0; i < seeds.length; i++) {
