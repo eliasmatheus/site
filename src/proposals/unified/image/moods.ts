@@ -66,10 +66,10 @@ export const MOODS: Record<string, Partial<Mood>> = {
   loop1: { sat: 0.92, fog: 0.012, lamp: 0.19 },
   loop3: { fog: 0.012, lamp: 0.24 },
   shore: { sat: 0.45, fog: 0.008 },
-  door: { lamp: 0.32, bloom: 0.12, sat: 0.36, fogColor: [0.067, 0.096, 0.13], fog: 0.014, fov: 46 },
+  door: { lamp: 0.32, bloom: 0.12, sat: 0.5, fogColor: [0.067, 0.096, 0.13], fog: 0.014, fov: 46 },
   nave: { sat: 0.72, exposure: 1.13, fog: 0.016, fov: 48, fly: 1 },
-  nave2: { sat: 0.27, fov: 50, fly: 1 },
-  apse: { sat: 0.18, fog: 0.018, exposure: 1.05, fov: 52 },
+  nave2: { sat: 0.88, fov: 50, fly: 1 },
+  apse: { sat: 0.8, fog: 0.018, exposure: 1.05, fov: 52 },
   roof: {
     lamp: 0.16,
     bloom: 0.18,
