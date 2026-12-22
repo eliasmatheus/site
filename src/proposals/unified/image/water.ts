@@ -191,6 +191,7 @@ varying vec4 projected;
 varying vec3 world;
 varying vec4 screen;
 varying vec4 swell, shortSea;
+varying vec3 breaker;
 uniform float clock, uState, uEmber;
 ${WAVE_GLSL}
 void main() {
@@ -228,12 +229,26 @@ void main() {
 
   float storm = uEmber * smoothstep(.1, 1.8, cameraPosition.y);
   // Keep the troughs close to the wet line painted on the basalt and the submerged ring.
-  float wave = .28 * swell.w + 1.55 * shortSea.w;
+  // A short shoaling train bends over the crossing swell. The group travels
+  // at half the phase velocity, so the lip spills along only part of a crest.
+  const vec2 dir = vec2(.43, .903);
+  float across = dot(q, vec2(dir.y, -dir.x));
+  float along = dot(q, dir);
+  float phase = 1.42 * along - 3.73 * t + 1.12 * warp + .53 * sin(1.32 * across - .63 * t);
+  float group = sin(1.05 * across + .37 * t) + .82 * sin(.69 * along - .91 * t + warp);
+  float energy = (.24 + .76 * smoothstep(-.98, 1.23, group)) * (1. - smoothstep(19., 42., radius));
+  float peak = cos(phase), front = sin(phase);
+  float lip = smoothstep(.42, 1., peak);
+  breaker = vec3(peak, front, energy);
+  float wave = .18 * swell.w + 1.05 * shortSea.w + energy * (.16 * peak + .25 * lip);
+  shortSea.xy -= dir * energy * front * (.13 + .33 * lip) * storm;
   float elevation = storm * (.45 * (wave + sqrt(wave * wave + .16)) - .075)
     * (1. - smoothstep(36., 105., radius));
-  vec3 displaced = position + vec3(0., 0., elevation);
+  // Compress the front and tip the lip forward without letting the trough fold over.
+  vec2 drift = dir * storm * energy * (.13 * lip - .25 * front);
+  vec3 displaced = position + vec3(drift.x, -drift.y, min(elevation, .84));
   world = (modelMatrix * vec4(displaced, 1.)).xyz;
-  projected = textureMatrix * vec4(position, 1.);
+  projected = textureMatrix * vec4(displaced.xy, 0., 1.);
   gl_Position = projectionMatrix * modelViewMatrix * vec4(displaced, 1.);
   screen = gl_Position;
 }`,
@@ -248,6 +263,7 @@ varying vec4 projected;
 varying vec3 world;
 varying vec4 screen;
 varying vec4 swell, shortSea;
+varying vec3 breaker;
 
 void main() {
   float t = clock;
@@ -338,12 +354,12 @@ void main() {
   vec3 deep = vec3(.0018, .0042, .0095) + uFogColor * .06;
   vec3 sunH = normalize(vec3(uSun.x, 0., uSun.z));
   float back = pow(max(0., dot(-v, sunH)), 3.);
-  vec3 body = deep + vec3(.0052, .018, .033) * 3.2 * smoothstep(-.1, .8, S.w / max(.2, uState)) * (.35 + back);
+  vec3 body = deep + vec3(.0052, .015, .023) * 2.7 * smoothstep(-.1, .8, S.w / max(.2, uState)) * (.35 + back);
   vec3 col = mix(body, refl, Fr);
   // Long, low facets still catch the corona at grazing angles where a whole wave fits in a pixel.
-  float glitter = smoothstep(.06, .27, tilt + broad.z * .25);
+  float glitter = smoothstep(.035, .24, tilt + broad.z * .28 + .09 * ripple);
   float trail = pow(max(0., dot(-toward, sunH.xz)), 38.);
-  col += vec3(.66, .31, .15) * trail * glitter * midBand * uEmber;
+  col += vec3(.77, .4, .22) * trail * glitter * midBand * uEmber;
   // Volume: the swell's troughs and backs go dark, its crests catch the light. Strongest in the
   // storm of the opening, so the long waves read as water moving, not a mirror that ripples.
   float swellH = smoothstep(-.8, .9, S.w / (2. * max(.2, uState)));
@@ -364,10 +380,24 @@ void main() {
     float spark = smoothstep(.15, .7, (1. - far) * chopNoise.w + grain.w + .7 * broad.w + .4);
     col += vec3(1., .42, .17) * uEmber * sun * (.25 + 1.5 * spark) * .46;
   }
-  float breaking = smoothstep(.32, .82, crest + .24 * S.w + .31 * ripple);
+  // Phase gives the age of the foam at a fixed patch of water. As the crest
+  // passes, the falling sheet thins into islands carried by the slower ripples.
+  float patchiness = .56 * broad.x + .42 * chopNoise.x + .25 * grain.y;
+  float strength = breaker.z * smoothstep(.32, 1., breaker.z + patchiness + .25 * crest);
+  float spill = smoothstep(.63, 1.14, breaker.x + .21 * breaker.y + .57 * ripple);
+  float wake = smoothstep(-.85, .96, breaker.x - .85 * breaker.y + .33 * ripple);
+  float breaking = smoothstep(.29, .8, crest + .21 * S.w + .3 * ripple);
   float froth = abs(chopNoise.w + grain.z * .55 + broad.z * .38);
   float lace = (1. - smoothstep(.02, .23, froth)) * smoothstep(.15, .78, wind + .2 * broad.w);
-  float whitecap = breaking * (.045 + .95 * lace) * uEmber * (1. - smoothstep(15., 55., dist));
+  float whitecap = breaking * (.035 + .72 * lace) + strength *
+    (spill * (.24 + .64 * lace + .43 * ripple) + wake * (.035 + .62 * lace));
+  whitecap *= uEmber * (1. - smoothstep(18., 48., dist));
+  // Swash over the submerged skirt of the starting ledge.
+  float skirt = length(p / vec2(1.48, 1.14)) - 1.;
+  float wash = max(0., skirt + .13 * broad.y + .08 * ripple);
+  float surge = smoothstep(-.25, .45, shortSea.w + .35 * breaker.x);
+  foam += uEmber * exp(-wash * (3.5 - 2.1 * surge)) * (.28 + 1.65 * lace) * (.52 + surge);
+  foam += uEmber * (1. - smoothstep(.08, 1.65, height)) * (.12 + .8 * lace) * (.4 + surge);
   // Foam where the circle goes into the sea, lit by its own light.
   vec3 ringLight = vec3(0.);
   float ringFoam = 0.;
@@ -381,7 +411,7 @@ void main() {
       // Lace: churned water near the foot, threads of foam drifting out from it.
       float churn = smoothstep(-.05, .45, chopNoise.w + grain.w + .6 * broad.w + .2 * crest);
       float threads = 1. - smoothstep(.02, .2, abs(chopNoise.w + grain.w + .3 * broad.w));
-      float f = exp(-r * r * .48) * (.18 + .86 * churn) + exp(-r * .44) * threads * .45;
+      float f = exp(-r * r * .48) * (.16 + .85 * churn) + exp(-r * .35) * threads * .65;
       ringFoam += f * uRing.w;
       ringLight += vec3(1., .55, .25) * exp(-r * .35) * uRing.w;
     }
@@ -391,7 +421,7 @@ void main() {
   col += vec3(.3, .38, .48) * foam;
   float white = clamp(whitecap + ringFoam, 0., 1.);
   if (white > .001) {
-    vec3 foamLight = vec3(.2, .24, .3) + .35 * texture2D(tDiffuse, mirror + vec2(0., .06)).rgb;
+    vec3 foamLight = vec3(.24, .31, .38) + .17 * texture2D(tDiffuse, mirror + vec2(0., .06)).rgb;
     col = mix(col, foamLight + ringLight * .4, white * .85);
   }
 
@@ -412,6 +442,8 @@ void main() {
   float copy = (1. - smoothstep(-.55, -.05, sc.y)) * (uTouch.w < 1. ? 1. : 1. - smoothstep(-.05, .35, sc.x));
   float bright = dot(col, vec3(.3, .55, .15));
   col /= 1. + copy * 2.2 * bright * uEmber;
+  float shade = 1. - smoothstep(-.63, -.18, sc.y);
+  col *= 1. - shade * uEmber * (uTouch.w < 1. ? .86 : .48);
   float f = uFog * dist * .38;
   col = mix(col, uFogColor, 1. - exp(-f * f));
   col *= 1. - .5 * uHalf;
