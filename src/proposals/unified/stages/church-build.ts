@@ -62,9 +62,10 @@ void churchDither(float show) {
 // the warm uplights on the ring beams and at the column feet.
 vec3 churchLight(vec3 base, vec3 n, vec3 w) {
   float sky = 0.3 + 0.32 * max(n.y, 0.0) + 0.12 * max(dot(n, normalize(vec3(-0.5, 0.35, 0.8))), 0.0);
-  vec3 col = base * sky * vec3(0.82, 0.9, 1.05);
-  float up = exp(-abs(w.y - ${RING.toFixed(2)}) * 0.55) * 0.9 + exp(-(w.y - ${GROUND.toFixed(2)}) * 1.4) * 0.35;
-  col += base * vec3(1.0, 0.62, 0.32) * up * uWarm * 0.95;
+  // Once it is finished the cold of the sky gives way, inside, to the warm uplight.
+  vec3 col = base * sky * vec3(0.82, 0.9, 1.05) * (1.0 - 0.45 * uWarm);
+  float up = exp(-abs(w.y - ${RING.toFixed(2)}) * 0.45) * 1.1 + exp(-max(w.y - ${GROUND.toFixed(2)}, 0.0) * 1.2) * 0.45;
+  col += base * vec3(1.0, 0.52, 0.22) * up * uWarm * 1.15;
   return col;
 }
 vec3 churchFog(vec3 col, vec3 w) {
@@ -134,7 +135,7 @@ void main() {
   // Built height: each wall a little behind or ahead of the others (aWall.z), whole courses of
   // 20 cm, and the last metre and a half toothed down at one end, as a bricklayer leaves it.
   float h = clamp(uRise * 1.35 - vWall.z * 0.35, 0.0, 1.0) * vWall.y;
-  float tooth = max(0.0, vAt.x - (vWall.x - 1.6)) * 0.5;
+  float tooth = max(0.0, vAt.x - (vWall.x - 1.6)) * 0.5 * (1.0 - smoothstep(0.8, 0.95, uRise));
   float top = floor((h - tooth) / 0.2) * 0.2;
   if (uRender < 0.5 && vAt.y > top) discard;
   float row = floor(vAt.y / 0.2);
@@ -217,7 +218,7 @@ void main() {
   gl_FragColor = vec4(churchFog(col, vW), 1.0);
 }`;
 
-const uniformsFor = (extra: Record<string, { value: number }> = {}) => ({
+const uniformsFor = <T extends Record<string, { value: number }>>(extra: T = {} as T) => ({
   uShow: { value: 0 },
   uWarm: { value: 0 },
   uFogDensity: { value: 0 },
