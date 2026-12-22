@@ -6,6 +6,7 @@
  */
 import * as THREE from 'three';
 import { knotIndex } from '../core/journey';
+import { wetBasalt } from '../image/basalt';
 import { driftingLight } from '../image/flecks';
 import { exposureLens, optics } from '../image/lens';
 import { launchGate } from '../image/gate';
@@ -25,20 +26,27 @@ export const portrait: StageModule = {
     const group = new THREE.Group();
     const portal = launchGate(reduced);
     group.add(portal.gate);
-    const basalt = new THREE.MeshStandardMaterial({
-      color: 0x212937,
-      roughness: 0.38,
-      flatShading: true,
-    });
-    // A level centre under the boots, a broken edge that catches the rim light.
-    const rock = new THREE.IcosahedronGeometry(1, 6);
+    const basalt = new THREE.MeshStandardMaterial();
+    wetBasalt(basalt);
+    // The summit stays level under the boots. Outside it, slanted joints split
+    // the weathered ledges into blocks with a common grain.
+    const rock = new THREE.SphereGeometry(1, mobile ? 100 : 144, mobile ? 56 : 80);
     const p = rock.getAttribute('position');
     for (let i = 0; i < p.count; i++) {
       const x = p.getX(i),
         y = p.getY(i),
         z = p.getZ(i);
-      const k = 1 + 0.12 * Math.sin(x * 6 + z * 4) + 0.038 * Math.cos(y * 16 + z * 17);
-      p.setXYZ(i, x * k, Math.min(0.735, y * k), z * k);
+      const edge = THREE.MathUtils.smoothstep(Math.hypot(x, z), 0.38, 0.78);
+      const bed = y + 0.15 * x - 0.08 * z;
+      const joint = Math.abs(Math.sin(9 * x + 3 * z - bed + 0.25 * Math.sin(13 * z)));
+      const cleft = 1 - THREE.MathUtils.smoothstep(joint, 0, 0.24);
+      const rough =
+        0.024 * Math.sin(23 * x + 8 * y) * Math.cos(17 * z - 11 * y) +
+        0.013 * Math.sin(48 * bed + 19 * z);
+      const ledge = 0.048 * Math.tanh(5 * Math.sin(19 * bed + rough * 9));
+      const k = 1 + 0.115 * Math.sin(6 * x + 4 * z) + ledge + rough - 0.095 * cleft;
+      const top = 0.735 + edge * (rough - 0.07 * cleft - 0.045 + 0.04 * Math.sin(8 * x - 3 * z));
+      p.setXYZ(i, x * k, Math.min(top, y + edge * (rough - 0.05 * cleft)), z * k);
     }
     rock.computeVertexNormals();
     const stone = new THREE.Mesh(rock, basalt);

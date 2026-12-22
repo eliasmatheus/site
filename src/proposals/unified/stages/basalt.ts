@@ -540,7 +540,8 @@ export function createBasaltLandscape(opts: {
 
   const tmpPos = new THREE.Vector3();
   const toPtr = new THREE.Vector3();
-  let lastRightRise = -1;
+  let lastRise = -1;
+  let lastTall = false;
 
   return {
     group,
@@ -551,14 +552,20 @@ export function createBasaltLandscape(opts: {
         // Right-hand canyon headlands stay submerged below the waterline at k=0 so the starry sky
         // breathes cleanly behind Elias's helmet, rising during the in-place turn (k=0.85..1.85)
         // so both walls stand full height before he flies between them.
-        const rightRise = THREE.MathUtils.smoothstep(f.k, 0.85, 1.85);
-        if (Math.abs(rightRise - lastRightRise) > 0.001) {
-          lastRightRise = rightRise;
+        const rise = THREE.MathUtils.smoothstep(f.k, 0.85, 1.85);
+        const tall = f.camera.aspect < 1;
+        if (Math.abs(rise - lastRise) > 0.001 || tall !== lastTall) {
+          lastTall = tall;
+          lastRise = rise;
           for (let i = 0; i < canyonMasses.length; i++) {
             const m = canyonMasses[i];
-            if (!m || !m.portraitClear) continue;
-            const yOff = -0.35 - (1 - rightRise) * (m.sy + 1.8);
-            dummy.position.set(m.x, yOff, m.z);
+            if (!m) continue;
+            // Expose only the broken tops on the left until the turn. Move away from the flight path,
+            // preserving the corridor and restoring the entire gorge before liftoff.
+            const exposed = m.portraitClear ? -1.8 : Math.min(1.46, m.sy * 0.46);
+            const yOff = -0.35 - (1 - rise) * (m.sy - exposed);
+            const setback = tall && !m.portraitClear ? 2.3 * (1 - rise) : 0;
+            dummy.position.set(m.x - setback, yOff, m.z);
             dummy.rotation.set(m.rx, m.ry, m.rz);
             dummy.scale.set(m.sx, m.sy, m.sz);
             dummy.updateMatrix();

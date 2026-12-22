@@ -191,9 +191,7 @@ export const circles: StageModule = {
         // Canyon basalt & portrait rocks disappear cleanly right inside the ring's light veil
         // (kLift - 0.02..kLift + 0.08) so once past the ring into the church and bay, zero rocks
         // or canyon remnants remain in view (forward or reverse).
-        const canyonIn = f.camera.aspect < 1 ? THREE.MathUtils.smoothstep(f.k, 0.7, 1.7) : 1;
-        const canyonVis =
-          canyonIn * (1 - THREE.MathUtils.smoothstep(f.k, kLift - 0.02, kLift + 0.08));
+        const canyonVis = 1 - THREE.MathUtils.smoothstep(f.k, kLift - 0.02, kLift + 0.08);
 
         // Keep bay outcrops and loose floating pebbles completely off after the ring crossing.
         const basinVis = 0;
