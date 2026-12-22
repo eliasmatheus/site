@@ -17,7 +17,9 @@ import * as THREE from 'three';
 import type { StageModule } from '../core/stage';
 import { knotIndex } from '../core/journey';
 import { newPose, poseAt } from '../core/flight';
+import type { PointerField } from '../core/pointer';
 import { attachInsideOutside } from './inside-outside';
+import { createBuild } from './church-build';
 import {
   AXES_X,
   CHANCEL,
@@ -196,6 +198,119 @@ const FOOTINGS: { at: [number, number]; size: number; name: string }[] = (() => 
   return out;
 })();
 
+/** A piece of the structure: a member (index in `members()`) or a footing (in `FOOTINGS`). */
+type Piece = { kind: 'member' | 'footing'; i: number };
+
+/** The way a load takes down to the rock: the level (1 is where it starts) of every piece on it. */
+interface LoadPath {
+  members: Map<number, number>;
+  footings: Map<number, number>;
+  levels: number;
+  names: Set<string>;
+}
+
+const isColumn = (b: Beam | undefined): boolean => !!b && b.a[0] === b.b[0] && b.a[2] === b.b[2];
+const runsAlongX = (b: Beam): boolean => Math.abs(b.b[0] - b.a[0]) > Math.abs(b.b[2] - b.a[2]);
+
+/** Does `c` (a column) carry `bm` (a beam): its axis under the beam, the beam within its height. */
+function carries(bm: Beam, c: Beam): boolean {
+  const [cx, , cz] = c.a;
+  const dx = bm.b[0] - bm.a[0];
+  const dz = bm.b[2] - bm.a[2];
+  const t = THREE.MathUtils.clamp(
+    ((cx - bm.a[0]) * dx + (cz - bm.a[2]) * dz) / Math.max(1e-6, dx * dx + dz * dz),
+    0,
+    1,
+  );
+  if (Math.hypot(cx - (bm.a[0] + dx * t), cz - (bm.a[2] + dz * t)) > 0.45) return false;
+  const y = bm.a[1] + (bm.b[1] - bm.a[1]) * t;
+  return y >= c.a[1] && y <= c.b[1] + 0.4;
+}
+
+/**
+ * The load's way from a piece to the rock, as the memorial gives it: purlin to the rafter of the
+ * nearest frame, rafter or beam to the columns under it, the chancel slab to its four beams, a
+ * column to its footing, a footing to the ground beams that tie it (the ones in the direction the
+ * load came, as a frame's thrust closes in its own ground beam). `nearZ` picks the frame.
+ */
+function loadPath(all: Member[], start: Piece, nearZ: number): LoadPath {
+  const out: LoadPath = { members: new Map(), footings: new Map(), levels: 0, names: new Set() };
+  const byName = (n: string): number => all.findIndex((m) => m.name === n);
+  const frame = FRAMES.reduce(
+    (best, z, i) => (Math.abs(z - nearZ) < Math.abs((FRAMES[best] ?? 0) - nearZ) ? i : best),
+    0,
+  );
+  const queue: { p: Piece; level: number; dir: 'x' | 'z' | null }[] = [
+    { p: start, level: 1, dir: null },
+  ];
+  for (let qi = 0; qi < queue.length; qi++) {
+    const q = queue[qi];
+    if (!q) continue;
+    const seen = q.p.kind === 'member' ? out.members : out.footings;
+    if (seen.has(q.p.i)) continue;
+    seen.set(q.p.i, q.level);
+    out.levels = Math.max(out.levels, q.level);
+    const next = (p: Piece, dir: 'x' | 'z' | null): void => {
+      queue.push({ p, level: q.level + 1, dir });
+    };
+    if (q.p.kind === 'footing') {
+      const f = FOOTINGS[q.p.i];
+      if (!f) continue;
+      out.names.add(f.name);
+      const ties = all
+        .map((m, i) => ({ m, i }))
+        .filter(({ m }) => m.name.startsWith('VB'))
+        .filter(({ m }) =>
+          m.beams.some((b) =>
+            carries(b, { a: [f.at[0], 0, f.at[1]], b: [f.at[0], 9, f.at[1]], w: 0, d: 0 }),
+          ),
+        );
+      const along = ties.filter(
+        ({ m }) => m.beams[0] && (runsAlongX(m.beams[0]) ? 'x' : 'z') === q.dir,
+      );
+      for (const { i } of along.length ? along : ties) next({ kind: 'member', i }, null);
+      continue;
+    }
+    const m = all[q.p.i];
+    if (!m) continue;
+    out.names.add(m.name);
+    const first = m.beams[0];
+    if (!first || m.name.startsWith('VB')) continue;
+    if (isColumn(first)) {
+      const f = FOOTINGS.findIndex((g) => g.at[0] === first.a[0] && g.at[1] === first.a[2]);
+      if (f >= 0) next({ kind: 'footing', i: f }, q.dir);
+      continue;
+    }
+    if (m.name === 'L1') {
+      for (const n of ['V12', 'V13', 'V14', 'V15']) next({ kind: 'member', i: byName(n) }, null);
+      continue;
+    }
+    if (m.name.startsWith('T')) {
+      next({ kind: 'member', i: byName(`V${frame + 1}`) }, 'x');
+      continue;
+    }
+    const dir = runsAlongX(first) ? 'x' : 'z';
+    all.forEach((c, i) => {
+      const cb = c.beams[0];
+      if (isColumn(cb) && cb && m.beams.some((b) => carries(b, cb)))
+        next({ kind: 'member', i }, dir);
+    });
+  }
+  return out;
+}
+
+const OUTLINE_VERTEX = /* glsl */ `
+void main() {
+  gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(position, 1.0);
+}`;
+
+const OUTLINE_FRAGMENT = /* glsl */ `
+uniform vec3 uColor;
+uniform float uOn;
+void main() {
+  gl_FragColor = vec4(uColor * uOn, 1.0);
+}`;
+
 const LINE_VERTEX = /* glsl */ `
 attribute float aDist;
 varying vec3 vWorld;
@@ -221,9 +336,28 @@ void main() {
   gl_FragColor = vec4(uColor * near * uOn, 1.0);
 }`;
 
+/**
+ * Where the church is in its making, each 0 to 1, from the scroll (see `structures` below): the
+ * design (`solid` the frame in volume over its drawing, `lines` the drawing alone, `load` and
+ * `loadFill` the load's way down lit and how far down it has come), the site (`obra`) and the
+ * finished church (`finish`, `warm`).
+ */
+export interface Phase {
+  solid: number;
+  lines: number;
+  load: number;
+  loadFill: number;
+  obra: number;
+  finish: number;
+  warm: number;
+}
+
 export interface Church {
   group: THREE.Group;
   update(o: {
+    phase: Phase;
+    pointer: PointerField;
+    time: number;
     lampPos: THREE.Vector3;
     lampDir: THREE.Vector3;
     camera: THREE.PerspectiveCamera;
@@ -314,13 +448,24 @@ export function createChurch(): Church {
     uEmerge: { value: 1 },
     uFogTint: { value: new THREE.Color() },
     uInk: { value: new THREE.Color(0.62, 0.9, 1.2) },
+    /** 0 the drawing alone, 1 the frame in volume: it comes in as a stable dither, no sorting. */
+    uSolid: { value: 1 },
+    /** The load's way: how lit (0 to 1), how far down (in levels), the time for its pulse. */
+    uLoadOn: { value: 0 },
+    uLoadFill: { value: 0 },
+    uTime: { value: 0 },
+    /** The finished church's warm light, drawn up the concrete from the ring beams and the feet. */
+    uWarm: { value: 0 },
   };
+  const ink = reveal.uInk.value.clone();
+  const slate = new THREE.Color(0x8e9ba5);
+  const concrete = new THREE.Color(0x76726c);
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, reveal);
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
-        '#include <common>\nvarying vec3 vRevealWorld;\nvarying vec2 vRevealUv;',
+        '#include <common>\nvarying vec3 vRevealWorld;\nvarying vec2 vRevealUv;\nattribute float aLoad;\nvarying float vLoad;',
       )
       .replace(
         '#include <worldpos_vertex>',
@@ -330,17 +475,24 @@ vec4 revealWp = vec4(transformed, 1.0);
   revealWp = instanceMatrix * revealWp;
 #endif
 vRevealWorld = (modelMatrix * revealWp).xyz;
-vRevealUv = uv;`,
+vRevealUv = uv;
+vLoad = aLoad;`,
       );
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
         `#include <common>
 uniform vec3 uLampPos, uLampDir, uInk;
-uniform float uReach, uFloor, uEmerge;
+uniform float uReach, uFloor, uEmerge, uSolid, uLoadOn, uLoadFill, uTime, uWarm;
 uniform vec3 uFogTint;
 varying vec3 vRevealWorld;
-varying vec2 vRevealUv;`,
+varying vec2 vRevealUv;
+varying float vLoad;`,
+      )
+      .replace(
+        '#include <clipping_planes_fragment>',
+        `#include <clipping_planes_fragment>
+if (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) > uSolid) discard;`,
       )
       .replace(
         '#include <dithering_fragment>',
@@ -356,13 +508,26 @@ varying vec2 vRevealUv;`,
   vec2 w = fwidth(vRevealUv) * 1.4;
   float edge = 1.0 - smoothstep(0.0, 1.0, min(e.x / w.x, e.y / w.y));
   gl_FragColor.rgb += uInk * edge * lit * (1.0 - uFloor * 0.6) * 0.95;
+  float up = exp(-abs(vRevealWorld.y - ${RING.toFixed(2)}) * 0.55) * 0.9
+    + exp(-max(vRevealWorld.y - ${GROUND.toFixed(2)}, 0.0) * 1.4) * 0.35;
+  gl_FragColor.rgb = gl_FragColor.rgb * (1.0 - 0.35 * uWarm)
+    + diffuseColor.rgb * vec3(1.0, 0.5, 0.2) * up * uWarm * 0.9;
+  // The load's way down, level by level from where it starts, a pulse running down it.
+  float onPath = step(0.5, vLoad) * clamp(uLoadFill - vLoad + 1.0, 0.0, 1.0) * uLoadOn;
+  float pulse = 0.5 + 0.5 * sin(vLoad * 1.7 - uTime * 3.5);
+  vec3 load = vec3(1.0, 0.13, 0.015) * (0.75 + 0.55 * pulse) + vec3(1.0, 0.35, 0.08) * edge * 0.6;
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, load, onPath * 0.92);
   gl_FragColor.rgb = mix(uFogTint, gl_FragColor.rgb, uEmerge);
 }
 #include <dithering_fragment>`,
       );
   };
   attachInsideOutside(mat);
-  const mesh = new THREE.InstancedMesh(box, mat, beams.length);
+  const mesh = new THREE.InstancedMesh(box.clone(), mat, beams.length);
+  const beamLoad = new THREE.InstancedBufferAttribute(new Float32Array(beams.length), 1);
+  mesh.geometry.setAttribute('aLoad', beamLoad);
+  /** The member of every instance. */
+  const memberOf = all.flatMap((mb, i) => mb.beams.map(() => i));
   const m = new THREE.Matrix4();
   const q = new THREE.Quaternion();
   const a = new THREE.Vector3();
@@ -390,7 +555,11 @@ varying vec2 vRevealUv;`,
   // (h1), the same concrete and the same program as the frame.
   const chamfer = new THREE.CylinderGeometry(0.5 * 0.4 * Math.SQRT2, 0.5 * Math.SQRT2, 1, 4, 1);
   chamfer.rotateY(Math.PI / 4);
-  const pads = new THREE.InstancedMesh(box, mat, FOOTINGS.length);
+  const footLoad = new THREE.InstancedBufferAttribute(new Float32Array(FOOTINGS.length), 1);
+  const padGeo = box.clone();
+  padGeo.setAttribute('aLoad', footLoad);
+  chamfer.setAttribute('aLoad', footLoad);
+  const pads = new THREE.InstancedMesh(padGeo, mat, FOOTINGS.length);
   const tops = new THREE.InstancedMesh(chamfer, mat, FOOTINGS.length);
   const unit = new THREE.Quaternion();
   FOOTINGS.forEach((f, i) => {
@@ -401,6 +570,74 @@ varying vec2 vRevealUv;`,
     tops.setMatrixAt(i, m);
   });
   group.add(pads, tops);
+
+  // The drawing alone, before the frame has volume: every arris of every member and footing, a
+  // thin line over the rock, as the design is before anything is cast.
+  const outline: number[] = [];
+  const v = new THREE.Vector3();
+  const addEdges = (geo: THREE.BufferGeometry, from: THREE.InstancedMesh, n: number): void => {
+    const e = new THREE.EdgesGeometry(geo, 20).getAttribute('position');
+    for (let i = 0; i < n; i++) {
+      from.getMatrixAt(i, m);
+      for (let j = 0; j < e.count; j++) {
+        v.fromBufferAttribute(e, j).applyMatrix4(m);
+        outline.push(v.x, v.y, v.z);
+      }
+    }
+  };
+  addEdges(box, mesh, beams.length);
+  addEdges(box, pads, FOOTINGS.length);
+  addEdges(chamfer, tops, FOOTINGS.length);
+  const og = new THREE.BufferGeometry();
+  og.setAttribute('position', new THREE.Float32BufferAttribute(outline, 3));
+  const outlineUniforms = {
+    uColor: { value: new THREE.Color(0.7, 0.95, 1.25) },
+    uOn: { value: 0 },
+  };
+  const drawing = new THREE.LineSegments(
+    og,
+    new THREE.ShaderMaterial({
+      vertexShader: OUTLINE_VERTEX,
+      fragmentShader: OUTLINE_FRAGMENT,
+      uniforms: outlineUniforms,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    }),
+  );
+  drawing.frustumCulled = false;
+  group.add(drawing);
+
+  // The load's way: by default from the ridge purlin of the middle frame; under the pointer (or
+  // a finger), from whatever piece it is on, held a moment after it leaves.
+  const raycaster = new THREE.Raycaster();
+  const hits: THREE.Intersection[] = [];
+  const DEFAULT: Piece = { kind: 'member', i: all.findIndex((mb) => mb.name === 'T3') };
+  const DEFAULT_Z = FRAMES[2] ?? -64;
+  let pathKey = '';
+  let path: LoadPath | null = null;
+  let picked: { p: Piece; z: number } | null = null;
+  let pickedUntil = 0;
+  let pickedFill = 0;
+  let loadOn = 0;
+  const show = (p: Piece, z: number): void => {
+    const frameNear =
+      p.kind === 'member' && all[p.i]?.name.startsWith('T') ? Math.round((Z1 - z) / 6) : 0;
+    const key = `${p.kind}${p.i}:${frameNear}`;
+    if (key === pathKey) return;
+    pathKey = key;
+    path = loadPath(all, p, z);
+    const lp = path;
+    memberOf.forEach((mi, j) => {
+      beamLoad.setX(j, lp.members.get(mi) ?? 0);
+    });
+    FOOTINGS.forEach((_, j) => {
+      footLoad.setX(j, lp.footings.get(j) ?? 0);
+    });
+    beamLoad.needsUpdate = true;
+    footLoad.needsUpdate = true;
+    pickedFill = 0;
+  };
 
   // The drawing: column axes on the ground, dash-dot, one per row and one per frame.
   const axis: number[] = [];
@@ -489,6 +726,8 @@ varying vec2 vRevealUv;`,
     /** Height on screen, CSS px, on a wide and on a narrow screen. */
     px: [number, number];
     shown: number;
+    /** The piece it names ('' for bubbles and dimensions). */
+    name: string;
   }
   const tags: Tag[] = [];
   const font = '"JetBrains Mono Variable", ui-monospace, monospace';
@@ -553,7 +792,7 @@ varying vec2 vRevealUv;`,
     sprite.renderOrder = 8;
     sprite.userData['aspect'] = c.width / c.height;
     group.add(sprite);
-    tags.push({ sprite, at: sprite.position, px, shown: 0 });
+    tags.push({ sprite, at: sprite.position, px, shown: 0, name: bubble ? '' : name });
   };
   const build = (): void => {
     // Bubbles: numbers beyond the right row, letters in front of the facade.
@@ -626,8 +865,53 @@ varying vec2 vRevealUv;`,
   else onShadow = makeShadow;
   return {
     group,
-    update({ lampPos, lampDir, camera, presence, dt, emerge, fogColor, ghost }) {
+    update({
+      phase,
+      pointer,
+      time,
+      lampPos,
+      lampDir,
+      camera,
+      presence,
+      dt,
+      emerge,
+      fogColor,
+      ghost,
+    }) {
       viewer = camera;
+      // The pointer (a finger on a phone) picks a piece while the frame is there to be read.
+      const canPick = presence > 0.3 && phase.solid > 0.6 && phase.finish < 0.4;
+      if (canPick && pointer.active > 0.15) {
+        raycaster.ray.copy(pointer.ray);
+        hits.length = 0;
+        raycaster.intersectObjects([mesh, pads, tops], false, hits);
+        const h = hits[0];
+        if (h && h.instanceId !== undefined) {
+          const p: Piece =
+            h.object === mesh
+              ? { kind: 'member', i: memberOf[h.instanceId] ?? 0 }
+              : { kind: 'footing', i: h.instanceId };
+          picked = { p, z: h.point.z };
+          pickedUntil = time + (camera.aspect < 1 ? 2.6 : 1.2);
+        }
+      }
+      if (picked && (time > pickedUntil || !canPick)) picked = null;
+      if (picked) show(picked.p, picked.z);
+      else show(DEFAULT, DEFAULT_Z);
+      const levels = path?.levels ?? 1;
+      pickedFill = Math.min(levels + 1, pickedFill + dt * 3.2);
+      loadOn += ((picked ? 1 : phase.load) - loadOn) * Math.min(1, dt * 6);
+      reveal.uLoadOn.value = loadOn * (1 - phase.finish);
+      reveal.uLoadFill.value = picked ? pickedFill : phase.loadFill * (levels + 0.2);
+      reveal.uTime.value = time;
+      reveal.uSolid.value = phase.solid;
+      reveal.uWarm.value = phase.warm;
+      outlineUniforms.uOn.value = phase.lines * emerge;
+      drawing.visible = outlineUniforms.uOn.value > 0.003;
+      // Cast and stripped: the drawing's slate turns to concrete, and its ink goes.
+      mat.color.copy(slate).lerp(concrete, phase.obra);
+      reveal.uInk.value.copy(ink).multiplyScalar(1 - phase.obra * 0.85);
+      const reading = 1 - phase.finish;
       if (shadow) {
         // Where he stood, still at it: upright, turned to whoever looks, a slow nod as it studies
         // the joint (no nod with reduced motion: the time stands still).
@@ -643,11 +927,11 @@ varying vec2 vRevealUv;`,
         shadow.visible = m.opacity > 0.01;
       }
       lineUniforms.uLampPos.value.copy(lampPos);
-      lineUniforms.uOn.value = presence;
+      lineUniforms.uOn.value = presence * reading;
       reveal.uLampPos.value.copy(lampPos);
       reveal.uLampDir.value.copy(lampDir);
       // Inside the stage the frame is dim where the lamp is not; seen from the sea, it is whole.
-      reveal.uFloor.value = 1 - 0.8 * presence;
+      reveal.uFloor.value = 1 - 0.8 * presence * (1 - phase.obra);
       reveal.uEmerge.value = emerge;
       reveal.uFogTint.value.copy(fogColor);
       group.visible = presence > 0.001 || lampPos.y < 70;
@@ -661,7 +945,10 @@ varying vec2 vRevealUv;`,
         const cone = toTag.dot(lampDir) / Math.max(d, 1e-3);
         const reach = d < 7 || (cone > 0.45 && d < 19);
         const cam = t.at.distanceTo(camera.position);
-        if (presence > 0.05 && reach && cam < 26 && clear(t.at)) order.push({ t, d });
+        // The tags of the load's way first, wherever the lamp is.
+        const onPath = loadOn > 0.3 && t.name !== '' && !!path?.names.has(t.name);
+        if (presence > 0.05 && reading > 0.05 && (onPath || (reach && cam < 26)) && clear(t.at))
+          order.push({ t, d: onPath ? -1 / Math.max(cam, 0.1) : d });
         else t.shown = Math.max(0, t.shown - dt * 3);
       }
       order.sort((x, y) => x.d - y.d);
@@ -672,7 +959,7 @@ varying vec2 vRevealUv;`,
       const screenH = Math.max(1, innerHeight);
       for (const t of tags) {
         const sm = t.sprite.material;
-        sm.opacity = presence * t.shown;
+        sm.opacity = presence * reading * t.shown;
         t.sprite.visible = sm.opacity > 0.01;
         if (!t.sprite.visible) continue;
         // Constant size on screen: the world height that makes px CSS pixels at this distance.
@@ -686,14 +973,52 @@ varying vec2 vRevealUv;`,
 }
 
 const smooth = (a: number, b: number, x: number): number => THREE.MathUtils.smoothstep(x, a, b);
+const ramp = (a: number, b: number, x: number): number =>
+  THREE.MathUtils.clamp((x - a) / (b - a), 0, 1);
+
+/**
+ * The church's making along his way, from the door (knot `door`, d) as he flies through it: the
+ * drawing alone from the sea to the door; the frame in volume at the door, and the load's way lit
+ * from the ridge down to the rock as he enters; then the site (stripped frame, block walls rising,
+ * scaffolding, the roof going on from the back) through the nave's first stop; finished, warm and
+ * furnished halfway down the nave, before the second stop's words about what every beam could carry.
+ */
+function phaseAt(
+  k: number,
+  d: number,
+): Phase & {
+  walls: number;
+  scaffold: number;
+  roof: number;
+  site: number;
+  furnish: number;
+} {
+  const x = k - d;
+  return {
+    solid: smooth(-0.25, 0.15, x),
+    lines: 1 - smooth(0.35, 0.8, x),
+    load: smooth(0.0, 0.2, x) * (1 - smooth(0.75, 0.95, x)),
+    loadFill: smooth(0.05, 0.55, x),
+    obra: smooth(0.55, 0.85, x),
+    walls: ramp(0.55, 1.2, x),
+    scaffold: smooth(0.5, 0.7, x) * (1 - smooth(1.2, 1.4, x)),
+    site: smooth(0.5, 0.65, x) * (1 - smooth(1.15, 1.35, x)),
+    roof: ramp(0.8, 1.3, x),
+    finish: smooth(1.3, 1.55, x),
+    furnish: smooth(1.35, 1.6, x),
+    warm: smooth(1.4, 1.7, x),
+  };
+}
 
 export const structures: StageModule = {
   id: 'structures',
   owner: 'opus',
   create() {
     const church = createChurch();
+    const build = createBuild();
     const group = new THREE.Group();
-    group.add(church.group);
+    group.add(church.group, build.group);
+    const kDoor = knotIndex('door');
     // The island it stands on: a low, wide slab of dark rock just above the water, where the
     // footings bear (its top at 20 cm, ROCK).
     const island = new THREE.Mesh(
@@ -743,7 +1068,23 @@ export const structures: StageModule = {
         ghost.opacity = smooth(kNave + 0.08, kNave + 0.35, f.k);
         ghost.time = f.time;
         islandMat.depthWrite = islandOn > 0.98;
+        const phase = phaseAt(f.k, kDoor);
+        build.update({
+          walls: phase.walls,
+          scaffold: phase.scaffold,
+          roof: phase.roof,
+          site: phase.site,
+          finish: phase.finish,
+          furnish: phase.furnish,
+          warm: phase.warm,
+          time: f.time,
+          fog: f.fog,
+          fogColor: f.fogColor,
+        });
         church.update({
+          phase,
+          pointer: f.pointer,
+          time: f.time,
           lampPos: f.lampPos,
           lampDir: f.lampDir,
           camera: f.camera,
