@@ -36,8 +36,8 @@ export const BEATS: readonly BeatSpec[] = [
   // Opening (0 to 0.10): the opening's camera finds him on the stone by 0.03 (he barely moves
   // there), he turns in place, lifts off at about 0.06 and crosses the circle.
   { knot: 'portrait', offset: 0.1, s: 0.03 },
-  { knot: 'turn', offset: -0.04, s: 0.05 },
-  { knot: 'approach', offset: 0, s: 0.07 },
+  { knot: 'turn', offset: -0.04, s: 0.045 },
+  { knot: 'approach', offset: 0, s: 0.068 },
   { knot: 'lift', offset: 0.12, s: 0.1 },
   // Church second pass before exiting cleanly through the apse to the bay.
   { knot: 'nave2', offset: 0, s: 0.184 },

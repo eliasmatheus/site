@@ -41,8 +41,8 @@ export interface CameraInput {
 export const OPENING = {
   /** Scroll where the route's camera has taken over (the meeting on the stone). */
   until: 0.03,
-  wide: { cam: [-4, 1.55, 10], look: [-10.7, 1.69, -8.84], fov: 31 },
-  tall: { cam: [-12, 1.6, 17], look: [-11.06, 1.6, -2.98], fov: 64 },
+  wide: { cam: [-2.8, 2.3, 11.5], look: [-9.51, 1.81, -7.34], fov: 28 },
+  tall: { cam: [-12, 2.2, 17], look: [-11.06, 1.95, -2.98], fov: 64 },
 } as const;
 const openCam = new THREE.Vector3();
 const openLook = new THREE.Vector3();
@@ -352,8 +352,8 @@ export function applyCamera(camera: THREE.PerspectiveCamera, pose: Pose, c: Came
   const hand = u * u * u * (u * (u * 6 - 15) + 10);
   if (hand < 1) {
     const o = tall ? OPENING.tall : OPENING.wide;
-    openCam.set(...o.cam);
-    openLook.set(...o.look);
+    openCam.fromArray(o.cam);
+    openLook.fromArray(o.look);
     if (!c.reduced) {
       // The same breath and pointer parallax as the route's camera, a little softer.
       openCam.x += Math.sin(c.time * 0.31) * 0.05 + pointerS.x * 0.3;

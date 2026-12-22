@@ -56,8 +56,8 @@ export const KNOTS: readonly Knot[] = [
     at: [0, 1.95, 0],
     cam: [1.39, 0.2, 3.96],
     look: [-4.57, 0.2, -4.07],
-    camTall: [1.6, 0.35, 6.2],
-    lookTall: [-3.2, 0.6, -6.5],
+    camTall: [1.75, 0.1, 6.7],
+    lookTall: [-2.3, 1.4, -6],
     turn: -4.06,
   },
   // 1. Visor seals while he stays standing on the stone facing the camera; camera begins a

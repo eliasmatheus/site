@@ -243,8 +243,13 @@ export const sky: StageModule = {
     };
     // The opening's large eclipse (Neon, primeira vista r2): high on the left of the first view,
     // apart from the circle on the water and never touching it (flight/camera.ts, OPENING).
-    const ember = new THREE.Vector3(-0.486, 0.17, -0.857).normalize();
+    const ember = new THREE.Vector3(-0.458, 0.132, -0.879).normalize();
     const tallEmber = new THREE.Vector3(-0.053, 0.314, -0.948).normalize();
+    // Where it hangs once the camera has found him on the stone (3%): it drifts there with the
+    // camera's run in, so it stays high on the left, clear of the circle, in both views.
+    const emberMet = new THREE.Vector3(-0.731, 0.182, -0.658).normalize();
+    const tallEmberMet = new THREE.Vector3(-0.379, 0.307, -0.873).normalize();
+    const emberNow = new THREE.Vector3();
     // High and to the right above the deck, clear of his body (Opus, integration).
     const sunbreak = new THREE.Vector3(0.38, 0.27, -1).normalize();
     const adWide = new THREE.Vector3(-0.26, 0.34, -1).normalize();
@@ -342,18 +347,21 @@ export const sky: StageModule = {
           smooth(f.k, knotIndex('shore') - 0.4, knotIndex('roof')) *
           // Gone before the portal: seen from the other side it would hang loose in the day.
           (1 - smooth(f.k, knotIndex('cloud') + 0.2, knotIndex('cloud') + 0.32));
+        const tall = f.camera.aspect < 1;
+        const met = THREE.MathUtils.smoothstep(f.s, 0, 0.03);
+        emberNow
+          .copy(tall ? tallEmber : ember)
+          .lerp(tall ? tallEmberMet : emberMet, met)
+          .normalize();
         const axis =
           f.k < knotIndex('lift')
-            ? f.camera.aspect < 1
-              ? tallEmber
-              : ember
+            ? emberNow
             : adPhase > 0.001
               ? f.camera.aspect < 1
                 ? adTall
                 : adWide
               : sunbreak;
-        const radius =
-          axis === sunbreak ? 0.084 : axis === tallEmber ? 0.11 : axis === ember ? 0.083 : 0.07;
+        const radius = axis === sunbreak ? 0.084 : axis === emberNow ? (tall ? 0.11 : 0.083) : 0.07;
         uniforms.uPhase.value = Math.min(1, emberPhase + diamondPhase + adPhase);
         uniforms.uEclipse.value.set(axis.x, axis.y, axis.z, radius);
         uniforms.uDiamond.value
