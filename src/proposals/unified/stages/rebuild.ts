@@ -122,14 +122,14 @@ function mountPinsDom(): Map<string, HTMLElement> {
       }
       .lx-pin-value {
         font-family: var(--font-mono, ui-monospace, monospace);
-        font-size: 12px;
+        font-size: 13px;
         font-weight: 600;
         color: #fff7ed;
         white-space: nowrap;
       }
       .lx-pin-label {
         font-family: var(--font-sans, system-ui, sans-serif);
-        font-size: 11px;
+        font-size: 12px;
         color: rgba(220, 236, 248, 0.82);
         white-space: nowrap;
       }
@@ -155,10 +155,10 @@ function mountPinsDom(): Map<string, HTMLElement> {
           padding: 4px 9px;
         }
         .lx-pin-value {
-          font-size: 11px;
+          font-size: 13px;
         }
         .lx-pin-label {
-          font-size: 10px;
+          font-size: 12px;
           white-space: normal;
         }
       }

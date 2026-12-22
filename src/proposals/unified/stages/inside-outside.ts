@@ -114,7 +114,7 @@ export function mountInsideOutsideControl(): void {
       }
       .lx-guts-key {
         font-family: var(--font-mono, ui-monospace, monospace);
-        font-size: 10px;
+        font-size: 12px;
         opacity: 0.62;
       }
       @media (max-width: 767px) {
