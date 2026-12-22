@@ -1,3 +1,4 @@
+import { openingEclipse } from './eclipse';
 /**
  * The sky: a storm over the sea at the start (blue, silver-edged cloud bands, a thin coral line on
  * the horizon, stars in the gaps), and above the cloud a clear sky that turns to dawn. The real
@@ -241,14 +242,6 @@ export const sky: StageModule = {
       uFogMix: { value: 0 },
       uTime: { value: 0 },
     };
-    // The opening's large eclipse (Neon, primeira vista r2): high on the left of the first view,
-    // apart from the circle on the water and never touching it (flight/camera.ts, OPENING).
-    const ember = new THREE.Vector3(-0.458, 0.132, -0.879).normalize();
-    const tallEmber = new THREE.Vector3(-0.053, 0.314, -0.948).normalize();
-    // Where it hangs once the camera has found him on the stone (3%): it drifts there with the
-    // camera's run in, so it stays high on the left, clear of the circle, in both views.
-    const emberMet = new THREE.Vector3(-0.731, 0.182, -0.658).normalize();
-    const tallEmberMet = new THREE.Vector3(-0.379, 0.307, -0.873).normalize();
     const emberNow = new THREE.Vector3();
     // High and to the right above the deck, clear of his body (Opus, integration).
     const sunbreak = new THREE.Vector3(0.38, 0.27, -1).normalize();
@@ -348,11 +341,7 @@ export const sky: StageModule = {
           // Gone before the portal: seen from the other side it would hang loose in the day.
           (1 - smooth(f.k, knotIndex('cloud') + 0.2, knotIndex('cloud') + 0.32));
         const tall = f.camera.aspect < 1;
-        const met = THREE.MathUtils.smoothstep(f.s, 0, 0.03);
-        emberNow
-          .copy(tall ? tallEmber : ember)
-          .lerp(tall ? tallEmberMet : emberMet, met)
-          .normalize();
+        openingEclipse(emberNow, tall, f.s);
         const axis =
           f.k < knotIndex('lift')
             ? emberNow

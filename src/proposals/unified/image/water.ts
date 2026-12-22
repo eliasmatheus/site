@@ -15,6 +15,7 @@ import { knotIndex } from '../core/journey';
 
 import { TIDE_COVER_Y, VIOLET_DOOR_AT } from '../flight/route';
 import { createExit, setExitLight } from './exits';
+import { openingEclipse } from './eclipse';
 import { emulsion } from './neon';
 import { reflectedTrail } from './return';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
@@ -499,9 +500,7 @@ void main() {
         // still once the colour has come.
         if (u['uState']) u['uState'].value = 0.42 + 0.58 * ember - 0.12 * f.colour;
         // The same eclipse the sky draws (image/sky.ts).
-        const sun = u['uSun']?.value;
-        if (f.camera.aspect < 1) sun?.set(-0.053, 0.314, -0.948).normalize();
-        else sun?.set(-0.486, 0.17, -0.857).normalize();
+        if (u['uSun']) openingEclipse(u['uSun'].value, f.camera.aspect < 1, f.s);
         // Where the circle (image/gate.ts) goes into the sea: two points either side of its foot.
         const lift = knotIndex('lift');
         const ring = 1 - THREE.MathUtils.smoothstep(f.k, lift + 0.02, lift + 0.24);
