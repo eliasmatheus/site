@@ -214,7 +214,6 @@ export const rebuild: StageModule = {
     const kMid = knotIndex('rebuild');
     const kOut = knotIndex('rebuildOut');
     const kDawn = knotIndex('dawn');
-    const kPhoto = knotIndex('photograph');
 
     const pIn = new THREE.Vector3(...(KNOTS[kIn]?.at ?? [-4.6, 173, -244]));
     const pMid = new THREE.Vector3(...(KNOTS[kMid]?.at ?? [3.8, 192, -274]));
@@ -405,16 +404,14 @@ export const rebuild: StageModule = {
     const goldColor = new THREE.Color('#ffb85c');
     const tealColor = new THREE.Color('#51e4dc');
     const projVec = new THREE.Vector3();
-    let gutsEverUnlocked = false;
 
     return {
       group,
       update(f) {
-        // Inside / Outside unlocks once entering Five years in flight and stays available on the
-        // return flight (all the way back to the church and portrait) so visitors can inspect the
-        // structures and suit from the inside. Hide only on the final photograph print.
-        if (f.k >= kIn - 0.35) gutsEverUnlocked = true;
-        const canUnlock = gutsEverUnlocked && f.k < kPhoto - 0.35;
+        // Inside / Outside belongs to its stop: it unlocks on the way into Inside and out and is
+        // locked again (the view back to normal, the button gone) once the flight leaves it, on
+        // either side, by scroll or by a jump.
+        const canUnlock = f.k >= kIn - 0.35 && f.k < kOut + 0.35;
         const guts = updateInsideOutside({
           dt: f.dt,
           time: f.time,
