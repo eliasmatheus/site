@@ -52,7 +52,9 @@ const image = new URL('/og/long-exposure.jpg', Astro.site);
       <div class="right">
         <button class="link sound" type="button" data-sound aria-pressed="false">
           <span class="dot" aria-hidden="true"></span>Sound
-          <b class="visually-hidden" data-sound-state>off</b>
+          <b class="visually-hidden" data-sound-state>
+            off
+          </b>
         </button>
         <a class="link work" href="/work/">
           Work <span aria-hidden="true">↗</span>
@@ -511,7 +513,6 @@ const image = new URL('/og/long-exposure.jpg', Astro.site);
   [data-state='live'][data-awake] .stamp {
     opacity: 0.9;
   }
-
 
   .fix {
     position: absolute;
