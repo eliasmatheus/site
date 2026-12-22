@@ -57,6 +57,61 @@ const WAVE_GLSL = [
   ');',
 ].join('');
 
+/**
+ * Spray where the circle goes into the sea: a backlit plume of vapour torn off the foot, lit by
+ * the ring. One quad facing the camera, drawn additively; nothing when motion is reduced.
+ */
+function ringSpray(): { mesh: THREE.Mesh; uniforms: Record<string, THREE.IUniform> } {
+  const uniforms = { clock: { value: 0 }, amount: { value: 0 }, seed: { value: 0 } };
+  const mesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0),
+    new THREE.ShaderMaterial({
+      uniforms,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      vertexShader: /* glsl */ `
+varying vec2 vUv;
+void main() {
+  vUv = uv;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}`,
+      fragmentShader: /* glsl */ `
+uniform float clock, amount, seed;
+varying vec2 vUv;
+float hash(vec2 p) {
+  p = 50. * fract(p * .3183099 + vec2(.71, .113));
+  return fract(p.x * p.y * (p.x + p.y));
+}
+float noise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3. - 2. * f);
+  return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + 1.), f.x), f.y);
+}
+void main() {
+  vec2 q = vUv;
+  float t = clock + seed * 7.;
+  // Bursts: the plume swells and falls back as each crest hits the ring.
+  float burst = .55 + .45 * sin(t * 1.3 + seed * 3.) * sin(t * .71 + 1.);
+  float h = q.y / (.45 + .55 * burst);
+  // A splash: a white skirt torn sideways at the waterline, a plume of vapour above it.
+  float skirt = exp(-pow((q.x - .5) / .22, 2.)) * exp(-q.y * 14.) * smoothstep(0., .015, q.y);
+  float width = .08 + .3 * h;
+  float body = exp(-pow((q.x - .5) / width, 2.)) * smoothstep(0., .04, q.y) * pow(max(0., 1. - h), 1.4);
+  vec2 n = vec2(q.x * 7., q.y * 4.5 - t * 1.4);
+  float puff = noise(n + seed * 9.) * .6 + noise(n * 2.7 + vec2(0., -t * .9)) * .4;
+  float tear = smoothstep(.35, .9, puff + .3 * (1. - h));
+  float d = body * tear * (.6 + .9 * smoothstep(.2, 0., q.y)) + skirt * (.5 + .8 * tear);
+  // White at the root, warm where the ring's light passes through the vapour.
+  vec3 c = mix(vec3(1., .97, .92) * 1.3, vec3(1., .6, .33), smoothstep(.05, .5, q.y)) * (1.15 - .55 * h);
+  gl_FragColor = vec4(c * d * amount, 1.);
+}`,
+    }),
+  );
+  mesh.frustumCulled = false;
+  return { mesh, uniforms };
+}
+
 export const water: StageModule = {
   id: 'env:water',
   owner: 'astra',
@@ -126,6 +181,17 @@ vec3 vnoise(vec2 p) {
   return vec3(du * vec2(k1 + k4 * u.y, k2 + k4 * u.x), a + k1 * u.x + k2 * u.y + k4 * u.x * u.y - .5);
 }
 
+// Wind chop: sharp crests, round troughs, pushed about by a noise so no two crests line up.
+float chopOctave(vec2 uv, float push) {
+  uv += push;
+  vec2 wv = 1. - abs(sin(uv));
+  vec2 swv = abs(cos(uv));
+  wv = mix(wv, swv, wv);
+  float c = 1. - pow(wv.x * wv.y, .65);
+  c *= c;
+  return c * c;
+}
+
 // Slope (xy), crest compression (z) and height (w), each wave faded out before its wavelength
 // drops under a few pixels; what is faded goes into roughness instead (Toksvig), so far water
 // turns to a soft sheen instead of shimmering.
@@ -164,7 +230,7 @@ vec4 sea(vec2 p, float t, vec2 dx, vec2 dy, float warp, float wobble, out float 
     float r = 1. - abs(s);
     chop += d.xy * (sl * c * fade * mix(1., -2. * r * sign(s), w.z < 8. ? .4 : .1));
     o.z += w.y * (2. * r * r - 1.) * fade;
-    o.w += amp * (r * r - .33) * fade;
+
   }
   return o;
 }
@@ -183,10 +249,29 @@ void main() {
   // Capillary ripples: two rotated layers of noise, the finest detail, gone before they alias.
   const mat2 R1 = mat2(.799, .602, -.602, .799), R2 = mat2(.485, -.875, .875, .485);
   float m1 = 1. - smoothstep(.18, .5, fp / 1.9);
-  float m2 = 1. - smoothstep(.18, .5, fp / .62);
+  float m2 = 1. - smoothstep(.12, .4, fp / .9);
   // Far away the finer layers are filtered out entirely: skip them there.
   vec3 c1 = m1 > 0. ? vnoise(R1 * p / 1.9 + vec2(.31, .12) * t) : vec3(0.);
-  vec3 c2 = m2 > 0. ? vnoise(R2 * p / .62 - vec2(.17, .43) * t * 1.3) : vec3(0.);
+  // The small chop the wind cuts near the camera: two octaves of sharp crests, their slope read
+  // from the screen derivatives of their height (no extra evaluations).
+  vec3 c2 = vec3(0.);
+  float mc = 1. - smoothstep(.12, .4, fp / .3);
+  float wind = 0.;
+  if (mc > 0.) {
+    vec2 a = R2 * p / .3;
+    // One noise pushes both octaves about, so no two crests line up.
+    float push = 1.6 * vnoise(a + vec2(.9, .4) * t * 3.).z;
+    wind = chopOctave(a + vec2(.9, .4) * t * 3., push) + .5 * chopOctave(R1 * a * 2.1 - vec2(.5, 1.1) * t * 4., -1.3 * push);
+    // Gusts: the wind roughens the water in patches, never evenly.
+    wind *= mc * (.45 + .55 * smoothstep(-.5, .6, sin(dot(p, vec2(.31, .17)) + .4 * t) * sin(dot(p, vec2(-.13, .27)) - .3 * t + 1.)));
+  }
+  // World slope from screen slope: solve [dx dy]^T grad = (dFdx h, dFdy h). Outside the branch,
+  // where derivatives are defined.
+  mat2 J = mat2(dx.x, dy.x, dx.y, dy.y);
+  vec2 hs = vec2(dFdx(wind), dFdy(wind));
+  vec2 windSlope = abs(determinant(J)) > 1e-9 ? inverse(J) * hs : vec2(0.);
+  windSlope = clamp(windSlope * .032, -.25, .25);
+  c2 = vec3(windSlope, wind - .5);
   // A slow, large noise that keeps the chop's crests from lining up into a lattice, and the
   // ripples' own wobble so no crest runs straight for long.
   float warp = 3.2 * sin(dot(p, vec2(.071, .113)) + .11 * t) * sin(dot(p, vec2(-.093, .052)) - .07 * t)
@@ -195,8 +280,8 @@ void main() {
   vec4 S = sea(p, t, dx, dy, warp, wobble, lost, chop);
   float crest = S.z / 4.6;
   float micro = .55 + .3 * uState;
-  vec2 fine = micro * (transpose(R1) * c1.xy * m1 * .1 + transpose(R2) * c2.xy * m2 * .22);
-  lost += micro * micro * (.005 * (1. - m1) + .024 * (1. - m2));
+  vec2 fine = micro * transpose(R1) * c1.xy * m1 * .1 + windSlope * (.6 + .4 * uState) * (.2 + .8 * uEmber);
+  lost += micro * micro * .005 * (1. - m1) + .03 * (1. - mc);
   float ripple = c1.z * m1 + .5 * c2.z * m2;
   vec2 slope = S.xy + chop + fine;
   // Roughness grows with distance, as the lost slopes say.
@@ -211,8 +296,8 @@ void main() {
   float height = texture2D(uShore, mirror).x * projected.w;
   // The reflection breaks on the facets; reflections stretch toward the viewer, so the break is
   // taller than wide.
-  vec2 bend = -brk * vec2(.45, 1.) * (.35 + .55 * uState) / (1. + dist * .004);
-  bend *= .2 + .8 * smoothstep(.3, 7., height);
+  vec2 bend = -brk * vec2(.45, 1.) * (.35 + .55 * uState) / (1. + dist * mix(.004, .03, uEmber));
+  bend *= .25 + .75 * smoothstep(.1, 7., height);
   // Soft limit, so the steepest facets near the camera do not reach past the mirror's edge.
   bend *= .07 / (.07 + length(bend));
   vec2 uv = mirror + bend;
@@ -228,45 +313,77 @@ void main() {
   // depth tends to zero where reflected rocks meet the actual surface.
   float foam = 0.;
   if (uBay > .001) {
-    float contact = 1. - smoothstep(.05, 1.1, height);
-    uv = mix(uv, mirror + .2 * bend, contact * .85);
+    float contact = 1. - smoothstep(.05, 1.2, height);
+    uv = mix(uv, mirror + .2 * bend, contact * contact * .5);
     float sheet = max(0., height + .075 * ripple + .03 * S.w);
     float lace = smoothstep(-.1, .45, c2.z * m2 + .5 * c1.z * m1 + .3 * crest);
     float rings = .5 + .5 * cos(36. * sheet - 2.8 * clock + 3.8 * ripple);
-    foam = contact * uBay * (.5 + max(-.4, ripple)) * (.8 * exp(-sheet * 19.) + .4 * rings * rings)
-      * (.55 + .75 * lace);
+    foam = contact * uBay * (.6 + max(-.4, ripple)) * (mix(.8, 1.6, uEmber) * exp(-sheet * mix(19., 8., uEmber)) + .45 * rings * rings)
+      * (.45 + .9 * lace);
   }
   vec3 refl = texture2D(tDiffuse, uv).rgb;
+  // Facets: each tilt toward the viewer catches more of the sky above, each tilt away less. In
+  // the middle distance this is what keeps the water cut into hundreds of faces, and where the
+  // reflection is bright (the eclipse, the circle) the faces turned just right flash.
+  vec2 toward = normalize(v.xz + 1e-5);
+  float tilt = dot(.4 * S.xy + chop + fine, toward);
+  float midBand = smoothstep(6., 22., dist) * (1. - smoothstep(70., 260., dist));
+  float lum = dot(refl, vec3(.3, .55, .15));
+  refl *= clamp(1. + tilt * (2.6 + 2. * uState) * (.5 + .5 * midBand) * (.35 + .65 * max(uEmber, 1. - uBay)), .45, 1.7);
+  float glint = smoothstep(.11, .24, tilt + .06 * c1.z * m1) * midBand;
+  // In the storm the middle water is a dark field the glints are struck on, not a sheet.
+  vec3 sparks = refl * glint * smoothstep(.04, .4, lum) * (1.2 + 2.6 * uEmber);
+  refl = refl * mix(1., .38, midBand * uEmber) + sparks;
 
   // Fresnel on the faceted normal; at grazing angles roughness takes a little of it back.
-  float nv = max(dot(n, v), .02);
+  // At grazing angles Fresnel swings on the smallest tilt: read it from a calmer normal, so the
+  // chop's sharp crests do not print hard lines into the middle distance.
+  vec3 nCalm = normalize(vec3(-(S.xy + .35 * chop).x, 1., -(S.xy + .35 * chop).y));
+  float nv = max(dot(mix(n, nCalm, smoothstep(8., 40., dist)), v), .02);
   float F = .02 + .98 * pow(1. - nv, 5.) / (1. + 2.2 * rough * rough);
   // A floor above the physical 2%: the film keeps his reflection under him readable.
-  float floorF = mix(.46, .24, uEmber);
+  float floorF = mix(.46, .07, uEmber);
   float Fr = floorF + (1. - floorF) * F;
+  // The camera rides low, where water mirrors most; in the storm of the opening the near sea is
+  // kept dark (as from a little higher), and lets the mirror back in toward the horizon.
+  Fr *= mix(1., .45 + .55 * smoothstep(60., 500., dist), uEmber);
   // The body: obsidian in the troughs, a petrol green in the thin crests against the light.
   vec3 deep = vec3(.0018, .0042, .0095) + uFogColor * .06;
   vec3 sunH = normalize(vec3(uSun.x, 0., uSun.z));
   float back = pow(max(0., dot(-v, sunH)), 3.);
   vec3 body = deep + vec3(.0052, .018, .033) * 3.2 * smoothstep(-.1, .8, S.w / max(.2, uState)) * (.35 + back);
   vec3 col = mix(body, refl, Fr);
+  // Volume: the swell's troughs and backs go dark, its crests catch the light. Strongest in the
+  // storm of the opening, so the long waves read as water moving, not a mirror that ripples.
+  float swellH = smoothstep(-.8, .9, S.w / (2. * max(.2, uState)));
+  col *= mix(1., mix(.3, 1.25, swellH), (.1 + .9 * uEmber) * (1. - smoothstep(60., 300., dist)));
 
   // The eclipse's corona on the facets: GGX, hundreds of sparks, never a smooth band.
   if (uEmber > .001) {
     vec3 h = normalize(uSun + v);
-    float nh = max(dot(n, h), 0.);
-    float a2 = rough * rough * rough * rough;
+    // Far off the sparks come from the calm normal and a wider lobe: points, never lines.
+    float far = smoothstep(8., 40., dist);
+    vec3 ng = normalize(mix(n, nCalm, far));
+    float rg = max(rough, mix(.14, .3, far));
+    float nh = max(dot(ng, h), 0.);
+    float a2 = rg * rg * rg * rg;
     float dd = nh * nh * (a2 - 1.) + 1.;
     float ggx = a2 / (3.1416 * dd * dd);
-    float sun = ggx * F * max(dot(n, uSun), 0.);
-    float spark = smoothstep(.15, .7, c2.z * m2 + .7 * c1.z + .4);
+    float sun = ggx * F * max(dot(ng, uSun), 0.);
+    float spark = smoothstep(.15, .7, (1. - far) * c2.z * m2 + .7 * c1.z * m1 + .4);
     col += vec3(1., .42, .17) * uEmber * sun * (.25 + 1.5 * spark) * .9;
   }
   // Lace on the crests where the sea folds, near only: the storm before the circle.
-  float whitecap = smoothstep(.42, .8, crest + .25 * c1.z * m1) * smoothstep(.45, 1., uState);
-  whitecap *= (1. - smoothstep(8., 45., dist)) * smoothstep(.15, .8, c2.z * m2 + c1.z + .5);
+  // White on the crests: where the long folds peak, the wind chop breaks into lace.
+  float fold = smoothstep(-.1, .6, crest + .3 * c1.z * m1);
+  // Foam runs in threads along the swell's crests, torn by the wind chop.
+  float whitecap = smoothstep(.35, .8, swellH + .2 * fold) * smoothstep(.62, .82, wind / 1.5)
+    * smoothstep(.45, 1., uState);
+  whitecap += .35 * smoothstep(.55, .9, crest) * smoothstep(.45, 1., uState) * (1. - mc);
+  whitecap *= 1. - smoothstep(14., 70., dist);
   // Foam where the circle goes into the sea, lit by its own light.
   vec3 ringLight = vec3(0.);
+  float ringFoam = 0.;
   vec2 q = p - uRing.xy;
   if (uRing.w > .001 && dot(q, q) < (uRing.z + 14.) * (uRing.z + 14.)) {
     float along = dot(q, uRingAxis);
@@ -277,13 +394,19 @@ void main() {
       // Lace: churned water near the foot, threads of foam drifting out from it.
       float churn = smoothstep(-.05, .45, c2.z * m2 + .6 * c1.z * m1 + .2 * crest);
       float threads = smoothstep(.2, .02, abs(c2.z * m2 + .3 * c1.z * m1));
-      float f = exp(-r * r * .7) * (.25 + 1.1 * churn) + exp(-r * .5) * threads * .55;
-      foam += f * uRing.w;
+      float f = exp(-r * r * .22) * (.3 + 1.1 * churn) + exp(-r * .3) * threads * .6;
+      ringFoam += f * uRing.w;
       ringLight += vec3(1., .55, .25) * exp(-r * .35) * uRing.w;
     }
   }
-  foam += whitecap * .8;
-  col += (vec3(.27, .36, .46) + ringLight * .6) * foam;
+  // Along rocks and anything standing in the water the foam is a light lace over the reflection;
+  // on the crests and at the circle's foot it is white water, lit by the sky and the ring.
+  col += vec3(.3, .38, .48) * foam;
+  float white = clamp(whitecap + ringFoam, 0., 1.);
+  if (white > .001) {
+    vec3 foamLight = vec3(.2, .24, .3) + .35 * texture2D(tDiffuse, mirror + vec2(0., .06)).rgb;
+    col = mix(col, foamLight + ringLight * .9, white * .85);
+  }
 
   // His lamp on the water: a soft pool where the beam lands, and glitter on the facets.
   if (uLamp > .001) {
@@ -296,6 +419,12 @@ void main() {
     col += uLampColor * uLamp * fall * (.2 * cone + spec * (.2 + .8 * cone));
   }
   col += vec3(.24, .39, .52) * pow(max(0., caustic), 4.);
+  // Where the copy sits (the lower third, the left on a wide screen) the highlights are pressed
+  // down, not veiled: dark water stays dark, the flashes lose their bite.
+  vec2 sc = screen.xy / screen.w;
+  float copy = smoothstep(-.05, -.55, sc.y) * (uTouch.w < 1. ? 1. : 1. - smoothstep(-.05, .35, sc.x));
+  float bright = dot(col, vec3(.3, .55, .15));
+  col /= 1. + copy * 2.2 * bright * uEmber;
   float f = uFog * dist * .38;
   col = mix(col, uFogColor, 1. - exp(-f * f));
   col *= 1. - .5 * uHalf;
@@ -320,6 +449,11 @@ void main() {
     // A small spray at the answer itself, before the larger cloud above.
     const spray = emulsion(reduced ? 0 : mobile ? 1200 : 2400);
     const forward = new THREE.Vector3();
+    const sprays = reduced ? [] : [ringSpray(), ringSpray()];
+    sprays.forEach((sp, i) => {
+      sp.uniforms['seed']!.value = i * 0.61 + 0.2;
+      group.add(sp.mesh);
+    });
     group.add(sea, next, trail.mesh, spray.points);
     return {
       group,
@@ -358,6 +492,7 @@ void main() {
         }
         const on = f.mood.water > 0.01;
         sea.visible = on;
+        for (const sp of sprays) sp.mesh.visible = false;
         if (!on) return;
         sea.position.set(f.camera.position.x, TIDE_COVER_Y * f.half, f.camera.position.z);
         const u = mat.uniforms;
@@ -385,12 +520,23 @@ void main() {
           const portrait = f.camera.aspect < 1;
           const radius = 2.8 * (portrait ? 1.83 : 1);
           const shift = portrait ? 3 : 0;
-          u['uRing']?.value.set(
-            -9 + Math.cos(0.56) * shift,
-            -14.3 - Math.sin(0.56) * shift,
-            Math.sqrt(Math.max(0, radius * radius - 2.5 * 2.5)),
-            ring,
-          );
+          const cx = -9 + Math.cos(0.56) * shift;
+          const cz = -14.3 - Math.sin(0.56) * shift;
+          const half = Math.sqrt(Math.max(0, radius * radius - 2.5 * 2.5));
+          u['uRing']?.value.set(cx, cz, half, ring);
+          sprays.forEach((sp, i) => {
+            const side = i === 0 ? -1 : 1;
+            sp.mesh.visible = true;
+            sp.mesh.position.set(
+              cx + side * half * Math.cos(0.56),
+              -0.05,
+              cz - side * half * Math.sin(0.56),
+            );
+            sp.mesh.quaternion.copy(f.camera.quaternion);
+            sp.mesh.scale.set(3.4 * (portrait ? 1.4 : 1), 2.6 * (portrait ? 1.4 : 1), 1);
+            sp.uniforms['clock']!.value = f.time;
+            sp.uniforms['amount']!.value = ring * f.mood.water * 0.95;
+          });
         } else u['uRing']?.value.setW(0);
         if (u['clock']) u['clock'].value = reduced ? f.time * 0.3 : f.time;
         u['uLampPos']?.value.copy(f.lampPos);
