@@ -400,7 +400,6 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
     to: REJOIN_K,
     stamp: st.stamp,
   }));
-  const hintEl = q<HTMLElement>('[data-hint]');
   const fixEl = q<HTMLButtonElement>('[data-fix]');
   const againEl = q<HTMLElement>('[data-again]');
   const shutterEl = q<HTMLElement>('[data-shutter]');
@@ -653,6 +652,7 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
       reduced,
       k,
       words: wordsUp,
+      s,
     });
     camera.updateMatrixWorld();
     pointerField.update(camera, frame.body, dt);
@@ -806,8 +806,8 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
         id === near.stop.id &&
         near.presence > 0.5 &&
         !(id === 'time' && k < REJOIN_K) &&
-        // The portrait's words leave as the camera leaves the portrait for his shoulder.
-        !(id === 'portrait' && k > kHelmet + 0.1) &&
+        // The opening's words dissolve as soon as the camera starts its run in over the waves.
+        !(id === 'portrait' && s > 0.012) &&
         caption < 0;
       if (el.classList.contains('on') !== on) {
         el.classList.toggle('on', on);
@@ -877,7 +877,9 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
       }
       if (!flying || text !== stampEl.textContent) stampEl.textContent = text;
     }
-    hintEl?.classList.toggle('on', live && s < 0.02 && scroll.idle > 1.2);
+    // The trip's interface (counter, chapters, date) wakes as he takes off, not before.
+    const awake = s > 0.055;
+    if (root.hasAttribute('data-awake') !== awake) root.toggleAttribute('data-awake', awake);
     if (fixEl) {
       const show = live && click > 0.33 && click < 0.72;
       if (fixEl.hidden === show) fixEl.hidden = !show;
