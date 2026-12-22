@@ -18,6 +18,24 @@ import type { StageModule } from '../core/stage';
 import { knotIndex } from '../core/journey';
 import { newPose, poseAt } from '../core/flight';
 import { attachInsideOutside } from './inside-outside';
+import {
+  AXES_X,
+  CHANCEL,
+  FRAMES,
+  GROUND,
+  H0,
+  H1,
+  HALF,
+  KNEE,
+  PITCH,
+  RIDGE,
+  RING,
+  ROCK,
+  Z1,
+  Z6,
+  Z7,
+  rafterY,
+} from './church-plan';
 
 type P = readonly [number, number, number];
 interface Beam {
@@ -27,34 +45,6 @@ interface Beam {
   w: number;
   d: number;
 }
-
-/** The rock of the plateau, where the footings bear: the skeleton stands before the backfill. */
-const ROCK = 0.2;
-/** Floor level (0.00 on the drawing): the top of the ground beams, 70 cm over the rock. */
-const GROUND = 0.9;
-/** Pad footings: a 25 cm base (h0) and a 25 cm chamfer (h1), as on his setting-out plan. */
-const H0 = 0.25;
-const H1 = 0.25;
-/** The knee of every portal frame, +10.00. */
-const KNEE = GROUND + 10;
-/** Roof pitch, 30 %: the ridge at +12.10. */
-const PITCH = 0.3;
-const HALF = 7;
-const RIDGE = KNEE + HALF * PITCH;
-/** Ring beam at +5.00, above the door. */
-const RING = GROUND + 5;
-/** Chancel beams and slab, top at +7.00. */
-const CHANCEL = GROUND + 7;
-/** Shifted forward (+68 m) so the church sits directly after the opening circle, before the bay. */
-const Z_SHIFT = 68;
-/** Axes 1 to 6: the portal frames, 6 m apart (axis 1 is the facade, axis 6 the chancel arch). */
-const FRAMES = [-120, -126, -132, -138, -144, -150].map((z) => z + Z_SHIFT);
-const Z1 = FRAMES[0] ?? -52;
-const Z6 = FRAMES[FRAMES.length - 1] ?? -82;
-/** Axis 7: the back of the chancel. */
-const Z7 = Z6 - 6;
-/** Axes A to F across: the portal columns, the door columns, the chancel columns. */
-const AXES_X = { A: -HALF, B: -4, C: -2.4, D: 2.4, E: 4, F: HALF } as const;
 
 /**
  * Every member of the frame, with its name and section (cm) for the tags: the same list as the
@@ -78,8 +68,6 @@ const column = (x: number, z: number, top: number, dx: number, dz: number): Beam
   w: dx,
   d: dz,
 });
-/** The underside of the rafter's axis at a given x. */
-const rafterY = (x: number): number => KNEE + (HALF - Math.abs(x)) * PITCH;
 
 function members(): Member[] {
   const list: Member[] = [];
