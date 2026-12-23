@@ -17,8 +17,8 @@ export const KNEE = GROUND + 10;
 export const PITCH = 0.3;
 export const HALF = 7;
 export const RIDGE = KNEE + HALF * PITCH;
-/** Ring beam at +5.30, above the door: its lintel clears the camera by more than a metre. */
-export const RING = GROUND + 5.3;
+/** Ring beam at +5.50, above the door: its lintel clears the camera by more than a metre. */
+export const RING = GROUND + 5.5;
 /** Chancel beams and slab, top at +7.00. */
 export const CHANCEL = GROUND + 7;
 /** Shifted forward (+68 m) so the church sits directly after the opening circle, before the bay. */
