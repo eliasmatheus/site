@@ -133,7 +133,7 @@ function hill(
       0.14 * Math.sin(a * 3 + (ph[0] ?? 0)) +
       0.08 * Math.sin(a * 7 + (ph[1] ?? 0)) +
       0.04 * Math.sin(a * 17 + (ph[2] ?? 0));
-    const crest = 1 + 0.18 * Math.sin(a * 2 + (ph[3] ?? 0)) * y;
+    const crest = 1 + 0.3 * Math.sin(a * 3 + (ph[3] ?? 0)) * y * (1 - y);
     p.setXYZ(i, x * coast, y * crest, z * coast);
   }
   g.computeVertexNormals();
@@ -180,17 +180,33 @@ export function createBridge(mobile: boolean): BridgeWorld {
   group.name = 'bridge';
 
   // Materials: the render's own, no painted light. Concrete, slate steel, copper, glass.
-  const land = new THREE.MeshStandardMaterial({ color: 0x1e2a2a, roughness: 1, metalness: 0 });
-  const farLand = new THREE.MeshStandardMaterial({ color: 0x151d26, roughness: 1, metalness: 0 });
-  const concrete = new THREE.MeshStandardMaterial({ color: 0x3b3735, roughness: 0.95 });
+  const land = new THREE.MeshStandardMaterial({
+    color: 0x1e2a2a,
+    emissive: 0x122234,
+    roughness: 1,
+    metalness: 0,
+  });
+  const farLand = new THREE.MeshStandardMaterial({
+    color: 0x151d26,
+    emissive: 0x102030,
+    roughness: 1,
+    metalness: 0,
+  });
+  const concrete = new THREE.MeshStandardMaterial({
+    color: 0x596475,
+    emissive: 0x182232,
+    roughness: 0.95,
+  });
   const steel = new THREE.MeshStandardMaterial({
-    color: 0x5d7088,
+    color: 0x8096b3,
+    emissive: 0x24354c,
     roughness: 0.42,
     metalness: 0.55,
     side: THREE.DoubleSide,
   });
   const surface = new THREE.MeshStandardMaterial({
-    color: 0x7d8a99,
+    color: 0x98adc3,
+    emissive: 0x263447,
     roughness: 0.55,
     metalness: 0.15,
     transparent: true,
@@ -199,6 +215,7 @@ export function createBridge(mobile: boolean): BridgeWorld {
   });
   const copper = new THREE.MeshStandardMaterial({
     color: 0xc0805a,
+    emissive: 0x51372c,
     roughness: 0.38,
     metalness: 0.75,
   });
@@ -214,9 +231,9 @@ export function createBridge(mobile: boolean): BridgeWorld {
   const lamp = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.6, 1.35, 0.55) });
 
   // 1. Two shores and far hills on the horizon.
-  group.add(hill([14, -9, -282], [74, 17, 30], 3, land));
-  group.add(hill([-10, -10, -604], [96, 19, 40], 7, land));
-  group.add(hill([-230, -14, -470], [120, 30, 210], 11, farLand));
+  group.add(hill([14, -9, -282], [62, 17, 48], 3, land));
+  group.add(hill([-10, -10, -604], [96, 23, 73], 7, land));
+  group.add(hill([-328, -14, -470], [98, 30, 210], 11, farLand));
   group.add(hill([260, -16, -520], [140, 34, 240], 13, farLand));
   group.add(hill([-60, -20, -1000], [420, 48, 90], 17, farLand));
   group.add(hill([380, -20, -980], [260, 40, 80], 19, farLand));
@@ -451,7 +468,7 @@ export function createBridge(mobile: boolean): BridgeWorld {
 
   // 8. People crossing, each with a walk of their own (phase, pace, height, which way).
   const r = rng(20210301);
-  const count = mobile ? 18 : 30;
+  const count = mobile ? 22 : 36;
   const walkers: Walker[] = [];
   for (let i = 0; i < count; i++) {
     const dir: 1 | -1 = r() < 0.55 ? -1 : 1;
@@ -476,8 +493,8 @@ export function createBridge(mobile: boolean): BridgeWorld {
   const skin = [0x8a6450, 0xb08468, 0x5e4236, 0xc59a7e];
   // A little light of their own, so they are people with volume, not cut-out silhouettes against
   // the low sun (the sun is ahead of the camera on the bridge).
-  const clothMat = new THREE.MeshStandardMaterial({ roughness: 0.82, emissive: 0x24262b });
-  const darkMat = new THREE.MeshStandardMaterial({ roughness: 0.75, emissive: 0x1a1b1f });
+  const clothMat = new THREE.MeshStandardMaterial({ roughness: 0.82, emissive: 0x797b80 });
+  const darkMat = new THREE.MeshStandardMaterial({ roughness: 0.75, emissive: 0x3b414c });
   const torsoGeo = new THREE.CapsuleGeometry(0.2, 0.36, 4, 10)
     .scale(1, 1, 0.68)
     .translate(0, 1.2, 0);

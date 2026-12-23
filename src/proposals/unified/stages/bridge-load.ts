@@ -1,6 +1,6 @@
 /**
  * The load's way on the bridge: from where a person stands on the deck to the rock, in the same
- * light as the church's (stages/church-load.ts, createLoadMaterial: the same orange core, the same
+ * light as the church's (stages/church-load.ts, createLoadLine: the same orange core, the same
  * width on screen, the same pulse), with a brief glow at each joint it passes. Inside the arch's
  * span it runs across the deck (or along the cross beam under the glass, in Inside / Outside) to
  * the east edge, along it to the nearest hanger, up the copper, along the arch to its nearer foot
@@ -40,7 +40,7 @@ export function createBridgeLoad(): BridgeLoad {
   const uniforms = { uLoadOn: { value: 0 }, uLoadFill: { value: 0 }, uTime: { value: 0 } };
   // Thinner pieces than the church's concrete: the line rides on the faces of the steel, so it
   // needs less cover to show through.
-  const line = createLoadLine(MAX, uniforms, { cover: 0.3 });
+  const line = createLoadLine(MAX, uniforms, { cover: 0.3, width: 0.013 });
   object.add(line.mesh);
   const segments: LoadSegment[] = [];
   const loads = new Float32Array(MAX);

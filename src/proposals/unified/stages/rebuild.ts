@@ -37,7 +37,7 @@ const METRIC_PINS: readonly MetricPin[] = [
     value: '1.22 MB -> 81 kB',
     label: 'Initial transfer, 93% smaller',
     at: [-336, 15],
-    window: [-0.3, -0.16, 0.14, 0.26],
+    window: [0.04, 0.09, 0.21, 0.29],
   },
   {
     id: 'tests',
@@ -95,8 +95,8 @@ function mountPinsDom(): Map<string, HTMLElement> {
         width: 7px;
         height: 7px;
         border-radius: 999px;
-        background: #51e4dc;
-        box-shadow: 0 0 12px rgba(81, 228, 220, 0.9);
+        background: #ff8045;
+        box-shadow: 0 0 12px rgba(255, 107, 43, 0.9);
         flex-shrink: 0;
       }
       .lx-pin-stem {
@@ -343,7 +343,7 @@ export const rebuild: StageModule = {
         // Inside / Outside belongs to its stop: it unlocks on the way into Inside and out and is
         // locked again (the view back to normal, the button gone) once the flight leaves it, on
         // either side, by scroll or by a jump.
-        const canUnlock = f.k >= kIn - 0.35 && f.k < kOut + 0.35;
+        const canUnlock = f.k >= kIn + 0.24 && f.k < kOut + 0.35;
         updateInsideOutside({
           dt: f.dt,
           time: f.time,
@@ -357,7 +357,7 @@ export const rebuild: StageModule = {
 
         // Seen from the descent (through the clouds) until he is over the crown and away; once
         // he is through the tunnel it is never seen again.
-        const visible = f.k > kTest + 0.35 && f.k < kThread + 1.2;
+        const visible = f.k > kTest + 0.35 && f.k < kThread + 1.55;
         group.visible = visible;
         const live = document.querySelector<HTMLElement>('[data-lx]')?.dataset['state'] === 'live';
         if (!visible) {
@@ -450,8 +450,8 @@ export const rebuild: StageModule = {
         const progress = THREE.MathUtils.clamp((f.k - kIn) / Math.max(0.01, kOut - kIn), -0.5, 1.5);
         if (tests) {
           const t = live
-            ? THREE.MathUtils.smoothstep(progress, 0.3, 0.4) *
-              (1 - THREE.MathUtils.smoothstep(progress, 0.7, 0.8))
+            ? THREE.MathUtils.smoothstep(progress, 0.36, 0.44) *
+              (1 - THREE.MathUtils.smoothstep(progress, 0.63, 0.72))
             : 0;
           tests.root.style.opacity = t.toFixed(3);
         }
