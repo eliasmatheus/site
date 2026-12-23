@@ -167,7 +167,7 @@ export const MOODS: Record<string, Partial<Mood>> = {
     stars: 0,
     storm: 0.85,
     dawn: 0.55,
-    water: 0,
+    water: 1,
   },
   rebuildIn: {
     fov: 44,
@@ -183,7 +183,7 @@ export const MOODS: Record<string, Partial<Mood>> = {
     sat: 0.95,
   },
   // Inside and out: the sky cools, the bridge holds the frame.
-  rebuild: { fov: 46, bloom: 0.26, exposure: 1.04, dawn: 0.47, fog: 0.0036, stars: 0.18 },
+  rebuild: { fov: 51, bloom: 0.26, exposure: 1.04, dawn: 0.47, fog: 0.0036, stars: 0.18 },
   rebuildOut: {
     fov: 48,
     bloom: 0.3,
@@ -200,19 +200,20 @@ export const MOODS: Record<string, Partial<Mood>> = {
     fogColor: [0.016, 0.02, 0.045],
     fog: 0.0024,
     stars: 0.7,
-    water: 0.6,
+    water: 1,
     dawn: 0.2,
   },
   scale: {
-    fov: 52,
+    fov: 56,
     bloom: 0.42,
     exposure: 1.1,
     stars: 0.9,
     fog: 0.002,
-    fogColor: [0.02, 0.012, 0.04],
-    water: 0,
+    fogColor: [0.014, 0.022, 0.04],
+    water: 1,
     dawn: 0.4,
   },
+  tunnel: { water: 0, fov: 52 },
   dawnIn: { dawn: 0.8, exposure: 1.21, stars: 1, fog: 0.0015, fogColor: [0.084, 0.057, 0.039] },
   dawn: { lamp: 0.45, dawn: 1, exposure: 1.05, bloom: 0.074, sat: 1.02, fov: 54 },
   photograph: {

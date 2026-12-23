@@ -315,7 +315,7 @@ export const distance: StageModule = {
         cumulus.update({
           renderer,
           camera: f.camera,
-          opacity: dive > 0.003 ? dive : backdrop ? 0 : deck,
+          opacity: dive > 0.003 ? dive * 0.75 : backdrop ? 0 : deck,
           time: f.time,
           // The clear lane follows him: no cloud is ever drawn over him.
           lane: dive > 0.003 ? diveLane.set(f.body.x, f.body.z) : lane,

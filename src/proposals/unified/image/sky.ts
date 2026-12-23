@@ -176,9 +176,10 @@ void main() {
   // violet of the dawn sky turns cold above, the warm stays low and towards the sun.
   if(uCool>.001){
     float lum=dot(col,vec3(.21,.72,.07));
-    vec3 cold=lum*vec3(.66,.88,1.3);
+    vec3 cold=lum*vec3(.35,.61,.98)+vec3(.009,.02,.04);
     float warm=exp(-max(e,0.)*16.)*(.35+.65*ahead)+exp(-angle*7.);
-    col=mix(col,mix(cold,col,clamp(warm,0.,1.)),uCool);
+    vec3 fire=vec3(1.,.18,.025)*(.3*exp(-angle*9.) + 1.55*(1.-smoothstep(.014,.016,angle)));
+    col=mix(col,cold + fire + vec3(.19,.046,.009)*warm*exp(-angle*3.),uCool);
   }
   col = mix(col, uFog, (1.-uSpace)*(1.0 - smoothstep(-0.08, -0.006, e)));
   col = mix(col, uFog, uFogMix);
@@ -258,7 +259,7 @@ export const sky: StageModule = {
     const adTall = new THREE.Vector3(-0.2, 0.62, -1).normalize();
     const horizon = new THREE.Vector3(-0.38, 0.064, -1).normalize();
     /** The sun of the first job: low over the far shore, a little to the west of the bridge. */
-    const bridgeSun = new THREE.Vector3(-0.22, 0.035, -1).normalize();
+    const bridgeSun = new THREE.Vector3();
     const dome = new THREE.Mesh(
       new THREE.SphereGeometry(900, 48, 24),
       new THREE.ShaderMaterial({
@@ -326,13 +327,23 @@ export const sky: StageModule = {
         const dusk =
           THREE.MathUtils.smoothstep(f.k, knotIndex('test') + 0.2, knotIndex('descend')) *
           (1 - THREE.MathUtils.smoothstep(f.k, knotIndex('rebuildOut'), knotIndex('thread') + 0.4));
+        const approach = THREE.MathUtils.smoothstep(
+          f.k,
+          knotIndex('descend'),
+          knotIndex('rebuildIn'),
+        );
+        const azimuth = THREE.MathUtils.lerp(1.19, 0.06, approach);
+        const altitude =
+          0.032 -
+          0.42 * THREE.MathUtils.smoothstep(f.k, knotIndex('rebuildIn'), knotIndex('rebuild'));
+        bridgeSun.set(Math.sin(azimuth), altitude, -Math.cos(azimuth)).normalize();
         uniforms.uSun.value.lerp(bridgeSun, dusk).normalize();
         bandAt(f.k, uniforms.uBand.value);
         uniforms.uStrength.value =
           f.colour *
             (1 - dusk) *
             (1 - THREE.MathUtils.smoothstep(f.k, knotIndex('rebuildOut'), knotIndex('thread'))) +
-          0.35 *
+          0.04 *
             THREE.MathUtils.smoothstep(f.k, knotIndex('thread'), knotIndex('scale')) *
             (1 - THREE.MathUtils.smoothstep(f.k, knotIndex('scale'), knotIndex('dawnIn')));
         uniforms.uNave.value = naveLight(f.k);
@@ -349,7 +360,7 @@ export const sky: StageModule = {
         uniforms.uCool.value = dusk;
         const smooth = THREE.MathUtils.smoothstep;
         uniforms.uSpace.value =
-          smooth(f.k, knotIndex('scale'), knotIndex('dawnIn') + 0.2) *
+          smooth(f.k, knotIndex('rebuildOut'), knotIndex('scale')) *
           (1 - smooth(f.k, knotIndex('dawn') + 0.4, knotIndex('photograph')));
         const emberPhase = 1 - smooth(f.k, knotIndex('lift') - 0.5, knotIndex('lift'));
         const day = daylight(f.k);

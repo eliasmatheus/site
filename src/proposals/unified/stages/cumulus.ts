@@ -138,7 +138,7 @@ uniform sampler3D uNoise;
 uniform mat4 uInvViewProj;
 uniform vec3 uCam, uSun, uSunColor, uSkyTop, uSkyLow, uHaze;
 uniform vec2 uLane;
-uniform float uBase, uTop, uTime, uCover, uDensity, uLaneRadius, uHazeRate, uSea;
+uniform float uBase, uTop, uTime, uCover, uDensity, uLaneRadius, uHazeRate, uSea, uDive;
 varying vec2 vUv;
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
@@ -173,6 +173,9 @@ float hg(float c, float g) {
 }
 
 void main() {
+  // In the dive the bank parts around the sightline to the bridge. Skip clear rays entirely.
+  float edge = uDive > .5 ? smoothstep(0.69,1.16,length((vUv-.5)*vec2(1.95,2.3))) : 1.;
+  if(edge < .001){ gl_FragColor = vec4(0.); return; }
   vec4 near = uInvViewProj * vec4(vUv * 2.0 - 1.0, -1.0, 1.0);
   vec4 far = uInvViewProj * vec4(vUv * 2.0 - 1.0, 1.0, 1.0);
   vec3 rd = normalize(far.xyz / far.w - near.xyz / near.w);
@@ -217,7 +220,7 @@ void main() {
     }
     t += dt;
   }
-  gl_FragColor = vec4(col, 1.0 - T);
+  gl_FragColor = vec4(col, 1.0 - T) * edge;
 }`;
 
 const LAY_VERTEX = /* glsl */ `
@@ -306,6 +309,7 @@ export function createCumulus(renderer: THREE.WebGLRenderer, mobile: boolean): C
     uLaneRadius: { value: 5 },
     uHazeRate: { value: 0.0028 },
     uSea: { value: 1 },
+    uDive: { value: 0 },
   };
   const march = new THREE.Mesh(
     new THREE.PlaneGeometry(1, 1),
@@ -364,14 +368,16 @@ export function createCumulus(renderer: THREE.WebGLRenderer, mobile: boolean): C
       lay.material.transparent = !!over;
       uniforms.uLaneRadius.value = laneRadius;
       uniforms.uSea.value = sea;
+      uniforms.uDive.value = over ? 1 : 0;
       uniforms.uSunColor.value.copy(SUN_DAY).lerp(SUN_DUSK, dusk);
       uniforms.uSkyTop.value.copy(TOP_DAY).lerp(TOP_DUSK, dusk);
       uniforms.uSkyLow.value.copy(LOW_DAY).lerp(LOW_DUSK, dusk);
       uniforms.uHaze.value.copy(HAZE_DAY).lerp(HAZE_DUSK, dusk);
       uniforms.uSun.value.copy(sun).lerp(duskSun, dusk).normalize();
       renderer.getDrawingBufferSize(size);
-      const w = Math.max(32, Math.round(size.x * scale));
-      const h = Math.max(32, Math.round(size.y * scale));
+      const resolution = over ? 0.22 : scale;
+      const w = Math.max(32, Math.round(size.x * resolution));
+      const h = Math.max(32, Math.round(size.y * resolution));
       if (target.width !== w || target.height !== h) target.setSize(w, h);
       viewProj.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
       uniforms.uInvViewProj.value.copy(viewProj).invert();
