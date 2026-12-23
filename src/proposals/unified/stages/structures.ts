@@ -302,9 +302,10 @@ function loadPath(all: Member[], start: Piece, nearZ: number): LoadPath {
 }
 
 const OUTLINE_VERTEX = /* glsl */ `
+attribute float aPad;
 varying float vPad;
 void main() {
-  vPad = float(position.x < -6.2 && abs(position.z - ${Z1.toFixed(1)}) < .8 && position.y < .71);
+  vPad = aPad;
   gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(position, 1.0);
 }`;
 
@@ -605,22 +606,32 @@ if (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))
   // The drawing alone, before the frame has volume: every arris of every member and footing, a
   // thin line over the rock, as the design is before anything is cast.
   const outline: number[] = [];
+  // 1 on the edges of the first footing (S1, the one the drawing starts from), drawn hot.
+  const padMark: number[] = [];
   const v = new THREE.Vector3();
-  const addEdges = (geo: THREE.BufferGeometry, from: THREE.InstancedMesh, n: number): void => {
+  const addEdges = (
+    geo: THREE.BufferGeometry,
+    from: THREE.InstancedMesh,
+    n: number,
+    hot = -1,
+  ): void => {
     const e = new THREE.EdgesGeometry(geo, 20).getAttribute('position');
     for (let i = 0; i < n; i++) {
       from.getMatrixAt(i, m);
       for (let j = 0; j < e.count; j++) {
         v.fromBufferAttribute(e, j).applyMatrix4(m);
         outline.push(v.x, v.y, v.z);
+        padMark.push(i === hot ? 1 : 0);
       }
     }
   };
+  const s1 = FOOTINGS.findIndex((f) => f.name === 'S1');
   addEdges(box, mesh, beams.length);
-  addEdges(box, pads, FOOTINGS.length);
-  addEdges(chamfer, tops, FOOTINGS.length);
+  addEdges(box, pads, FOOTINGS.length, s1);
+  addEdges(chamfer, tops, FOOTINGS.length, s1);
   const og = new THREE.BufferGeometry();
   og.setAttribute('position', new THREE.Float32BufferAttribute(outline, 3));
+  og.setAttribute('aPad', new THREE.Float32BufferAttribute(padMark, 1));
   const outlineUniforms = {
     uColor: { value: new THREE.Color(0.34, 0.52, 0.73) },
     uOn: { value: 0 },

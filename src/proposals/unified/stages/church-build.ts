@@ -268,6 +268,11 @@ void main() {
   gl_FragColor = vec4(churchFog(col, vW), 1.0);
 }`;
 
+/** The pews: rows 1 m apart from 4 m inside the facade (the floor shades under them). */
+const PEW_ROWS = 18;
+const PEW_FIRST_Z = Z1 - 4;
+const PEW_LAST_Z = PEW_FIRST_Z - (PEW_ROWS - 1);
+
 /** The floor over the foundations: polished concrete, a joint over every ground beam. */
 const FLOOR_FRAGMENT = /* glsl */ `
 ${COMMON}
@@ -289,17 +294,18 @@ void main() {
   vec3 back = vW + ray * ((${Z7.toFixed(1)}-vW.z)/min(-.001,ray.z));
   float aperture = (1.-smoothstep(2.6,4.4,abs(back.x)+ripple)) *
     (1.-smoothstep(4.8,7.8,back.y+1.5*ripple));
-  float crossZ = vW.z + ray.z*(7.-abs(vW.x))/max(.02,abs(ray.x));
+  float crossZ = vW.z + ray.z*(${HALF.toFixed(1)}-abs(vW.x))/max(.02,abs(ray.x));
   float glow = abs(mod(crossZ - ${Z1.toFixed(1)}+ripple+3.,6.)-3.);
-  float strip = exp(-glow*1.5)*smoothstep(-85.,-80.,crossZ);
+  float strip = exp(-glow*1.5)*smoothstep(${(Z6 - 3).toFixed(1)},${(Z6 + 2).toFixed(1)},crossZ);
   vec2 tile = abs(fract(vW.xz/1.5)-.5);
   float grout = smoothstep(.486,.5,max(tile.x,tile.y));
   col *= .37;
   col += uWarm * (vec3(.38,.51,.72)*aperture + vec3(.45,.19,.064)*strip)*(.86+.4*ripple);
   float aisle = exp(-abs(vW.x+.28*ripple)*1.9);
   float row = abs(fract(vW.z+.5)-.5);
-  float pewShadow = smoothstep(1.42,1.85,abs(vW.x)) * smoothstep(-74.,-73.,vW.z)
-    * (1.-smoothstep(-56.,-55.,vW.z));
+  float pewShadow = smoothstep(1.42,1.85,abs(vW.x))
+    * smoothstep(${(PEW_LAST_Z - 1).toFixed(1)},${PEW_LAST_Z.toFixed(1)},vW.z)
+    * (1.-smoothstep(${PEW_FIRST_Z.toFixed(1)},${(PEW_FIRST_Z + 1).toFixed(1)},vW.z));
   col += uWarm * vec3(.24,.25,.29)*aisle*(.85+.8*ripple);
   col *= (1.-.43*grout)*(1.-pewShadow*(.52+.35*exp(-row*6.)));
   gl_FragColor = vec4(churchFog(col, vW), 1.0);
@@ -716,8 +722,8 @@ export function createBuild(): { group: THREE.Group; update(s: BuildState): void
   // Pews either side of a 3.2 m aisle, and the chancel's two steps.
   const wood = 0x7e431e;
   const pews: Box[] = [];
-  for (let i = 0; i < 18; i++) {
-    const z = Z1 - 4 - i * 1.0;
+  for (let i = 0; i < PEW_ROWS; i++) {
+    const z = PEW_FIRST_Z - i * 1.0;
     for (const side of [-1, 1]) {
       const xc = side * 3.7;
       pews.push({ at: [xc, GROUND + 0.45, z], size: [4.2, 0.06, 0.42], color: wood });
