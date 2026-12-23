@@ -75,11 +75,11 @@ vec3 churchLight(vec3 base, vec3 n, vec3 w) {
   float side = smoothstep(4.5, 6.8, abs(w.x));
   float dz = abs(mod(w.z - ${Z1.toFixed(2)} + 3.0, 6.0) - 3.0);
   float above = w.y - ${RING.toFixed(2)};
-  float ring = (above > 0.0 ? exp(-above * 0.3) : exp(above * 1.3)) * 1.7;
+  float ring = (above > 0.0 ? exp(-above * 0.3) : exp(above * 1.3)) * 1.15;
   float pool = exp(-dz * dz * 0.3) * exp(-max(w.y - ${GROUND.toFixed(2)}, 0.0) * 0.4) * 2.4 * side;
   float low = exp(-max(w.y - ${GROUND.toFixed(2)}, 0.0) * 0.9) * 0.3;
   col += base * vec3(1.0, 0.48, 0.16) * (ring * (0.35 + 0.65 * side) + pool + low) * uWarm * 1.25;
-  col += uWarm * base * vec3(.42,.32,.24);
+  col += uWarm * base * vec3(.23,.16,.12);
   return col;
 }
 vec3 churchFog(vec3 col, vec3 w) {
@@ -121,8 +121,8 @@ void main() {
     float hole = max(diamond-.37,-border);
     if(hole<-.09) discard;
     float glow = 1.-smoothstep(-.04,.14,hole);
-    vec3 panel = vec3(.51,.32,.19) * (.62+.38*smoothstep(.0,.28,edge));
-    panel += vec3(2.2,.91,.22)*(glow + .48*exp(-y));
+    vec3 panel = vec3(.29,.16,.08) * (.62+.38*smoothstep(.0,.28,edge));
+    panel += vec3(2.7,.85,.09)*(glow + .48*exp(-y));
     gl_FragColor = vec4(churchFog(panel*(.38+.62*uWarm),vW),1.);
     return;
   }
@@ -131,7 +131,7 @@ void main() {
     float roof = ${rafterY(0).toFixed(1)} - abs(vW.x)*${PITCH.toFixed(1)};
     if(vW.y>roof) discard;
     float shade = 1.-.66*exp(-max(0.,roof-vW.y-.3)*3.);
-    vec3 plaster = vec3(.78,.61,.49)*shade*(.42+uWarm*.58);
+    vec3 plaster = vec3(.51,.38,.28)*shade*(.42+uWarm*.58);
     gl_FragColor=vec4(churchFog(plaster,vW),1.);
     return;
   }
@@ -144,7 +144,7 @@ void main() {
   float grain = churchNoise(vec2(vW.x*1.5,vW.y*62.+vW.z));
   float rim = pow(1.-max(0.,dot(normalize(vN),normalize(cameraPosition-vW))),4.);
   surface *= .78+.38*grain;
-  surface += uWarm * vec3(.34,.16,.05) * (max(vN.y,0.)+.25*rim);
+  surface += uWarm * vec3(.17,.067,.018) * (max(vN.y,0.)+.25*rim);
   gl_FragColor = vec4(churchFog(surface, vW), 1.0);
 }`;
 
@@ -210,7 +210,7 @@ void main() {
     vec2 cell = abs(fract(p)-.5);
     float pattern = (1.-smoothstep(.15,.46,cell.x+cell.y)) * smoothstep(1.2,4.7,vAt.y);
     render *= .85 + .15*ao;
-    render += vec3(.9,.45,.12)*pattern;
+    render += vec3(1.5,.52,.06)*pattern;
     if(vAt.y>.8 && vAt.y<4.6) render *= 1.-.5*exp(-max(reveal,0.)*9.);
   }
   vec3 base = mix(block, render, uRender);
@@ -296,7 +296,12 @@ void main() {
   float grout = smoothstep(.486,.5,max(tile.x,tile.y));
   col *= .37;
   col += uWarm * (vec3(.38,.51,.72)*aperture + vec3(.45,.19,.064)*strip)*(.86+.4*ripple);
-  col *= (1.-.43*grout);
+  float aisle = exp(-abs(vW.x+.28*ripple)*1.9);
+  float row = abs(fract(vW.z+.5)-.5);
+  float pewShadow = smoothstep(1.42,1.85,abs(vW.x)) * smoothstep(-74.,-73.,vW.z)
+    * (1.-smoothstep(-56.,-55.,vW.z));
+  col += uWarm * vec3(.24,.25,.29)*aisle*(.85+.8*ripple);
+  col *= (1.-.43*grout)*(1.-pewShadow*(.52+.35*exp(-row*6.)));
   gl_FragColor = vec4(churchFog(col, vW), 1.0);
 }`;
 
@@ -322,6 +327,10 @@ void main() {
   // Wet patches, and the rock showing through in places.
   base *= 1.0 - 0.3 * smoothstep(0.62, 0.85, churchNoise(vW.xz * 0.8 + 7.0));
   base = mix(base, vec3(0.1, 0.11, 0.12), (1.0 - smoothstep(0.25, 0.45, big)) * (1.0 - wall));
+  float tie = abs(mod(vW.z - ${Z1.toFixed(1)} + 3.,6.)-3.);
+  float foot = length(vec2(abs(vW.x)-7.,tie));
+  base *= (.46+.31*mid) * (1.-.7*exp(-tie*2.))*(1.-.82*exp(-foot));
+  base = mix(base,vec3(.018,.027,.039),smoothstep(.53,.81,big+.18*fine));
   vec3 lit = churchLight(base, normalize(vN), vW) * vec3(1.1, 1.0, 0.86);
   gl_FragColor = vec4(churchFog(lit, vW), 1.0);
 }`;
@@ -599,7 +608,7 @@ export function createBuild(): { group: THREE.Group; update(s: BuildState): void
   }
   // Sand heaps and a mortar box by the walls.
   for (const [x, z, r] of [
-    [-5.2, -62.5, 1.0],
+    [-4.1, -62.5, 0.82],
     [5.0, -67.5, 0.8],
   ] as const) {
     site.push({ at: [x, ROCK + 0.18, z], size: [r * 1.8, 0.36, r * 1.6], color: 0x6e5a40 });
@@ -705,7 +714,7 @@ export function createBuild(): { group: THREE.Group; update(s: BuildState): void
   group.add(instanced(box, framesMat, [...frames, ...strips]));
 
   // Pews either side of a 3.2 m aisle, and the chancel's two steps.
-  const wood = 0x985529;
+  const wood = 0x7e431e;
   const pews: Box[] = [];
   for (let i = 0; i < 18; i++) {
     const z = Z1 - 4 - i * 1.0;

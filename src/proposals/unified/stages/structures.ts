@@ -1063,7 +1063,7 @@ function phaseAt(
   return {
     solid: smooth(-0.25, 0.15, x),
     lines: 1 - smooth(0.03, 0.35, x),
-    load: smooth(0.0, 0.2, x) * (1 - smooth(0.75, 0.95, x)),
+    load: smooth(0.0, 0.2, x) * (1 - smooth(0.69, 0.85, x)),
     loadFill: smooth(0.02, 0.39, x),
     obra: smooth(0.55, 0.85, x),
     walls: ramp(0.74, 1.25, x),
@@ -1085,7 +1085,7 @@ export const structures: StageModule = {
     const group = new THREE.Group();
     group.add(church.group, build.group);
     const kDoor = knotIndex('door');
-    const {island, uniforms: rockUniforms} = createRock();
+    const { island, uniforms: rockUniforms } = createRock();
     const islandMat = island.material;
     group.add(island);
     // Behind the portrait and opening basalt canyon the church stays hidden; it emerges cleanly

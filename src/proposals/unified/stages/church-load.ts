@@ -18,7 +18,7 @@ export function createLoadMaterial({
     blending: THREE.AdditiveBlending,
     side: THREE.DoubleSide,
     forceSinglePass: true,
-    depthTest: false,
+    depthTest: true,
     depthWrite: false,
     vertexShader: /* glsl */ `
       attribute float aLoad;
@@ -43,6 +43,8 @@ export function createLoadMaterial({
         vec3 p = mix(start,end,t);
         // Fixed angular width keeps the core readable across distant frames.
         p.xy += normal * position.x * 2.0 * max(.15,-p.z*.021);
+        // Bias through the local concrete cover, while nearer objects still occlude it.
+        p *= max(.1, 1.-.58/max(.01,-p.z));
         gl_Position = projectionMatrix * vec4(p,1.);
         vStrip = vec2(position.x*2.,t*fill);
         vStep = aLoad;
