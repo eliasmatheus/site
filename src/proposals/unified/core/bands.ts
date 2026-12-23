@@ -25,8 +25,8 @@ const BANDS: readonly { knot: string; offset: number; hex: string }[] = [
   { knot: 'pages', offset: 0.5, hex: '#36dcad' },
   // Lilac on dark ink: rigor, as the new beam takes the load and he leaves the bridge.
   { knot: 'rebuildOut', offset: 0, hex: '#bea6ff' },
-  // Pink: the AI scale.
-  { knot: 'thread', offset: 0.4, hex: '#ff5391' },
+  // Copper orange: the AI scale, the thread that rises from the lit crown of the bridge.
+  { knot: 'thread', offset: 0.4, hex: '#ff7a3a' },
   // Gold in his hand: the conductor.
   { knot: 'dawnIn', offset: -0.35, hex: '#ffd47a' },
   // Violet on the way home: what comes next.

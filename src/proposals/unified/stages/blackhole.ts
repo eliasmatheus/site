@@ -236,7 +236,8 @@ export const blackhole: StageModule = {
       group,
       update(f) {
         const reveal =
-          THREE.MathUtils.smoothstep(f.k, kScale - 0.12, kIn + 0.45) *
+          // Out of the tunnel of the AI scale (stages/scale.ts), not through it.
+          THREE.MathUtils.smoothstep(f.k, kScale + 0.6, kIn + 0.45) *
           (1 - THREE.MathUtils.smoothstep(f.k, kDawn + 0.45, kPhoto - 0.12));
         group.visible = reveal > 0.005;
         if (!group.visible) return;

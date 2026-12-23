@@ -369,7 +369,7 @@ export const KNOTS: readonly Knot[] = [
   },
   {
     id: 'rebuildOut',
-    at: [-9.5, 27, -398],
+    at: [-10, 29, -404],
     cam: [-3.4, -1.6, 5.4],
     look: [5.5, 5.5, -12],
     camTall: [-2.8, -1.4, 6.6],
@@ -379,19 +379,20 @@ export const KNOTS: readonly Knot[] = [
   // becomes a beam, a cloth under him and a tunnel above him (stages/scale.ts), up to In time.
   {
     id: 'thread',
-    at: [-2.5, 56, -425],
-    cam: [-2.4, -2.6, 4.4],
-    look: [1.2, 9, -10],
-    camTall: [-2.0, -2.8, 5.2],
-    lookTall: [0.9, 9.5, -10],
+    at: [1.5, 60, -421],
+    // From the side and below: him rising off the lit crown, the bridge still in frame under him.
+    cam: [-7, -1.8, 12],
+    look: [4, -3, -14],
+    camTall: [-5, -2, 14],
+    lookTall: [3, -7, -14],
   },
   {
     id: 'scale',
-    at: [1, 142, -440],
-    cam: [-1.8, -3.2, 3.6],
-    look: [0.6, 12, -10],
-    camTall: [-1.4, -3.4, 4.2],
-    lookTall: [0.5, 12, -10],
+    at: [10, 140, -446],
+    cam: [-6, -4, 10],
+    look: [3, 7, -12],
+    camTall: [-4.5, -3.5, 12],
+    lookTall: [2, 7, -12],
   },
   // His right hand opens into the dark centre of the accretion disk.
   {
