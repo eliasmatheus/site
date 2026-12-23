@@ -63,6 +63,7 @@ let rollS = 0;
 let chaseS = 0;
 let primed = false;
 
+const kBridge = knotIndex('descend');
 const kScale = knotIndex('scale');
 const kDawnIn = knotIndex('dawnIn');
 const kDawn = knotIndex('dawn');
@@ -181,7 +182,7 @@ export function applyCamera(camera: THREE.PerspectiveCamera, pose: Pose, c: Came
     if (estK !== null) {
       const out = lampOutAt(estK);
       if (out > 0.005) {
-        chaseTarget = out;
+        chaseTarget = out * THREE.MathUtils.smoothstep(estK, kScale + 1.1, kScale + 1.9);
         headK = trailHeadAt(estK);
       }
     }
@@ -371,7 +372,7 @@ export function applyCamera(camera: THREE.PerspectiveCamera, pose: Pose, c: Came
   const fw = c.reduced ? 0 : fitWeight(kNow);
   if (fw > 0.001) {
     fitBody(camera, pose, aim, tall, c.words ?? 0, fw, rollS);
-    keepPortal(camera, pose, aim, kNow, tall, fw, rollS);
+    if (kNow < kBridge) keepPortal(camera, pose, aim, kNow, tall, fw, rollS);
   }
 
   // The opening's own camera, eased into the route's by OPENING.until (zero slope at both ends).
@@ -412,7 +413,8 @@ function fitWeight(k: number): number {
   const bay = sm(k, kApse + 0.02, kApse + 0.3) * (1 - sm(k, kLoop3 + 0.55, kLoop3 + 0.95));
   // ...and on the dive back down to the water, until the landing's own portrait takes over.
   const dive = sm(k, kDawn + 0.3, kDawn + 0.55) * (1 - sm(k, kDescent - 0.15, kDescent + 0.25));
-  return Math.max(bay, dive);
+  const bridge = sm(k, kBridge - 0.55, kBridge) * (1 - sm(k, kDawnIn, kDawnIn + 0.4));
+  return Math.max(bay, dive, bridge);
 }
 
 /** His extent on screen (NDC), with the camera as it is. */

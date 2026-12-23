@@ -96,6 +96,7 @@ export interface Astronaut {
     lift?: number;
     /** Bank into the turn (radians, + to his left): the inside arm drops, the outside one lifts. */
     bank?: number;
+    reach?: number;
   }): void;
 }
 
@@ -121,6 +122,8 @@ const HELMET_ABOVE = 1.555;
 const HELMET_FRONT = -0.05;
 const HELMET_HALF_WIDTH = 0.2;
 
+/** Right hand reaching towards the bridge during the dive. */
+const REACH = new THREE.Vector3(-0.36, 0.48, 0.8).normalize();
 /** The right arm holding something under his chin: upper arm down and forward, forearm up. */
 const HOLD_UPPER = new THREE.Vector3(-0.12, -0.3, 0.95).normalize();
 const HOLD_FORE = new THREE.Vector3(0.62, 0.74, 0.25).normalize();
@@ -499,6 +502,7 @@ export function createAstronaut(renderer: THREE.WebGLRenderer): Astronaut {
       arch = 0,
       lift = 0,
       bank = 0,
+      reach = 0,
     }) {
       mixer?.update(dt);
       // The helmet rides the neck now: hold it at rest, as it was on the chest.
@@ -539,6 +543,7 @@ export function createAstronaut(renderer: THREE.WebGLRenderer): Astronaut {
             .copy(l.float)
             .lerp(HOVER[i] ?? l.float, hover)
             .lerp(held ?? l.float, hold)
+            .lerp(REACH, held ? reach : 0)
             .add(
               bw.set(
                 Math.sin(time * 0.6 + l.float.x * 5) * 0.06,

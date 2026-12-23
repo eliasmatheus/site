@@ -83,6 +83,7 @@ const K = {
   descent: at('descent'),
   home: at('home'),
   test: at('test'),
+  arrival: at('rebuildIn'),
   scale: at('scale'),
 };
 
@@ -213,6 +214,22 @@ export function poseAt(k: number, out: Pose, tall = false, flyNow?: number): Pos
   out.pos.y += crossLift(k);
   (tall ? camTall : cam).getPoint(t(k), out.cam);
   (tall ? lookTall : look).getPoint(t(k), out.look);
+  // Interpolate the boom in body space on the hairpins. Independent world-space
+  // splines otherwise cut inside the turn and overtake the traveller.
+  if (k >= K.test && k < K.scale + 2) {
+    const i = Math.floor(k);
+    const left = KNOTS[i],
+      right = KNOTS[i + 1];
+    if (left && right) {
+      const f = THREE.MathUtils.smoothstep(k - i, 0, 1);
+      const ca = tall ? (left.camTall ?? left.cam) : left.cam;
+      const cb = tall ? (right.camTall ?? right.cam) : right.cam;
+      const la = tall ? (left.lookTall ?? left.look) : left.look;
+      const lb = tall ? (right.lookTall ?? right.look) : right.look;
+      out.cam.fromArray(ca).lerp(a.fromArray(cb), f).add(out.pos);
+      out.look.fromArray(la).lerp(a.fromArray(lb), f).add(out.pos);
+    }
+  }
   stanceAt(k, stance);
   const fly = flyNow ?? stance.fly;
 
@@ -249,7 +266,7 @@ export function poseAt(k: number, out: Pose, tall = false, flyNow?: number): Pos
   const bodyElev = THREE.MathUtils.lerp(
     clamp(THREE.MathUtils.lerp(elev * 0.4 + ATTACK, Math.min(elev - 0.2, 0.95), steep), -0.35, 1.2),
     // Prone: along the line of flight, a little chest up, diving head first on the way down.
-    clamp(elev * 0.75 + 0.08, -0.9, 0.9),
+    clamp(elev * 0.67 + 0.04 - 0.28 * (1 - ease(K.arrival, K.arrival + 0.68, k)), -0.9, 0.9),
     prone,
   );
   U.copy(flat).multiplyScalar(Math.cos(bodyElev)).addScaledVector(Y, Math.sin(bodyElev));
@@ -262,7 +279,7 @@ export function poseAt(k: number, out: Pose, tall = false, flyNow?: number): Pos
   chord(k + 0.05, k + 0.4, ahead);
   chord(k - 0.35, k - 0.0, behind);
   const swing = ahead.sub(behind).dot(S);
-  out.bank = clamp(swing * 1.1, -0.32, 0.32) * fly;
+  out.bank = clamp(swing * 1.1, -0.32, 0.32) * fly * (1 - 0.88 * prone);
   // + is to his left (S): the left side goes down, a negative turn about where he heads.
   qBank.setFromAxisAngle(head, -out.bank);
   qFly.premultiply(qBank);

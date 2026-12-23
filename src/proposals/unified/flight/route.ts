@@ -49,7 +49,7 @@ export const VIOLET_DOOR_AT: readonly [number, number, number] = [-18, 0, -34];
 
 /**
  * The footbridge of the first job (stages/rebuild.ts): one deck from shore to shore along -z, its
- * axis at x = 0 except where it bends on the far approach, one arch in the plane x = 0 over the
+ * axis at x = 0 except where it bends on the far approach, one arch in a plane east of the deck over the
  * main span. The route keeps him west of it (x < -8) until he rises over the crown.
  */
 export const BRIDGE = {
@@ -61,7 +61,7 @@ export const BRIDGE = {
   /** The arch: its springings (z) on the deck's piers, and its rise above the deck. */
   archNear: -362,
   archFar: -478,
-  rise: 34,
+  rise: 22,
 } as const;
 
 /** The deck's axis (x) at `z`: straight under the arch, a gentle bend on the far approach. */
@@ -341,70 +341,62 @@ export const KNOTS: readonly Knot[] = [
   // and holds beside it for Inside and out, the arch ahead and to his right.
   {
     id: 'descend',
-    at: [-40, 78, -270],
-    // To his left, above and a little behind: he dives across the frame towards the bridge, the
-    // cumulus passing at the edges, the sun on the horizon beyond.
-    cam: [-5.5, 3, 3.2],
-    look: [14, -13, -20],
-    camTall: [-4.5, 3.2, 5],
-    lookTall: [10, -13, -20],
+    at: [-224, 80, -300],
+    cam: [-2.8, 0.82, 3.8],
+    look: [23, -6.7, -13],
+    camTall: [-5.2, 1.2, 4.5],
+    lookTall: [22, -10, -15],
   },
   {
     id: 'rebuildIn',
-    at: [-17, 11.5, -322],
-    // Behind him, lower and to his right: him high on the left, the deck running away on the right.
-    cam: [-5.5, 0.2, 3],
-    look: [12, 1, -12],
-    camTall: [0.5, 0.6, 7.2],
-    lookTall: [3.2, -0.8, -24],
+    at: [-25, 16, -318],
+    cam: [0.54, 0.16, 5.3],
+    look: [6.3, -4.6, -32],
+    camTall: [0.02, 0.4, 6.9],
+    lookTall: [4.2, -6, -32],
   },
   {
     id: 'rebuild',
-    at: [-14.5, 12.5, -336],
-    // Behind him and to his right, between him and the deck: him on the left, the deck, its people
-    // and the arch running away on the right.
-    cam: [3.2, 0.5, 6.5],
-    look: [2, -4.2, -36],
-    camTall: [1.8, 0.4, 9],
-    lookTall: [4.5, -1.6, -36],
+    at: [-16, 14, -342],
+    cam: [1.3, 1.05, 6.3],
+    look: [8, -2.6, -36],
+    camTall: [0.4, 0.64, 6.3],
+    lookTall: [5.3, -2, -36],
   },
   {
     id: 'rebuildOut',
-    at: [-10, 29, -404],
-    cam: [-3.4, -1.6, 5.4],
-    look: [5.5, 5.5, -12],
-    camTall: [-2.8, -1.4, 6.6],
-    lookTall: [4.2, 6.2, -12],
+    at: [-17, 23, -367],
+    cam: [0.4, 1.4, 5],
+    look: [9, -6, -23],
+    camTall: [-1.5, 1.5, 6],
+    lookTall: [11, -7, -26],
   },
   // 29..30. The second take-off (no stop): from the lit node on the crown a thread rises and
   // becomes a beam, a cloth under him and a tunnel above him (stages/scale.ts), up to In time.
   {
     id: 'thread',
-    at: [-2, 52, -432],
-    // From his left, close: him large, prone on the weave, the lit crown and the deck below.
-    cam: [-5.5, 4.5, 3.4],
-    look: [6, -15, -9],
-    camTall: [-4.4, 4.8, 5],
-    lookTall: [4.5, -15, -9],
+    at: [-61, 33, -395],
+    cam: [-2.6, 1.2, 5.1],
+    look: [16, -7, -19],
+    camTall: [-3.4, 2, 6],
+    lookTall: [18, -9, -20],
   },
   {
     id: 'scale',
-    // Low over the far half of the span: the bridge stays in frame while the weave lifts him;
-    // the tunnel closes ahead of him, and past it there is only In time.
-    at: [-4, 70, -472],
-    cam: [-6, 5.5, 3.5],
-    look: [5, -17, -10],
-    camTall: [-4.8, 5.8, 5.2],
-    lookTall: [4, -17, -10],
+    at: [-51, 45, -408],
+    cam: [-3.3, 1.15, 3.7],
+    look: [20, -6, -17],
+    camTall: [-5.4, 1.4, 4.3],
+    lookTall: [24, -7, -14],
   },
   // The mouth of the tunnel: it runs on ahead of him, gently up, then In time lifts him.
   {
     id: 'tunnel',
-    at: [-7, 90, -522],
-    cam: [-5.5, 1.6, 3.6],
-    look: [3, -2.5, -12],
-    camTall: [-4.4, 1.8, 5],
-    lookTall: [2.5, -2.5, -12],
+    at: [30, 57, -438],
+    cam: [0.4, 0.15, 4.4],
+    look: [2, 0.6, -15],
+    camTall: [0.3, 0.35, 4.9],
+    lookTall: [1.6, 1, -15],
   },
   // His right hand opens into the dark centre of the accretion disk.
   {

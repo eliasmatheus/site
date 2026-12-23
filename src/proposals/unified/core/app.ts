@@ -488,6 +488,7 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
     pointer.set((e.clientX / innerWidth) * 2 - 1, (e.clientY / innerHeight) * 2 - 1);
   });
 
+  const kDive = knotIndex('descend');
   const kCloud = knotIndex('roof');
   const kRuns = knotIndex('runs');
   const kClickK = knotIndex('click');
@@ -682,6 +683,7 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
       arch: held.arch,
       lift: held.lift,
       bank: held.bank,
+      reach: smooth(kDive - 0.55, kDive, k) * (1 - smooth(kDive + 1, kDive + 1.6, k)),
       // Reduced motion: his idle animation holds too.
       dt: reduced ? 0 : dt,
       fly: held.fly,
@@ -867,7 +869,8 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
       // A date that runs with the flight (the crossing back to '17, the days of the contract).
       const running = filmDate(k);
       const year = years[near.stop.id];
-      const fixed = settled && year !== 'count' ? year : undefined;
+      const fixed =
+        settled && year !== 'count' && !(near.stop.id === 'inside' && running) ? year : undefined;
       const override = fixed ?? captions[caption]?.stamp ?? running ?? stretch?.stamp;
       let text = override ?? (year === 'count' ? null : year) ?? todayStamp;
       const flying = !override && Math.abs(scroll.speed) > 0.01 && near.presence < 0.4;
