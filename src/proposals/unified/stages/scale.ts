@@ -44,7 +44,9 @@ void main() {
   // The head of the weave burns hottest; a pulse runs up the threads from the bridge.
   float head = exp(-max(uReach - vU, 0.0) * 22.0);
   float pulse = 0.75 + 0.25 * sin(vU * 60.0 - uTime * 3.0);
-  float a = mix(1.0/max(1.,uStrands),1.,smoothstep(.23,.33,vU)) * vOn * uFade * uOn * (0.32 + 0.5 * pulse + 1.6 * head);
+  // Where all the threads still run together (the stem from the crown), they add up to one.
+  float stem = mix(1.0 / max(1.0, uStrands), 1.0, smoothstep(0.23, 0.33, vU));
+  float a = stem * vOn * uFade * uOn * (0.32 + 0.5 * pulse + 1.6 * head);
   gl_FragColor = vec4(uColor * a, 1.0);
 }`;
 
@@ -65,8 +67,8 @@ export const scale: StageModule = {
     // The four beats (flight/pace.ts BEATS): line, block, file, feature.
     const at = [kThread + 0.2, kScale - 0.25, kScale + 0.15, kScale + 0.55];
 
-    // The spine: from the lit node on the crown, up his way (a little under him, so the cloth is
-    // under his body) to the mouth of the tunnel just short of In time.
+    // The weave's way: a stem from the lit node on the crown, doubling back under him, then his
+    // own way (a little under him, so the cloth is under his body) to the mouth of the tunnel.
     const crown = (BRIDGE.archNear + BRIDGE.archFar) / 2;
     const node = new THREE.Vector3(archX(crown), (archY(crown) ?? BRIDGE.deckY) + 0.7, crown);
     const pose = newPose();
@@ -110,12 +112,14 @@ export const scale: StageModule = {
     });
     // The two families cross on a shallow sling. Roll its edges up once, then carry
     // the lattice around the tunnel. Keep all strands on the same surface.
-    const pointAt = (i: number, u: number, out: THREE.Vector3) => {
+    const pointAt = (i: number, u: number, out: THREE.Vector3): THREE.Vector3 => {
       const section = sections[Math.round(u * STEPS)];
       if (!section) return out;
       const { centre, side, down, close } = section;
       const spread = smooth(u, 0.21, 0.51);
       const family = i % 2 === 0 ? 1 : -1;
+      // Spread each family's threads across the sling in a shuffled order (7 has to share no
+      // factor with n / 2 for this to visit every lane: true for 18 and 12).
       const lane = ((Math.floor(i / 2) * 7) % (n / 2)) / (n / 2) - 0.5;
       const shift =
         family * (0.22 * Math.sin((u - 0.4) * 21) * (1 - close) + close * (u - 0.68) * 5);

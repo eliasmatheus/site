@@ -174,8 +174,11 @@ float hg(float c, float g) {
 
 void main() {
   // In the dive the bank parts around the sightline to the bridge. Skip clear rays entirely.
-  float edge = uDive > .5 ? smoothstep(0.69,1.16,length((vUv-.5)*vec2(1.95,2.3))) : 1.;
-  if(edge < .001){ gl_FragColor = vec4(0.); return; }
+  float edge = uDive > 0.5 ? smoothstep(0.69, 1.16, length((vUv - 0.5) * vec2(1.95, 2.3))) : 1.0;
+  if (edge < 0.001) {
+    gl_FragColor = vec4(0.0);
+    return;
+  }
   vec4 near = uInvViewProj * vec4(vUv * 2.0 - 1.0, -1.0, 1.0);
   vec4 far = uInvViewProj * vec4(vUv * 2.0 - 1.0, 1.0, 1.0);
   vec3 rd = normalize(far.xyz / far.w - near.xyz / near.w);

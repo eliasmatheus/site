@@ -178,7 +178,8 @@ void main() {
     float lum=dot(col,vec3(.21,.72,.07));
     vec3 cold=lum*vec3(.35,.61,.98)+vec3(.009,.02,.04);
     float warm=exp(-max(e,0.)*16.)*(.35+.65*ahead)+exp(-angle*7.);
-    vec3 fire=vec3(1.,.18,.025)*(.3*exp(-angle*9.) + 1.55*(1.-smoothstep(.014,.016,angle)));
+    // The disk's edge over a few pixels at any resolution, so it does not shimmer.
+    vec3 fire=vec3(1.,.18,.025)*(.3*exp(-angle*9.) + 1.55*(1.-smoothstep(.012,.018,angle)));
     col=mix(col,cold + fire + vec3(.19,.046,.009)*warm*exp(-angle*3.),uCool);
   }
   col = mix(col, uFog, (1.-uSpace)*(1.0 - smoothstep(-0.08, -0.006, e)));

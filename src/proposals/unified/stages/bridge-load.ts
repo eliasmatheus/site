@@ -1,7 +1,7 @@
 /**
  * The load's way on the bridge: from where a person stands on the deck to the rock, in the same
- * light as the church's (stages/church-load.ts, createLoadLine: the same orange core, the same
- * width on screen, the same pulse), with a brief glow at each joint it passes. Inside the arch's
+ * light as the church's (stages/church-load.ts, createLoadLine: the same orange core and the same
+ * pulse, a little narrower on screen for the thinner steel), with a brief glow at each joint it passes. Inside the arch's
  * span it runs across the deck (or along the cross beam under the glass, in Inside / Outside) to
  * the east edge, along it to the nearest hanger, up the copper, along the arch to its nearer foot
  * and down the pier. On the approaches it goes along the edge to the nearest pier and down.
