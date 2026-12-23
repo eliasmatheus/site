@@ -187,6 +187,9 @@ export function moodAt(k: number): Mood {
       );
     }
   }
+  // Leave the bay with the bridge. A reflection across the aperture would
+  // put the lower half of the disk under water as the tunnel opens.
+  if (KNOTS[i]?.id === 'scale') m.water = 1 - smooth(clamp01((k - i - 0.28) / 0.27));
   return m;
 }
 

@@ -182,7 +182,7 @@ export function applyCamera(camera: THREE.PerspectiveCamera, pose: Pose, c: Came
     if (estK !== null) {
       const out = lampOutAt(estK);
       if (out > 0.005) {
-        chaseTarget = out * THREE.MathUtils.smoothstep(estK, kScale + 1.1, kScale + 1.9);
+        chaseTarget = out * THREE.MathUtils.smoothstep(estK, kDawnIn - 0.15, kDawnIn + 0.25);
         headK = trailHeadAt(estK);
       }
     }
