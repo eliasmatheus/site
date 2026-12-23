@@ -228,7 +228,6 @@ export const blackhole: StageModule = {
     group.add(quad);
 
     const kScale = knotIndex('scale');
-    const kIn = knotIndex('dawnIn');
     const kDawn = knotIndex('dawn');
     const kPhoto = knotIndex('photograph');
 
