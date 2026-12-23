@@ -56,7 +56,7 @@ export function createLoadMaterial({
         float pulse = .86 + .14*cos((vStep + vStrip.y)*6.283 - uTime*4.);
         float core = 1. - smoothstep(.025,.115,x);
         float halo = exp(-5.*x) * (1.-x);
-        vec3 light = vec3(4.,.88,.105)*core + vec3(1.55,.21,.012)*halo;
+        vec3 light = vec3(4.,.68,.022)*core + vec3(1.65,.16,.002)*halo;
         gl_FragColor = vec4(light * pulse * uLoadOn,1.);
       }`,
   });

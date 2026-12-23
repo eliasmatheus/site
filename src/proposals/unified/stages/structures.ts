@@ -20,6 +20,7 @@ import { newPose, poseAt } from '../core/flight';
 import type { PointerField } from '../core/pointer';
 import { attachInsideOutside } from './inside-outside';
 import { createLoadMaterial } from './church-load';
+import { createRock } from './church-rock';
 import { createBuild } from './church-build';
 import {
   AXES_X,
@@ -301,15 +302,18 @@ function loadPath(all: Member[], start: Piece, nearZ: number): LoadPath {
 }
 
 const OUTLINE_VERTEX = /* glsl */ `
+varying float vPad;
 void main() {
+  vPad = float(position.x < -6.2 && abs(position.z - ${Z1.toFixed(1)}) < .8 && position.y < .71);
   gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(position, 1.0);
 }`;
 
 const OUTLINE_FRAGMENT = /* glsl */ `
+varying float vPad;
 uniform vec3 uColor;
 uniform float uOn;
 void main() {
-  gl_FragColor = vec4(uColor * uOn, 1.0);
+  gl_FragColor = vec4(mix(uColor,vec3(5.,1.1,.035),step(.999,vPad)) * uOn, 1.0);
 }`;
 
 const LINE_VERTEX = /* glsl */ `
@@ -532,6 +536,13 @@ if (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))
     + exp(-max(vRevealWorld.y - ${GROUND.toFixed(2)}, 0.0) * 1.4) * 0.35;
   gl_FragColor.rgb = gl_FragColor.rgb * (1.0 - 0.35 * uWarm)
     + diffuseColor.rgb * vec3(1.0, 0.5, 0.2) * up * uWarm * 0.9;
+  vec3 face = normalize(cross(dFdx(vRevealWorld),dFdy(vRevealWorld)));
+  float rake = max(dot(face, normalize(vec3(-.85,.48,.28))),0.);
+  float joint = abs(mod(vRevealWorld.z - ${Z1.toFixed(1)} + 3.,6.)-3.);
+  float occlusion = 1.-.5*exp(-joint*3.)*smoothstep(9.,11.,vRevealWorld.y);
+  vec3 daylight = vec3(.32,.52,.84)*(.35+1.65*rake);
+  vec3 inside = vec3(1.,.55,.28)*(.48+.45*rake+up);
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, diffuseColor.rgb * mix(daylight,inside,uWarm) * occlusion, uBoard*.88);
   // A piece on the load's way keeps its slate, its arrises warmed by the line inside it.
   float onPath = step(0.5, vLoad) * clamp(uLoadFill - vLoad + 1.0, 0.0, 1.0) * uLoadOn;
   gl_FragColor.rgb += vec3(1.0, 0.3, 0.06) * edge * onPath * 0.5;
@@ -609,7 +620,7 @@ if (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))
   const og = new THREE.BufferGeometry();
   og.setAttribute('position', new THREE.Float32BufferAttribute(outline, 3));
   const outlineUniforms = {
-    uColor: { value: new THREE.Color(0.7, 0.95, 1.25) },
+    uColor: { value: new THREE.Color(0.34, 0.52, 0.73) },
     uOn: { value: 0 },
   };
   const drawing = new THREE.LineSegments(
@@ -659,7 +670,7 @@ if (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))
   const raycaster = new THREE.Raycaster();
   const hits: THREE.Intersection[] = [];
   const DEFAULT: Piece = { kind: 'member', i: all.findIndex((mb) => mb.name === 'T3') };
-  const DEFAULT_Z = FRAMES[2] ?? -64;
+  const DEFAULT_Z = FRAMES[3] ?? -70;
   let pathKey = '';
   let path: LoadPath | null = null;
   let picked: { p: Piece; z: number } | null = null;
@@ -1051,14 +1062,14 @@ function phaseAt(
   const x = k - d;
   return {
     solid: smooth(-0.25, 0.15, x),
-    lines: 1 - smooth(0.35, 0.8, x),
+    lines: 1 - smooth(0.03, 0.35, x),
     load: smooth(0.0, 0.2, x) * (1 - smooth(0.75, 0.95, x)),
-    loadFill: smooth(0.05, 0.55, x),
+    loadFill: smooth(0.02, 0.39, x),
     obra: smooth(0.55, 0.85, x),
-    walls: ramp(0.55, 1.2, x),
-    scaffold: smooth(0.5, 0.7, x) * (1 - smooth(1.2, 1.4, x)),
-    site: smooth(0.5, 0.65, x) * (1 - smooth(1.15, 1.35, x)),
-    roof: ramp(0.8, 1.3, x),
+    walls: ramp(0.74, 1.25, x),
+    scaffold: smooth(0.74, 0.84, x) * (1 - smooth(1.2, 1.4, x)),
+    site: smooth(0.72, 0.83, x) * (1 - smooth(1.15, 1.35, x)),
+    roof: ramp(0.74, 1.27, x),
     finish: smooth(1.3, 1.55, x),
     furnish: smooth(1.35, 1.6, x),
     warm: smooth(1.4, 1.7, x),
@@ -1074,15 +1085,8 @@ export const structures: StageModule = {
     const group = new THREE.Group();
     group.add(church.group, build.group);
     const kDoor = knotIndex('door');
-    // The island it stands on: a low, wide slab of dark rock just above the water, where the
-    // footings bear (its top at 20 cm, ROCK).
-    const island = new THREE.Mesh(
-      new THREE.CylinderGeometry(26, 30, 0.4, 64, 1),
-      new THREE.MeshStandardMaterial({ color: 0x111e29, roughness: 1, transparent: true }),
-    );
+    const island = createRock();
     const islandMat = island.material;
-    island.position.set(0, 0, -70);
-    island.scale.set(1, 1, 1.05);
     group.add(island);
     // Behind the portrait and opening basalt canyon the church stays hidden; it emerges cleanly
     // out of the circle's light veil as he crosses `lift`, before the bay of four portals.
@@ -1115,7 +1119,8 @@ export const structures: StageModule = {
         // The island leaves with the church as he goes out through the apse: seen from the bay
         // it read as a flat red-brown patch on the water (Elias's iPhone, Doors; Opus, 20/12).
         const islandOn = emerge * (1 - smooth(to - 0.6, to - 0.1, f.k));
-        islandMat.opacity = islandOn;
+        islandMat.uniforms['uOpacity']!.value = islandOn;
+        islandMat.uniforms['uTrace']!.value = 1 - smooth(kDoor - 0.2, kDoor + 0.12, f.k);
         island.visible = islandOn > 0.005;
         ghost.at.copy(f.k < (kNave + kNave2) / 2 ? firstGhost : secondGhost);
         // No shadow: Elias read the two as defects in the church (20/12). The silhouette is no
