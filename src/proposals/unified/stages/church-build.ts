@@ -79,7 +79,7 @@ vec3 churchLight(vec3 base, vec3 n, vec3 w) {
   float pool = exp(-dz * dz * 0.3) * exp(-max(w.y - ${GROUND.toFixed(2)}, 0.0) * 0.4) * 2.4 * side;
   float low = exp(-max(w.y - ${GROUND.toFixed(2)}, 0.0) * 0.9) * 0.3;
   col += base * vec3(1.0, 0.48, 0.16) * (ring * (0.35 + 0.65 * side) + pool + low) * uWarm * 1.25;
-  col += uWarm * base * vec3(.23,.16,.12);
+  col += uWarm * base * vec3(0.23, 0.16, 0.12);
   return col;
 }
 vec3 churchFog(vec3 col, vec3 w) {
@@ -123,26 +123,26 @@ void main() {
   churchDither(uShow);
   // A pierced screen (SCREEN), drawn in local metres, independent of the screen resolution.
   if (vColor.b > ${MARK.toFixed(1)}) {
-    float edge = abs(mod(vW.z - ${Z1.toFixed(1)} + 3.,6.)-3.);
+    float edge = abs(mod(vW.z - ${Z1.toFixed(1)} + 3.0, 6.0) - 3.0);
     float y = vW.y - ${RING.toFixed(1)};
-    vec2 cell = abs(fract(vec2(vW.z - ${Z1.toFixed(1)},y)/.4)-.5);
-    float diamond = cell.x+cell.y;
-    float border = min(min(edge-.35,y-.32),3.72-y);
-    float hole = max(diamond-.37,-border);
-    if(hole<-.09) discard;
-    float glow = 1.-smoothstep(-.04,.14,hole);
-    vec3 panel = vec3(.29,.16,.08) * (.62+.38*smoothstep(.0,.28,edge));
-    panel += vec3(2.7,.85,.09)*(glow + .48*exp(-y));
-    gl_FragColor = vec4(churchFog(panel*(.38+.62*uWarm),vW),1.);
+    vec2 cell = abs(fract(vec2(vW.z - ${Z1.toFixed(1)}, y) / 0.4) - 0.5);
+    float diamond = cell.x + cell.y;
+    float border = min(min(edge - 0.35, y - 0.32), 3.72 - y);
+    float hole = max(diamond - 0.37, -border);
+    if (hole < -0.09) discard;
+    float glow = 1.0 - smoothstep(-0.04, 0.14, hole);
+    vec3 panel = vec3(0.29, 0.16, 0.08) * (0.62 + 0.38 * smoothstep(0.0, 0.28, edge));
+    panel += vec3(2.7, 0.85, 0.09) * (glow + 0.48 * exp(-y));
+    gl_FragColor = vec4(churchFog(panel * (0.38 + 0.62 * uWarm), vW), 1.0);
     return;
   }
   // A rendered gable (GABLE), cut to the underside of the pitched roof.
   if (vColor.g > ${MARK.toFixed(1)}) {
-    float roof = ${rafterY(0).toFixed(1)} - abs(vW.x)*${PITCH.toFixed(1)};
-    if(vW.y>roof) discard;
-    float shade = 1.-.66*exp(-max(0.,roof-vW.y-.3)*3.);
-    vec3 plaster = vec3(.51,.38,.28)*shade*(.42+uWarm*.58);
-    gl_FragColor=vec4(churchFog(plaster,vW),1.);
+    float roof = ${rafterY(0).toFixed(1)} - abs(vW.x) * ${PITCH.toFixed(1)};
+    if (vW.y > roof) discard;
+    float shade = 1.0 - 0.66 * exp(-max(0.0, roof - vW.y - 0.3) * 3.0);
+    vec3 plaster = vec3(0.51, 0.38, 0.28) * shade * (0.42 + uWarm * 0.58);
+    gl_FragColor = vec4(churchFog(plaster, vW), 1.0);
     return;
   }
   // A colour above 1 is a light source (the uplight strips): drawn as it is.
@@ -150,11 +150,13 @@ void main() {
     gl_FragColor = vec4(vColor * (0.15 + 0.85 * uWarm), 1.0);
     return;
   }
-  vec3 surface = churchLight(vColor,normalize(vN),vW);
-  float grain = churchNoise(vec2(vW.x*1.5,vW.y*62.+vW.z));
-  float rim = pow(1.-max(0.,dot(normalize(vN),normalize(cameraPosition-vW))),4.);
-  surface *= .78+.38*grain;
-  surface += uWarm * vec3(.17,.067,.018) * (max(vN.y,0.)+.25*rim);
+  vec3 n = normalize(vN);
+  vec3 surface = churchLight(vColor, n, vW);
+  // Grain across the faces, and the warm light caught on what faces up and on the rims.
+  float grain = churchNoise(vec2(vW.x * 1.5, vW.y * 62.0 + vW.z));
+  float rim = pow(1.0 - max(0.0, dot(n, normalize(cameraPosition - vW))), 4.0);
+  surface *= 0.78 + 0.38 * grain;
+  surface += uWarm * vec3(0.17, 0.067, 0.018) * (max(n.y, 0.0) + 0.25 * rim);
   gl_FragColor = vec4(churchFog(surface, vW), 1.0);
 }`;
 
@@ -193,8 +195,8 @@ void main() {
   if (uRender < 0.5 && vAt.y > top) discard;
   // Two tall lights in each 6 m bay. Leave the openings as the courses rise.
   bool lateral = abs(vW.x) > 6.8 && vWall.x > 5.5;
-  float reveal = abs(abs(vAt.x - vWall.x*.5) - 1.45) - .59;
-  if (lateral && reveal < 0. && vAt.y > .8 && vAt.y < 4.6) discard;
+  float reveal = abs(abs(vAt.x - vWall.x * 0.5) - 1.45) - 0.59;
+  if (lateral && reveal < 0.0 && vAt.y > 0.8 && vAt.y < 4.6) discard;
   float row = floor(vAt.y / 0.2);
   float along = vAt.x + mod(row, 2.0) * 0.2;
   float col = floor(along / 0.4);
@@ -207,21 +209,21 @@ void main() {
   // Splashes and dust at the foot of the wall, and a shade where it meets the columns.
   float ends = min(vAt.x, vWall.x - vAt.x);
   float ao = (1.0 - 0.35 * exp(-vAt.y * 2.2)) * (1.0 - 0.3 * exp(-ends * 3.0));
-  block *= ao * (.7 + .55*churchNoise(vAt*1.2)) * (.87 + .25*churchHash(floor(vAt*85.)));
-  block *= 1. - .44*exp(-ends*1.5);
-  block *= 1. - .4*smoothstep(.17,.2,f.y);
+  block *= ao * (0.7 + 0.55 * churchNoise(vAt * 1.2)) * (0.87 + 0.25 * churchHash(floor(vAt * 85.0)));
+  block *= 1.0 - 0.44 * exp(-ends * 1.5);
+  block *= 1.0 - 0.4 * smoothstep(0.17, 0.2, f.y);
   // The render: warm white, the trowel's waves in it (they show under the grazing light).
   vec2 rp = vec2(vW.x + vW.z, vW.y);
   float trowel = churchNoise(rp * 2.3) * 0.6 + churchNoise(rp * 9.0) * 0.3 + churchHash(floor(rp * 60.0)) * 0.1;
   vec3 render = vec3(0.74, 0.71, 0.66) * (0.86 + 0.2 * trowel) * (1.0 - 0.2 * exp(-vAt.y * 3.0));
-  if(lateral) {
+  if (lateral) {
     // Light through the perforated screen falls diagonally across the plaster.
-    vec2 p = vec2(vAt.x + vAt.y*.38, vAt.y*.8) / .46;
-    vec2 cell = abs(fract(p)-.5);
-    float pattern = (1.-smoothstep(.15,.46,cell.x+cell.y)) * smoothstep(1.2,4.7,vAt.y);
-    render *= .85 + .15*ao;
-    render += vec3(1.5,.52,.06)*pattern;
-    if(vAt.y>.8 && vAt.y<4.6) render *= 1.-.5*exp(-max(reveal,0.)*9.);
+    vec2 p = vec2(vAt.x + vAt.y * 0.38, vAt.y * 0.8) / 0.46;
+    vec2 cell = abs(fract(p) - 0.5);
+    float pattern = (1.0 - smoothstep(0.15, 0.46, cell.x + cell.y)) * smoothstep(1.2, 4.7, vAt.y);
+    render *= 0.85 + 0.15 * ao;
+    render += vec3(1.5, 0.52, 0.06) * pattern;
+    if (vAt.y > 0.8 && vAt.y < 4.6) render *= 1.0 - 0.5 * exp(-max(reveal, 0.0) * 9.0);
   }
   vec3 base = mix(block, render, uRender);
   gl_FragColor = vec4(churchFog(churchLight(base, normalize(vN), vW), vW), 1.0);
@@ -266,9 +268,11 @@ void main() {
     vec3 steel = vec3(0.36, 0.38, 0.41) * (0.8 + 0.25 * rib);
     float board = fract(vW.z / 0.15);
     vec3 cedar = vec3(0.33, 0.13, 0.044) * (0.55 + 0.6 * churchHash(vec2(floor(vW.z / 0.15), 3.0)));
-    cedar *= (0.8 + 0.2 * smoothstep(0.0, 0.1, board)) * (0.9 + 0.2 * churchNoise(vec2(vW.x * 0.6, vW.z * 7.0)));
-    cedar *= (.52+.48*smoothstep(.0,.11,board)) * (.75+.42*churchNoise(vec2(vW.x,vW.z*58.)));
-    cedar *= 1.-.62*exp(-abs(mod(vW.z - ${Z1.toFixed(1)}+3.,6.)-3.)*4.);
+    // The board's edge in shade, the grain at two scales, darker where it meets each rafter.
+    cedar *= (0.8 + 0.2 * smoothstep(0.0, 0.1, board)) * (0.52 + 0.48 * smoothstep(0.0, 0.11, board))
+      * (0.9 + 0.2 * churchNoise(vec2(vW.x * 0.6, vW.z * 7.0)))
+      * (0.75 + 0.42 * churchNoise(vec2(vW.x, vW.z * 58.0)))
+      * (1.0 - 0.62 * exp(-abs(mod(vW.z - ${Z1.toFixed(1)} + 3.0, 6.0) - 3.0) * 4.0));
     base = mix(steel, cedar, uRender);
   }
   vec3 col = churchLight(base, n, vW);
@@ -299,25 +303,28 @@ void main() {
   base *= 1.0 - 0.45 * joint;
   vec3 col = churchLight(base, normalize(vN), vW);
   // Reflect the chancel aperture and side lights analytically on a rough plane.
-  vec3 ray = reflect(normalize(vW-cameraPosition),vec3(0.,1.,0.));
-  float ripple = churchNoise(vW.xz*vec2(4.,25.))-.5;
-  vec3 back = vW + ray * ((${Z7.toFixed(1)}-vW.z)/min(-.001,ray.z));
-  float aperture = (1.-smoothstep(2.6,4.4,abs(back.x)+ripple)) *
-    (1.-smoothstep(4.8,7.8,back.y+1.5*ripple));
-  float crossZ = vW.z + ray.z*(${HALF.toFixed(1)}-abs(vW.x))/max(.02,abs(ray.x));
-  float glow = abs(mod(crossZ - ${Z1.toFixed(1)}+ripple+3.,6.)-3.);
-  float strip = exp(-glow*1.5)*smoothstep(${(Z6 - 3).toFixed(1)},${(Z6 + 2).toFixed(1)},crossZ);
-  vec2 tile = abs(fract(vW.xz/1.5)-.5);
-  float grout = smoothstep(.486,.5,max(tile.x,tile.y));
-  col *= .37;
-  col += uWarm * (vec3(.38,.51,.72)*aperture + vec3(.45,.19,.064)*strip)*(.86+.4*ripple);
-  float aisle = exp(-abs(vW.x+.28*ripple)*1.9);
-  float row = abs(fract(vW.z+.5)-.5);
-  float pewShadow = smoothstep(1.42,1.85,abs(vW.x))
-    * smoothstep(${(PEW_LAST_Z - 1).toFixed(1)},${PEW_LAST_Z.toFixed(1)},vW.z)
-    * (1.-smoothstep(${PEW_FIRST_Z.toFixed(1)},${(PEW_FIRST_Z + 1).toFixed(1)},vW.z));
-  col += uWarm * vec3(.24,.25,.29)*aisle*(.85+.8*ripple);
-  col *= (1.-.43*grout)*(1.-pewShadow*(.52+.35*exp(-row*6.)));
+  vec3 ray = reflect(normalize(vW - cameraPosition), vec3(0.0, 1.0, 0.0));
+  float ripple = churchNoise(vW.xz * vec2(4.0, 25.0)) - 0.5;
+  // The chancel's opening, where the reflected ray meets the back of the chancel (axis 7).
+  vec3 back = vW + ray * ((${Z7.toFixed(1)} - vW.z) / min(-0.001, ray.z));
+  float aperture = (1.0 - smoothstep(2.6, 4.4, abs(back.x) + ripple))
+    * (1.0 - smoothstep(4.8, 7.8, back.y + 1.5 * ripple));
+  // The uplights at the foot of each column, where the reflected ray meets the side walls.
+  float crossZ = vW.z + ray.z * (${HALF.toFixed(1)} - abs(vW.x)) / max(0.02, abs(ray.x));
+  float glow = abs(mod(crossZ - ${Z1.toFixed(1)} + ripple + 3.0, 6.0) - 3.0);
+  float strip = exp(-glow * 1.5) * smoothstep(${(Z6 - 3).toFixed(1)}, ${(Z6 + 2).toFixed(1)}, crossZ);
+  vec2 tile = abs(fract(vW.xz / 1.5) - 0.5);
+  float grout = smoothstep(0.486, 0.5, max(tile.x, tile.y));
+  col *= 0.37;
+  col += uWarm * (vec3(0.38, 0.51, 0.72) * aperture + vec3(0.45, 0.19, 0.064) * strip)
+    * (0.86 + 0.4 * ripple);
+  float aisle = exp(-abs(vW.x + 0.28 * ripple) * 1.9);
+  float row = abs(fract(vW.z + 0.5) - 0.5);
+  float pewShadow = smoothstep(1.42, 1.85, abs(vW.x))
+    * smoothstep(${(PEW_LAST_Z - 1).toFixed(1)}, ${PEW_LAST_Z.toFixed(1)}, vW.z)
+    * (1.0 - smoothstep(${PEW_FIRST_Z.toFixed(1)}, ${(PEW_FIRST_Z + 1).toFixed(1)}, vW.z));
+  col += uWarm * vec3(0.24, 0.25, 0.29) * aisle * (0.85 + 0.8 * ripple);
+  col *= (1.0 - 0.43 * grout) * (1.0 - pewShadow * (0.52 + 0.35 * exp(-row * 6.0)));
   gl_FragColor = vec4(churchFog(col, vW), 1.0);
 }`;
 
@@ -343,10 +350,11 @@ void main() {
   // Wet patches, and the rock showing through in places.
   base *= 1.0 - 0.3 * smoothstep(0.62, 0.85, churchNoise(vW.xz * 0.8 + 7.0));
   base = mix(base, vec3(0.1, 0.11, 0.12), (1.0 - smoothstep(0.25, 0.45, big)) * (1.0 - wall));
-  float tie = abs(mod(vW.z - ${Z1.toFixed(1)} + 3.,6.)-3.);
-  float foot = length(vec2(abs(vW.x)-7.,tie));
-  base *= (.46+.31*mid) * (1.-.7*exp(-tie*2.))*(1.-.82*exp(-foot));
-  base = mix(base,vec3(.018,.027,.039),smoothstep(.53,.81,big+.18*fine));
+  // Darker along the ground beams and around each column's footing, and in the deepest hollows.
+  float tie = abs(mod(vW.z - ${Z1.toFixed(1)} + 3.0, 6.0) - 3.0);
+  float foot = length(vec2(abs(vW.x) - ${HALF.toFixed(1)}, tie));
+  base *= (0.46 + 0.31 * mid) * (1.0 - 0.7 * exp(-tie * 2.0)) * (1.0 - 0.82 * exp(-foot));
+  base = mix(base, vec3(0.018, 0.027, 0.039), smoothstep(0.53, 0.81, big + 0.18 * fine));
   vec3 lit = churchLight(base, normalize(vN), vW) * vec3(1.1, 1.0, 0.86);
   gl_FragColor = vec4(churchFog(lit, vW), 1.0);
 }`;

@@ -314,7 +314,7 @@ varying float vPad;
 uniform vec3 uColor;
 uniform float uOn;
 void main() {
-  gl_FragColor = vec4(mix(uColor,vec3(5.,1.1,.035),step(.999,vPad)) * uOn, 1.0);
+  gl_FragColor = vec4(mix(uColor, vec3(5.0, 1.1, 0.035), step(0.999, vPad)) * uOn, 1.0);
 }`;
 
 const LINE_VERTEX = /* glsl */ `
@@ -539,13 +539,15 @@ if (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))
     + exp(-max(vRevealWorld.y - ${GROUND.toFixed(2)}, 0.0) * 1.4) * 0.35;
   gl_FragColor.rgb = gl_FragColor.rgb * (1.0 - 0.35 * uWarm)
     + diffuseColor.rgb * vec3(1.0, 0.5, 0.2) * up * uWarm * 0.9;
-  vec3 face = normalize(cross(dFdx(vRevealWorld),dFdy(vRevealWorld)));
-  float rake = max(dot(face, normalize(vec3(-.85,.48,.28))),0.);
-  float joint = abs(mod(vRevealWorld.z - ${Z1.toFixed(1)} + 3.,6.)-3.);
-  float occlusion = 1.-.5*exp(-joint*3.)*smoothstep(9.,11.,vRevealWorld.y);
-  vec3 daylight = vec3(.32,.52,.84)*(.35+1.65*rake);
-  vec3 inside = vec3(1.,.55,.28)*(.48+.45*rake+up);
-  gl_FragColor.rgb = mix(gl_FragColor.rgb, diffuseColor.rgb * mix(daylight,inside,uWarm) * occlusion, uBoard*.88);
+  // Cast and stripped: the concrete under a raking light, shaded where the purlins meet the frames.
+  vec3 face = normalize(cross(dFdx(vRevealWorld), dFdy(vRevealWorld)));
+  float rake = max(dot(face, normalize(vec3(-0.85, 0.48, 0.28))), 0.0);
+  float joint = abs(mod(vRevealWorld.z - ${Z1.toFixed(1)} + 3.0, 6.0) - 3.0);
+  float occlusion = 1.0 - 0.5 * exp(-joint * 3.0) * smoothstep(9.0, 11.0, vRevealWorld.y);
+  vec3 daylight = vec3(0.32, 0.52, 0.84) * (0.35 + 1.65 * rake);
+  vec3 inside = vec3(1.0, 0.55, 0.28) * (0.48 + 0.45 * rake + up);
+  gl_FragColor.rgb = mix(gl_FragColor.rgb,
+    diffuseColor.rgb * mix(daylight, inside, uWarm) * occlusion, uBoard * 0.88);
   // A piece on the load's way keeps its slate, its arrises warmed by the line inside it.
   float onPath = step(0.5, vLoad) * clamp(uLoadFill - vLoad + 1.0, 0.0, 1.0) * uLoadOn;
   gl_FragColor.rgb += vec3(1.0, 0.3, 0.06) * edge * onPath * 0.5;
