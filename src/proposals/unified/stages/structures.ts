@@ -2,7 +2,7 @@
  * The structural design of a small church, on the plateau over the bay, as its skeleton stands
  * before the walls: cast-in-place reinforced concrete throughout (docs in the round's MEMORIAL.md,
  * outside the repository). Six gabled portal frames 6 m apart carry concrete purlins; eaves beams
- * and a ring beam at +5.30 brace them along the nave; a lower chancel with a slab closes it at the
+ * and a ring beam at +5.50 brace them along the nave; a lower chancel with a slab closes it at the
  * back (no bell tower: his churches seldom have one); every column sits on a pad footing,
  * tied at the floor by ground beams. Everything is a member between two points, drawn as one
  * instanced box. Under it, the drawing it came from: the axes in dash-dot lines with their
@@ -104,7 +104,7 @@ function members(): Member[] {
       inFrame([F, KNEE, z], [0, RIDGE, z], 0.25, 0.6),
     );
   });
-  // Along the nave: eaves beams at the knee and the ring beam at +5.30.
+  // Along the nave: eaves beams at the knee and the ring beam at +5.50.
   add('V7', '20×50', alongNave([A, KNEE - 0.25, Z1], [A, KNEE - 0.25, Z6], 0.2, 0.5));
   add('V8', '20×50', alongNave([F, KNEE - 0.25, Z1], [F, KNEE - 0.25, Z6], 0.2, 0.5));
   add('V9', '20×40', alongNave([A, RING - 0.2, Z1], [A, RING - 0.2, Z6], 0.2, 0.4));
@@ -299,6 +299,40 @@ function loadPath(all: Member[], start: Piece, nearZ: number): LoadPath {
   return out;
 }
 
+const LOAD_VERTEX = /* glsl */ `
+attribute float aLoad;
+varying float vLoad;
+varying float vAlong;
+varying vec3 vN;
+varying vec3 vW;
+void main() {
+  vLoad = aLoad;
+  vAlong = position.y + 0.5;
+  mat4 m = modelMatrix * instanceMatrix;
+  vN = normalize(mat3(m) * normal);
+  vec4 w = m * vec4(position, 1.0);
+  vW = w.xyz;
+  gl_Position = projectionMatrix * viewMatrix * w;
+}`;
+
+const LOAD_FRAGMENT = /* glsl */ `
+uniform float uLoadOn, uLoadFill, uTime;
+varying float vLoad;
+varying float vAlong;
+varying vec3 vN;
+varying vec3 vW;
+void main() {
+  // Each piece fills from its loaded end (b, the top of a column, the ridge end of a rafter).
+  float grow = clamp(uLoadFill - vLoad + 1.0, 0.0, 1.0);
+  float on = step(0.5, vLoad) * step(1.0 - grow, vAlong) * uLoadOn;
+  if (on < 0.01) discard;
+  // A tube seen side on: bright on its axis, nothing at its rim, so it reads as a line with a glow.
+  float c = abs(dot(normalize(vN), normalize(cameraPosition - vW)));
+  float pulse = 0.65 + 0.35 * sin((1.0 - vAlong) * 6.0 + vLoad * 2.2 - uTime * 4.0);
+  vec3 col = vec3(1.0, 0.08, 0.0) * (pow(c, 4.0) * 3.2 + pow(c, 1.5) * 0.4) * pulse;
+  gl_FragColor = vec4(col * on, 1.0);
+}`;
+
 const OUTLINE_VERTEX = /* glsl */ `
 void main() {
   gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(position, 1.0);
@@ -456,6 +490,8 @@ export function createChurch(): Church {
     uTime: { value: 0 },
     /** The finished church's warm light, drawn up the concrete from the ring beams and the feet. */
     uWarm: { value: 0 },
+    /** Cast: the board marks of the forms on the concrete, the shade at its feet. */
+    uBoard: { value: 0 },
   };
   const ink = reveal.uInk.value.clone();
   const slate = new THREE.Color(0x8e9ba5);
@@ -483,7 +519,7 @@ vLoad = aLoad;`,
         '#include <common>',
         `#include <common>
 uniform vec3 uLampPos, uLampDir, uInk;
-uniform float uReach, uFloor, uEmerge, uSolid, uLoadOn, uLoadFill, uTime, uWarm;
+uniform float uReach, uFloor, uEmerge, uSolid, uLoadOn, uLoadFill, uTime, uWarm, uBoard;
 uniform vec3 uFogTint;
 varying vec3 vRevealWorld;
 varying vec2 vRevealUv;
@@ -493,6 +529,23 @@ varying float vLoad;`,
         '#include <clipping_planes_fragment>',
         `#include <clipping_planes_fragment>
 if (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) > uSolid) discard;`,
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+{
+  // Board-formed concrete: 22 cm boards along every face (across the height on the sides, along
+  // the soffits), each a little lighter or darker, their seams and the grain of the wood printed
+  // in it, and a shade where it meets the ground.
+  vec3 fn = abs(normalize(cross(dFdx(vRevealWorld), dFdy(vRevealWorld))));
+  float coord = fn.y > 0.6 ? vRevealWorld.x + vRevealWorld.z : vRevealWorld.y;
+  float bb = coord / 0.22;
+  float seam = 1.0 - smoothstep(0.0, 0.07, min(fract(bb), 1.0 - fract(bb)));
+  float tone = 0.86 + 0.26 * fract(sin(floor(bb) * 12.9898 + floor((vRevealWorld.x + vRevealWorld.z) * 0.8) * 4.1) * 43758.5453);
+  float grain = fract(sin(dot(floor(vRevealWorld.xz * 23.0) + floor(vRevealWorld.y * 23.0), vec2(12.99, 78.23))) * 43758.5453);
+  float foot = exp(-max(vRevealWorld.y - ${GROUND.toFixed(2)}, 0.0) * 1.6);
+  diffuseColor.rgb *= mix(1.0, tone * (1.0 - 0.32 * seam) * (0.93 + 0.12 * grain) * (1.0 - 0.4 * foot), uBoard);
+}`,
       )
       .replace(
         '#include <dithering_fragment>',
@@ -512,11 +565,9 @@ if (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))
     + exp(-max(vRevealWorld.y - ${GROUND.toFixed(2)}, 0.0) * 1.4) * 0.35;
   gl_FragColor.rgb = gl_FragColor.rgb * (1.0 - 0.35 * uWarm)
     + diffuseColor.rgb * vec3(1.0, 0.5, 0.2) * up * uWarm * 0.9;
-  // The load's way down, level by level from where it starts, a pulse running down it.
+  // A piece on the load's way keeps its slate, its arrises warmed by the line inside it.
   float onPath = step(0.5, vLoad) * clamp(uLoadFill - vLoad + 1.0, 0.0, 1.0) * uLoadOn;
-  float pulse = 0.5 + 0.5 * sin(vLoad * 1.7 - uTime * 3.5);
-  vec3 load = vec3(1.0, 0.13, 0.015) * (0.75 + 0.55 * pulse) + vec3(1.0, 0.35, 0.08) * edge * 0.6;
-  gl_FragColor.rgb = mix(gl_FragColor.rgb, load, onPath * 0.92);
+  gl_FragColor.rgb += vec3(1.0, 0.3, 0.06) * edge * onPath * 0.5;
   gl_FragColor.rgb = mix(uFogTint, gl_FragColor.rgb, uEmerge);
 }
 #include <dithering_fragment>`,
@@ -608,6 +659,42 @@ if (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))
   drawing.frustumCulled = false;
   group.add(drawing);
 
+  // The load's way itself: a thin line of light down the axis of every piece on it, seen through
+  // the concrete, from where the load starts to the rock, growing down each piece in turn and
+  // pulsing as it goes (bright enough to bloom).
+  const axes3: { a: THREE.Vector3; b: THREE.Vector3 }[] = beams.map((bm) => ({
+    a: new THREE.Vector3(...bm.a),
+    b: new THREE.Vector3(...bm.b),
+  }));
+  for (const f of FOOTINGS)
+    axes3.push({
+      a: new THREE.Vector3(f.at[0], ROCK, f.at[1]),
+      b: new THREE.Vector3(f.at[0], ROCK + H0 + H1 + 0.02, f.at[1]),
+    });
+  const lineGeo = new THREE.CylinderGeometry(1, 1, 1, 8, 1, true);
+  const lineLoad = new THREE.InstancedBufferAttribute(new Float32Array(axes3.length), 1);
+  lineGeo.setAttribute('aLoad', lineLoad);
+  const lineMat = new THREE.ShaderMaterial({
+    vertexShader: LOAD_VERTEX,
+    fragmentShader: LOAD_FRAGMENT,
+    uniforms: { uLoadOn: reveal.uLoadOn, uLoadFill: reveal.uLoadFill, uTime: reveal.uTime },
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthTest: false,
+    depthWrite: false,
+  });
+  const loadLine = new THREE.InstancedMesh(lineGeo, lineMat, axes3.length);
+  axes3.forEach(({ a: p0, b: p1 }, i) => {
+    dir.subVectors(p1, p0);
+    const len = dir.length();
+    q.setFromUnitVectors(Y, dir.normalize());
+    m.compose(mid.addVectors(p0, p1).multiplyScalar(0.5), q, sc.set(0.05, len, 0.05));
+    loadLine.setMatrixAt(i, m);
+  });
+  loadLine.frustumCulled = false;
+  loadLine.renderOrder = 6;
+  group.add(loadLine);
+
   // The load's way: by default from the ridge purlin of the middle frame; under the pointer (or
   // a finger), from whatever piece it is on, held a moment after it leaves.
   const raycaster = new THREE.Raycaster();
@@ -634,8 +721,15 @@ if (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))
     FOOTINGS.forEach((_, j) => {
       footLoad.setX(j, lp.footings.get(j) ?? 0);
     });
+    memberOf.forEach((mi, j) => {
+      lineLoad.setX(j, lp.members.get(mi) ?? 0);
+    });
+    FOOTINGS.forEach((_, j) => {
+      lineLoad.setX(beams.length + j, lp.footings.get(j) ?? 0);
+    });
     beamLoad.needsUpdate = true;
     footLoad.needsUpdate = true;
+    lineLoad.needsUpdate = true;
     pickedFill = 0;
   };
 
@@ -904,6 +998,8 @@ if (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))
       reveal.uLoadOn.value = loadOn * (1 - phase.finish);
       reveal.uLoadFill.value = picked ? pickedFill : phase.loadFill * (levels + 0.2);
       reveal.uTime.value = time;
+      loadLine.visible = reveal.uLoadOn.value > 0.01;
+      reveal.uBoard.value = phase.obra;
       reveal.uSolid.value = phase.solid;
       reveal.uWarm.value = phase.warm;
       outlineUniforms.uOn.value = phase.lines * emerge;
