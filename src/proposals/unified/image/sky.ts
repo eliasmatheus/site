@@ -61,7 +61,7 @@ uniform vec3 uExitAxis;
 uniform float uSpace, uBasin, uDay, uPhase;
 uniform vec4 uEclipse;
 uniform vec3 uDiamond;
-uniform float uBlackout,uNave, uStorm, uDawn, uStars, uFogMix, uTime;
+uniform float uBlackout,uNave, uStorm, uDawn, uStars, uFogMix, uTime, uCool;
 varying vec3 vDir;
 float hash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float noise(vec3 x) {
@@ -172,6 +172,14 @@ void main() {
     }
   }
 
+  // The first job's dusk is blue and grey with one orange line at the horizon and the sun: the
+  // violet of the dawn sky turns cold above, the warm stays low and towards the sun.
+  if(uCool>.001){
+    float lum=dot(col,vec3(.21,.72,.07));
+    vec3 cold=lum*vec3(.66,.88,1.3);
+    float warm=exp(-max(e,0.)*16.)*(.35+.65*ahead)+exp(-angle*7.);
+    col=mix(col,mix(cold,col,clamp(warm,0.,1.)),uCool);
+  }
   col = mix(col, uFog, (1.-uSpace)*(1.0 - smoothstep(-0.08, -0.006, e)));
   col = mix(col, uFog, uFogMix);
   gl_FragColor = vec4(col*(1.-.97*uBlackout), 1.0);
@@ -235,6 +243,7 @@ export const sky: StageModule = {
       uHome: { value: 0 },
       uStrength: { value: 0 },
       uBlackout: { value: 0 },
+      uCool: { value: 0 },
       uNave: { value: 0 },
       uStorm: { value: 1 },
       uDawn: { value: 0 },
@@ -337,6 +346,7 @@ export const sky: StageModule = {
           uniforms.uExitTint.value.copy(exit.color).multiplyScalar(0.125 * exit.power.value);
         }
         uniforms.uBlackout.value = f.lampOut;
+        uniforms.uCool.value = dusk;
         const smooth = THREE.MathUtils.smoothstep;
         uniforms.uSpace.value =
           smooth(f.k, knotIndex('scale'), knotIndex('dawnIn') + 0.2) *

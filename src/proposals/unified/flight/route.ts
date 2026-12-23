@@ -341,10 +341,11 @@ export const KNOTS: readonly Knot[] = [
   // and holds beside it for Inside and out, the arch ahead and to his right.
   {
     id: 'descend',
-    at: [-15, 80, -268],
-    // Above and behind him, looking down past his boots to the opening and the bridge below.
-    cam: [-1.6, 3.4, 4.6],
-    look: [3.5, -12, -15],
+    at: [-18, 80, -262],
+    // Above, behind and to his left, looking down and ahead: the opening, the bridge below and
+    // the sun on the horizon beyond it.
+    cam: [-2.6, 2.4, 5.2],
+    look: [6, -10, -24],
     camTall: [-1.2, 3.8, 5.4],
     lookTall: [3.2, -13, -14],
   },
@@ -388,11 +389,13 @@ export const KNOTS: readonly Knot[] = [
   },
   {
     id: 'scale',
-    at: [10, 140, -446],
-    cam: [-6, -4, 10],
-    look: [3, 7, -12],
-    camTall: [-4.5, -3.5, 12],
-    lookTall: [2, 7, -12],
+    // Low enough that the bridge stays in frame while the weave lifts him: one sees where the
+    // push comes from before the tunnel takes him up to In time.
+    at: [10, 96, -446],
+    cam: [-9, 1, 15],
+    look: [2, -4, -14],
+    camTall: [-7, 1, 17],
+    lookTall: [2, -3, -14],
   },
   // His right hand opens into the dark centre of the accretion disk.
   {
