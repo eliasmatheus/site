@@ -19,6 +19,7 @@ import { knotIndex } from '../core/journey';
 import { newPose, poseAt } from '../core/flight';
 import type { PointerField } from '../core/pointer';
 import { attachInsideOutside } from './inside-outside';
+import { createLoadMaterial } from './church-load';
 import { createBuild } from './church-build';
 import {
   AXES_X,
@@ -298,40 +299,6 @@ function loadPath(all: Member[], start: Piece, nearZ: number): LoadPath {
   }
   return out;
 }
-
-const LOAD_VERTEX = /* glsl */ `
-attribute float aLoad;
-varying float vLoad;
-varying float vAlong;
-varying vec3 vN;
-varying vec3 vW;
-void main() {
-  vLoad = aLoad;
-  vAlong = position.y + 0.5;
-  mat4 m = modelMatrix * instanceMatrix;
-  vN = normalize(mat3(m) * normal);
-  vec4 w = m * vec4(position, 1.0);
-  vW = w.xyz;
-  gl_Position = projectionMatrix * viewMatrix * w;
-}`;
-
-const LOAD_FRAGMENT = /* glsl */ `
-uniform float uLoadOn, uLoadFill, uTime;
-varying float vLoad;
-varying float vAlong;
-varying vec3 vN;
-varying vec3 vW;
-void main() {
-  // Each piece fills from its loaded end (b, the top of a column, the ridge end of a rafter).
-  float grow = clamp(uLoadFill - vLoad + 1.0, 0.0, 1.0);
-  float on = step(0.5, vLoad) * step(1.0 - grow, vAlong) * uLoadOn;
-  if (on < 0.01) discard;
-  // A tube seen side on: bright on its axis, nothing at its rim, so it reads as a line with a glow.
-  float c = abs(dot(normalize(vN), normalize(cameraPosition - vW)));
-  float pulse = 0.65 + 0.35 * sin((1.0 - vAlong) * 6.0 + vLoad * 2.2 - uTime * 4.0);
-  vec3 col = vec3(1.0, 0.08, 0.0) * (pow(c, 4.0) * 3.2 + pow(c, 1.5) * 0.4) * pulse;
-  gl_FragColor = vec4(col * on, 1.0);
-}`;
 
 const OUTLINE_VERTEX = /* glsl */ `
 void main() {
@@ -671,24 +638,16 @@ if (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))
       a: new THREE.Vector3(f.at[0], ROCK, f.at[1]),
       b: new THREE.Vector3(f.at[0], ROCK + H0 + H1 + 0.02, f.at[1]),
     });
-  const lineGeo = new THREE.CylinderGeometry(1, 1, 1, 8, 1, true);
+  const lineGeo = new THREE.PlaneGeometry();
   const lineLoad = new THREE.InstancedBufferAttribute(new Float32Array(axes3.length), 1);
   lineGeo.setAttribute('aLoad', lineLoad);
-  const lineMat = new THREE.ShaderMaterial({
-    vertexShader: LOAD_VERTEX,
-    fragmentShader: LOAD_FRAGMENT,
-    uniforms: { uLoadOn: reveal.uLoadOn, uLoadFill: reveal.uLoadFill, uTime: reveal.uTime },
-    transparent: true,
-    blending: THREE.AdditiveBlending,
-    depthTest: false,
-    depthWrite: false,
-  });
+  const lineMat = createLoadMaterial(reveal);
   const loadLine = new THREE.InstancedMesh(lineGeo, lineMat, axes3.length);
   axes3.forEach(({ a: p0, b: p1 }, i) => {
     dir.subVectors(p1, p0);
     const len = dir.length();
     q.setFromUnitVectors(Y, dir.normalize());
-    m.compose(mid.addVectors(p0, p1).multiplyScalar(0.5), q, sc.set(0.05, len, 0.05));
+    m.compose(mid.addVectors(p0, p1).multiplyScalar(0.5), q, sc.set(1, len, 1));
     loadLine.setMatrixAt(i, m);
   });
   loadLine.frustumCulled = false;
