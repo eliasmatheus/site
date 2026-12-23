@@ -3,13 +3,13 @@
  * site in Brazil would show once the frame is cast and stripped (ceramic block walls rising
  * course by course between the columns, tube scaffolding outside, roofing going on from the back,
  * the plywood of the ground beams stacked on the rock, block pallets inside), and then the finish
- * (white render on the walls, black frames above the ring beam and in the gables, a polished
+ * (white render on the walls, black frames and pierced screens, a polished
  * concrete floor over the foundations, a warm wooden ceiling under the roof, pews either side of
  * a wide aisle, the two steps of the chancel, warm uplights on the ring beams). No lights are
  * added to the scene: the warm light is drawn by the materials themselves, so nothing compiles in
  * flight and the sky stays one.
  *
- * Owner: Opus.
+ * Structure by Opus, finish by Astra.
  */
 import * as THREE from 'three';
 import {
@@ -69,9 +69,9 @@ void churchDither(float show) {
 // cool on what faces up and darker under; once it is finished, the warm light grazing up the walls
 // from the strips on the ring beams, and a pool at the foot of every column along both rows.
 vec3 churchLight(vec3 base, vec3 n, vec3 w) {
-  float sky = 0.26 + 0.36 * max(n.y, 0.0) + 0.12 * max(dot(n, normalize(vec3(-0.5, 0.35, 0.8))), 0.0)
+  float sky = 0.52 + 0.48 * max(n.y, 0.0) + 0.35 * max(dot(n, normalize(vec3(-0.5, 0.35, 0.8))), 0.0)
     - 0.1 * max(-n.y, 0.0);
-  vec3 col = base * sky * vec3(0.6, 0.76, 1.12) * (1.0 - 0.7 * uWarm);
+  vec3 col = base * sky * vec3(0.77, 0.88, 1.12) * (1.0 - 0.57 * uWarm);
   float side = smoothstep(4.5, 6.8, abs(w.x));
   float dz = abs(mod(w.z - ${Z1.toFixed(2)} + 3.0, 6.0) - 3.0);
   float above = w.y - ${RING.toFixed(2)};
@@ -79,6 +79,7 @@ vec3 churchLight(vec3 base, vec3 n, vec3 w) {
   float pool = exp(-dz * dz * 0.3) * exp(-max(w.y - ${GROUND.toFixed(2)}, 0.0) * 0.4) * 2.4 * side;
   float low = exp(-max(w.y - ${GROUND.toFixed(2)}, 0.0) * 0.9) * 0.3;
   col += base * vec3(1.0, 0.48, 0.16) * (ring * (0.35 + 0.65 * side) + pool + low) * uWarm * 1.25;
+  col += uWarm * base * vec3(.42,.32,.24);
   return col;
 }
 vec3 churchFog(vec3 col, vec3 w) {
@@ -110,12 +111,41 @@ varying vec3 vN;
 varying vec3 vW;
 void main() {
   churchDither(uShow);
+  // The upper panels use local metres, independent of the screen resolution.
+  if (vColor.b > 2.) {
+    float edge = abs(mod(vW.z - ${Z1.toFixed(1)} + 3.,6.)-3.);
+    float y = vW.y - ${RING.toFixed(1)};
+    vec2 cell = abs(fract(vec2(vW.z - ${Z1.toFixed(1)},y)/.4)-.5);
+    float diamond = cell.x+cell.y;
+    float border = min(min(edge-.35,y-.32),3.72-y);
+    float hole = max(diamond-.37,-border);
+    if(hole<-.09) discard;
+    float glow = 1.-smoothstep(-.04,.14,hole);
+    vec3 panel = vec3(.51,.32,.19) * (.62+.38*smoothstep(.0,.28,edge));
+    panel += vec3(2.2,.91,.22)*(glow + .48*exp(-y));
+    gl_FragColor = vec4(churchFog(panel*(.38+.62*uWarm),vW),1.);
+    return;
+  }
+  // Rendered gable, cut to the underside of the pitched roof.
+  if (vColor.g > 2.) {
+    float roof = ${rafterY(0).toFixed(1)} - abs(vW.x)*${PITCH.toFixed(1)};
+    if(vW.y>roof) discard;
+    float shade = 1.-.66*exp(-max(0.,roof-vW.y-.3)*3.);
+    vec3 plaster = vec3(.78,.61,.49)*shade*(.42+uWarm*.58);
+    gl_FragColor=vec4(churchFog(plaster,vW),1.);
+    return;
+  }
   // A colour above 1 is a light source (the uplight strips): drawn as it is.
   if (vColor.r > 1.0) {
     gl_FragColor = vec4(vColor * (0.15 + 0.85 * uWarm), 1.0);
     return;
   }
-  gl_FragColor = vec4(churchFog(churchLight(vColor, normalize(vN), vW), vW), 1.0);
+  vec3 surface = churchLight(vColor,normalize(vN),vW);
+  float grain = churchNoise(vec2(vW.x*1.5,vW.y*62.+vW.z));
+  float rim = pow(1.-max(0.,dot(normalize(vN),normalize(cameraPosition-vW))),4.);
+  surface *= .78+.38*grain;
+  surface += uWarm * vec3(.34,.16,.05) * (max(vN.y,0.)+.25*rim);
+  gl_FragColor = vec4(churchFog(surface, vW), 1.0);
 }`;
 
 /** Walls: ceramic block, course by course, then white render. */
@@ -151,6 +181,10 @@ void main() {
   float tooth = max(0.0, vAt.x - (vWall.x - 1.6)) * 0.5 * (1.0 - smoothstep(0.8, 0.95, uRise));
   float top = floor((h - tooth) / 0.2) * 0.2;
   if (uRender < 0.5 && vAt.y > top) discard;
+  // Two tall lights in each 6 m bay. Leave the openings as the courses rise.
+  bool lateral = abs(vW.x) > 6.8 && vWall.x > 5.5;
+  float reveal = abs(abs(vAt.x - vWall.x*.5) - 1.45) - .59;
+  if (lateral && reveal < 0. && vAt.y > .8 && vAt.y < 4.6) discard;
   float row = floor(vAt.y / 0.2);
   float along = vAt.x + mod(row, 2.0) * 0.2;
   float col = floor(along / 0.4);
@@ -163,11 +197,22 @@ void main() {
   // Splashes and dust at the foot of the wall, and a shade where it meets the columns.
   float ends = min(vAt.x, vWall.x - vAt.x);
   float ao = (1.0 - 0.35 * exp(-vAt.y * 2.2)) * (1.0 - 0.3 * exp(-ends * 3.0));
-  block *= ao;
+  block *= ao * (.7 + .55*churchNoise(vAt*1.2)) * (.87 + .25*churchHash(floor(vAt*85.)));
+  block *= 1. - .44*exp(-ends*1.5);
+  block *= 1. - .4*smoothstep(.17,.2,f.y);
   // The render: warm white, the trowel's waves in it (they show under the grazing light).
   vec2 rp = vec2(vW.x + vW.z, vW.y);
   float trowel = churchNoise(rp * 2.3) * 0.6 + churchNoise(rp * 9.0) * 0.3 + churchHash(floor(rp * 60.0)) * 0.1;
   vec3 render = vec3(0.74, 0.71, 0.66) * (0.86 + 0.2 * trowel) * (1.0 - 0.2 * exp(-vAt.y * 3.0));
+  if(lateral) {
+    // Light through the perforated screen falls diagonally across the plaster.
+    vec2 p = vec2(vAt.x + vAt.y*.38, vAt.y*.8) / .46;
+    vec2 cell = abs(fract(p)-.5);
+    float pattern = (1.-smoothstep(.15,.46,cell.x+cell.y)) * smoothstep(1.2,4.7,vAt.y);
+    render *= .85 + .15*ao;
+    render += vec3(.9,.45,.12)*pattern;
+    if(vAt.y>.8 && vAt.y<4.6) render *= 1.-.5*exp(-max(reveal,0.)*9.);
+  }
   vec3 base = mix(block, render, uRender);
   gl_FragColor = vec4(churchFog(churchLight(base, normalize(vN), vW), vW), 1.0);
 }`;
@@ -210,14 +255,16 @@ void main() {
     float rib = smoothstep(0.35, 0.5, abs(fract(vW.z / 0.25) - 0.5));
     vec3 steel = vec3(0.36, 0.38, 0.41) * (0.8 + 0.25 * rib);
     float board = fract(vW.z / 0.15);
-    vec3 cedar = vec3(0.56, 0.27, 0.11) * (0.75 + 0.35 * churchHash(vec2(floor(vW.z / 0.15), 3.0)));
+    vec3 cedar = vec3(0.33, 0.13, 0.044) * (0.55 + 0.6 * churchHash(vec2(floor(vW.z / 0.15), 3.0)));
     cedar *= (0.8 + 0.2 * smoothstep(0.0, 0.1, board)) * (0.9 + 0.2 * churchNoise(vec2(vW.x * 0.6, vW.z * 7.0)));
+    cedar *= (.52+.48*smoothstep(.0,.11,board)) * (.75+.42*churchNoise(vec2(vW.x,vW.z*58.)));
+    cedar *= 1.-.62*exp(-abs(mod(vW.z - ${Z1.toFixed(1)}+3.,6.)-3.)*4.);
     base = mix(steel, cedar, uRender);
   }
   vec3 col = churchLight(base, n, vW);
   // The cedar catches the uplight from the eaves up towards the ridge, warmest near the eaves.
   float eaves = exp(-max(vW.y - ${KNEE.toFixed(2)}, 0.0) * 0.6);
-  col += base * vec3(1.0, 0.55, 0.24) * (0.45 + 2.2 * eaves) * uWarm * uRender * step(n.y, 0.2);
+  col += base * vec3(1.0, 0.55, 0.24) * (0.12 + 2.65 * eaves) * uWarm * uRender * step(n.y, 0.2);
   gl_FragColor = vec4(churchFog(col, vW), 1.0);
 }`;
 
@@ -236,11 +283,20 @@ void main() {
   joint = max(joint, 1.0 - smoothstep(0.0, 0.03, abs(vW.x)));
   base *= 1.0 - 0.45 * joint;
   vec3 col = churchLight(base, normalize(vN), vW);
-  // A satin sheen down the aisle, where the warm light falls along it.
-  // Polished: the warm pools of the walls and a sheen down the aisle, smeared along the floor.
-  float dzf = abs(mod(vW.z - ${Z1.toFixed(2)} + 3.0, 6.0) - 3.0);
-  float pools = exp(-dzf * dzf * 0.5) * smoothstep(3.5, 6.8, abs(vW.x));
-  col += vec3(1.0, 0.52, 0.2) * uWarm * (0.1 * pools + 0.05 * (1.0 - smoothstep(0.0, 2.5, abs(vW.x))));
+  // Reflect the chancel aperture and side lights analytically on a rough plane.
+  vec3 ray = reflect(normalize(vW-cameraPosition),vec3(0.,1.,0.));
+  float ripple = churchNoise(vW.xz*vec2(4.,25.))-.5;
+  vec3 back = vW + ray * ((${Z7.toFixed(1)}-vW.z)/min(-.001,ray.z));
+  float aperture = (1.-smoothstep(2.6,4.4,abs(back.x)+ripple)) *
+    (1.-smoothstep(4.8,7.8,back.y+1.5*ripple));
+  float crossZ = vW.z + ray.z*(7.-abs(vW.x))/max(.02,abs(ray.x));
+  float glow = abs(mod(crossZ - ${Z1.toFixed(1)}+ripple+3.,6.)-3.);
+  float strip = exp(-glow*1.5)*smoothstep(-85.,-80.,crossZ);
+  vec2 tile = abs(fract(vW.xz/1.5)-.5);
+  float grout = smoothstep(.486,.5,max(tile.x,tile.y));
+  col *= .37;
+  col += uWarm * (vec3(.38,.51,.72)*aperture + vec3(.45,.19,.064)*strip)*(.86+.4*ripple);
+  col *= (1.-.43*grout);
   gl_FragColor = vec4(churchFog(col, vW), 1.0);
 }`;
 
@@ -494,6 +550,26 @@ export function createBuild(): { group: THREE.Group; update(s: BuildState): void
       color: 0x6a5238,
     });
   }
+  // Inner scaffold on the left, with cross braces and a working deck.
+  for (const z of [Z1 - 7, Z1 - 9, Z1 - 11, Z1 - 13]) {
+    for (const x of [-6.5, -5.3])
+      sc.push({ at: [x, ROCK + 3.55, z], size: [0.055, 7.1, 0.055], color: steel });
+    for (const y of [ROCK + 0.15, ROCK + 2.5, ROCK + 5.1]) {
+      sc.push({ at: [-5.9, y, z], size: [1.28, 0.06, 0.06], color: steel });
+      for (const sign of [-1, 1])
+        sc.push({
+          at: [-5.9, y + 0.96, z],
+          size: [2.26, 0.035, 0.035],
+          turn: sign * Math.atan2(1.92, 1.2),
+          color: steel,
+        });
+    }
+  }
+  for (const y of [ROCK + 2.5, ROCK + 5.1]) {
+    sc.push({ at: [-5.9, y + 0.07, Z1 - 10], size: [1.2, 0.08, 6.2], color: 0x99603a });
+    for (const x of [-6.5, -5.3])
+      sc.push({ at: [x, y + 1, Z1 - 10], size: [0.055, 0.055, 6.1], color: steel });
+  }
   const scaffoldMat = finish();
   group.add(instanced(box, scaffoldMat, sc));
 
@@ -535,6 +611,18 @@ export function createBuild(): { group: THREE.Group; update(s: BuildState): void
   }
   site.push({ at: [4.6, ROCK + 0.14, -59.2], size: [1.3, 0.28, 0.8], color: 0x3c3a37 });
   site.push({ at: [4.6, ROCK + 0.27, -59.2], size: [1.2, 0.02, 0.7], color: 0x8a8781 });
+  // Stripped ground-beam forms leaning against the next tie, ribs facing the aisle.
+  for (const z of [Z1 - 11.65, Z1 - 17.65]) {
+    site.push({ at: [4.25, ROCK + 0.32, z], size: [3.45, 0.64, 0.065], color: 0x91451f });
+    for (const y of [ROCK + 0.08, ROCK + 0.55])
+      site.push({ at: [4.25, y, z + 0.06], size: [3.45, 0.085, 0.08], color: 0x5c341e });
+    for (let j = 0; j < 6; j++)
+      site.push({
+        at: [2.65 + j * 0.64, ROCK + 0.32, z + 0.13],
+        size: [0.08, 0.68, 0.08],
+        color: 0x996e48,
+      });
+  }
   const siteMat = finish();
   group.add(instanced(box, siteMat, site));
   const dirtUniforms = uniformsFor();
@@ -550,44 +638,47 @@ export function createBuild(): { group: THREE.Group; update(s: BuildState): void
     ),
   );
 
-  // Black aluminium frames: above the ring beams between the columns, and across the gables.
+  // Black aluminium casements, pierced ceramic screens and plastered gables.
   const black = 0x0d0f12;
   const frames: Box[] = [];
-  const sill = RING + 0.2;
-  const head = KNEE - 0.5;
-  FRAMES.slice(0, -1).forEach((z, i) => {
-    const z2 = FRAMES[i + 1] ?? z - 6;
+  const screen = new THREE.Color(0, 0, 3);
+  const render = new THREE.Color(0, 3, 0);
+  const sill = GROUND + 0.8;
+  const head = GROUND + 4.6;
+  for (const z of FRAMES.slice(0, -1)) {
     for (const x of [A, F]) {
-      for (let j = 0; j <= 4; j++) {
-        const zz = z - 0.125 - (j / 4) * (Math.abs(z2 - z) - 0.25);
-        frames.push({
-          at: [x, (sill + head) / 2, zz],
-          size: [0.06, head - sill, 0.06],
-          color: black,
-        });
+      frames.push({
+        at: [x, (RING + KNEE - 0.5) / 2, z - 3],
+        size: [0.17, KNEE - 0.5 - RING, 5.75],
+        color: screen,
+      });
+      for (const center of [z - 1.55, z - 4.45]) {
+        for (const zz of [center - 0.59, center + 0.59])
+          frames.push({
+            at: [x, (sill + head) / 2, zz],
+            size: [0.25, head - sill, 0.09],
+            color: black,
+          });
+        for (const y of [sill, head - 0.85, head])
+          frames.push({ at: [x, y, center], size: [0.25, 0.09, 1.22], color: black });
       }
-      for (const y of [sill, (sill + head) / 2, head])
-        frames.push({
-          at: [x, y, (z + z2) / 2],
-          size: [0.06, 0.06, Math.abs(z2 - z) - 0.25],
-          color: black,
-        });
     }
-  });
-  const gable = (z: number, from: number): void => {
-    for (let x = -HALF + 1; x <= HALF - 1 + 1e-6; x += 1) {
-      const top = rafterY(x) - 0.3;
-      if (top <= from) continue;
-      frames.push({ at: [x, (from + top) / 2, z], size: [0.06, top - from, 0.06], color: black });
-    }
-    for (const y of [from, from + 2.4, from + 4.8]) {
-      const reach = HALF - (y + 0.3 - KNEE) / PITCH;
-      const half = Math.min(HALF - 0.3, reach);
-      if (half > 0.5) frames.push({ at: [0, y, z], size: [half * 2, 0.06, 0.06], color: black });
-    }
-  };
-  gable(Z1, RING + 0.25);
-  gable(Z6, CHANCEL + 0.05);
+  }
+  for (const [z, bottom] of [
+    [Z1, RING + 0.25],
+    [Z6, CHANCEL],
+  ] as const)
+    frames.push({
+      at: [0, (rafterY(0) + bottom) / 2, z],
+      size: [14, rafterY(0) - bottom, 0.16],
+      color: render,
+    });
+  for (const side of [-1, 1])
+    frames.push({
+      at: [side * 5.5, (wallTop + CHANCEL) / 2, Z6],
+      size: [3, CHANCEL - wallTop, 0.16],
+      color: render,
+    });
   // Warm uplight strips on the ring beams and at the foot of every portal column.
   const strips: Box[] = [];
   const lamp = new THREE.Color(2.6, 1.45, 0.62);
@@ -614,7 +705,7 @@ export function createBuild(): { group: THREE.Group; update(s: BuildState): void
   group.add(instanced(box, framesMat, [...frames, ...strips]));
 
   // Pews either side of a 3.2 m aisle, and the chancel's two steps.
-  const wood = 0x5e3a20;
+  const wood = 0x985529;
   const pews: Box[] = [];
   for (let i = 0; i < 18; i++) {
     const z = Z1 - 4 - i * 1.0;
@@ -626,7 +717,7 @@ export function createBuild(): { group: THREE.Group; update(s: BuildState): void
         pews.push({
           at: [xc + e * 2.08, GROUND + 0.43, z + 0.05],
           size: [0.05, 0.86, 0.5],
-          color: 0x1b1c1f,
+          color: 0x6a341a,
         });
     }
   }

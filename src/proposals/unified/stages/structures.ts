@@ -1085,7 +1085,7 @@ export const structures: StageModule = {
     const group = new THREE.Group();
     group.add(church.group, build.group);
     const kDoor = knotIndex('door');
-    const island = createRock();
+    const {island, uniforms: rockUniforms} = createRock();
     const islandMat = island.material;
     group.add(island);
     // Behind the portrait and opening basalt canyon the church stays hidden; it emerges cleanly
@@ -1119,8 +1119,8 @@ export const structures: StageModule = {
         // The island leaves with the church as he goes out through the apse: seen from the bay
         // it read as a flat red-brown patch on the water (Elias's iPhone, Doors; Opus, 20/12).
         const islandOn = emerge * (1 - smooth(to - 0.6, to - 0.1, f.k));
-        islandMat.uniforms['uOpacity']!.value = islandOn;
-        islandMat.uniforms['uTrace']!.value = 1 - smooth(kDoor - 0.2, kDoor + 0.12, f.k);
+        rockUniforms.uOpacity.value = islandOn;
+        rockUniforms.uTrace.value = 1 - smooth(kDoor - 0.2, kDoor + 0.12, f.k);
         island.visible = islandOn > 0.005;
         ghost.at.copy(f.k < (kNave + kNave2) / 2 ? firstGhost : secondGhost);
         // No shadow: Elias read the two as defects in the church (20/12). The silhouette is no

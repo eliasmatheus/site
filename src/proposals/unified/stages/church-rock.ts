@@ -3,9 +3,10 @@ import { HALF, ROCK, Z1, Z7 } from './church-plan';
 
 /** Broken shoreline and raking light on the bearing surface. No second water or sky pass. */
 export function createRock() {
+  const uniforms = { uOpacity: { value: 0 }, uTrace: { value: 0 } };
   const material = new THREE.ShaderMaterial({
     transparent: true,
-    uniforms: { uOpacity: { value: 0 }, uTrace: { value: 0 } },
+    uniforms,
     vertexShader: /* glsl */ `
       varying vec3 vWorld;
       void main(){
@@ -45,5 +46,5 @@ export function createRock() {
   const rock = new THREE.Mesh(new THREE.PlaneGeometry(32, 52), material);
   rock.rotation.x = -Math.PI / 2;
   rock.position.set(0, ROCK, (Z1 + Z7) / 2);
-  return rock;
+  return { island: rock, uniforms };
 }
