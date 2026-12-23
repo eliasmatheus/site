@@ -285,18 +285,27 @@ const HAZE_DUSK = new THREE.Color(0.28, 0.31, 0.38);
 /** The sun when no dusk sun is given, and how much higher than it the dusk light comes from. */
 const DUSK_SUN = new THREE.Vector3(-0.22, 0.035, -1).normalize();
 const DUSK_LIFT = 0.085;
+/** The dive's march, a share of the screen's resolution (the climb's is `scale` below). */
+const DIVE_SCALE = 0.22;
 
 export function createCumulus(renderer: THREE.WebGLRenderer, mobile: boolean): Cumulus {
   volume ??= makeVolume();
   const steps = mobile ? 26 : 40;
   const scale = mobile ? 0.42 : 0.4;
-  const target = new THREE.WebGLRenderTarget(4, 4, {
-    type: THREE.HalfFloatType,
-    depthBuffer: false,
-    stencilBuffer: false,
-  });
-  target.texture.minFilter = THREE.LinearFilter;
-  target.texture.magFilter = THREE.LinearFilter;
+  // One target per resolution, the climb's and the dive's (DIVE_SCALE), so going in and out of
+  // the dive only swaps the texture laid over the frame and never reallocates one in flight.
+  const makeTarget = (): THREE.WebGLRenderTarget => {
+    const t = new THREE.WebGLRenderTarget(4, 4, {
+      type: THREE.HalfFloatType,
+      depthBuffer: false,
+      stencilBuffer: false,
+    });
+    t.texture.minFilter = THREE.LinearFilter;
+    t.texture.magFilter = THREE.LinearFilter;
+    return t;
+  };
+  const climbTarget = makeTarget();
+  const diveTarget = makeTarget();
   const sun = new THREE.Vector3(-0.62, 0.22, -0.75).normalize();
   const uniforms = {
     uNoise: { value: volume },
@@ -335,7 +344,7 @@ export function createCumulus(renderer: THREE.WebGLRenderer, mobile: boolean): C
   marchScene.add(march);
   const flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
 
-  const layUniforms = { uMap: { value: target.texture }, uOpacity: { value: 0 } };
+  const layUniforms = { uMap: { value: climbTarget.texture }, uOpacity: { value: 0 } };
   const lay = new THREE.Mesh(
     new THREE.PlaneGeometry(1, 1),
     new THREE.ShaderMaterial({
@@ -358,7 +367,7 @@ export function createCumulus(renderer: THREE.WebGLRenderer, mobile: boolean): C
   // Its own scene is never part of the main one: compile its program here, at the gate.
   {
     const before = renderer.getRenderTarget();
-    renderer.setRenderTarget(target);
+    renderer.setRenderTarget(climbTarget);
     renderer.compile(marchScene, flat);
     renderer.setRenderTarget(before);
   }
@@ -399,10 +408,13 @@ export function createCumulus(renderer: THREE.WebGLRenderer, mobile: boolean): C
         .normalize();
       uniforms.uSun.value.copy(sun).lerp(lit, dusk).normalize();
       renderer.getDrawingBufferSize(size);
-      const resolution = over ? 0.22 : scale;
+      const drawn = over ? diveTarget : climbTarget;
+      const resolution = over ? DIVE_SCALE : scale;
       const w = Math.max(32, Math.round(size.x * resolution));
       const h = Math.max(32, Math.round(size.y * resolution));
-      if (target.width !== w || target.height !== h) target.setSize(w, h);
+      // Only when the screen itself changes size.
+      if (drawn.width !== w || drawn.height !== h) drawn.setSize(w, h);
+      layUniforms.uMap.value = drawn.texture;
       viewProj.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
       uniforms.uInvViewProj.value.copy(viewProj).invert();
       uniforms.uCam.value.setFromMatrixPosition(camera.matrixWorld);
@@ -412,7 +424,7 @@ export function createCumulus(renderer: THREE.WebGLRenderer, mobile: boolean): C
       const auto = renderer.autoClear;
       renderer.getClearColor(clear);
       const alpha = renderer.getClearAlpha();
-      renderer.setRenderTarget(target);
+      renderer.setRenderTarget(drawn);
       renderer.setClearColor(0x000000, 0);
       renderer.autoClear = true;
       renderer.render(marchScene, flat);
