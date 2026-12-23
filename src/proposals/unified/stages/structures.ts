@@ -373,6 +373,8 @@ export interface Church {
     fogColor: THREE.Color;
     /** His shadow: where it stands (world, his waist), how present (0 to 1), and the time. */
     ghost: { at: THREE.Vector3; opacity: number; time: number };
+    /** prefers-reduced-motion: a picked load path shows whole at once, without running down. */
+    reduced: boolean;
   }): void;
 }
 
@@ -941,6 +943,7 @@ if (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))
       emerge,
       fogColor,
       ghost,
+      reduced,
     }) {
       viewer = camera;
       // The pointer (a finger on a phone) picks a piece while the frame is there to be read.
@@ -963,7 +966,7 @@ if (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))
       if (picked) show(picked.p, picked.z);
       else show(DEFAULT, DEFAULT_Z);
       const levels = path?.levels ?? 1;
-      pickedFill = Math.min(levels + 1, pickedFill + dt * 3.2);
+      pickedFill = reduced ? levels + 1 : Math.min(levels + 1, pickedFill + dt * 3.2);
       loadOn += ((picked ? 1 : phase.load) - loadOn) * Math.min(1, dt * 6);
       reveal.uLoadOn.value = loadOn * (1 - phase.finish);
       reveal.uLoadFill.value = picked ? pickedFill : phase.loadFill * (levels + 0.2);
@@ -1079,7 +1082,7 @@ function phaseAt(
 export const structures: StageModule = {
   id: 'structures',
   owner: 'opus',
-  create() {
+  create(ctx) {
     const church = createChurch();
     const build = createBuild();
     const group = new THREE.Group();
@@ -1155,6 +1158,7 @@ export const structures: StageModule = {
           emerge,
           fogColor: f.fogColor,
           ghost,
+          reduced: ctx.reduced,
         });
       },
     };
