@@ -29,14 +29,14 @@ void main() {
   vU = aU;
   // A strand shows once the weave has reached its count, and only as far as the weave has come.
   float strand = clamp(uStrands - aStrand, 0.0, 1.0);
-  float reach = smoothstep(uReach + 0.015, uReach - 0.04, aU);
+  float reach = 1.0 - smoothstep(uReach - 0.04, uReach + 0.015, aU);
   vOn = strand * reach;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
 }`;
 
 const FRAGMENT = /* glsl */ `
 uniform vec3 uColor;
-uniform float uReach, uTime, uFade, uOn;
+uniform float uStrands, uReach, uTime, uFade, uOn;
 varying float vU;
 varying float vOn;
 void main() {
@@ -44,12 +44,12 @@ void main() {
   // The head of the weave burns hottest; a pulse runs up the threads from the bridge.
   float head = exp(-max(uReach - vU, 0.0) * 22.0);
   float pulse = 0.75 + 0.25 * sin(vU * 60.0 - uTime * 3.0);
-  float a = vOn * uFade * uOn * (0.32 + 0.5 * pulse + 1.6 * head);
+  float a = mix(1.0/max(1.,uStrands),1.,smoothstep(.23,.33,vU)) * vOn * uFade * uOn * (0.32 + 0.5 * pulse + 1.6 * head);
   gl_FragColor = vec4(uColor * a, 1.0);
 }`;
 
 /** How many threads at full weave, and pieces along each. */
-const STRANDS = { desktop: 96, mobile: 52 };
+const STRANDS = { desktop: 36, mobile: 24 };
 const STEPS = 96;
 
 export const scale: StageModule = {
@@ -61,7 +61,7 @@ export const scale: StageModule = {
 
     const kThread = knotIndex('thread');
     const kScale = knotIndex('scale');
-    const kDawnIn = knotIndex('dawnIn');
+
     // The four beats (flight/pace.ts BEATS): line, block, file, feature.
     const at = [kThread + 0.2, kScale - 0.25, kScale + 0.15, kScale + 0.55];
 
@@ -70,53 +70,61 @@ export const scale: StageModule = {
     const crown = (BRIDGE.archNear + BRIDGE.archFar) / 2;
     const node = new THREE.Vector3(archX(crown), (archY(crown) ?? BRIDGE.deckY) + 0.7, crown);
     const pose = newPose();
-    const spinePts: THREE.Vector3[] = [node.clone()];
-    const k0 = kThread - 0.15;
-    // The mouth of the tunnel: past it there is only In time.
-    const k1 = kScale + 0.62;
-    for (let i = 1; i <= 24; i++) {
-      const k = k0 + ((k1 - k0) * i) / 24;
-      poseAt(k, pose);
-      // Under him at first (the cloth), then centred on him (the tunnel).
-      const under = 1.6 * (1 - THREE.MathUtils.smoothstep(i / 24, 0.7, 0.9));
-      spinePts.push(pose.pos.clone().add(new THREE.Vector3(0, -under, 0)));
-    }
-    const spine = new THREE.CatmullRomCurve3(spinePts, false, 'centripetal');
-    // Where he is along the spine (its points are his poses, one every 1/24 of k0..k1).
-    const uAt = (k: number): number =>
-      THREE.MathUtils.clamp((1 + (24 * (k - k0)) / (k1 - k0)) / 25, 0, 1);
-    const frames = spine.computeFrenetFrames(STEPS, false);
-
-    // Each thread: an angle around the spine and a twist, half one way, half the other, so they
-    // cross as a weave. The radius and the arc they span grow with the four shapes.
+    const smooth = THREE.MathUtils.smoothstep;
+    const k1 = knotIndex('tunnel');
+    // The strand doubles back from the crown under the traveller. Keep its
+    // turnaround in front of the lens so its origin stays visible under the cloth.
+    const lead = 0.375;
+    const lift = kScale + 0.15;
+    poseAt(lift, pose);
+    const start = pose.pos.clone().add(new THREE.Vector3(-0.7, -1.8, -4.5));
+    const stem = new THREE.CubicBezierCurve3(
+      node,
+      node.clone().add(new THREE.Vector3(-13, 10, -9)),
+      start.clone().add(new THREE.Vector3(-2, -2, -5)),
+      start,
+    );
     const pos = new Float32Array(n * STEPS * 2 * 3);
     const aU = new Float32Array(n * STEPS * 2);
     const aStrand = new Float32Array(n * STEPS * 2);
     const p = new THREE.Vector3();
     const q = new THREE.Vector3();
-    const smooth = THREE.MathUtils.smoothstep;
-    // Where he is at each beat, along the spine: the shapes change there.
-    const [, b1 = 0, b2 = 0, b3 = 0] = at.map(uAt);
-    // A thread, a beam, a cloth, a tunnel.
-    const radiusAt = (u: number): number =>
-      0.02 +
-      0.8 * smooth(u, b1 - 0.08, b1) +
-      2.2 * smooth(u, b2 - 0.08, b2) +
-      2.8 * smooth(u, b3 - 0.1, b3);
-    // The beam is a bundle, the cloth a half turn under him, the tunnel all the way round.
-    const arcAt = (u: number): number =>
-      0.5 + 0.5 * smooth(u, b2 - 0.08, b2) + smooth(u, b3 - 0.1, b3);
-    const pointAt = (i: number, u: number, out: THREE.Vector3): THREE.Vector3 => {
-      const j = Math.min(STEPS, Math.round(u * STEPS));
-      spine.getPoint(u, out);
-      const N = frames.normals[j] ?? new THREE.Vector3(1, 0, 0);
-      const B = frames.binormals[j] ?? new THREE.Vector3(0, 0, 1);
-      const side = i % 2 === 0 ? 1 : -1;
-      const base = ((i / n) * 2 - 1) * Math.PI * arcAt(u);
-      const twist = side * u * Math.PI * 14;
-      const a = base * 0.5 + twist * (0.25 + 0.75 * smooth(u, 0.3, 0.6));
-      const r = radiusAt(u) * (0.85 + 0.15 * Math.sin(i * 1.7));
-      return out.addScaledVector(N, -Math.cos(a) * r).addScaledVector(B, Math.sin(a) * r);
+    const up = new THREE.Vector3(0, 1, 0);
+    const offset = new THREE.Vector3(-0.7, 0, -4.5);
+    const sections = Array.from({ length: STEPS + 1 }, (_, i) => {
+      const u = i / STEPS;
+      const k = lift + ((u - lead) * (k1 - lift)) / (1 - lead);
+      poseAt(k, pose);
+      const close = smooth(u, 0.59, 0.79);
+      const centre =
+        u < lead
+          ? stem.getPoint(u / lead)
+          : pose.pos
+              .clone()
+              .addScaledVector(up, -1.8 * (1 - close))
+              .addScaledVector(offset, 1 - smooth(u, lead, 0.53));
+      const tangent = u < lead ? stem.getTangent(u / lead) : pose.gaze;
+      const side = new THREE.Vector3().crossVectors(tangent, up).normalize();
+      const down = new THREE.Vector3().crossVectors(tangent, side).normalize();
+      return { centre, side, down, close };
+    });
+    // The two families cross on a shallow sling. Roll its edges up once, then carry
+    // the lattice around the tunnel. Keep all strands on the same surface.
+    const pointAt = (i: number, u: number, out: THREE.Vector3) => {
+      const section = sections[Math.round(u * STEPS)];
+      if (!section) return out;
+      const { centre, side, down, close } = section;
+      const spread = smooth(u, 0.21, 0.51);
+      const family = i % 2 === 0 ? 1 : -1;
+      const lane = ((Math.floor(i / 2) * 7) % (n / 2)) / (n / 2) - 0.5;
+      const shift =
+        family * (0.22 * Math.sin((u - 0.4) * 21) * (1 - close) + close * (u - 0.68) * 5);
+      const angle = lane * 2 * THREE.MathUtils.lerp(0.9, Math.PI, close) + shift;
+      const radius = spread * (2.5 + 4.5 * close);
+      return out
+        .copy(centre)
+        .addScaledVector(side, Math.sin(angle) * radius)
+        .addScaledVector(down, (Math.cos(angle) - 0.65 * (1 - close)) * radius);
     };
     let v = 0;
     for (let i = 0; i < n; i++) {
@@ -144,7 +152,7 @@ export const scale: StageModule = {
       uTime: { value: 0 },
       uFade: { value: 1 },
       uOn: { value: 0 },
-      uColor: { value: LOAD_CORE.clone().multiplyScalar(0.42) },
+      uColor: { value: LOAD_CORE.clone().multiplyScalar(0.63) },
     };
     const weave = new THREE.LineSegments(
       geo,
@@ -159,30 +167,40 @@ export const scale: StageModule = {
     );
     weave.frustumCulled = false;
     weave.renderOrder = 6;
-    group.add(weave);
+    const joint = new THREE.Mesh(
+      new THREE.SphereGeometry(0.46, 12, 8),
+      new THREE.MeshBasicMaterial({ color: LOAD_CORE, transparent: true }),
+    );
+    joint.position.copy(node);
+    group.add(weave, joint);
 
     return {
       group,
       update(f) {
         const k = f.k;
-        group.visible = k > kThread - 0.6 && k < kDawnIn + 0.3;
+        group.visible = k > kThread - 0.6 && k < k1;
         if (!group.visible) return;
         const [a0 = 0, a1 = 0, a2 = 0, a3 = 0] = at;
         // How far the weave has come along the spine, and how many threads it has, beat by beat:
         // a line (one thread), a block (a beam of eight), a file (the cloth), a feature (the tunnel).
         // The weave runs a little ahead of him, pulling him up; it never gets ahead of the beats.
-        const reach = Math.min(1, uAt(k) + 0.05 + 0.1 * smooth(k, a0 - 0.2, a0 + 0.05));
+        const reach =
+          0.04 +
+          0.34 * smooth(k, kThread - 0.38, a0) +
+          0.42 * smooth(k, a0, a2) +
+          0.25 * smooth(k, a2, a3);
         const strands =
           1 +
           7 * smooth(k, a1 - 0.14, a1 + 0.04) +
-          (n * 0.6 - 8) * smooth(k, a2 - 0.1, a2 + 0.03) +
-          n * 0.4 * smooth(k, a3 - 0.08, a3 + 0.02);
+          (n * 0.6 - 8) * smooth(k, a1, a2) +
+          n * 0.4 * smooth(k, a2, a3);
         uniforms.uReach.value = reach;
         uniforms.uStrands.value = strands;
         uniforms.uTime.value = reduced ? 0 : f.time;
         // Tied to the bridge as he rises off it, gone as the lamp goes out and the tunnel ends.
         uniforms.uOn.value = smooth(k, kThread - 0.6, kThread - 0.3);
-        uniforms.uFade.value = 1 - smooth(k, a3 + 0.15, kDawnIn);
+        uniforms.uFade.value = 1 - smooth(k, a3, k1 - 0.06);
+        joint.material.opacity = uniforms.uOn.value * (1 - smooth(k, kScale + 0.24, a3));
       },
     };
   },

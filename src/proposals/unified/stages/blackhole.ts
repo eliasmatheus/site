@@ -227,6 +227,7 @@ export const blackhole: StageModule = {
     const group = new THREE.Group();
     group.add(quad);
 
+    const exit = new THREE.Vector3();
     const kScale = knotIndex('scale');
     const kDawn = knotIndex('dawn');
     const kPhoto = knotIndex('photograph');
@@ -236,13 +237,23 @@ export const blackhole: StageModule = {
       update(f) {
         const reveal =
           // Out of the tunnel of the AI scale (stages/scale.ts), not through it.
-          THREE.MathUtils.smoothstep(f.k, kScale + 0.6, kScale + 1.1) *
+          THREE.MathUtils.smoothstep(f.k, kScale + 0.46, kScale + 0.87) *
           (1 - THREE.MathUtils.smoothstep(f.k, kDawn + 0.45, kPhoto - 0.12));
         group.visible = reveal > 0.005;
         if (!group.visible) return;
         uniforms.uReveal.value = reveal;
         uniforms.uTime.value = reduced ? 0 : f.time;
         frameDisk(group, f.camera, mobile);
+        // The first glimpse sits at the tunnel mouth. Hand back to the fixed
+        // celestial position before the conductor and his orbits come in.
+        const lock = 1 - THREE.MathUtils.smoothstep(f.k, kScale + 1, kScale + 2);
+        if (lock > 0) {
+          f.camera.getWorldDirection(exit);
+          exit.multiplyScalar(group.position.distanceTo(f.camera.position)).add(f.camera.position);
+          group.position.lerp(exit, lock);
+          group.lookAt(f.camera.position);
+          group.rotateZ(0.24);
+        }
       },
     };
   },

@@ -215,8 +215,8 @@ export const captions: Caption[] = [
   // The escape: one caption over the four beats, then the lamp goes out.
   {
     knot: 'scale',
-    offset: -0.25,
-    span: 0.5,
+    offset: -0.04,
+    span: 0.92,
     text: 'First AI wrote my lines. Then blocks. Then files. Then whole features.',
   },
   {
