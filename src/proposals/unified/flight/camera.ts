@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { lampOutAt, trailHeadAt } from '../core/bands';
 import { newPose, poseAt, type Pose } from '../core/flight';
 import { knotIndex } from '../core/journey';
+import { Z1 } from '../stages/church-plan';
 import { KNOTS } from './route';
 
 export interface CameraInput {
@@ -73,6 +74,10 @@ const zDawn = KNOTS[kDawn]?.at[2] ?? -372;
 const zReturn = KNOTS[kReturn]?.at[2] ?? -48;
 const zDescent = KNOTS[kDescent]?.at[2] ?? -0.55;
 const returnAim = new THREE.Vector3();
+const kDoor = knotIndex('door');
+const kNave = knotIndex('nave');
+const churchEye = new THREE.Vector3();
+const churchAim = new THREE.Vector3();
 const kApse = knotIndex('apse');
 const kLoop2 = knotIndex('loop2');
 const openPose = newPose();
@@ -260,6 +265,28 @@ export function applyCamera(camera: THREE.PerspectiveCamera, pose: Pose, c: Came
     returnAim.copy(pose.pos);
     returnAim.y += 0.35;
     aim.lerp(returnAim, rSwing * 0.94);
+  }
+
+  // After the circle, lead the turn towards the facade. Return to the measured
+  // route before reaching the jambs. Keep the field of view unchanged.
+  const approach =
+    THREE.MathUtils.smoothstep(kNow, kDoor - 0.84, kDoor - 0.51) *
+    (1 - THREE.MathUtils.smoothstep(kNow, kDoor - 0.28, kDoor + 0.1));
+  if (approach > 0) {
+    churchEye.copy(pose.pos);
+    churchEye.x += tall ? 0.85 : 2.3;
+    churchEye.y += 0.47;
+    churchEye.z += 7.4;
+    camera.position.lerp(churchEye, approach);
+    churchAim.set(-0.55, 5.55, Z1);
+    aim.lerp(churchAim, approach);
+  }
+  // Give the lit ridge headroom as we pass under the lintel.
+  if (!tall) {
+    aim.y +=
+      1.65 *
+      THREE.MathUtils.smoothstep(kNow, kDoor, kDoor + 0.65) *
+      (1 - THREE.MathUtils.smoothstep(kNow, kNave - 0.2, kNave + 0.6));
   }
 
   // Through the ad's portal: once he leans into flight the camera flies beside him, a

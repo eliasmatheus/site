@@ -305,6 +305,12 @@ const OUTLINE_VERTEX = /* glsl */ `
 attribute float aPad;
 varying float vPad;
 void main() {
+  // The plan is ink in the air. Its subpixel lines alias into a white patch
+  // when sampled again by the sea's lower resolution reflection camera.
+  if (cameraPosition.y < 0.0) {
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    return;
+  }
   vPad = aPad;
   gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(position, 1.0);
 }`;
