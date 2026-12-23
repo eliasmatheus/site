@@ -107,32 +107,37 @@ export const KNOTS: readonly Knot[] = [
   // 5. Church entry (civil engineering first): passes dead-center through the facade doorway
   // opening at z = -52 (jambs at x = +/-2.2, lintel bottom at y = 5.75) with >= 1.1 m vertical
   // clearance below the lintel and >= 2.0 m clearance above the church floor.
+  // Opus (22/12): the camera further back on the way in, so he no longer brushes it as the
+  // drawing comes up; still low enough to clear the lintel (+5.50) by more than a metre.
   {
     id: 'door',
     at: [0, 3.65, -45],
-    cam: [1.25, 0.72, 3.1],
+    cam: [1.3, 0.8, 5.4],
     look: [0, 0.85, -14],
-    camTall: [0.95, 0.8, 3.45],
+    camTall: [1.0, 0.85, 5.6],
     lookTall: [0, 0.85, -14],
   },
   // 6. Stop 1 (What stands): centered cleanly inside the church nave (|x| < 4.4 gallery beams,
   // y = 4.45 well below y = 12 tie beams), 3/4 side-rear angle at 3.4 m with zero roll.
+  // Opus (22/12): the first stop just inside, the whole site of the nave ahead of him.
   {
     id: 'nave',
-    at: [0, 4.45, -64],
-    cam: [-2.1, 0.72, 2.65],
-    look: [0.35, 1.05, -10],
-    camTall: [-1.15, 0.82, 3.25],
-    lookTall: [0.65, 0.95, -10],
+    at: [0, 3.85, -58.5],
+    cam: [-0.9, 1.15, 4.4],
+    look: [0.3, -0.4, -12],
+    camTall: [-0.6, 1.2, 4.7],
+    lookTall: [0.5, -0.4, -12],
   },
   // 7. Second pass down the nave: smooth forward flight well clear of every beam and column.
+  // Opus (22/12): the finished church, framed whole from behind and above him down the aisle (the
+  // pews, the cedar ceiling, the chancel open to the sea), clear of everything.
   {
     id: 'nave2',
-    at: [-0.85, 4.75, -76.5],
-    cam: [2.25, 0.72, 2.45],
-    look: [-1.4, 0.9, -9.5],
-    camTall: [1.45, 0.78, 2.95],
-    lookTall: [-1.2, 0.9, -9.5],
+    at: [0, 4.6, -67],
+    cam: [0.7, 1.7, 5.8],
+    look: [-0.2, -1.1, -15],
+    camTall: [0.45, 1.8, 6.6],
+    lookTall: [-0.1, -1.4, -15],
   },
   // 8. Exit cleanly through the center of the apse arch bay between column i=4 (x=0, z=-90.05)
   // and column i=5 (x=-2.68, z=-89.44) toward the dark mirror bay of four light portals.
