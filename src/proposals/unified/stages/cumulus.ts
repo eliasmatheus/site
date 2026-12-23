@@ -256,6 +256,11 @@ export interface Cumulus {
      */
     over?: boolean;
     dusk?: number;
+    /**
+     * Where the dusk sun is (image/sky.ts, bridgeSunAt): the cumulus is lit from a little above
+     * it, so the tops catch it.
+     */
+    duskSun?: THREE.Vector3;
     laneRadius?: number;
     sea?: number;
   }): void;
@@ -276,8 +281,10 @@ const SUN_DUSK = new THREE.Color(2.1, 0.9, 0.42);
 const TOP_DUSK = new THREE.Color(0.36, 0.42, 0.52);
 const LOW_DUSK = new THREE.Color(0.11, 0.13, 0.18);
 const HAZE_DUSK = new THREE.Color(0.28, 0.31, 0.38);
-/** The bridge's sun (image/sky.ts, bridgeSun), a little higher so the tops catch it. */
-const duskSun = new THREE.Vector3(-0.22, 0.12, -1).normalize();
+
+/** The sun when no dusk sun is given, and how much higher than it the dusk light comes from. */
+const DUSK_SUN = new THREE.Vector3(-0.22, 0.035, -1).normalize();
+const DUSK_LIFT = 0.085;
 
 export function createCumulus(renderer: THREE.WebGLRenderer, mobile: boolean): Cumulus {
   volume ??= makeVolume();
@@ -295,7 +302,8 @@ export function createCumulus(renderer: THREE.WebGLRenderer, mobile: boolean): C
     uNoise: { value: volume },
     uInvViewProj: { value: new THREE.Matrix4() },
     uCam: { value: new THREE.Vector3() },
-    uSun: { value: sun },
+    // A copy: the update lerps it towards the dusk sun and must not move `sun` itself.
+    uSun: { value: sun.clone() },
     uSunColor: { value: new THREE.Color(2.6, 1.95, 1.3) },
     uSkyTop: { value: new THREE.Color(0.62, 0.74, 0.92) },
     uSkyLow: { value: new THREE.Color(0.3, 0.34, 0.42) },
@@ -355,12 +363,24 @@ export function createCumulus(renderer: THREE.WebGLRenderer, mobile: boolean): C
     renderer.setRenderTarget(before);
   }
   const viewProj = new THREE.Matrix4();
+  const lit = new THREE.Vector3();
   const size = new THREE.Vector2();
   const clear = new THREE.Color();
 
   return {
     object: lay,
-    update({ renderer, camera, opacity, time, lane, over, dusk = 0, laneRadius = 5, sea = 1 }) {
+    update({
+      renderer,
+      camera,
+      opacity,
+      time,
+      lane,
+      over,
+      dusk = 0,
+      duskSun = DUSK_SUN,
+      laneRadius = 5,
+      sea = 1,
+    }) {
       lay.visible = opacity > 0.003;
       layUniforms.uOpacity.value = opacity;
       if (!lay.visible) return;
@@ -373,7 +393,11 @@ export function createCumulus(renderer: THREE.WebGLRenderer, mobile: boolean): C
       uniforms.uSkyTop.value.copy(TOP_DAY).lerp(TOP_DUSK, dusk);
       uniforms.uSkyLow.value.copy(LOW_DAY).lerp(LOW_DUSK, dusk);
       uniforms.uHaze.value.copy(HAZE_DAY).lerp(HAZE_DUSK, dusk);
-      uniforms.uSun.value.copy(sun).lerp(duskSun, dusk).normalize();
+      lit
+        .copy(duskSun)
+        .setY(duskSun.y + DUSK_LIFT)
+        .normalize();
+      uniforms.uSun.value.copy(sun).lerp(lit, dusk).normalize();
       renderer.getDrawingBufferSize(size);
       const resolution = over ? 0.22 : scale;
       const w = Math.max(32, Math.round(size.x * resolution));

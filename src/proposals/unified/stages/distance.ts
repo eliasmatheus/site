@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import type { StageModule } from '../core/stage';
 import { knotIndex } from '../core/journey';
+import { bridgeSunAt } from '../image/sky';
 import { createCumulus } from './cumulus';
 import { bakeCloudSea, createCloudBackdrop } from './cloudsea';
 import { createFrameArcs } from './frame-arcs';
@@ -287,6 +288,7 @@ export const distance: StageModule = {
     const kArrive = knotIndex('rebuildIn');
     const hole = new THREE.Vector3(-6, -318, 0);
     const diveLane = new THREE.Vector2();
+    const duskSun = new THREE.Vector3();
     const lane = new THREE.Vector2(0.6, -152);
     return {
       group,
@@ -321,6 +323,7 @@ export const distance: StageModule = {
           lane: dive > 0.003 ? diveLane.set(f.body.x, f.body.z) : lane,
           over: dive > 0.003,
           dusk: dive > 0.003 ? 1 : 0,
+          duskSun: bridgeSunAt(f.k, duskSun),
           laneRadius: dive > 0.003 ? 20 : 5,
           sea: dive > 0.003 ? 0.25 : 1,
         });

@@ -215,6 +215,19 @@ void main() {
   gl_FragColor = vec4(vCol * vA * (1.0 - smoothstep(0.35, 1.0, d)), 1.0);
 }`;
 
+/**
+ * The sun of the first job at knot position `k`: off to the east as he dives, swinging round over
+ * the far shore as he arrives, then setting behind it while he stands beside the bridge. The sky
+ * draws it, and the cumulus of the dive (stages/cumulus.ts) is lit from the same place.
+ */
+export function bridgeSunAt(k: number, out: THREE.Vector3): THREE.Vector3 {
+  const approach = THREE.MathUtils.smoothstep(k, knotIndex('descend'), knotIndex('rebuildIn'));
+  const azimuth = THREE.MathUtils.lerp(1.19, 0.06, approach);
+  const altitude =
+    0.032 - 0.42 * THREE.MathUtils.smoothstep(k, knotIndex('rebuildIn'), knotIndex('rebuild'));
+  return out.set(Math.sin(azimuth), altitude, -Math.cos(azimuth)).normalize();
+}
+
 export const sky: StageModule = {
   id: 'env:sky',
   owner: 'astra',
@@ -258,7 +271,6 @@ export const sky: StageModule = {
     const adWide = new THREE.Vector3(-0.26, 0.34, -1).normalize();
     const adTall = new THREE.Vector3(-0.2, 0.62, -1).normalize();
     const horizon = new THREE.Vector3(-0.38, 0.064, -1).normalize();
-    /** The sun of the first job: low over the far shore, a little to the west of the bridge. */
     const bridgeSun = new THREE.Vector3();
     const dome = new THREE.Mesh(
       new THREE.SphereGeometry(900, 48, 24),
@@ -327,17 +339,7 @@ export const sky: StageModule = {
         const dusk =
           THREE.MathUtils.smoothstep(f.k, knotIndex('test') + 0.2, knotIndex('descend')) *
           (1 - THREE.MathUtils.smoothstep(f.k, knotIndex('rebuildOut'), knotIndex('thread') + 0.4));
-        const approach = THREE.MathUtils.smoothstep(
-          f.k,
-          knotIndex('descend'),
-          knotIndex('rebuildIn'),
-        );
-        const azimuth = THREE.MathUtils.lerp(1.19, 0.06, approach);
-        const altitude =
-          0.032 -
-          0.42 * THREE.MathUtils.smoothstep(f.k, knotIndex('rebuildIn'), knotIndex('rebuild'));
-        bridgeSun.set(Math.sin(azimuth), altitude, -Math.cos(azimuth)).normalize();
-        uniforms.uSun.value.lerp(bridgeSun, dusk).normalize();
+        uniforms.uSun.value.lerp(bridgeSunAt(f.k, bridgeSun), dusk).normalize();
         bandAt(f.k, uniforms.uBand.value);
         uniforms.uStrength.value =
           f.colour *
