@@ -11,7 +11,7 @@
  */
 import * as THREE from 'three';
 import type { StageModule } from '../core/stage';
-import { knotIndex } from '../core/journey';
+import { knotIndex, worldOutAt } from '../core/journey';
 import { BRIDGE, bridgeX } from '../flight/route';
 import {
   isInsideOutsideActive,
@@ -307,7 +307,6 @@ export const rebuild: StageModule = {
     const kIn = knotIndex('rebuildIn');
     const kMid = knotIndex('rebuild');
     const kOut = knotIndex('rebuildOut');
-    const kThread = knotIndex('thread');
 
     const pinWorlds = METRIC_PINS.map((pin) => deckPoint(-9, pin.at[1], pin.at[0]));
     const projVec = new THREE.Vector3();
@@ -357,7 +356,12 @@ export const rebuild: StageModule = {
 
         // Seen from the descent (through the clouds) until he is over the crown and away; once
         // he is through the tunnel it is never seen again.
-        const visible = f.k > kTest + 0.35 && f.k < kThread + 1.55;
+        // It dissolves with the sea as the weave closes into the tunnel (core/journey.ts,
+        // worldOutAt), and is gone before the disk shows at the tunnel's mouth.
+        const out = worldOutAt(f.k);
+        bridge.dissolve.amount.value = out;
+        bridge.dissolve.tint.value.copy(f.fogColor);
+        const visible = f.k > kTest + 0.35 && out < 0.999;
         group.visible = visible;
         const live = document.querySelector<HTMLElement>('[data-lx]')?.dataset['state'] === 'live';
         if (!visible) {

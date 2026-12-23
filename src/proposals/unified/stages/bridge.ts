@@ -169,11 +169,53 @@ export interface BridgeWorld {
   walkerAt(i: number, time: number, out: THREE.Vector3): THREE.Vector3;
   /** Each frame: the people walk. */
   update(time: number, reduced: boolean): void;
+  /**
+   * How far the whole bridge and its shores have dissolved, 0 to 1, and into which colour (the
+   * scene's fog, linear): see `dissolveWith`.
+   */
+  dissolve: { amount: { value: number }; tint: { value: THREE.Color } };
 }
 
 /** Walk length of the deck the people use (m), and where it starts. */
 const WALK_FROM = BRIDGE.zNear - 2;
 const WALK_LEN = BRIDGE.zNear - BRIDGE.zFar - 4;
+
+/**
+ * Lets every material of the bridge dissolve with `dissolve` (made at the gate, like the rest):
+ * first into the scene's fog colour, so it sinks into the night with the sea, then, once it is
+ * already the colour of what is behind it, out of the frame through a stable screen dither (no
+ * sorting and no change of program in flight).
+ */
+function dissolveWith(group: THREE.Object3D, dissolve: BridgeWorld['dissolve']): void {
+  const done = new Set<THREE.Material>();
+  group.traverse((o) => {
+    const mesh = o as Partial<THREE.Mesh>;
+    for (const mat of mesh.material === undefined ? [] : [mesh.material].flat()) {
+      if (done.has(mat)) continue;
+      done.add(mat);
+      const prev = mat.onBeforeCompile.bind(mat);
+      mat.onBeforeCompile = (shader, renderer) => {
+        prev(shader, renderer);
+        shader.uniforms['uDissolve'] = dissolve.amount;
+        shader.uniforms['uDissolveTint'] = dissolve.tint;
+        shader.fragmentShader = shader.fragmentShader
+          .replace(
+            'void main() {',
+            'uniform float uDissolve;\nuniform vec3 uDissolveTint;\nvoid main() {',
+          )
+          .replace(
+            '#include <dithering_fragment>',
+            `#include <dithering_fragment>
+  if (uDissolve > 0.0) {
+    gl_FragColor.rgb = mix(gl_FragColor.rgb, uDissolveTint, smoothstep(0.0, 0.8, uDissolve));
+    float n = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+    if (n < (uDissolve - 0.8) / 0.2) discard;
+  }`,
+          );
+      };
+    }
+  });
+}
 
 export function createBridge(mobile: boolean): BridgeWorld {
   const group = new THREE.Group();
@@ -534,6 +576,9 @@ export function createBridge(mobile: boolean): BridgeWorld {
     return deckPoint(w.lane, BRIDGE.deckY, WALK_FROM - along, out);
   };
 
+  const dissolve = { amount: { value: 0 }, tint: { value: new THREE.Color() } };
+  dissolveWith(group, dissolve);
+
   return {
     group,
     surface,
@@ -541,6 +586,7 @@ export function createBridge(mobile: boolean): BridgeWorld {
     swap,
     walkers,
     walkerAt,
+    dissolve,
     update(time, reduced) {
       const t = reduced ? 0 : time;
       walkers.forEach((w, i) => {

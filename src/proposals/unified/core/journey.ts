@@ -189,8 +189,20 @@ export function moodAt(k: number): Mood {
   }
   // Leave the bay with the bridge. A reflection across the aperture would
   // put the lower half of the disk under water as the tunnel opens.
-  if (KNOTS[i]?.id === 'scale') m.water = 1 - smooth(clamp01((k - i - 0.28) / 0.27));
+  if (KNOTS[i]?.id === 'scale') m.water = 1 - worldOutAt(k);
   return m;
+}
+
+const SCALE_K = KNOTS.findIndex((kn) => kn.id === 'scale');
+
+/**
+ * The first job's world leaving, 0 to 1: as the weave closes into the tunnel around him, the sea,
+ * the shores and the bridge go together (stages/rebuild.ts dissolves them), gone before the disk
+ * shows at the tunnel's mouth (stages/blackhole.ts, from scale + 0.46). Never a cut, and nothing
+ * of the bay is seen once he is through.
+ */
+export function worldOutAt(k: number): number {
+  return smooth(clamp01((k - SCALE_K - 0.15) / 0.27));
 }
 
 const FIRST: Stop = { id: 'portrait', knot: 'portrait', s: STOP_AT['portrait'] ?? 0 };
