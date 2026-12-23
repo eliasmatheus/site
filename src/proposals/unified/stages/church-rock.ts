@@ -55,12 +55,12 @@ float stone(vec2 p) {
 void main() {
   vec2 p = vWorld.xz;
   // Grain along one direction, and the facets it makes under the raking light.
-  vec2 r = mat2(0.82, 0.57, -0.57, 0.82) * p * vec2(1.0, 2.3);
+  vec2 r = mat2(0.82, 0.57, -0.57, 0.82) * p * vec2(1.4, 1.55);
   float h = abs(stone(r) - 0.45) + 0.24 * stone(r * 3.7) + 0.09 * stone(r * 12.0);
   vec3 rock = vec3(p.x, h * 0.33, p.y);
   vec3 n = normalize(cross(dFdx(rock), dFdy(rock)));
   float sheen = pow(max(0.0, dot(n, normalize(vec3(-0.38, 0.68, -0.6)))), 6.0);
-  vec3 col = vec3(0.035, 0.043, 0.055) * (0.52 + h) + vec3(0.12, 0.155, 0.20) * sheen;
+  vec3 col = vec3(0.028, 0.034, 0.045) * (0.52 + h) + vec3(0.085, 0.105, 0.13) * sheen;
   float strata = stone(r * 0.7 + vec2(h, 0.0));
   col *= 0.48 + smoothstep(0.18, 0.64, strata);
   col += vec3(0.09, 0.054, 0.029) * max(0.0, n.x) * strata;
@@ -91,6 +91,9 @@ void main() {
     positions.setXYZ(i, x, mid - z, h);
   }
   const island = new THREE.Mesh(geometry, material);
+  // Composite before the transparent drafting lines even when their bounding
+  // centre sorts farther from the camera than this irregular mesh.
+  island.renderOrder = -1;
   island.rotation.x = -Math.PI / 2;
   island.position.set(0, ROCK, mid);
   return { island, uniforms };

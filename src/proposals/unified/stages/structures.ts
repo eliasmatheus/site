@@ -522,9 +522,15 @@ if (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))
   float bb = coord / 0.22;
   float seam = 1.0 - smoothstep(0.0, 0.07, min(fract(bb), 1.0 - fract(bb)));
   float tone = 0.86 + 0.26 * fract(sin(floor(bb) * 12.9898 + floor((vRevealWorld.x + vRevealWorld.z) * 0.8) * 4.1) * 43758.5453);
-  float grain = fract(sin(dot(floor(vRevealWorld.xz * 23.0) + floor(vRevealWorld.y * 23.0), vec2(12.99, 78.23))) * 43758.5453);
+  vec2 faceUV = fn.y > 0.6 ? vRevealWorld.xz : vec2(vRevealWorld.x + vRevealWorld.z, vRevealWorld.y);
+  float grain = fract(sin(dot(floor(faceUV * 52.0), vec2(12.99, 78.23))) * 43758.5453);
+  // Streaks left by wet boards, interrupted by small recessed tie holes.
+  float runs = sin(faceUV.x * 37.0 + sin(faceUV.y * 2.8) + sin(faceUV.x * 16.0));
+  vec2 tie = mod(faceUV + vec2(0.32, 0.14), vec2(0.64, 0.88)) - vec2(0.32, 0.44);
+  float recess = 1.0 - smoothstep(0.012, 0.026 + fwidth(faceUV.y), length(tie));
+  float print = (0.82 + 0.32 * grain + 0.07 * runs) * (1.0 - 0.56 * recess);
   float foot = exp(-max(vRevealWorld.y - ${GROUND.toFixed(2)}, 0.0) * 1.6);
-  diffuseColor.rgb *= mix(1.0, tone * (1.0 - 0.32 * seam) * (0.93 + 0.12 * grain) * (1.0 - 0.4 * foot), uBoard);
+  diffuseColor.rgb *= mix(1.0, tone * (1.0 - 0.32 * seam) * print * (1.0 - (0.36 + 0.32 * grain) * foot), uBoard);
 }`,
       )
       .replace(
@@ -549,8 +555,12 @@ if (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))
   vec3 face = normalize(cross(dFdx(vRevealWorld), dFdy(vRevealWorld)));
   float rake = max(dot(face, normalize(vec3(-0.85, 0.48, 0.28))), 0.0);
   float joint = abs(mod(vRevealWorld.z - ${Z1.toFixed(1)} + 3.0, 6.0) - 3.0);
-  float occlusion = 1.0 - 0.5 * exp(-joint * 3.0) * smoothstep(9.0, 11.0, vRevealWorld.y);
-  vec3 daylight = vec3(0.32, 0.52, 0.84) * (0.35 + 1.65 * rake);
+  float side = smoothstep(6.1, 6.9, abs(vRevealWorld.x));
+  float belt = abs(vRevealWorld.y - ${RING.toFixed(2)} + 0.2);
+  float knee = abs(vRevealWorld.y - ${KNEE.toFixed(2)});
+  float occlusion = 1.0 - 0.36 * exp(-joint * 3.0) * smoothstep(9.0, 11.0, vRevealWorld.y);
+  occlusion *= 1.0 - side * 0.57 * exp(-min(knee, belt) * 2.8) * exp(-joint * 1.6);
+  vec3 daylight = vec3(0.55, 0.72, 0.93) * (0.49 + 1.72 * rake + 0.55 * max(face.y, 0.0));
   vec3 inside = vec3(1.0, 0.55, 0.28) * (0.48 + 0.45 * rake + up);
   gl_FragColor.rgb = mix(gl_FragColor.rgb,
     diffuseColor.rgb * mix(daylight, inside, uWarm) * occlusion, uBoard * 0.88);
