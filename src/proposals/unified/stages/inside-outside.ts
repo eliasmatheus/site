@@ -22,6 +22,8 @@ const uniforms: InsideOutsideUniforms = {
 };
 
 let active = false;
+/** The view's own easing, 0 to 1 (the shader's uGuts follows it unless the blueprint is off). */
+let gutsEase = 0;
 let unlocked = false;
 let mounted = false;
 let buttonEl: HTMLButtonElement | null = null;
@@ -90,14 +92,19 @@ export function mountInsideOutsideControl(): void {
         display: none !important;
       }
       .lx-guts-toggle:hover {
-        border-color: rgba(81, 228, 220, 0.65);
-        background: rgba(11, 32, 50, 0.8);
+        border-color: rgba(255, 107, 43, 0.65);
+        background: rgba(11, 22, 36, 0.8);
       }
+      .lx-guts-toggle:focus-visible {
+        outline: 2px solid #ff6b2b;
+        outline-offset: 3px;
+      }
+      /* Open: the same orange as the load's way on the bridge and in the church. */
       .lx-guts-toggle[data-active='true'] {
-        border-color: rgba(81, 228, 220, 0.9);
-        background: rgba(12, 50, 68, 0.84);
-        color: #e9fbff;
-        box-shadow: 0 0 18px rgba(81, 228, 220, 0.28);
+        border-color: rgba(255, 107, 43, 0.9);
+        background: rgba(40, 20, 12, 0.8);
+        color: #fff4ec;
+        box-shadow: 0 0 18px rgba(255, 107, 43, 0.3);
       }
       .lx-guts-diamond {
         width: 9px;
@@ -110,7 +117,7 @@ export function mountInsideOutsideControl(): void {
         content: '';
         position: absolute;
         inset: 1.5px;
-        background: #51e4dc;
+        background: #ff6b2b;
       }
       .lx-guts-key {
         font-family: var(--font-mono, ui-monospace, monospace);
@@ -121,7 +128,7 @@ export function mountInsideOutsideControl(): void {
         .lx-guts-toggle {
           top: calc(env(safe-area-inset-top, 0px) + 58px);
           right: 16px;
-          min-height: 40px;
+          min-height: 44px;
           padding: 0 12px;
         }
         .lx-guts-key {
@@ -167,6 +174,11 @@ export function updateInsideOutside(params: {
   origin: THREE.Vector3;
   canUnlock: boolean;
   reduced: boolean;
+  /**
+   * The blueprint scan on the attached materials (default on). The bridge opens its own glass
+   * instead and keeps him and the world in their real finish (terço do meio, código).
+   */
+  blueprint?: boolean;
 }): number {
   if (unlocked !== params.canUnlock) {
     unlocked = params.canUnlock;
@@ -177,10 +189,10 @@ export function updateInsideOutside(params: {
   const target = active ? 1 : 0;
   const dt = Math.min(0.05, Math.max(0.001, params.dt));
   if (params.reduced) {
-    uniforms.uGuts.value = target;
+    gutsEase = target;
     uniforms.uGutsRadius.value = active ? 240 : 0;
   } else {
-    uniforms.uGuts.value += (target - uniforms.uGuts.value) * (1 - Math.exp(-dt * 4.8));
+    gutsEase += (target - gutsEase) * (1 - Math.exp(-dt * 4.8));
     if (active) {
       uniforms.uGutsRadius.value = Math.min(260, uniforms.uGutsRadius.value + dt * 135);
     } else {
@@ -190,7 +202,8 @@ export function updateInsideOutside(params: {
 
   uniforms.uGutsOrigin.value.copy(params.origin);
   uniforms.uGutsTime.value = params.reduced ? 1 : params.time;
-  return uniforms.uGuts.value;
+  uniforms.uGuts.value = params.blueprint === false ? 0 : gutsEase;
+  return gutsEase;
 }
 
 /** Injects the spherical blueprint grid & scan wave into any PBR MeshStandardMaterial. */

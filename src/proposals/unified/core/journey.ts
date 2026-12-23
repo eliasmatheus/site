@@ -143,6 +143,9 @@ const FULL: Mood[] = (() => {
     else if (k.id === 'gate1' || k.id === 'liftoff') m = { ...m, fov: 56, water: 0, fly: 0 };
     else if (k.id === 'gate3') m = { ...m, fov: 56, water: 0 };
     else if (k.id === 'above') m = { ...m, water: 0, fly: 0 };
+    // By the bridge his lamp stays low: the dusk lights the scene, not his helmet (a jade lamp
+    // turned the piers in front of him cyan).
+    else if (k.id === 'rebuildIn' || k.id === 'rebuild') m = { ...m, lamp: 0.22 };
     // In time: he hangs upright before the black hole, conducting.
     else if (k.id === 'dawn') m = { ...m, fly: 0 };
     // The sea comes back on the way down, not up there by the black hole (a band on the horizon).

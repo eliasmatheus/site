@@ -1,16 +1,25 @@
 /**
  * Inside and out, 2021 to 2026: the first job. He comes down through the clouds on purpose to a
  * footbridge being rebuilt while people walk on it (stages/bridge.ts): one product rebuilt in
- * production. The audited metrics come in one at a time beside the deck.
+ * production. Inside / Outside (G) turns the walking surface to glass over the cross beams being
+ * changed under the walkers; pointing at the deck (or tapping it) lights the load's way from there
+ * to the rock, in the church's light (stages/bridge-load.ts). The tests are the load it proves:
+ * 0 -> 2,960 tests stays up in the sky in both views, underlined once when the light reaches the
+ * rock. The other audited metrics come in one at a time on the approaches, beside the deck.
  *
  * Owner: Opus (terço do meio, código); the pins and Inside / Outside were Neon's (round 2).
  */
 import * as THREE from 'three';
 import type { StageModule } from '../core/stage';
 import { knotIndex } from '../core/journey';
-import { BRIDGE } from '../flight/route';
-import { mountInsideOutsideControl, updateInsideOutside } from './inside-outside';
-import { createBridge, deckPoint } from './bridge';
+import { BRIDGE, bridgeX } from '../flight/route';
+import {
+  isInsideOutsideActive,
+  mountInsideOutsideControl,
+  updateInsideOutside,
+} from './inside-outside';
+import { BEAMS, createBridge, deckPoint } from './bridge';
+import { createBridgeLoad } from './bridge-load';
 
 interface MetricPin {
   id: string;
@@ -28,28 +37,28 @@ const METRIC_PINS: readonly MetricPin[] = [
     value: '1.22 MB -> 81 kB',
     label: 'Initial transfer, 93% smaller',
     at: [-336, 15],
-    window: [0.05, 0.18, 0.44, 0.54],
+    window: [-0.3, -0.16, 0.14, 0.26],
   },
   {
     id: 'tests',
     value: '0 -> 2,960 tests',
     label: '66.4% line coverage, under a minute',
     at: [-372, 26],
-    window: [0.22, 0.34, 0.72, 0.84],
+    window: [0.3, 0.38, 0.7, 0.8],
   },
   {
     id: 'upgrade',
     value: 'v8 -> v22 live',
     label: '4,686 commits, 4 button systems to 1',
     at: [-404, 16],
-    window: [0.4, 0.5, 0.86, 0.98],
+    window: [0.76, 0.82, 0.96, 1.04],
   },
   {
     id: 'ai-docs',
     value: '26 docs, 12 rules',
     label: 'Maintained alongside AI agents',
     at: [-430, 30],
-    window: [0.58, 0.7, 0.96, 1.06],
+    window: [1.02, 1.08, 1.2, 1.28],
   },
 ];
 
@@ -174,6 +183,112 @@ function mountPinsDom(): Map<string, HTMLElement> {
   return map;
 }
 
+/** The tests, written large in the sky over the bridge (both views). */
+function mountTestsDom(): { root: HTMLElement; flash(): void; remove(): void } | null {
+  if (typeof document === 'undefined') return null;
+  document.querySelector('[data-bridge-tests]')?.remove();
+  const styleId = 'lx-bridge-tests-style';
+  if (!document.getElementById(styleId)) {
+    const style = document.createElement('style');
+    style.id = styleId;
+    style.textContent = `
+      .lx-tests {
+        position: fixed;
+        top: clamp(64px, 9vh, 96px);
+        right: calc(clamp(16px, 2.6vw, 36px) + 190px);
+        z-index: 8;
+        pointer-events: none;
+        text-align: right;
+        color: #f4f1ec;
+        opacity: 0;
+        transition: opacity 0.3s ease;
+        text-shadow: 0 1px 18px rgba(4, 8, 18, 0.55);
+      }
+      .lx-tests-value {
+        position: relative;
+        display: inline-block;
+        font: 400 clamp(40px, 4.6vw, 70px) / 1 'Fraunces Variable', Georgia, serif;
+        letter-spacing: -0.02em;
+      }
+      .lx-tests-value em {
+        font-style: italic;
+        font-weight: 300;
+      }
+      .lx-tests-value::after {
+        content: '';
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: -6px;
+        height: 2px;
+        background: #ff6b2b;
+        box-shadow: 0 0 12px rgba(255, 107, 43, 0.8);
+        transform: scaleX(0);
+        transform-origin: left;
+        opacity: 0;
+      }
+      .lx-tests[data-flash] .lx-tests-value::after {
+        animation: lx-tests-flash 1.6s ease-out;
+      }
+      @keyframes lx-tests-flash {
+        0% { transform: scaleX(0); opacity: 1; }
+        45% { transform: scaleX(1); opacity: 1; }
+        100% { transform: scaleX(1); opacity: 0; }
+      }
+      .lx-tests-label {
+        margin-top: 10px;
+        font: 400 clamp(14px, 1.25vw, 19px) / 1.3 var(--font-sans, system-ui, sans-serif);
+        color: rgba(238, 242, 246, 0.86);
+      }
+      @media (max-width: 767px) {
+        .lx-tests {
+          top: calc(env(safe-area-inset-top, 0px) + 112px);
+          left: 16px;
+          right: 16px;
+          text-align: center;
+        }
+        .lx-tests-value {
+          font-size: 42px;
+        }
+        .lx-tests-label {
+          margin-top: 6px;
+          font-size: 14px;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .lx-tests[data-flash] .lx-tests-value::after {
+          animation: none;
+        }
+      }
+    `;
+    document.head.appendChild(style);
+  }
+  const host = document.querySelector<HTMLElement>('[data-lx]') ?? document.body;
+  const root = document.createElement('div');
+  root.className = 'lx-tests';
+  root.setAttribute('data-bridge-tests', '');
+  root.setAttribute('aria-hidden', 'true');
+  // The audited value (METRIC_PINS, tests), typeset: the arrow and the word in italics.
+  root.innerHTML =
+    '<div class="lx-tests-value">0 &rarr; 2,960 <em>tests</em></div>' +
+    '<div class="lx-tests-label">66.4% line coverage, under a minute</div>';
+  host.appendChild(root);
+  let timer = 0;
+  return {
+    root,
+    flash() {
+      root.removeAttribute('data-flash');
+      void root.offsetWidth;
+      root.setAttribute('data-flash', '');
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => root.removeAttribute('data-flash'), 1700);
+    },
+    remove() {
+      root.remove();
+    },
+  };
+}
+
 export const rebuild: StageModule = {
   id: 'rebuild',
   owner: 'opus',
@@ -182,17 +297,39 @@ export const rebuild: StageModule = {
     const group = new THREE.Group();
     mountInsideOutsideControl();
     const pinEls = mountPinsDom();
+    const tests = mountTestsDom();
     const bridge = createBridge(mobile);
     group.add(bridge.group);
+    const load = createBridgeLoad();
+    group.add(load.object);
 
     const kTest = knotIndex('test');
     const kIn = knotIndex('rebuildIn');
+    const kMid = knotIndex('rebuild');
     const kOut = knotIndex('rebuildOut');
     const kThread = knotIndex('thread');
 
     const pinWorlds = METRIC_PINS.map((pin) => deckPoint(-9, pin.at[1], pin.at[0]));
     const projVec = new THREE.Vector3();
-    void BRIDGE;
+
+    // The swap of the cross beams runs while the glass is open, from the beams under where he
+    // arrives to the far foot of the arch, and stays done once done.
+    const firstBeam = BEAMS.findIndex((z) => z < -352);
+    const lastBeam = BEAMS.findIndex((z) => z < BRIDGE.archFar - 4);
+    let front = firstBeam;
+    let swapShown = -1;
+
+    // The load's way: a first pulse on its own from under a walker (it teaches the gesture), then
+    // from wherever the pointer or a finger is on the deck, held a moment after it leaves.
+    const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -BRIDGE.deckY);
+    const hit = new THREE.Vector3();
+    const walker = new THREE.Vector3();
+    let picked: { z: number; r: number } | null = null;
+    let pickedUntil = 0;
+    let autoAt = -1;
+    let shownKey = '';
+    let loadOn = 0;
+    let lastInside = false;
 
     return {
       group,
@@ -207,30 +344,102 @@ export const rebuild: StageModule = {
           origin: f.body,
           canUnlock,
           reduced,
+          blueprint: false,
         });
+        const inside = isInsideOutsideActive();
+        const glass = inside ? 1 : 0;
 
         // Seen from the descent (through the clouds) until he is over the crown and away; once
         // he is through the tunnel it is never seen again.
         const visible = f.k > kTest + 0.35 && f.k < kThread + 1.2;
         group.visible = visible;
-        if (visible) bridge.update(f.time, reduced);
+        const live = document.querySelector<HTMLElement>('[data-lx]')?.dataset['state'] === 'live';
+        if (!visible) {
+          if (tests) tests.root.style.opacity = '0';
+          for (const el of pinEls.values()) el.style.opacity = '0';
+          picked = null;
+          return;
+        }
+        bridge.update(f.time, reduced);
 
-        const progress = THREE.MathUtils.clamp((f.k - kIn) / Math.max(0.01, kOut - kIn), -0.3, 1.3);
+        // The glass: the walking surface clears over the beams (eased; at once with reduced motion).
+        const target = 1 - 0.86 * glass;
+        const o = bridge.surface.opacity;
+        bridge.surface.opacity = reduced ? target : o + (target - o) * Math.min(1, f.dt * 5);
+        bridge.surface.depthWrite = bridge.surface.opacity > 0.95;
+        if (inside && front < lastBeam) {
+          front = reduced ? lastBeam : Math.min(lastBeam, front + f.dt * 1.1);
+        }
+        if (Math.abs(front - swapShown) > 0.004) {
+          bridge.swap(front);
+          swapShown = front;
+        }
+
+        // The load's way, only while the stop is there to be read.
+        const near = f.k > kMid - 0.45 && f.k < kOut + 0.1;
+        if (near && f.pointer.active > 0.15 && f.pointer.ray.intersectPlane(plane, hit)) {
+          const r = hit.x - bridgeX(hit.z);
+          if (hit.z < BRIDGE.zNear && hit.z > BRIDGE.zFar && Math.abs(r) < BRIDGE.width / 2 + 0.4) {
+            picked = { z: hit.z, r: THREE.MathUtils.clamp(r, -2.6, 2.6) };
+            pickedUntil = f.time + (f.camera.aspect < 1 ? 2.8 : 1.4);
+          }
+        }
+        if (picked && (f.time > pickedUntil || !near)) picked = null;
+        let want: { z: number; r: number } | null = picked;
+        if (!want && near) {
+          // On its own: under the walker nearest the middle of the span, a new one every 7 s.
+          if (autoAt < 0 || f.time - autoAt > 7) autoAt = f.time;
+          let best = 0;
+          let bestD = Infinity;
+          bridge.walkers.forEach((_, i) => {
+            bridge.walkerAt(i, reduced ? 0 : autoAt, walker);
+            const d = Math.abs(walker.z + 392);
+            if (d < bestD) {
+              bestD = d;
+              best = i;
+            }
+          });
+          bridge.walkerAt(best, reduced ? 0 : autoAt, walker);
+          want = { z: walker.z, r: walker.x - bridgeX(walker.z) };
+        }
+        if (!near) autoAt = -1;
+        if (want) {
+          const key = `${Math.round(want.z / 2)}:${Math.round(want.r)}:${inside}`;
+          if (key !== shownKey || inside !== lastInside) {
+            shownKey = key;
+            load.show(want.z, want.r, inside);
+          }
+        }
+        lastInside = inside;
+        loadOn += ((want ? 1 : 0) - loadOn) * Math.min(1, f.dt * 6);
+        if (load.update(f.dt, f.time, loadOn, reduced) && tests) tests.flash();
+
+        const progress = THREE.MathUtils.clamp((f.k - kIn) / Math.max(0.01, kOut - kIn), -0.5, 1.5);
+        if (tests) {
+          const t = live
+            ? THREE.MathUtils.smoothstep(progress, 0.3, 0.4) *
+              (1 - THREE.MathUtils.smoothstep(progress, 0.7, 0.8))
+            : 0;
+          tests.root.style.opacity = t.toFixed(3);
+        }
         const w = window.innerWidth;
         const h = window.innerHeight;
         const narrow = w < 768;
-        const live = document.querySelector<HTMLElement>('[data-lx]')?.dataset['state'] === 'live';
         for (let i = 0; i < METRIC_PINS.length; i++) {
           const pin = METRIC_PINS[i];
           const el = pin ? pinEls.get(pin.id) : undefined;
           const anchor = pinWorlds[i];
           if (!pin || !el || !anchor) continue;
+          // The tests have the sky to themselves (above).
+          if (pin.id === 'tests') {
+            el.style.opacity = '0';
+            continue;
+          }
           const [a, b, c, d] = pin.window;
-          const vis =
-            live && visible
-              ? THREE.MathUtils.smoothstep(progress, a, b) *
-                (1 - THREE.MathUtils.smoothstep(progress, c, d))
-              : 0;
+          const vis = live
+            ? THREE.MathUtils.smoothstep(progress, a, b) *
+              (1 - THREE.MathUtils.smoothstep(progress, c, d))
+            : 0;
           if (vis < 0.02) {
             el.style.opacity = '0';
             continue;
@@ -249,6 +458,9 @@ export const rebuild: StageModule = {
           const sy = Math.max(126, Math.min(h - 400, (-projVec.y * 0.5 + 0.5) * h));
           el.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -50%)`;
         }
+      },
+      dispose() {
+        tests?.remove();
       },
     };
   },

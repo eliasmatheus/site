@@ -267,7 +267,7 @@ export const rig: StageModule = {
           rim.position.lerp(duskRim.set(-1.1, 0.4, -5).add(f.body), bridge);
           rim.intensity += (3.6 - rim.intensity) * bridge;
           moon.color.lerp(duskSky, bridge);
-          moon.intensity += (1.5 - moon.intensity) * bridge;
+          moon.intensity += (0.95 - moon.intensity) * bridge;
           sky.intensity += (0.55 - sky.intensity) * bridge;
           bounce.intensity += (0.35 - bounce.intensity) * bridge;
         }

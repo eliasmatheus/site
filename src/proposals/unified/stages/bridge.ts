@@ -158,8 +158,12 @@ export interface BridgeWorld {
   surface: THREE.MeshStandardMaterial;
   /** Structural steel, the arch and the edge girders. */
   steel: THREE.MeshStandardMaterial;
-  /** The cross beams under the surface (rebuild.ts swaps them). */
-  beams: THREE.InstancedMesh;
+  /**
+   * The swap of the cross beams under the walkers: every beam before `front` (a fractional index
+   * into BEAMS) is new, the one at it is being changed (the new one slides in under it and takes
+   * the load, then the old one is let down and away), the ones after are still the old ones.
+   */
+  swap(front: number): void;
   /** Where each person is now (world), for the first pulse of the load's way. */
   walkers: readonly Walker[];
   walkerAt(i: number, time: number, out: THREE.Vector3): THREE.Vector3;
@@ -178,7 +182,7 @@ export function createBridge(mobile: boolean): BridgeWorld {
   // Materials: the render's own, no painted light. Concrete, slate steel, copper, glass.
   const land = new THREE.MeshStandardMaterial({ color: 0x1e2a2a, roughness: 1, metalness: 0 });
   const farLand = new THREE.MeshStandardMaterial({ color: 0x151d26, roughness: 1, metalness: 0 });
-  const concrete = new THREE.MeshStandardMaterial({ color: 0x585d64, roughness: 0.95 });
+  const concrete = new THREE.MeshStandardMaterial({ color: 0x3b3735, roughness: 0.95 });
   const steel = new THREE.MeshStandardMaterial({
     color: 0x5d7088,
     roughness: 0.42,
@@ -231,20 +235,32 @@ export function createBridge(mobile: boolean): BridgeWorld {
   );
   top.renderOrder = 1;
   group.add(top);
-  group.add(
-    new THREE.Mesh(
-      sweep(
-        [
-          [half, -0.02],
-          [half, -1.15],
-          [-half, -1.15],
-          [-half, -0.02],
-        ],
-        false,
+  // The box under it: its two sides are the edge girders (steel); its soffit clears with the
+  // surface in Inside / Outside, so the cross beams read as a skeleton over the water.
+  for (const side of [-1, 1])
+    group.add(
+      new THREE.Mesh(
+        sweep(
+          [
+            [side * half, -0.02],
+            [side * half, -1.15],
+          ],
+          false,
+        ),
+        steel,
       ),
-      steel,
+    );
+  const soffit = new THREE.Mesh(
+    sweep(
+      [
+        [half, -1.15],
+        [-half, -1.15],
+      ],
+      false,
     ),
+    surface,
   );
+  group.add(soffit);
   // A narrow kerb along each edge, where the hangers and the parapet posts are fixed.
   for (const side of [-1, 1]) {
     const r = side * (half - 0.12);
@@ -265,20 +281,73 @@ export function createBridge(mobile: boolean): BridgeWorld {
     );
   }
 
-  // 3. Cross beams under the surface (shown through the glass).
-  const beamGeo = new THREE.BoxGeometry(BRIDGE.width - 0.3, 0.34, 0.24);
-  const beams = new THREE.InstancedMesh(beamGeo, steel, BEAMS.length);
+  // 3. Cross beams under the surface (shown through the glass): the old ones, weathered, and the
+  // new ones that replace them one by one (swap, below).
+  const beamGeo = new THREE.BoxGeometry(BRIDGE.width - 0.3, 0.42, 0.18);
+  const fresh = new THREE.MeshStandardMaterial({ roughness: 0.38, metalness: 0.5 });
+  const worn = new THREE.MeshStandardMaterial({ color: 0x6b3d2a, roughness: 0.9, metalness: 0.2 });
+  const beams = new THREE.InstancedMesh(beamGeo, fresh, BEAMS.length);
+  const oldBeams = new THREE.InstancedMesh(beamGeo, worn, BEAMS.length);
+  beams.frustumCulled = false;
+  oldBeams.frustumCulled = false;
   const m = new THREE.Matrix4();
   const q = new THREE.Quaternion();
   const sc = new THREE.Vector3(1, 1, 1);
   const p = new THREE.Vector3();
-  BEAMS.forEach((z, i) => {
-    deckPoint(0, BRIDGE.deckY - 0.42, z, p);
+  const steelTone = new THREE.Color(0xb4c6d8);
+  const loadTone = new THREE.Color(3.2, 0.9, 0.3);
+  const tone = new THREE.Color();
+  const beamAt = (
+    i: number,
+    dx: number,
+    dy: number,
+    s: number,
+    target: THREE.InstancedMesh,
+  ): void => {
+    const z = BEAMS[i] ?? BRIDGE.zNear;
+    deckPoint(dx, BRIDGE.deckY - 0.42 + dy, z, p);
     q.setFromAxisAngle(Y, Math.atan(bridgeX(z - 0.5) - bridgeX(z + 0.5)));
-    m.compose(p, q, sc);
-    beams.setMatrixAt(i, m);
-  });
-  group.add(beams);
+    m.compose(p, q, sc.set(s, s, s));
+    target.setMatrixAt(i, m);
+  };
+  const swap = (front: number): void => {
+    for (let i = 0; i < BEAMS.length; i++) {
+      const u = THREE.MathUtils.clamp(front - i, 0, 1);
+      // The new one: in from the west below the deck, up into place, warm as it takes the load.
+      const slide = 1 - THREE.MathUtils.smoothstep(u, 0, 0.35);
+      const lift = 1 - THREE.MathUtils.smoothstep(u, 0.25, 0.45);
+      beamAt(i, -slide * 7, -lift * 0.42, u > 0 ? 1 : 0, beams);
+      const load =
+        THREE.MathUtils.smoothstep(u, 0.4, 0.5) * (1 - THREE.MathUtils.smoothstep(u, 0.7, 1));
+      beams.setColorAt(i, tone.copy(steelTone).lerp(loadTone, load));
+      // The old one: only once the new one carries, down and away to the east.
+      const drop = THREE.MathUtils.smoothstep(u, 0.55, 0.8);
+      const away = THREE.MathUtils.smoothstep(u, 0.75, 1);
+      beamAt(i, away * 7, -drop * 1.1, u < 1 ? 1 : 0, oldBeams);
+    }
+    beams.instanceMatrix.needsUpdate = true;
+    oldBeams.instanceMatrix.needsUpdate = true;
+    if (beams.instanceColor) beams.instanceColor.needsUpdate = true;
+  };
+  swap(0);
+  group.add(beams, oldBeams);
+  // Three stringers along the deck under the surface: with the beams, a grid under the glass.
+  for (const r of [-1.6, 0, 1.6])
+    group.add(
+      new THREE.Mesh(
+        sweep(
+          [
+            [r - 0.07, -0.2],
+            [r + 0.07, -0.2],
+            [r + 0.07, -0.62],
+            [r - 0.07, -0.62],
+          ],
+          true,
+          4,
+        ),
+        steel,
+      ),
+    );
 
   // 4. Piers and the arch's two springing blocks.
   const pierGeo = new THREE.BoxGeometry(1, 1, 1);
@@ -447,7 +516,7 @@ export function createBridge(mobile: boolean): BridgeWorld {
     group,
     surface,
     steel,
-    beams,
+    swap,
     walkers,
     walkerAt,
     update(time, reduced) {
