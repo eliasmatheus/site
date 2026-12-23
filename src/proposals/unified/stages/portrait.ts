@@ -12,6 +12,9 @@ import { exposureLens, optics } from '../image/lens';
 import { launchGate } from '../image/gate';
 import type { StageModule } from '../core/stage';
 
+/** How far from the stone the camera may be to draw it (m). */
+const STONE_FAR = 220;
+
 export const portrait: StageModule = {
   id: 'portrait',
   owner: 'astra',
@@ -77,7 +80,11 @@ export const portrait: StageModule = {
           shoulder.updateMatrixWorld(true);
         }
         motes.update(f);
-        stone.visible = f.camera.position.y < 60 || f.mood.water > 0.5;
+        // Not from far away either (the middle third, hundreds of metres off): it is only ever
+        // in frame from a few metres.
+        stone.visible =
+          (f.camera.position.y < 60 || f.mood.water > 0.5) &&
+          f.camera.position.distanceTo(stone.position) < STONE_FAR;
       },
     };
   },

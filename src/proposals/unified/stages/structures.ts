@@ -1108,6 +1108,10 @@ function phaseAt(
   };
 }
 
+/** The middle of the church on its rock, and how far from it the camera may be to draw it (m). */
+const CENTRE = new THREE.Vector3(0, ROCK, (Z1 + Z7) / 2);
+const FAR = 220;
+
 export const structures: StageModule = {
   id: 'structures',
   owner: 'opus',
@@ -1147,7 +1151,13 @@ export const structures: StageModule = {
         // The frame stays in sight from the sea (it is the first thing he flies to) and from
         // the photograph; the drawing only near it.
         const emerge = smooth(kAppear, kClear, f.k) * (1 - smooth(kGone, kHome, f.k));
-        group.visible = emerge > 0.01 && (f.camera.position.y < 80 || f.mood.water > 0.5);
+        // Not drawn from far away either: through the middle third (the bridge, the weave, the
+        // black hole) it is hundreds of metres behind the camera, and it is never in frame from
+        // further than about 70 m.
+        group.visible =
+          emerge > 0.01 &&
+          (f.camera.position.y < 80 || f.mood.water > 0.5) &&
+          f.camera.position.distanceTo(CENTRE) < FAR;
         // The island leaves with the church as he goes out through the apse: seen from the bay
         // it read as a flat red-brown patch on the water (Elias's iPhone, Doors; Opus, 20/12).
         const islandOn = emerge * (1 - smooth(to - 0.6, to - 0.1, f.k));
