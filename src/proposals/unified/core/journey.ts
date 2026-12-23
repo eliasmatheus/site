@@ -117,6 +117,18 @@ export function knotIndex(id: string): number {
   return indexOf(id);
 }
 
+/**
+ * Looks that change inside one segment, on a timing of their own rather than eased from knot to
+ * knot, keyed by the knot the segment starts at. Applied by `moodAt` after the easing.
+ */
+const WITHIN: Readonly<Record<string, (m: Mood, k: number) => void>> = {
+  // Leave the bay with the bridge (worldOutAt). A reflection across the aperture would put the
+  // lower half of the disk under water as the tunnel opens.
+  scale: (m, k) => {
+    m.water = 1 - worldOutAt(k);
+  },
+};
+
 const FULL: Mood[] = (() => {
   const out: Mood[] = [];
   let prev = BASE;
@@ -187,9 +199,8 @@ export function moodAt(k: number): Mood {
       );
     }
   }
-  // Leave the bay with the bridge. A reflection across the aperture would
-  // put the lower half of the disk under water as the tunnel opens.
-  if (KNOTS[i]?.id === 'scale') m.water = 1 - worldOutAt(k);
+  const within = WITHIN[KNOTS[i]?.id ?? ''];
+  if (within) within(m, k);
   return m;
 }
 
