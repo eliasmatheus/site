@@ -1121,6 +1121,8 @@ export const structures: StageModule = {
         const islandOn = emerge * (1 - smooth(to - 0.6, to - 0.1, f.k));
         rockUniforms.uOpacity.value = islandOn;
         rockUniforms.uTrace.value = 1 - smooth(kDoor - 0.2, kDoor + 0.12, f.k);
+        rockUniforms.uFogColor.value.copy(f.fogColor);
+        rockUniforms.uFogDensity.value = f.fog;
         island.visible = islandOn > 0.005;
         ghost.at.copy(f.k < (kNave + kNave2) / 2 ? firstGhost : secondGhost);
         // No shadow: Elias read the two as defects in the church (20/12). The silhouette is no

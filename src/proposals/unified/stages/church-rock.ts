@@ -3,7 +3,13 @@ import { HALF, ROCK, Z1, Z7 } from './church-plan';
 
 /** Broken shoreline and raking light on the bearing surface. No second water or sky pass. */
 export function createRock() {
-  const uniforms = { uOpacity: { value: 0 }, uTrace: { value: 0 } };
+  const uniforms = {
+    uOpacity: { value: 0 },
+    uTrace: { value: 0 },
+    // The scene's FogExp2, as the church's own shaders take it (church-build.ts, churchFog).
+    uFogColor: { value: new THREE.Color() },
+    uFogDensity: { value: 0 },
+  };
   const material = new THREE.ShaderMaterial({
     transparent: true,
     uniforms,
@@ -15,7 +21,8 @@ export function createRock() {
         gl_Position = projectionMatrix * viewMatrix * p;
       }`,
     fragmentShader: /* glsl */ `
-      uniform float uOpacity,uTrace;
+      uniform float uOpacity,uTrace,uFogDensity;
+      uniform vec3 uFogColor;
       varying vec3 vWorld;
       float hash(vec2 p){
         vec3 q = fract(p.xyx * vec3(.1031,.1030,.0973));
@@ -40,6 +47,8 @@ export function createRock() {
         vec3 col=vec3(.011,.018,.026)*(.4+h)+vec3(.048,.065,.085)*sheen;
         float dist=length(p-vec2(${(-HALF).toFixed(1)},${Z1.toFixed(1)}));
         col+=vec3(1.,.24,.035)*uTrace*exp(-dist*1.25)*(.3+sheen*2.);
+        float fog=length(cameraPosition-vWorld)*uFogDensity;
+        col=mix(col,uFogColor,1.-exp(-fog*fog));
         gl_FragColor=vec4(col,uOpacity*smoothstep(0.,.35,-coast));
       }`,
   });
