@@ -53,19 +53,32 @@ const COMMON = /* glsl */ `
 uniform float uShow, uWarm, uFogDensity;
 uniform vec3 uFogColor;
 float churchHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float churchNoise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(churchHash(i), churchHash(i + vec2(1.0, 0.0)), f.x),
+             mix(churchHash(i + vec2(0.0, 1.0)), churchHash(i + vec2(1.0, 1.0)), f.x), f.y);
+}
 // Dissolve without sorting: a stable screen dither, so parts arrive and leave with no pop.
 void churchDither(float show) {
   float n = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
   if (n > show) discard;
 }
-// The light inside, drawn rather than lit: the night sky from above, cold, and once it is finished
-// the warm uplights on the ring beams and at the column feet.
+// The light inside, drawn rather than lit: the blue hour from above and through the open sides,
+// cool on what faces up and darker under; once it is finished, the warm light grazing up the walls
+// from the strips on the ring beams, and a pool at the foot of every column along both rows.
 vec3 churchLight(vec3 base, vec3 n, vec3 w) {
-  float sky = 0.3 + 0.32 * max(n.y, 0.0) + 0.12 * max(dot(n, normalize(vec3(-0.5, 0.35, 0.8))), 0.0);
-  // Once it is finished the cold of the sky gives way, inside, to the warm uplight.
-  vec3 col = base * sky * vec3(0.82, 0.9, 1.05) * (1.0 - 0.45 * uWarm);
-  float up = exp(-abs(w.y - ${RING.toFixed(2)}) * 0.45) * 1.1 + exp(-max(w.y - ${GROUND.toFixed(2)}, 0.0) * 1.2) * 0.45;
-  col += base * vec3(1.0, 0.52, 0.22) * up * uWarm * 1.15;
+  float sky = 0.26 + 0.36 * max(n.y, 0.0) + 0.12 * max(dot(n, normalize(vec3(-0.5, 0.35, 0.8))), 0.0)
+    - 0.1 * max(-n.y, 0.0);
+  vec3 col = base * sky * vec3(0.6, 0.76, 1.12) * (1.0 - 0.7 * uWarm);
+  float side = smoothstep(4.5, 6.8, abs(w.x));
+  float dz = abs(mod(w.z - ${Z1.toFixed(2)} + 3.0, 6.0) - 3.0);
+  float above = w.y - ${RING.toFixed(2)};
+  float ring = (above > 0.0 ? exp(-above * 0.3) : exp(above * 1.3)) * 1.7;
+  float pool = exp(-dz * dz * 0.3) * exp(-max(w.y - ${GROUND.toFixed(2)}, 0.0) * 0.4) * 2.4 * side;
+  float low = exp(-max(w.y - ${GROUND.toFixed(2)}, 0.0) * 0.9) * 0.3;
+  col += base * vec3(1.0, 0.48, 0.16) * (ring * (0.35 + 0.65 * side) + pool + low) * uWarm * 1.25;
   return col;
 }
 vec3 churchFog(vec3 col, vec3 w) {
@@ -142,11 +155,19 @@ void main() {
   float along = vAt.x + mod(row, 2.0) * 0.2;
   float col = floor(along / 0.4);
   vec2 f = vec2(fract(along / 0.4) * 0.4, fract(vAt.y / 0.2) * 0.2);
-  float mortar = step(f.x, 0.012) + step(f.y, 0.012);
-  vec3 block = vec3(0.6, 0.27, 0.15) * (0.85 + 0.3 * churchHash(vec2(row, col)));
-  block = mix(block, vec3(0.55, 0.53, 0.5), clamp(mortar, 0.0, 1.0) * 0.8);
-  // The render: warm white, a faint trowel texture.
-  vec3 render = vec3(0.86, 0.84, 0.8) * (0.97 + 0.03 * churchHash(floor(vW.xz * 9.0) + floor(vW.y * 9.0)));
+  float mortar = clamp(step(f.x, 0.014) + step(f.y, 0.014), 0.0, 1.0);
+  vec3 block = vec3(0.62, 0.27, 0.13) * (0.8 + 0.35 * churchHash(vec2(row, col)));
+  // Each block lighter at its top, shaded under the course above; mortar recessed and dark.
+  block *= mix(0.72, 1.06, smoothstep(0.0, 0.2, f.y));
+  block = mix(block, vec3(0.3, 0.29, 0.27), mortar);
+  // Splashes and dust at the foot of the wall, and a shade where it meets the columns.
+  float ends = min(vAt.x, vWall.x - vAt.x);
+  float ao = (1.0 - 0.35 * exp(-vAt.y * 2.2)) * (1.0 - 0.3 * exp(-ends * 3.0));
+  block *= ao;
+  // The render: warm white, the trowel's waves in it (they show under the grazing light).
+  vec2 rp = vec2(vW.x + vW.z, vW.y);
+  float trowel = churchNoise(rp * 2.3) * 0.6 + churchNoise(rp * 9.0) * 0.3 + churchHash(floor(rp * 60.0)) * 0.1;
+  vec3 render = vec3(0.74, 0.71, 0.66) * (0.86 + 0.2 * trowel) * (1.0 - 0.2 * exp(-vAt.y * 3.0));
   vec3 base = mix(block, render, uRender);
   gl_FragColor = vec4(churchFog(churchLight(base, normalize(vN), vW), vW), 1.0);
 }`;
@@ -185,16 +206,18 @@ void main() {
   if (n.y > 0.2) {
     base = vec3(0.09, 0.1, 0.11);
   } else {
-    // Underside: the panel's white face while it is a site, then cedar boards along the slope.
+    // Underside: the corrugated steel while it is a site, then cedar boards along the slope.
+    float rib = smoothstep(0.35, 0.5, abs(fract(vW.z / 0.25) - 0.5));
+    vec3 steel = vec3(0.36, 0.38, 0.41) * (0.8 + 0.25 * rib);
     float board = fract(vW.z / 0.15);
-    vec3 cedar = vec3(0.5, 0.27, 0.13) * (0.82 + 0.25 * churchHash(vec2(floor(vW.z / 0.15), 3.0)));
-    cedar *= 0.88 + 0.12 * smoothstep(0.0, 0.08, board);
-    base = mix(vec3(0.72, 0.73, 0.74), cedar, uRender);
+    vec3 cedar = vec3(0.56, 0.27, 0.11) * (0.75 + 0.35 * churchHash(vec2(floor(vW.z / 0.15), 3.0)));
+    cedar *= (0.8 + 0.2 * smoothstep(0.0, 0.1, board)) * (0.9 + 0.2 * churchNoise(vec2(vW.x * 0.6, vW.z * 7.0)));
+    base = mix(steel, cedar, uRender);
   }
   vec3 col = churchLight(base, n, vW);
-  // The ceiling catches the uplight most near the eaves.
-  float eaves = smoothstep(${(KNEE + 1.6).toFixed(2)}, ${KNEE.toFixed(2)}, vW.y);
-  col += base * vec3(1.0, 0.6, 0.3) * eaves * uWarm * uRender * 1.4 * step(n.y, 0.2);
+  // The cedar catches the uplight from the eaves up towards the ridge, warmest near the eaves.
+  float eaves = exp(-max(vW.y - ${KNEE.toFixed(2)}, 0.0) * 0.6);
+  col += base * vec3(1.0, 0.55, 0.24) * (0.45 + 2.2 * eaves) * uWarm * uRender * step(n.y, 0.2);
   gl_FragColor = vec4(churchFog(col, vW), 1.0);
 }`;
 
@@ -206,7 +229,7 @@ varying vec3 vN;
 varying vec3 vW;
 void main() {
   churchDither(uShow);
-  vec3 base = vec3(0.3, 0.31, 0.32) * (0.94 + 0.12 * churchHash(floor(vW.xz * 1.7)));
+  vec3 base = vec3(0.12, 0.12, 0.125) * (0.9 + 0.12 * churchNoise(vW.xz * 0.9) + 0.06 * churchNoise(vW.xz * 6.0));
   // Axes 1 to 6 every 6 m, and the nave's centre line.
   float dz = abs(mod(vW.z - ${Z1.toFixed(2)} + 3.0, 6.0) - 3.0);
   float joint = (1.0 - smoothstep(0.0, 0.03, dz)) * step(vW.z, ${(Z1 + 0.1).toFixed(2)}) * step(${(Z6 - 0.1).toFixed(2)}, vW.z);
@@ -214,8 +237,37 @@ void main() {
   base *= 1.0 - 0.45 * joint;
   vec3 col = churchLight(base, normalize(vN), vW);
   // A satin sheen down the aisle, where the warm light falls along it.
-  col += vec3(1.0, 0.66, 0.38) * uWarm * 0.06 * (1.0 - smoothstep(0.0, 3.0, abs(vW.x)));
+  // Polished: the warm pools of the walls and a sheen down the aisle, smeared along the floor.
+  float dzf = abs(mod(vW.z - ${Z1.toFixed(2)} + 3.0, 6.0) - 3.0);
+  float pools = exp(-dzf * dzf * 0.5) * smoothstep(3.5, 6.8, abs(vW.x));
+  col += vec3(1.0, 0.52, 0.2) * uWarm * (0.1 * pools + 0.05 * (1.0 - smoothstep(0.0, 2.5, abs(vW.x))));
   gl_FragColor = vec4(churchFog(col, vW), 1.0);
+}`;
+
+/** The site's ground over the rock: sand, mortar droppings, wet patches, block dust. */
+const DIRT_FRAGMENT = /* glsl */ `
+${COMMON}
+varying vec3 vColor;
+varying vec3 vN;
+varying vec3 vW;
+void main() {
+  churchDither(uShow);
+  float big = churchNoise(vW.xz * 0.35);
+  float mid = churchNoise(vW.xz * 1.7);
+  float fine = churchHash(floor(vW.xz * 40.0));
+  // Holes in it where the rock shows, more of it along the walls where the work is.
+  float wall = smoothstep(2.5, 6.5, abs(vW.x));
+  vec3 sand = vec3(0.3, 0.22, 0.15);
+  vec3 mortar = vec3(0.33, 0.31, 0.28);
+  vec3 dust = vec3(0.45, 0.22, 0.13);
+  vec3 base = mix(sand, mortar, smoothstep(0.55, 0.75, mid));
+  base = mix(base, dust, wall * smoothstep(0.6, 0.85, churchNoise(vW.xz * 3.1)) * 0.7);
+  base *= 0.75 + 0.3 * fine;
+  // Wet patches, and the rock showing through in places.
+  base *= 1.0 - 0.3 * smoothstep(0.62, 0.85, churchNoise(vW.xz * 0.8 + 7.0));
+  base = mix(base, vec3(0.1, 0.11, 0.12), (1.0 - smoothstep(0.25, 0.45, big)) * (1.0 - wall));
+  vec3 lit = churchLight(base, normalize(vN), vW) * vec3(1.1, 1.0, 0.86);
+  gl_FragColor = vec4(churchFog(lit, vW), 1.0);
 }`;
 
 const uniformsFor = <T extends Record<string, { value: number }>>(extra: T = {} as T) => ({
@@ -469,8 +521,34 @@ export function createBuild(): { group: THREE.Group; update(s: BuildState): void
     site.push({ at: [x, ROCK + 0.07, z], size: [1.1, 0.14, 1.1], color: 0x6b5035 });
     site.push({ at: [x, ROCK + 0.52, z], size: [1.0, 0.76, 1.0], color: 0x9a4a28 });
   }
+  // Sand heaps and a mortar box by the walls.
+  for (const [x, z, r] of [
+    [-5.2, -62.5, 1.0],
+    [5.0, -67.5, 0.8],
+  ] as const) {
+    site.push({ at: [x, ROCK + 0.18, z], size: [r * 1.8, 0.36, r * 1.6], color: 0x6e5a40 });
+    site.push({
+      at: [x + 0.2, ROCK + 0.42, z - 0.1],
+      size: [r * 1.0, 0.24, r * 0.9],
+      color: 0x75614a,
+    });
+  }
+  site.push({ at: [4.6, ROCK + 0.14, -59.2], size: [1.3, 0.28, 0.8], color: 0x3c3a37 });
+  site.push({ at: [4.6, ROCK + 0.27, -59.2], size: [1.2, 0.02, 0.7], color: 0x8a8781 });
   const siteMat = finish();
   group.add(instanced(box, siteMat, site));
+  const dirtUniforms = uniformsFor();
+  group.add(
+    instanced(
+      box,
+      new THREE.ShaderMaterial({
+        vertexShader: FINISH_VERTEX,
+        fragmentShader: DIRT_FRAGMENT,
+        uniforms: dirtUniforms,
+      }),
+      [{ at: [0, ROCK + 0.015, (Z1 + Z7) / 2], size: [HALF * 2 + 3, 0.01, Math.abs(Z7 - Z1) + 3] }],
+    ),
+  );
 
   // Black aluminium frames: above the ring beams between the columns, and across the gables.
   const black = 0x0d0f12;
@@ -526,11 +604,17 @@ export function createBuild(): { group: THREE.Group; update(s: BuildState): void
         size: [0.06, 0.05, 0.3],
         color: lamp,
       });
+  for (const x of [A, F])
+    strips.push({
+      at: [x - Math.sign(x) * 0.2, KNEE - 0.55, (Z1 + Z6) / 2],
+      size: [0.05, 0.03, Math.abs(Z6 - Z1)],
+      color: lamp,
+    });
   const framesMat = finish();
   group.add(instanced(box, framesMat, [...frames, ...strips]));
 
   // Pews either side of a 3.2 m aisle, and the chancel's two steps.
-  const wood = 0x5a321a;
+  const wood = 0x5e3a20;
   const pews: Box[] = [];
   for (let i = 0; i < 18; i++) {
     const z = Z1 - 4 - i * 1.0;
@@ -566,6 +650,7 @@ export function createBuild(): { group: THREE.Group; update(s: BuildState): void
     scaffoldMat.uniforms,
     siteMat.uniforms,
     framesMat.uniforms,
+    dirtUniforms,
     pewsMat.uniforms,
   ];
   return {
@@ -585,6 +670,7 @@ export function createBuild(): { group: THREE.Group; update(s: BuildState): void
       floorUniforms.uShow.value = s.finish;
       (scaffoldMat.uniforms['uShow'] as { value: number }).value = s.scaffold;
       (siteMat.uniforms['uShow'] as { value: number }).value = s.site;
+      dirtUniforms.uShow.value = s.site;
       (framesMat.uniforms['uShow'] as { value: number }).value = s.finish;
       (pewsMat.uniforms['uShow'] as { value: number }).value = s.furnish;
       group.visible = s.walls > 0.001 || s.scaffold > 0.001 || s.roof > 0.001 || s.site > 0.001;
