@@ -52,6 +52,21 @@ const cam = curve((k) => k.cam);
 const look = curve((k) => k.look);
 const camTall = curve((k) => k.camTall ?? k.cam);
 const lookTall = curve((k) => k.lookTall ?? k.look);
+/**
+ * The same offsets in body space, without his position: see `poseAt`, the hairpins. Uniform
+ * Catmull-Rom, so the speed is continuous through each knot in `k` itself.
+ */
+const offsets = (pick: (k: (typeof KNOTS)[number]) => Vec3): THREE.CatmullRomCurve3 =>
+  new THREE.CatmullRomCurve3(
+    KNOTS.map((k) => new THREE.Vector3(...pick(k))),
+    false,
+    'catmullrom',
+    0.5,
+  );
+const camOff = offsets((k) => k.cam);
+const lookOff = offsets((k) => k.look);
+const camOffTall = offsets((k) => k.camTall ?? k.cam);
+const lookOffTall = offsets((k) => k.lookTall ?? k.look);
 
 const t = (k: number): number => Math.min(1, Math.max(0, k / (N - 1)));
 const at = (id: string): number => {
@@ -215,20 +230,16 @@ export function poseAt(k: number, out: Pose, tall = false, flyNow?: number): Pos
   (tall ? camTall : cam).getPoint(t(k), out.cam);
   (tall ? lookTall : look).getPoint(t(k), out.look);
   // Interpolate the boom in body space on the hairpins. Independent world-space
-  // splines otherwise cut inside the turn and overtake the traveller.
-  if (k >= K.test && k < K.scale + 2) {
-    const i = Math.floor(k);
-    const left = KNOTS[i],
-      right = KNOTS[i + 1];
-    if (left && right) {
-      const f = THREE.MathUtils.smoothstep(k - i, 0, 1);
-      const ca = tall ? (left.camTall ?? left.cam) : left.cam;
-      const cb = tall ? (right.camTall ?? right.cam) : right.cam;
-      const la = tall ? (left.lookTall ?? left.look) : left.look;
-      const lb = tall ? (right.lookTall ?? right.look) : right.look;
-      out.cam.fromArray(ca).lerp(a.fromArray(cb), f).add(out.pos);
-      out.look.fromArray(la).lerp(a.fromArray(lb), f).add(out.pos);
-    }
+  // splines otherwise cut inside the turn and overtake the traveller. A spline of the offsets
+  // keeps the camera's speed continuous through every knot, and it takes over from the world
+  // splines (and hands back to them) over a third of a knot, never in one frame: done by `test`
+  // and begun after `dawnIn`, so the world splines' own kinks at those knots never show.
+  const boom = ease(K.test - 0.35, K.test, k) * (1 - ease(K.scale + 2, K.scale + 2.35, k));
+  if (boom > 0) {
+    (tall ? camOffTall : camOff).getPoint(t(k), a).add(out.pos);
+    (tall ? lookOffTall : lookOff).getPoint(t(k), b).add(out.pos);
+    out.cam.lerp(a, boom);
+    out.look.lerp(b, boom);
   }
   stanceAt(k, stance);
   const fly = flyNow ?? stance.fly;
