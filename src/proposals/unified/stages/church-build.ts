@@ -104,6 +104,16 @@ void main() {
   gl_Position = projectionMatrix * viewMatrix * w;
 }`;
 
+/**
+ * The finish shares one material, so a few boxes say what they are through their instance colour,
+ * read in this order: blue above MARK is a pierced screen, green above MARK a rendered gable, red
+ * above 1 a light source drawn as it is. Every other colour, lights included, keeps its green and
+ * blue at or below MARK.
+ */
+const MARK = 2;
+const SCREEN = new THREE.Color(0, 0, MARK + 1);
+const GABLE = new THREE.Color(0, MARK + 1, 0);
+
 const FINISH_FRAGMENT = /* glsl */ `
 ${COMMON}
 varying vec3 vColor;
@@ -111,8 +121,8 @@ varying vec3 vN;
 varying vec3 vW;
 void main() {
   churchDither(uShow);
-  // The upper panels use local metres, independent of the screen resolution.
-  if (vColor.b > 2.) {
+  // A pierced screen (SCREEN), drawn in local metres, independent of the screen resolution.
+  if (vColor.b > ${MARK.toFixed(1)}) {
     float edge = abs(mod(vW.z - ${Z1.toFixed(1)} + 3.,6.)-3.);
     float y = vW.y - ${RING.toFixed(1)};
     vec2 cell = abs(fract(vec2(vW.z - ${Z1.toFixed(1)},y)/.4)-.5);
@@ -126,8 +136,8 @@ void main() {
     gl_FragColor = vec4(churchFog(panel*(.38+.62*uWarm),vW),1.);
     return;
   }
-  // Rendered gable, cut to the underside of the pitched roof.
-  if (vColor.g > 2.) {
+  // A rendered gable (GABLE), cut to the underside of the pitched roof.
+  if (vColor.g > ${MARK.toFixed(1)}) {
     float roof = ${rafterY(0).toFixed(1)} - abs(vW.x)*${PITCH.toFixed(1)};
     if(vW.y>roof) discard;
     float shade = 1.-.66*exp(-max(0.,roof-vW.y-.3)*3.);
@@ -656,8 +666,6 @@ export function createBuild(): { group: THREE.Group; update(s: BuildState): void
   // Black aluminium casements, pierced ceramic screens and plastered gables.
   const black = 0x0d0f12;
   const frames: Box[] = [];
-  const screen = new THREE.Color(0, 0, 3);
-  const render = new THREE.Color(0, 3, 0);
   const sill = GROUND + 0.8;
   const head = GROUND + 4.6;
   for (const z of FRAMES.slice(0, -1)) {
@@ -665,7 +673,7 @@ export function createBuild(): { group: THREE.Group; update(s: BuildState): void
       frames.push({
         at: [x, (RING + KNEE - 0.5) / 2, z - 3],
         size: [0.17, KNEE - 0.5 - RING, 5.75],
-        color: screen,
+        color: SCREEN,
       });
       for (const center of [z - 1.55, z - 4.45]) {
         for (const zz of [center - 0.59, center + 0.59])
@@ -686,13 +694,13 @@ export function createBuild(): { group: THREE.Group; update(s: BuildState): void
     frames.push({
       at: [0, (rafterY(0) + bottom) / 2, z],
       size: [14, rafterY(0) - bottom, 0.16],
-      color: render,
+      color: GABLE,
     });
   for (const side of [-1, 1])
     frames.push({
       at: [side * 5.5, (wallTop + CHANCEL) / 2, Z6],
       size: [3, CHANCEL - wallTop, 0.16],
-      color: render,
+      color: GABLE,
     });
   // Warm uplight strips on the ring beams and at the foot of every portal column.
   const strips: Box[] = [];
