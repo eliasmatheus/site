@@ -151,6 +151,12 @@ void main() {
     return;
   }
   vec3 n = normalize(vN);
+  // Anodised frames stay near black under the warm cove lights.
+  if (max(max(vColor.r, vColor.g), vColor.b) < 0.008) {
+    float lip = max(n.y, 0.0) + 0.16 * abs(n.z);
+    gl_FragColor = vec4(churchFog(vColor + vec3(0.045, 0.055, 0.07) * lip, vW), 1.0);
+    return;
+  }
   vec3 surface = churchLight(vColor, n, vW);
   // Grain across the faces, and the warm light caught on what faces up and on the rims.
   float grain = churchNoise(vec2(vW.x * 1.5, vW.y * 62.0 + vW.z));
@@ -158,6 +164,26 @@ void main() {
   surface *= 0.78 + 0.38 * grain;
   surface += uWarm * vec3(0.17, 0.067, 0.018) * (max(n.y, 0.0) + 0.25 * rim);
   gl_FragColor = vec4(churchFog(surface, vW), 1.0);
+}`;
+
+/** A thin coating over the actual sea and sky seen through the openings. */
+const GLASS_FRAGMENT = /* glsl */ `
+${COMMON}
+varying vec3 vN;
+varying vec3 vW;
+void main() {
+  churchDither(uShow);
+  vec3 eye = normalize(cameraPosition - vW);
+  vec3 n = normalize(vN);
+  vec3 ray = reflect(-eye, n);
+  float fresnel = pow(1.0 - abs(dot(n, eye)), 3.0);
+  float glint = exp(-abs(ray.y) * 13.0);
+  float ripple = churchNoise(ray.xz * vec2(80.0, 250.0) + ray.y * 85.0);
+  vec3 silver = vec3(0.19, 0.32, 0.49) * (0.38 + glint * (0.7 + ripple));
+  // The opposite ring light reflected in the inclined upper light.
+  float height = vW.y + ray.y * ${(HALF * 2).toFixed(1)} / max(0.05, abs(ray.x));
+  silver += vec3(0.8, 0.4, 0.11) * exp(-abs(height - ${RING.toFixed(2)}) * 4.0) * uWarm;
+  gl_FragColor = vec4(churchFog(silver, vW), 0.2 + fresnel * 0.52);
 }`;
 
 /** Walls: ceramic block, course by course, then white render. */
@@ -674,6 +700,7 @@ export function createBuild(): { group: THREE.Group; update(s: BuildState): void
   // Black aluminium casements, pierced ceramic screens and plastered gables.
   const black = 0x0d0f12;
   const frames: Box[] = [];
+  const panes: Box[] = [];
   const sill = GROUND + 0.8;
   const head = GROUND + 4.6;
   for (const z of FRAMES.slice(0, -1)) {
@@ -684,14 +711,35 @@ export function createBuild(): { group: THREE.Group; update(s: BuildState): void
         color: SCREEN,
       });
       for (const center of [z - 1.55, z - 4.45]) {
+        // Recess the fixed pane. The transom opens out from its top hinge.
+        const hinge = head - 0.85;
+        const turn = Math.sign(x) * 0.48;
+        const reach = 0.8;
+        const dx = Math.sin(turn) * reach;
+        const dy = Math.cos(turn) * reach;
+        panes.push({ at: [x, (sill + hinge) / 2, center], size: [0.012, hinge - sill, 1.14] });
+        panes.push({ at: [x + dx / 2, head - dy / 2, center], size: [0.012, reach, 1.1], turn });
+        frames.push({
+          at: [x + dx, head - dy, center],
+          size: [0.05, 0.055, 1.12],
+          turn,
+          color: black,
+        });
+        for (const zz of [center - 0.55, center + 0.55])
+          frames.push({
+            at: [x + dx / 2, head - dy / 2, zz],
+            size: [0.05, reach, 0.045],
+            turn,
+            color: black,
+          });
         for (const zz of [center - 0.59, center + 0.59])
           frames.push({
             at: [x, (sill + head) / 2, zz],
-            size: [0.25, head - sill, 0.09],
+            size: [0.165, head - sill, 0.07],
             color: black,
           });
-        for (const y of [sill, head - 0.85, head])
-          frames.push({ at: [x, y, center], size: [0.25, 0.09, 1.22], color: black });
+        for (const y of [sill, hinge, head])
+          frames.push({ at: [x, y, center], size: [0.165, 0.07, 1.22], color: black });
       }
     }
   }
@@ -732,6 +780,14 @@ export function createBuild(): { group: THREE.Group; update(s: BuildState): void
       size: [0.05, 0.03, Math.abs(Z6 - Z1)],
       color: lamp,
     });
+  const glass = new THREE.ShaderMaterial({
+    vertexShader: FINISH_VERTEX,
+    fragmentShader: GLASS_FRAGMENT,
+    uniforms: uniformsFor(),
+    transparent: true,
+    depthWrite: false,
+  });
+  group.add(instanced(box, glass, panes));
   const framesMat = finish();
   group.add(instanced(box, framesMat, [...frames, ...strips]));
 
@@ -772,6 +828,7 @@ export function createBuild(): { group: THREE.Group; update(s: BuildState): void
     scaffoldMat.uniforms,
     siteMat.uniforms,
     framesMat.uniforms,
+    glass.uniforms,
     dirtUniforms,
     pewsMat.uniforms,
   ];
@@ -793,6 +850,7 @@ export function createBuild(): { group: THREE.Group; update(s: BuildState): void
       (scaffoldMat.uniforms['uShow'] as { value: number }).value = s.scaffold;
       (siteMat.uniforms['uShow'] as { value: number }).value = s.site;
       dirtUniforms.uShow.value = s.site;
+      (glass.uniforms['uShow'] as { value: number }).value = s.finish;
       (framesMat.uniforms['uShow'] as { value: number }).value = s.finish;
       (pewsMat.uniforms['uShow'] as { value: number }).value = s.furnish;
       group.visible = s.walls > 0.001 || s.scaffold > 0.001 || s.roof > 0.001 || s.site > 0.001;
