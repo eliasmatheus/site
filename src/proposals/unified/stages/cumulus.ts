@@ -138,7 +138,7 @@ uniform sampler3D uNoise;
 uniform mat4 uInvViewProj;
 uniform vec3 uCam, uSun, uSunColor, uSkyTop, uSkyLow, uHaze;
 uniform vec2 uLane;
-uniform float uBase, uTop, uTime, uCover, uDensity, uLaneRadius, uHazeRate;
+uniform float uBase, uTop, uTime, uCover, uDensity, uLaneRadius, uHazeRate, uSea;
 varying vec2 vUv;
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
@@ -155,7 +155,7 @@ float density(vec3 p, bool cheap) {
   float r = distance(p.xz, uLane);
   float towers = smoothstep(uLaneRadius * 2.4, uLaneRadius * 4.5, r) * (1.0 - smoothstep(45.0, 110.0, r));
   // Far off the deck closes into a sea of cloud: seen from above, no water between.
-  float sea = smoothstep(50.0, 170.0, r);
+  float sea = smoothstep(50.0, 170.0, r) * uSea;
   float d = s.r * profile * (1.0 + 0.55 * towers + 0.5 * sea) - (1.0 - uCover - 0.18 * towers - 0.3 * sea);
   // A clear lane where he climbs.
   d *= smoothstep(uLaneRadius, uLaneRadius * 2.6, r);
@@ -246,6 +246,15 @@ export interface Cumulus {
     opacity: number;
     time: number;
     lane: THREE.Vector2;
+    /**
+     * The dive to the bridge (terço do meio): drawn over the frame instead of behind it (all that
+     * is below the deck is behind the cloud, and he stays in the clear lane), in the dusk's light,
+     * with a wider lane and less of the closed sea far off. Defaults: the climb.
+     */
+    over?: boolean;
+    dusk?: number;
+    laneRadius?: number;
+    sea?: number;
   }): void;
 }
 
@@ -254,6 +263,18 @@ export function cloudVolume(): THREE.Data3DTexture {
   volume ??= makeVolume();
   return volume;
 }
+
+const SUN_DAY = new THREE.Color(2.6, 1.95, 1.3);
+const TOP_DAY = new THREE.Color(0.62, 0.74, 0.92);
+const LOW_DAY = new THREE.Color(0.3, 0.34, 0.42);
+const HAZE_DAY = new THREE.Color(0.66, 0.68, 0.72);
+/** The first job's dusk: a low orange sun, cold grey blue undersides. */
+const SUN_DUSK = new THREE.Color(2.1, 0.9, 0.42);
+const TOP_DUSK = new THREE.Color(0.36, 0.42, 0.52);
+const LOW_DUSK = new THREE.Color(0.11, 0.13, 0.18);
+const HAZE_DUSK = new THREE.Color(0.28, 0.31, 0.38);
+/** The bridge's sun (image/sky.ts, bridgeSun), a little higher so the tops catch it. */
+const duskSun = new THREE.Vector3(-0.22, 0.12, -1).normalize();
 
 export function createCumulus(renderer: THREE.WebGLRenderer, mobile: boolean): Cumulus {
   volume ??= makeVolume();
@@ -284,6 +305,7 @@ export function createCumulus(renderer: THREE.WebGLRenderer, mobile: boolean): C
     uDensity: { value: 1.6 },
     uLaneRadius: { value: 5 },
     uHazeRate: { value: 0.0028 },
+    uSea: { value: 1 },
   };
   const march = new THREE.Mesh(
     new THREE.PlaneGeometry(1, 1),
@@ -334,10 +356,19 @@ export function createCumulus(renderer: THREE.WebGLRenderer, mobile: boolean): C
 
   return {
     object: lay,
-    update({ renderer, camera, opacity, time, lane }) {
+    update({ renderer, camera, opacity, time, lane, over, dusk = 0, laneRadius = 5, sea = 1 }) {
       lay.visible = opacity > 0.003;
       layUniforms.uOpacity.value = opacity;
       if (!lay.visible) return;
+      lay.renderOrder = over ? 7 : -0.5;
+      lay.material.transparent = !!over;
+      uniforms.uLaneRadius.value = laneRadius;
+      uniforms.uSea.value = sea;
+      uniforms.uSunColor.value.copy(SUN_DAY).lerp(SUN_DUSK, dusk);
+      uniforms.uSkyTop.value.copy(TOP_DAY).lerp(TOP_DUSK, dusk);
+      uniforms.uSkyLow.value.copy(LOW_DAY).lerp(LOW_DUSK, dusk);
+      uniforms.uHaze.value.copy(HAZE_DAY).lerp(HAZE_DUSK, dusk);
+      uniforms.uSun.value.copy(sun).lerp(duskSun, dusk).normalize();
       renderer.getDrawingBufferSize(size);
       const w = Math.max(32, Math.round(size.x * scale));
       const h = Math.max(32, Math.round(size.y * scale));

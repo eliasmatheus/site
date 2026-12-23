@@ -82,7 +82,18 @@ const K = {
   photograph: at('photograph'),
   descent: at('descent'),
   home: at('home'),
+  test: at('test'),
+  scale: at('scale'),
 };
+
+/**
+ * The bridge (terço do meio, código): from the dive to the tunnel he flies prone, close to the
+ * line of flight, the way the frames have him (Elias: in flight, a flying pose, feet pointed,
+ * looking where he goes; never standing and leaning). 0 outside, 1 over the bridge.
+ */
+function proneAt(k: number): number {
+  return ease(K.test + 0.25, K.test + 0.7, k) * (1 - ease(K.scale + 0.45, K.scale + 0.8, k));
+}
 /** Windows where he is upright: [up from, up by, down from, down by] (knots). */
 const UPRIGHT: readonly (readonly [number, number, number, number, boolean])[] = [
   // The stone at the start: standing, lifting off into the gorge.
@@ -234,10 +245,12 @@ export function poseAt(k: number, out: Pose, tall = false, flyNow?: number): Pos
   // On a gentle slope the body stays near level, chest up; on a steep climb it leans well into the
   // route, body straight, the head no longer craned back.
   const steep = THREE.MathUtils.smoothstep(elev, 0.45, 1.0);
-  const bodyElev = clamp(
-    THREE.MathUtils.lerp(elev * 0.4 + ATTACK, Math.min(elev - 0.2, 0.95), steep),
-    -0.35,
-    1.2,
+  const prone = proneAt(k);
+  const bodyElev = THREE.MathUtils.lerp(
+    clamp(THREE.MathUtils.lerp(elev * 0.4 + ATTACK, Math.min(elev - 0.2, 0.95), steep), -0.35, 1.2),
+    // Prone: along the line of flight, a little chest up, diving head first on the way down.
+    clamp(elev * 0.75 + 0.08, -0.9, 0.9),
+    prone,
   );
   U.copy(flat).multiplyScalar(Math.cos(bodyElev)).addScaledVector(Y, Math.sin(bodyElev));
   F.copy(flat).multiplyScalar(Math.sin(bodyElev)).addScaledVector(Y, -Math.cos(bodyElev));

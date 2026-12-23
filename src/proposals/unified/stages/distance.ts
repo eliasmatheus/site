@@ -286,6 +286,7 @@ export const distance: StageModule = {
     const kDescend = knotIndex('descend');
     const kArrive = knotIndex('rebuildIn');
     const hole = new THREE.Vector3(-6, -318, 0);
+    const diveLane = new THREE.Vector2();
     const lane = new THREE.Vector2(0.6, -152);
     return {
       group,
@@ -307,18 +308,32 @@ export const distance: StageModule = {
           mix: THREE.MathUtils.smoothstep(f.k, kBurst - 0.3, kAbove),
           time: f.time,
         });
+        // The dive to the first job goes down through the same cumulus, drawn over the frame.
+        const dive =
+          THREE.MathUtils.smoothstep(f.k, kTest + 0.15, kTest + 0.5) *
+          (1 - THREE.MathUtils.smoothstep(f.k, kDescend + 0.35, kArrive));
         cumulus.update({
           renderer,
           camera: f.camera,
-          opacity: backdrop ? 0 : deck,
+          opacity: dive > 0.003 ? dive : backdrop ? 0 : deck,
           time: f.time,
-          lane,
+          // The clear lane follows him: no cloud is ever drawn over him.
+          lane: dive > 0.003 ? diveLane.set(f.body.x, f.body.z) : lane,
+          over: dive > 0.003,
+          dusk: dive > 0.003 ? 1 : 0,
+          laneRadius: dive > 0.003 ? 20 : 5,
+          sea: dive > 0.003 ? 0.25 : 1,
         });
         clouds.update({
           time: f.time,
           camera: f.camera,
           // Not at the bottom: the tide is at sea level, under an open sky that closes in.
-          opacity: f.mood.clouds * (1 - f.half) * (1 - deck),
+          // Not on the dive to the bridge either: there the cumulus takes over (below).
+          opacity:
+            f.mood.clouds *
+            (1 - f.half) *
+            (1 - deck) *
+            (1 - THREE.MathUtils.smoothstep(f.k, kTest + 0.1, kTest + 0.4)),
           lampPos: f.lampPos,
           lampColor: f.lampColor,
           lamp: f.lamp,

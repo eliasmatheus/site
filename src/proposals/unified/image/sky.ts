@@ -317,7 +317,7 @@ export const sky: StageModule = {
       update(f) {
         group.position.copy(f.camera.position);
         const m = f.mood;
-        uniforms.uSun.value.set(-282, 420, -980).sub(f.camera.position).normalize();
+        uniforms.uSun.value.set(-282, 420, -1040).sub(f.camera.position).normalize();
         const home = THREE.MathUtils.smoothstep(f.k, knotIndex('photograph'), knotIndex('descent'));
         uniforms.uHome.value = home;
         uniforms.uSun.value.lerp(horizon, home).normalize();

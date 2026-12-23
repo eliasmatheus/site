@@ -18,7 +18,7 @@ import {
   mountInsideOutsideControl,
   updateInsideOutside,
 } from './inside-outside';
-import { BEAMS, createBridge, deckPoint } from './bridge';
+import { createBridge, deckPoint } from './bridge';
 import { createBridgeLoad } from './bridge-load';
 
 interface MetricPin {
@@ -314,10 +314,16 @@ export const rebuild: StageModule = {
 
     // The swap of the cross beams runs while the glass is open, from the beams under where he
     // arrives to the far foot of the arch, and stays done once done.
-    const firstBeam = BEAMS.findIndex((z) => z < -352);
-    const lastBeam = BEAMS.findIndex((z) => z < BRIDGE.archFar - 4);
-    let front = firstBeam;
+    // The swap follows one walker (the frames: under the same person, slowly enough to see): the
+    // beam under their feet is being changed, the ones behind them are new, the ones ahead old.
+    // Each beam takes about five seconds, the time they take to walk over two and a half.
+    const SPAN = 2.4;
+    const beamAt = (z: number): number => (BRIDGE.zNear - 1.25 - z) / 2.5;
+    let focus = -1;
+    let front = 0;
     let swapShown = -1;
+    let wasInside = false;
+    let focusAt = -1;
 
     // The load's way: a first pulse on its own from under a walker (it teaches the gesture), then
     // from wherever the pointer or a finger is on the deck, held a moment after it leaves.
@@ -367,11 +373,31 @@ export const rebuild: StageModule = {
         const o = bridge.surface.opacity;
         bridge.surface.opacity = reduced ? target : o + (target - o) * Math.min(1, f.dt * 5);
         bridge.surface.depthWrite = bridge.surface.opacity > 0.95;
-        if (inside && front < lastBeam) {
-          front = reduced ? lastBeam : Math.min(lastBeam, front + f.dt * 1.1);
+        if (inside && !wasInside) {
+          // Opening the glass picks the walker going away from him nearest the middle of the
+          // frame, and the work starts under their feet.
+          let bestD = Infinity;
+          bridge.walkers.forEach((w, i) => {
+            if (w.dir > 0) return;
+            bridge.walkerAt(i, f.time, walker);
+            const d = Math.abs(walker.z + 366);
+            if (d < bestD && walker.z < -350) {
+              bestD = d;
+              focus = i;
+            }
+          });
+          if (focus >= 0) {
+            bridge.walkerAt(focus, f.time, walker);
+            front = beamAt(walker.z) + 0.5;
+          }
+        }
+        wasInside = inside;
+        if (inside && focus >= 0) {
+          bridge.walkerAt(focus, reduced ? 0 : f.time, walker);
+          front = Math.max(front, beamAt(walker.z) + 0.5 * SPAN + 0.2);
         }
         if (Math.abs(front - swapShown) > 0.004) {
-          bridge.swap(front);
+          bridge.swap(front, SPAN);
           swapShown = front;
         }
 
@@ -386,6 +412,13 @@ export const rebuild: StageModule = {
         }
         if (picked && (f.time > pickedUntil || !near)) picked = null;
         let want: { z: number; r: number } | null = picked;
+        if (!want && near && inside && focus >= 0) {
+          // With the glass open the load's way starts under the walker the work follows (where
+          // they were a moment ago: the light runs its whole way before it starts again).
+          if (focusAt < 0 || f.time - focusAt > 5) focusAt = f.time;
+          bridge.walkerAt(focus, reduced ? 0 : focusAt, walker);
+          want = { z: walker.z, r: walker.x - bridgeX(walker.z) };
+        }
         if (!want && near) {
           // On its own: under the walker nearest the middle of the span, a new one every 7 s.
           if (autoAt < 0 || f.time - autoAt > 7) autoAt = f.time;

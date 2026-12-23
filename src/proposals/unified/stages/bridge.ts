@@ -163,7 +163,7 @@ export interface BridgeWorld {
    * into BEAMS) is new, the one at it is being changed (the new one slides in under it and takes
    * the load, then the old one is let down and away), the ones after are still the old ones.
    */
-  swap(front: number): void;
+  swap(front: number, span?: number): void;
   /** Where each person is now (world), for the first pulse of the load's way. */
   walkers: readonly Walker[];
   walkerAt(i: number, time: number, out: THREE.Vector3): THREE.Vector3;
@@ -310,9 +310,9 @@ export function createBridge(mobile: boolean): BridgeWorld {
     m.compose(p, q, sc.set(s, s, s));
     target.setMatrixAt(i, m);
   };
-  const swap = (front: number): void => {
+  const swap = (front: number, span = 1): void => {
     for (let i = 0; i < BEAMS.length; i++) {
-      const u = THREE.MathUtils.clamp(front - i, 0, 1);
+      const u = THREE.MathUtils.clamp((front - i) / span, 0, 1);
       // The new one: in from the west below the deck, up into place, warm as it takes the load.
       const slide = 1 - THREE.MathUtils.smoothstep(u, 0, 0.35);
       const lift = 1 - THREE.MathUtils.smoothstep(u, 0.25, 0.45);
@@ -471,14 +471,19 @@ export function createBridge(mobile: boolean): BridgeWorld {
     first.lane = -1.2;
     first.dir = -1;
   }
-  const cloth = [0x2a3447, 0x3b3f46, 0xb9a98e, 0x4a5240, 0x6b2f2f, 0x35506e, 0x8e8a84, 0x22262c];
-  const skin = [0x3a2a22, 0x5a4034, 0x2a201c, 0x6e5444];
-  const clothMat = new THREE.MeshStandardMaterial({ roughness: 0.85 });
-  const darkMat = new THREE.MeshStandardMaterial({ roughness: 0.8 });
-  const torsoGeo = new THREE.CapsuleGeometry(0.17, 0.34, 3, 8).translate(0, 1.22, 0);
-  const headGeo = new THREE.SphereGeometry(0.105, 10, 8).translate(0, 1.63, 0);
-  const legGeo = new THREE.CapsuleGeometry(0.068, 0.74, 2, 6).translate(0, -0.42, 0);
-  const armGeo = new THREE.CapsuleGeometry(0.05, 0.52, 2, 6).translate(0, -0.3, 0);
+  // Mostly light clothes (the frames' people read against the dark deck), a few dark ones.
+  const cloth = [0xd9ccb2, 0xe6e3dc, 0xb9bec6, 0xc9a97a, 0x7f97b8, 0x8f936e, 0xc26c50, 0x3a465e];
+  const skin = [0x8a6450, 0xb08468, 0x5e4236, 0xc59a7e];
+  // A little light of their own, so they are people with volume, not cut-out silhouettes against
+  // the low sun (the sun is ahead of the camera on the bridge).
+  const clothMat = new THREE.MeshStandardMaterial({ roughness: 0.82, emissive: 0x24262b });
+  const darkMat = new THREE.MeshStandardMaterial({ roughness: 0.75, emissive: 0x1a1b1f });
+  const torsoGeo = new THREE.CapsuleGeometry(0.2, 0.36, 4, 10)
+    .scale(1, 1, 0.68)
+    .translate(0, 1.2, 0);
+  const headGeo = new THREE.SphereGeometry(0.112, 12, 10).translate(0, 1.64, 0);
+  const legGeo = new THREE.CapsuleGeometry(0.085, 0.72, 3, 8).translate(0, -0.42, 0);
+  const armGeo = new THREE.CapsuleGeometry(0.06, 0.5, 3, 8).translate(0, -0.3, 0);
   const torso = new THREE.InstancedMesh(torsoGeo, clothMat, count);
   const head = new THREE.InstancedMesh(headGeo, darkMat, count);
   const legs = new THREE.InstancedMesh(legGeo, darkMat, count * 2);
@@ -489,7 +494,7 @@ export function createBridge(mobile: boolean): BridgeWorld {
     arms.setColorAt(i * 2, col);
     arms.setColorAt(i * 2 + 1, col);
     head.setColorAt(i, col.set(skin[Math.floor(r() * skin.length)] ?? 0x333333));
-    const trousers = r() < 0.5 ? 0x1d2430 : 0x2e2e33;
+    const trousers = [0x3a4152, 0x5a5f6a, 0xb8ab90, 0x2a2f3a][Math.floor(r() * 4)] ?? 0x3a4152;
     legs.setColorAt(i * 2, col.set(trousers));
     legs.setColorAt(i * 2 + 1, col);
   });
@@ -544,7 +549,7 @@ export function createBridge(mobile: boolean): BridgeWorld {
           );
           legs.setMatrixAt(j, part.premultiply(body));
           part.compose(
-            off.set(side * 0.23, 1.44, 0),
+            off.set(side * 0.26, 1.44, 0),
             pq.setFromEuler(e.set(swing * side * 0.8, 0, side * 0.06)),
             one,
           );

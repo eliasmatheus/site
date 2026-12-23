@@ -14,8 +14,8 @@ import type { StageModule } from '../core/stage';
 import { knotIndex } from '../core/journey';
 
 // A shared world-space anchor for the horizon and the orchestra.
-const CENTER = new THREE.Vector3(78, 263, -980);
-const PORTRAIT_CENTER = new THREE.Vector3(85, 313, -980);
+const CENTER = new THREE.Vector3(78, 263, -1040);
+const PORTRAIT_CENTER = new THREE.Vector3(85, 313, -1040);
 const SPAN = 12.8;
 const SHADOW_ANGLE = 0.166;
 const Y = new THREE.Vector3(0, 1, 0);
@@ -237,7 +237,7 @@ export const blackhole: StageModule = {
       update(f) {
         const reveal =
           // Out of the tunnel of the AI scale (stages/scale.ts), not through it.
-          THREE.MathUtils.smoothstep(f.k, kScale + 0.6, kIn + 0.45) *
+          THREE.MathUtils.smoothstep(f.k, kScale + 0.6, kScale + 1.1) *
           (1 - THREE.MathUtils.smoothstep(f.k, kDawn + 0.45, kPhoto - 0.12));
         group.visible = reveal > 0.005;
         if (!group.visible) return;

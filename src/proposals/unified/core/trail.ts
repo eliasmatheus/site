@@ -29,7 +29,7 @@ void main() {
 const FRAGMENT = /* glsl */ `
 uniform float uHead, uFrom, uTo, uClickK, uColour, uFogDensity, uGain, uTime;
 uniform vec3 uFogColor, uBody;
-uniform float uBayGone, uSwellTo, uAdGone;
+uniform float uBayGone, uSwellTo, uAdGone, uShort;
 uniform sampler2D uBands;
 varying float vK;
 varying vec3 vWorld;
@@ -59,6 +59,8 @@ void main() {
   fog *= 1.0 - uBayGone * smoothstep(uSwellTo - 0.2, uSwellTo - 0.6, vK);
   // At the ad's place only the newest stretch is left: no line across the frame.
   fog *= 1.0 - uAdGone * smoothstep(uHead - 0.35, uHead - 0.7, vK);
+  // The dive to the bridge: no tail, or his way down reads as a laser in the sky.
+  fog *= 1.0 - uShort * smoothstep(uHead - 0.005, uHead - 0.03, vK);
   gl_FragColor = vec4(col * a * fog, 1.0);
 }`;
 
@@ -149,6 +151,7 @@ export function createTrail(lampLocal: THREE.Vector3, mobile: boolean): Trail {
     uBody: { value: new THREE.Vector3() },
     uBayGone: { value: 0 },
     uAdGone: { value: 0 },
+    uShort: { value: 0 },
     uBands: { value: bandTexture(FROM, to) },
     uSwell: { value: 0 },
     uSwellFrom: { value: knotIndex('bay') - 0.4 },
@@ -159,6 +162,10 @@ export function createTrail(lampLocal: THREE.Vector3, mobile: boolean): Trail {
   const kClickT = knotIndex('click');
   const kDawnT = knotIndex('dawn');
   const kPhotoT = knotIndex('photograph');
+  const kTestT = knotIndex('test');
+  const kDescendT = knotIndex('descend');
+  const kOutT = knotIndex('rebuildOut');
+  const kThreadT = knotIndex('thread');
   const mesh = new THREE.Mesh(
     geo,
     new THREE.ShaderMaterial({
@@ -254,7 +261,14 @@ export function createTrail(lampLocal: THREE.Vector3, mobile: boolean): Trail {
           (1 - THREE.MathUtils.smoothstep(o.k, kClickT, kClickT + 0.4)),
         THREE.MathUtils.smoothstep(o.k, kDawnT - 1, kDawnT - 0.5) *
           (1 - THREE.MathUtils.smoothstep(o.k, kPhotoT + 0.5, kPhotoT + 1)),
+        // Down at the bridge the way up to No net would hang over it as a straight line in the
+        // sky (read as a laser): only the newest stretch, until he rises again on the thread.
+        THREE.MathUtils.smoothstep(o.k, kTestT + 0.2, kDescendT) *
+          (1 - THREE.MathUtils.smoothstep(o.k, kOutT, kThreadT + 0.3)),
       );
+      uniforms.uShort.value =
+        THREE.MathUtils.smoothstep(o.k, kTestT + 0.1, kTestT + 0.4) *
+        (1 - THREE.MathUtils.smoothstep(o.k, kOutT - 0.3, kOutT + 0.2));
       // The bay's old turns stand out while he is there, and thin again as the tide comes in.
       uniforms.uSwell.value =
         THREE.MathUtils.smoothstep(o.k, kBay - 0.2, kBay + 0.4) *

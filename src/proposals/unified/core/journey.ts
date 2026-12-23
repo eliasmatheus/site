@@ -146,6 +146,8 @@ const FULL: Mood[] = (() => {
     // By the bridge his lamp stays low: the dusk lights the scene, not his helmet (a jade lamp
     // turned the piers in front of him cyan).
     else if (k.id === 'rebuildIn' || k.id === 'rebuild') m = { ...m, lamp: 0.22 };
+    // The dive goes through the cumulus of the climb (stages/distance.ts), not the flat layers.
+    else if (k.id === 'descend') m = { ...m, clouds: 0 };
     // In time: he hangs upright before the black hole, conducting.
     else if (k.id === 'dawn') m = { ...m, fly: 0 };
     // The sea comes back on the way down, not up there by the black hole (a band on the horizon).

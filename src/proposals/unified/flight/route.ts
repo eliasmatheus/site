@@ -32,7 +32,7 @@ export interface Knot {
 }
 
 /** The black hole's disk (stages/blackhole.ts, CENTER): the conductor hangs facing it. */
-const BLACK_HOLE_AT: Vec3 = [78, 263, -980];
+const BLACK_HOLE_AT: Vec3 = [78, 263, -1040];
 
 /** Shared basalt reference inside the bay orbit (kept exported for compatibility). */
 export const BASALT_POINT: readonly [number, number, number] = [-1.5, 0, -133];
@@ -341,26 +341,26 @@ export const KNOTS: readonly Knot[] = [
   // and holds beside it for Inside and out, the arch ahead and to his right.
   {
     id: 'descend',
-    at: [-18, 80, -262],
-    // Above, behind and to his left, looking down and ahead: the opening, the bridge below and
-    // the sun on the horizon beyond it.
-    cam: [-2.6, 2.4, 5.2],
-    look: [6, -10, -24],
-    camTall: [-1.2, 3.8, 5.4],
-    lookTall: [3.2, -13, -14],
+    at: [-40, 78, -270],
+    // To his left, above and a little behind: he dives across the frame towards the bridge, the
+    // cumulus passing at the edges, the sun on the horizon beyond.
+    cam: [-5.5, 3, 3.2],
+    look: [14, -13, -20],
+    camTall: [-4.5, 3.2, 5],
+    lookTall: [10, -13, -20],
   },
   {
     id: 'rebuildIn',
-    at: [-13, 11.5, -322],
+    at: [-17, 11.5, -322],
     // Behind him, lower and to his right: him high on the left, the deck running away on the right.
-    cam: [1.2, 0.55, 5.4],
-    look: [6, -1.8, -24],
+    cam: [-5.5, 0.2, 3],
+    look: [12, 1, -12],
     camTall: [0.5, 0.6, 7.2],
     lookTall: [3.2, -0.8, -24],
   },
   {
     id: 'rebuild',
-    at: [-13.5, 12.5, -334],
+    at: [-14.5, 12.5, -336],
     // Behind him and to his right, between him and the deck: him on the left, the deck, its people
     // and the arch running away on the right.
     cam: [3.2, 0.5, 6.5],
@@ -380,27 +380,36 @@ export const KNOTS: readonly Knot[] = [
   // becomes a beam, a cloth under him and a tunnel above him (stages/scale.ts), up to In time.
   {
     id: 'thread',
-    at: [1.5, 60, -421],
-    // From the side and below: him rising off the lit crown, the bridge still in frame under him.
-    cam: [-7, -1.8, 12],
-    look: [4, -3, -14],
-    camTall: [-5, -2, 14],
-    lookTall: [3, -7, -14],
+    at: [-2, 52, -432],
+    // From his left, close: him large, prone on the weave, the lit crown and the deck below.
+    cam: [-5.5, 4.5, 3.4],
+    look: [6, -15, -9],
+    camTall: [-4.4, 4.8, 5],
+    lookTall: [4.5, -15, -9],
   },
   {
     id: 'scale',
-    // Low enough that the bridge stays in frame while the weave lifts him: one sees where the
-    // push comes from before the tunnel takes him up to In time.
-    at: [10, 96, -446],
-    cam: [-9, 1, 15],
-    look: [2, -4, -14],
-    camTall: [-7, 1, 17],
-    lookTall: [2, -3, -14],
+    // Low over the far half of the span: the bridge stays in frame while the weave lifts him;
+    // the tunnel closes ahead of him, and past it there is only In time.
+    at: [-4, 70, -472],
+    cam: [-6, 5.5, 3.5],
+    look: [5, -17, -10],
+    camTall: [-4.8, 5.8, 5.2],
+    lookTall: [4, -17, -10],
+  },
+  // The mouth of the tunnel: it runs on ahead of him, gently up, then In time lifts him.
+  {
+    id: 'tunnel',
+    at: [-7, 90, -522],
+    cam: [-5.5, 1.6, 3.6],
+    look: [3, -2.5, -12],
+    camTall: [-4.4, 1.8, 5],
+    lookTall: [2.5, -2.5, -12],
   },
   // His right hand opens into the dark centre of the accretion disk.
   {
     id: 'dawnIn',
-    at: [1.5, 236, -460],
+    at: [1.5, 236, -520],
     cam: [0.42, 0.15, 4.15],
     look: [1.7, 1.35, -15],
     camTall: [0.4, 0.1, 4.45],
@@ -408,7 +417,7 @@ export const KNOTS: readonly Knot[] = [
   },
   {
     id: 'dawn',
-    at: [0, 246, -492],
+    at: [0, 246, -552],
     // He hangs facing the black hole, its lights keeping time on their own (Elias: no wave).
     face: BLACK_HOLE_AT,
     cam: [0.71, -0.03, 3.64],
@@ -422,7 +431,7 @@ export const KNOTS: readonly Knot[] = [
   // exits the frame on the bank down to `descent`.
   {
     id: 'photograph',
-    at: [-18, 232, -498],
+    at: [-18, 232, -558],
     cam: [1.85, 1.1, 2.1],
     look: [-6.0, -8, -12],
     camTall: [1.65, 1.2, 2.35],
