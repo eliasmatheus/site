@@ -2,7 +2,7 @@
  * The structural design of a small church, on the plateau over the bay, as its skeleton stands
  * before the walls: cast-in-place reinforced concrete throughout (docs in the round's MEMORIAL.md,
  * outside the repository). Six gabled portal frames 6 m apart carry concrete purlins; eaves beams
- * and a ring beam at +5.00 brace them along the nave; a lower chancel with a slab closes it at the
+ * and a ring beam at +5.30 brace them along the nave; a lower chancel with a slab closes it at the
  * back (no bell tower: his churches seldom have one); every column sits on a pad footing,
  * tied at the floor by ground beams. Everything is a member between two points, drawn as one
  * instanced box. Under it, the drawing it came from: the axes in dash-dot lines with their
@@ -104,7 +104,7 @@ function members(): Member[] {
       inFrame([F, KNEE, z], [0, RIDGE, z], 0.25, 0.6),
     );
   });
-  // Along the nave: eaves beams at the knee and the ring beam at +5.00.
+  // Along the nave: eaves beams at the knee and the ring beam at +5.30.
   add('V7', '20×50', alongNave([A, KNEE - 0.25, Z1], [A, KNEE - 0.25, Z6], 0.2, 0.5));
   add('V8', '20×50', alongNave([F, KNEE - 0.25, Z1], [F, KNEE - 0.25, Z6], 0.2, 0.5));
   add('V9', '20×40', alongNave([A, RING - 0.2, Z1], [A, RING - 0.2, Z6], 0.2, 0.4));
