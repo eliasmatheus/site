@@ -172,7 +172,7 @@ export function applyCamera(camera: THREE.PerspectiveCamera, pose: Pose, c: Came
   let chaseTarget = 0;
   let headK = 0;
   if (!c.reduced) {
-    const estK = pursuitKnot(pose.pos);
+    const estK = c.k ?? pursuitKnot(pose.pos);
     if (estK !== null) {
       const out = lampOutAt(estK);
       if (out > 0.005) {

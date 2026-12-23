@@ -6,8 +6,8 @@
  * out through the apse into four progressively slower turns around the basalt point in the dark
  * mirror bay, drifting at water level through the rising tide and the click, then punching
  * vertically above the clouds for the first time through 2020 take-off, 100 screens with a return
- * curve to a compiled board, five years in flight, the locked rigor rail and accelerating AI scale,
- * the backlit ringed planet at dawn, and a shoulder-mounted descent back to the starting stone.
+ * curve to a compiled board, down through the clouds to the footbridge rebuilt under its people,
+ * up again on the thread that rises from its lit crown, the black hole at In time, and a shoulder-mounted descent back to the starting stone.
  *
  * Owner: Neon (the flight). The story's stops (core/journey.ts) name knots by id; the look of each
  * knot lives in image/moods.ts, keyed by the same ids.
@@ -32,7 +32,7 @@ export interface Knot {
 }
 
 /** The black hole's disk (stages/blackhole.ts, CENTER): the conductor hangs facing it. */
-const BLACK_HOLE_AT: Vec3 = [78, 263, -860];
+const BLACK_HOLE_AT: Vec3 = [78, 263, -980];
 
 /** Shared basalt reference inside the bay orbit (kept exported for compatibility). */
 export const BASALT_POINT: readonly [number, number, number] = [-1.5, 0, -133];
@@ -46,6 +46,38 @@ export const AD_PORTAL_AT: readonly [number, number, number] = [0.6, 0, -152.5];
 export const AD_PORTAL_YAW = 0.08;
 /** Center of the closing violet door on the dawn horizon (base at y = 0, facing portrait stone). */
 export const VIOLET_DOOR_AT: readonly [number, number, number] = [-18, 0, -34];
+
+/**
+ * The footbridge of the first job (stages/rebuild.ts): one deck from shore to shore along -z, its
+ * axis at x = 0 except where it bends on the far approach, one arch in the plane x = 0 over the
+ * main span. The route keeps him west of it (x < -8) until he rises over the crown.
+ */
+export const BRIDGE = {
+  /** Deck: top of the walking surface (m above the sea), width, near and far ends (z). */
+  deckY: 7.2,
+  width: 6,
+  zNear: -312,
+  zFar: -566,
+  /** The arch: its springings (z) on the deck's piers, and its rise above the deck. */
+  archNear: -362,
+  archFar: -478,
+  rise: 34,
+} as const;
+
+/** The deck's axis (x) at `z`: straight under the arch, a gentle bend on the far approach. */
+export function bridgeX(z: number): number {
+  const u = Math.max(0, BRIDGE.archFar - 6 - z) / 80;
+  return -14 * u * u;
+}
+
+/** Height of the arch's axis over the sea at `z` (a parabola), or null outside its span. */
+export function archY(z: number): number | null {
+  const mid = (BRIDGE.archNear + BRIDGE.archFar) / 2;
+  const half = (BRIDGE.archNear - BRIDGE.archFar) / 2;
+  const u = (z - mid) / half;
+  if (Math.abs(u) > 1) return null;
+  return BRIDGE.deckY + BRIDGE.rise * (1 - u * u);
+}
 
 export const KNOTS: readonly Knot[] = [
   // 0. The meeting on the stone (about 3% of the trip; the opening's own camera before it,
@@ -303,53 +335,68 @@ export const KNOTS: readonly Knot[] = [
     camTall: [1.55, -0.3, 3.72],
     lookTall: [-0.35, 0.75, -10.5],
   },
-  // 25..27. Stop 5 (Inside and out): camera breathes out to 4.6 m along a gentle banking S-curve.
+  // 25..28. The first job (1 March 2021): he goes down through the clouds on purpose, to a footbridge
+  // being rebuilt while people walk on it (stages/rebuild.ts, BRIDGE). He comes out of the deck
+  // over its near shore, levels over the water to the west of the deck (x < -9, never over it),
+  // and holds beside it for Inside and out, the arch ahead and to his right.
+  {
+    id: 'descend',
+    at: [-15, 80, -268],
+    // Above and behind him, looking down past his boots to the opening and the bridge below.
+    cam: [-1.6, 3.4, 4.6],
+    look: [3.5, -12, -15],
+    camTall: [-1.2, 3.8, 5.4],
+    lookTall: [3.2, -13, -14],
+  },
   {
     id: 'rebuildIn',
-    at: [-4.6, 173, -244],
-    cam: [1.4, 0.7, 4.3],
-    look: [0.35, 0.4, -15],
-    camTall: [1.1, 0.75, 4.75],
-    lookTall: [0.2, 0.4, -15],
+    at: [-13, 11.5, -322],
+    // Behind him, lower and to his right: him high on the left, the deck running away on the right.
+    cam: [1.2, 0.55, 5.4],
+    look: [6, -1.8, -24],
+    camTall: [0.5, 0.6, 7.2],
+    lookTall: [3.2, -0.8, -24],
   },
   {
     id: 'rebuild',
-    at: [3.8, 192, -274],
-    cam: [-2.8, 0.8, 3.55],
-    look: [1.1, 0.3, -10],
-    camTall: [-1.45, 0.75, 4.25],
-    lookTall: [0.1, 0.35, -10],
+    at: [-13.5, 12.5, -334],
+    // Behind him and to his right, between him and the deck: him on the left, the deck, its people
+    // and the arch running away on the right.
+    cam: [3.2, 0.5, 6.5],
+    look: [2, -4.2, -36],
+    camTall: [1.8, 0.4, 9],
+    lookTall: [4.5, -1.6, -36],
   },
   {
     id: 'rebuildOut',
-    at: [-3.4, 214, -306],
-    cam: [1.6, -0.4, 4.25],
-    look: [-0.5, 2.0, -14],
-    camTall: [1.25, -0.35, 4.7],
-    lookTall: [-0.3, 1.8, -14],
+    at: [-9.5, 27, -398],
+    cam: [-3.4, -1.6, 5.4],
+    look: [5.5, 5.5, -12],
+    camTall: [-2.8, -1.4, 6.6],
+    lookTall: [4.2, 6.2, -12],
   },
-  // 28..29. The corridor and the runaway (0.81 to 0.89, no stop): locked 3.1 m axial rail
-  // (zero roll) through three iris gates, then chasing the runaway light trail in camera.ts.
+  // 29..30. The second take-off (no stop): from the lit node on the crown a thread rises and
+  // becomes a beam, a cloth under him and a tunnel above him (stages/scale.ts), up to In time.
   {
-    id: 'rigor',
-    at: [-1.0, 222, -319],
-    cam: [0, 0.35, 3.08],
-    look: [0, 0.2, -15],
-    camTall: [0, 0.38, 3.55],
-    lookTall: [0, 0.2, -15],
+    id: 'thread',
+    at: [-2.5, 56, -425],
+    cam: [-2.4, -2.6, 4.4],
+    look: [1.2, 9, -10],
+    camTall: [-2.0, -2.8, 5.2],
+    lookTall: [0.9, 9.5, -10],
   },
   {
     id: 'scale',
-    at: [1.8, 230, -332],
-    cam: [1.6, -0.25, 2.85],
-    look: [-1.1, 1.0, -13],
-    camTall: [1.25, -0.2, 3.3],
-    lookTall: [-0.7, 1.0, -13],
+    at: [1, 142, -440],
+    cam: [-1.8, -3.2, 3.6],
+    look: [0.6, 12, -10],
+    camTall: [-1.4, -3.4, 4.2],
+    lookTall: [0.5, 12, -10],
   },
   // His right hand opens into the dark centre of the accretion disk.
   {
     id: 'dawnIn',
-    at: [1.5, 236, -340],
+    at: [1.5, 236, -460],
     cam: [0.42, 0.15, 4.15],
     look: [1.7, 1.35, -15],
     camTall: [0.4, 0.1, 4.45],
@@ -357,7 +404,7 @@ export const KNOTS: readonly Knot[] = [
   },
   {
     id: 'dawn',
-    at: [0, 246, -372],
+    at: [0, 246, -492],
     // He hangs facing the black hole, its lights keeping time on their own (Elias: no wave).
     face: BLACK_HOLE_AT,
     cam: [0.71, -0.03, 3.64],
@@ -371,7 +418,7 @@ export const KNOTS: readonly Knot[] = [
   // exits the frame on the bank down to `descent`.
   {
     id: 'photograph',
-    at: [-18, 232, -378],
+    at: [-18, 232, -498],
     cam: [1.85, 1.1, 2.1],
     look: [-6.0, -8, -12],
     camTall: [1.65, 1.2, 2.35],

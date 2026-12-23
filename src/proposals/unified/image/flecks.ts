@@ -12,7 +12,8 @@ const fleckStyle: Record<StopId, readonly [number, number]> = {
   doors: [1, 0.82],
   ran: [0, 0.58],
   net: [2, 1],
-  inside: [2, 0.86],
+  // The bridge: a fine spray off the water, not the facets of the old corridor.
+  inside: [0, 0.4],
   time: [0, 0.67],
   next: [1, 0.58],
 };

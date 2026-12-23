@@ -1,7 +1,8 @@
 /**
  * The pace of the trip: the eight stops of the final script (2026-12-19-roteiro/final/ROTEIRO.md),
  * pinned flight beats (three-part opening, four progressively slower turns around the basalt point,
- * water-level tide, vertical climb, 2 s test turn, corridor + geometrically accelerating AI beats,
+ * water-level tide, vertical climb, 2 s test turn, the dive to the bridge, the second take-off with
+ * its geometrically accelerating AI beats,
  * and shoulder-mounted return dive), per-stretch weight and speed-ceiling profiles, and wheel span.
  *
  * Owner: Neon (the flight).
@@ -29,7 +30,7 @@ export interface BeatSpec {
  * Flight beats pinned to explicit scroll positions (no settle, no stop card). Gives the three-part
  * opening (0..0.10), the four progressively slower bay turns around the basalt point (0.21..0.34),
  * the water-level tide (0.34..0.44), the vertical climb (0.53..0.59), the 2 s test turn, the
- * corridor + geometrically accelerating AI beats (1.3 : 0.9 : 0.6 : 0.4 across 0.81..0.89), and
+ * dive to the bridge, the thread's geometrically accelerating AI beats (0.81..0.89), and
  * the shoulder-mounted descent (0.95..0.99) intentional timing.
  */
 export const BEATS: readonly BeatSpec[] = [
@@ -59,14 +60,19 @@ export const BEATS: readonly BeatSpec[] = [
   { knot: 'gate3', offset: 0, s: 0.598 },
   // Return curve to the already-working hero board (pages + 0.38), then 2 s Laravel test turn.
   { knot: 'pages', offset: 0.38, s: 0.662 },
-  { knot: 'test', offset: 0.45, s: 0.692 },
-  // Corridor (rigor irises, 0.81..0.835) + four geometrically accelerating AI beats (1.3 : 0.9 : 0.6 : 0.4).
-  { knot: 'rigor', offset: -0.15, s: 0.81 },
-  { knot: 'rigor', offset: 0.35, s: 0.835 },
-  { knot: 'scale', offset: -0.25, s: 0.858 },
-  { knot: 'scale', offset: 0.15, s: 0.874 },
-  { knot: 'scale', offset: 0.55, s: 0.884 },
-  { knot: 'scale', offset: 0.85, s: 0.89 },
+  { knot: 'test', offset: 0.45, s: 0.686 },
+  // The first job: down through the clouds (0.70), level over the water beside the bridge (0.728)
+  // as the first walker crosses and the date turns, then Inside and out (stop, 0.76).
+  { knot: 'descend', offset: 0, s: 0.704 },
+  { knot: 'rebuildIn', offset: 0, s: 0.728 },
+  // Up to the lit node on the crown while the new beam takes the load (rigor's line), then the
+  // thread lifts him: four geometrically accelerating AI beats (1.3 : 0.9 : 0.6 : 0.4).
+  { knot: 'rebuildOut', offset: 0, s: 0.79 },
+  { knot: 'thread', offset: 0, s: 0.81 },
+  { knot: 'scale', offset: -0.25, s: 0.85 },
+  { knot: 'scale', offset: 0.15, s: 0.866 },
+  { knot: 'scale', offset: 0.55, s: 0.878 },
+  { knot: 'scale', offset: 0.85, s: 0.886 },
   // Return to the water (0.948 to 0.976): shoulder-mounted descent seeing the trail reflected,
   // settling cleanly into the frontal portrait before the Next stop text fades in.
   { knot: 'photograph', offset: 0, s: 0.948 },
@@ -125,8 +131,8 @@ export const PACE_PROFILE: readonly PaceSegment[] = [
   { from: 0.445, to: 0.525, id: 'ran', weight: 1, maxSpeed: 0.078 },
   { from: 0.525, to: 0.6, id: 'climb', weight: 1.25, maxSpeed: 0.095 },
   { from: 0.6, to: 0.7, id: 'net', weight: 1, maxSpeed: 0.08 },
-  { from: 0.7, to: 0.81, id: 'inside', weight: 1.12, maxSpeed: 0.082 },
-  { from: 0.81, to: 0.89, id: 'corridor', weight: 1.55, maxSpeed: 0.098 },
+  { from: 0.7, to: 0.81, id: 'inside', weight: 1.2, maxSpeed: 0.085 },
+  { from: 0.81, to: 0.89, id: 'scale', weight: 1.6, maxSpeed: 0.1 },
   { from: 0.89, to: 0.95, id: 'time', weight: 1.16, maxSpeed: 0.096 },
   { from: 0.95, to: 1, id: 'return', weight: 1.4, maxSpeed: 0.098 },
 ];
@@ -157,6 +163,9 @@ export const HOLDS: readonly Hold[] = [
   },
   { at: 0.49, half: 0.03, weight: 0.72, line: 'It ran: the stop with the longest line' },
   { at: 0.662, half: 0.016, weight: 0.45, line: 'No net: this one already worked' },
+  { at: 0.729, half: 0.018, weight: 0.45, line: 'The bridge: contract over, new job' },
+  { at: 0.792, half: 0.015, weight: 0.5, line: 'The crown: nothing merged without a test' },
+  { at: 0.85, half: 0.014, weight: 0.55, line: 'The thread: first AI wrote my lines' },
   { at: 0.893, half: 0.026, weight: 0.25, line: 'The lamp goes out: the way I worked died' },
 ];
 

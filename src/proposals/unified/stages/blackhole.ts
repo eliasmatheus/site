@@ -14,8 +14,8 @@ import type { StageModule } from '../core/stage';
 import { knotIndex } from '../core/journey';
 
 // A shared world-space anchor for the horizon and the orchestra.
-const CENTER = new THREE.Vector3(78, 263, -860);
-const PORTRAIT_CENTER = new THREE.Vector3(85, 313, -860);
+const CENTER = new THREE.Vector3(78, 263, -980);
+const PORTRAIT_CENTER = new THREE.Vector3(85, 313, -980);
 const SPAN = 12.8;
 const SHADOW_ANGLE = 0.166;
 const Y = new THREE.Vector3(0, 1, 0);

@@ -22,7 +22,7 @@ void main() {
 
 const FRAGMENT = /* glsl */ `
 uniform float uTime, uSeed, uOpacity, uCover, uFogDensity;
-uniform vec3 uLampPos, uLampColor, uBase, uTop, uFogColor;
+uniform vec3 uLampPos, uLampColor, uBase, uTop, uFogColor, uHole;
 uniform float uLamp, uTopLight;
 varying vec3 vWorld;
 float h2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -40,6 +40,8 @@ void main() {
   a *= smoothstep(1.0, 6.0, cam);
   // And far away, so the layers never show an edge.
   a *= 1.0 - smoothstep(140.0, 380.0, length(vWorld.xz - cameraPosition.xz));
+  // An opening over the bridge on the way down (xy: its centre on the sea, z: its radius).
+  if (uHole.z > 0.0) a *= smoothstep(uHole.z * 0.45, uHole.z, length(vWorld.xz - uHole.xy) * (0.8 + 0.4 * d));
   a *= uOpacity;
   float dist = distance(vWorld, uLampPos);
   float lit = uLamp * 0.45 / (1.0 + dist * dist * 0.08);
@@ -94,6 +96,7 @@ interface LayerUniforms {
   uBase: { value: THREE.Color };
   uTop: { value: THREE.Color };
   uFogColor: { value: THREE.Color };
+  uHole: { value: THREE.Vector3 };
   uLamp: { value: number };
   uTopLight: { value: number };
 }
@@ -111,8 +114,19 @@ export interface Clouds {
     fogColor: THREE.Color;
     /** Light from above on the cloud tops, 0 to 1. */
     topLight: number;
+    /** The opening over the bridge (x, z, radius; radius 0 is none) and the dusk's colours, 0 to 1. */
+    hole?: THREE.Vector3;
+    dusk?: number;
   }): void;
 }
+
+const BASE_NIGHT = new THREE.Color(0.052, 0.071, 0.12);
+const TOP_NIGHT = new THREE.Color(0.46, 0.23, 0.37);
+/** The dusk of the first job: grey blue undersides, silver tops warmed by a low sun. */
+const BASE_DUSK = new THREE.Color(0.1, 0.12, 0.16);
+const TOP_DUSK = new THREE.Color(0.42, 0.44, 0.5);
+const baseNow = new THREE.Color();
+const topNow = new THREE.Color();
 
 export function createClouds(pixelRatio: number, mobile: boolean): Clouds {
   const group = new THREE.Group();
@@ -132,6 +146,7 @@ export function createClouds(pixelRatio: number, mobile: boolean): Clouds {
       uBase: { value: new THREE.Color(0.052, 0.071, 0.12) },
       uTop: { value: new THREE.Color(0.46, 0.23, 0.37) },
       uFogColor: { value: new THREE.Color() },
+      uHole: { value: new THREE.Vector3() },
       uLamp: { value: 1 },
       uTopLight: { value: 0 },
     };
@@ -208,7 +223,14 @@ export function createClouds(pixelRatio: number, mobile: boolean): Clouds {
     update(o) {
       group.visible = o.opacity > 0.002;
       if (!group.visible) return;
+      const dusk = o.dusk ?? 0;
+      baseNow.copy(BASE_NIGHT).lerp(BASE_DUSK, dusk);
+      topNow.copy(TOP_NIGHT).lerp(TOP_DUSK, dusk);
       for (const { mesh, u } of layers) {
+        if (o.hole) u.uHole.value.copy(o.hole);
+        else u.uHole.value.z = 0;
+        u.uBase.value.copy(baseNow);
+        u.uTop.value.copy(topNow);
         mesh.position.x = o.camera.position.x;
         mesh.position.z = o.camera.position.z;
         u.uTime.value = o.time;
@@ -260,6 +282,10 @@ export const distance: StageModule = {
     const kRuns = knotIndex('runs');
     const kOut = knotIndex('gate3');
     const kGone = knotIndex('pages');
+    const kTest = knotIndex('test');
+    const kDescend = knotIndex('descend');
+    const kArrive = knotIndex('rebuildIn');
+    const hole = new THREE.Vector3(-6, -318, 0);
     const lane = new THREE.Vector2(0.6, -152);
     return {
       group,
@@ -299,6 +325,14 @@ export const distance: StageModule = {
           fogDensity: f.fog,
           fogColor: f.fogColor,
           topLight: f.colour,
+          // On the way down to the first job the deck opens over the bridge, and the clouds
+          // take the dusk's colours.
+          hole: hole.setZ(
+            120 *
+              THREE.MathUtils.smoothstep(f.k, kTest, kDescend) *
+              (1 - THREE.MathUtils.smoothstep(f.k, kArrive, kArrive + 1)),
+          ),
+          dusk: THREE.MathUtils.smoothstep(f.k, kTest + 0.2, kDescend),
         });
       },
     };

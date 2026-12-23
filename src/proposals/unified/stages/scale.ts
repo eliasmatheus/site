@@ -190,7 +190,7 @@ export const scale: StageModule = {
     for (const b of beats) rig.add(b.object);
 
     const at = [
-      knotIndex('rigor') + 0.45,
+      knotIndex('thread') + 0.2,
       knotIndex('scale') - 0.25,
       knotIndex('scale') + 0.15,
       knotIndex('scale') + 0.55,

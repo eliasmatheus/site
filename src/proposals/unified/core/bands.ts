@@ -23,10 +23,10 @@ const BANDS: readonly { knot: string; offset: number; hex: string }[] = [
   { knot: 'gate3', offset: 0.55, hex: '#397cff' },
   // Jade: the test, then Agility and Rainforest.
   { knot: 'pages', offset: 0.5, hex: '#36dcad' },
-  // Lilac on dark ink: rigor.
-  { knot: 'rebuildOut', offset: 0.45, hex: '#bea6ff' },
+  // Lilac on dark ink: rigor, as the new beam takes the load and he leaves the bridge.
+  { knot: 'rebuildOut', offset: 0, hex: '#bea6ff' },
   // Pink: the AI scale.
-  { knot: 'rigor', offset: 0.4, hex: '#ff5391' },
+  { knot: 'thread', offset: 0.4, hex: '#ff5391' },
   // Gold in his hand: the conductor.
   { knot: 'dawnIn', offset: -0.35, hex: '#ffd47a' },
   // Violet on the way home: what comes next.

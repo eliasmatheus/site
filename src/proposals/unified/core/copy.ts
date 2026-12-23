@@ -110,7 +110,8 @@ export const years: Record<StopId, string | null | 'count'> = {
  * Then, from `jump` on, it shows `after` until the next stop takes over.
  *
  * The crossing runs today back to 2017, when he started in engineering. No net counts the days of
- * the contract up to February 28, 2021, and jumps to March 1: not one day without work.
+ * the contract up to February 28, 2021, and jumps to March 1 as he comes out of the clouds over
+ * the bridge and the first walker crosses it: not one day without work.
  */
 export interface FilmRun {
   from: [string, number];
@@ -127,7 +128,7 @@ export const runs: FilmRun[] = [
     to: ['test', 0.3],
     start: '2020-11-01',
     end: '2021-02-28',
-    jump: { at: ['test', 0.45], until: ['rebuildIn', 0.5], after: "'21 03 01" },
+    jump: { at: ['rebuildIn', -0.3], until: ['rebuild', -0.3], after: "'21 03 01" },
   },
 ];
 
@@ -136,7 +137,7 @@ export const runs: FilmRun[] = [
  * each step, so the film shows a neutral stamp, steady, until he reaches the conductor.
  */
 export const stretches: { from: [string, number]; to: 'rejoin'; stamp: string }[] = [
-  { from: ['rigor', 0.3], to: 'rejoin', stamp: '·· ·· ··' },
+  { from: ['thread', 0], to: 'rejoin', stamp: '·· ·· ··' },
 ];
 
 /**
@@ -197,18 +198,18 @@ export const captions: Caption[] = [
   },
   // No net: back to a board that already worked.
   { knot: 'pages', offset: 0.4, span: 0.4, text: 'This one already worked. I went back anyway.' },
-  // No net: the date jumps.
+  // Out of the clouds, over the water by the bridge: the date jumps with the first walker.
   {
-    knot: 'test',
-    offset: 0.45,
-    span: 0.55,
+    knot: 'rebuildIn',
+    offset: 0.05,
+    span: 0.42,
     text: 'Contract over on February 28. New job on March 1.',
   },
-  // The corridor, at the second iris.
+  // At the crown, as the new beam takes the load and the old one is let down.
   {
-    knot: 'rigor',
+    knot: 'rebuildOut',
     offset: 0,
-    span: 0.55,
+    span: 0.45,
     text: 'Then a codebase where nothing merged without a test. I adapted again.',
   },
   // The escape: one caption over the four beats, then the lamp goes out.

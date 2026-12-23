@@ -122,6 +122,9 @@ export const rig: StageModule = {
     const band = new THREE.Color();
     const moonBlue = new THREE.Color(0xb5dfff);
     const gold = new THREE.Color(PALETTE.gold);
+    const sunset = new THREE.Color(1, 0.42, 0.17);
+    const duskSky = new THREE.Color(0.55, 0.68, 0.95);
+    const duskRim = new THREE.Vector3();
     const baton = new THREE.PointLight(gold, 0, 1.35);
     const eclipse = new THREE.Vector3(...(KNOTS[knotIndex('lift')]?.at ?? [-9, 3.3, -14.3]));
     let hand: THREE.Object3D | undefined;
@@ -254,6 +257,20 @@ export const rig: StageModule = {
         rim.color.lerp(gold, day);
         sky.intensity += day * 0.72;
         moon.intensity += day * 0.46;
+        // The first job's dusk: the low sun on the far shore warms him and the bridge from ahead
+        // and to the left, a cold sky fills the rest (image/sky.ts, bridgeSun).
+        const bridge =
+          THREE.MathUtils.smoothstep(f.k, knotIndex('test') + 0.3, knotIndex('descend')) *
+          (1 - THREE.MathUtils.smoothstep(f.k, knotIndex('rebuildOut'), knotIndex('thread') + 0.3));
+        if (bridge > 0) {
+          rim.color.lerp(sunset, bridge);
+          rim.position.lerp(duskRim.set(-1.1, 0.4, -5).add(f.body), bridge);
+          rim.intensity += (3.6 - rim.intensity) * bridge;
+          moon.color.lerp(duskSky, bridge);
+          moon.intensity += (1.5 - moon.intensity) * bridge;
+          sky.intensity += (0.55 - sky.intensity) * bridge;
+          bounce.intensity += (0.35 - bounce.intensity) * bridge;
+        }
         const dim = (1 - 0.5 * f.half) * (1 - 0.94 * f.lampOut);
         for (const light of [rim, moon, bounce, sky]) light.intensity *= dim;
         if (crossingLight > 0) {

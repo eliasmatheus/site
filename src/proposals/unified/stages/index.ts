@@ -21,7 +21,6 @@ import { photograph } from './photograph';
 import { portrait } from './portrait';
 import { post } from './post';
 import { rebuild } from './rebuild';
-import { rigor } from './rigor';
 import { scale } from './scale';
 import { structures } from './structures';
 import { test } from './test';
@@ -41,7 +40,6 @@ export const MODULES: readonly StageModule[] = [
   pages,
   test,
   rebuild,
-  rigor,
   scale,
   dawn,
   blackhole,
@@ -59,16 +57,16 @@ export const MODULES: readonly StageModule[] = [
  *
  * Each window is where the stage can be seen: [from knot, offset, to knot, offset]. In the order
  * of the trip (final script): the bay of doors and the tide (circles), the click,
- * the climb, No net (pages, test), the corridor and the escape (rigor, scale), In time (dawn).
+ * the climb, No net (pages, test), the bridge (rebuild, always made: its pins live in the page),
+ * the second take-off (scale), In time (dawn).
  */
 export const WINDOWS: Readonly<Record<string, readonly [string, number, string, number]>> = {
   circles: ['portrait', 0, 'cloud', 0.6],
   click: ['cloud', -0.3, 'liftoff', 0],
   // Made before It ran (the stop does not build), so the climb right after it is ready.
-  liftoff: ['click', -0.8, 'rebuildIn', 1.4],
+  liftoff: ['click', -0.8, 'test', 1],
   pages: ['pages', -1.5, 'test', 1.1],
   test: ['test', -0.3, 'test', 0.65],
-  rigor: ['rigor', -1.5, 'scale', 1.1],
-  scale: ['rigor', 0.15, 'scale', 1.15],
+  scale: ['rebuildOut', -0.4, 'scale', 1.15],
   dawn: ['scale', -0.12, 'photograph', 0],
 };

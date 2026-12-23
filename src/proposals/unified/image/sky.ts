@@ -248,6 +248,8 @@ export const sky: StageModule = {
     const adWide = new THREE.Vector3(-0.26, 0.34, -1).normalize();
     const adTall = new THREE.Vector3(-0.2, 0.62, -1).normalize();
     const horizon = new THREE.Vector3(-0.38, 0.064, -1).normalize();
+    /** The sun of the first job: low over the far shore, a little to the west of the bridge. */
+    const bridgeSun = new THREE.Vector3(-0.22, 0.035, -1).normalize();
     const dome = new THREE.Mesh(
       new THREE.SphereGeometry(900, 48, 24),
       new THREE.ShaderMaterial({
@@ -306,13 +308,24 @@ export const sky: StageModule = {
       update(f) {
         group.position.copy(f.camera.position);
         const m = f.mood;
-        uniforms.uSun.value.set(-282, 420, -860).sub(f.camera.position).normalize();
+        uniforms.uSun.value.set(-282, 420, -980).sub(f.camera.position).normalize();
         const home = THREE.MathUtils.smoothstep(f.k, knotIndex('photograph'), knotIndex('descent'));
         uniforms.uHome.value = home;
         uniforms.uSun.value.lerp(horizon, home).normalize();
+        // The first job: a real dusk over the bridge, the sun low on the far shore, the sky free of
+        // the trip's ink from the descent until the thread has lifted him into the night.
+        const dusk =
+          THREE.MathUtils.smoothstep(f.k, knotIndex('test') + 0.2, knotIndex('descend')) *
+          (1 - THREE.MathUtils.smoothstep(f.k, knotIndex('rebuildOut'), knotIndex('thread') + 0.4));
+        uniforms.uSun.value.lerp(bridgeSun, dusk).normalize();
         bandAt(f.k, uniforms.uBand.value);
         uniforms.uStrength.value =
-          f.colour * (1 - THREE.MathUtils.smoothstep(f.k, knotIndex('scale'), knotIndex('dawnIn')));
+          f.colour *
+            (1 - dusk) *
+            (1 - THREE.MathUtils.smoothstep(f.k, knotIndex('rebuildOut'), knotIndex('thread'))) +
+          0.35 *
+            THREE.MathUtils.smoothstep(f.k, knotIndex('thread'), knotIndex('scale')) *
+            (1 - THREE.MathUtils.smoothstep(f.k, knotIndex('scale'), knotIndex('dawnIn')));
         uniforms.uNave.value = naveLight(f.k);
         const basin =
           THREE.MathUtils.smoothstep(f.k, knotIndex('apse'), knotIndex('bay')) *

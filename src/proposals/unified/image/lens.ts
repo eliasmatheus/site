@@ -10,9 +10,8 @@ export function exposureLens(f: Frame, out: Vector3) {
   const peak = (k: number, half: number) => 1 - MathUtils.smoothstep(Math.abs(f.k - k), 0, half);
   const gate = peak(knotIndex('lift'), 0.38) * 0.65;
   const flash = peak(knotIndex('burst') - 0.15, 0.61);
-  const iris = peak(knotIndex('rigor') + 0.22, 0.19);
   const leap = peak(knotIndex('scale') + 0.56, 0.35);
-  const gain = Math.max(gate, flash * 0.86, iris * 0.52, leap * 0.72);
+  const gain = Math.max(gate, flash * 0.86, leap * 0.72);
   if (gain <= 0) return out.set(0.5, 0.5, 0);
   f.camera.updateMatrixWorld();
   out.copy(f.body).project(f.camera);
