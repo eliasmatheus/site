@@ -20,6 +20,7 @@ import {
 } from './inside-outside';
 import { createBridge, deckPoint } from './bridge';
 import { createBridgeLoad } from './bridge-load';
+import { createLoadKeys } from './load-keys';
 
 interface MetricPin {
   id: string;
@@ -335,6 +336,14 @@ export const rebuild: StageModule = {
     let shownKey = '';
     let loadOn = 0;
     let lastInside = false;
+    // From the keyboard (L, stages/load-keys.ts): from the deck by the near foot of the arch,
+    // under its crown, and by its far foot, on either side of the walkway.
+    const KEYED: readonly { z: number; r: number }[] = [
+      { z: BRIDGE.archNear - 8, r: 1.5 },
+      { z: (BRIDGE.archNear + BRIDGE.archFar) / 2, r: -1.5 },
+      { z: BRIDGE.archFar + 8, r: 1.5 },
+    ];
+    const keys = createLoadKeys(KEYED.length);
 
     return {
       group,
@@ -411,11 +420,13 @@ export const rebuild: StageModule = {
           const r = hit.x - bridgeX(hit.z);
           if (hit.z < BRIDGE.zNear && hit.z > BRIDGE.zFar && Math.abs(r) < BRIDGE.width / 2 + 0.4) {
             picked = { z: hit.z, r: THREE.MathUtils.clamp(r, -2.6, 2.6) };
+            keys.clear();
             pickedUntil = f.time + (f.camera.aspect < 1 ? 2.8 : 1.4);
           }
         }
         if (picked && (f.time > pickedUntil || !near)) picked = null;
-        let want: { z: number; r: number } | null = picked;
+        keys.active = near;
+        let want: { z: number; r: number } | null = picked ?? KEYED[keys.choice] ?? null;
         if (!want && near && inside && focus >= 0) {
           // With the glass open the load's way starts under the walker the work follows (where
           // they were a moment ago: the light runs its whole way before it starts again).
@@ -497,6 +508,7 @@ export const rebuild: StageModule = {
         }
       },
       dispose() {
+        keys.dispose();
         tests?.remove();
       },
     };

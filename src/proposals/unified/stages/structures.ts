@@ -22,6 +22,7 @@ import { attachInsideOutside } from './inside-outside';
 import { createLoadMaterial } from './church-load';
 import { createRock } from './church-rock';
 import { createBuild } from './church-build';
+import { createLoadKeys } from './load-keys';
 import {
   AXES_X,
   CHANCEL,
@@ -383,6 +384,8 @@ export interface Church {
     /** prefers-reduced-motion: a picked load path shows whole at once, without running down. */
     reduced: boolean;
   }): void;
+  /** Lets go of what it set up outside the scene (the L key). */
+  dispose(): void;
 }
 
 /**
@@ -702,6 +705,19 @@ if (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))
   const hits: THREE.Intersection[] = [];
   const DEFAULT: Piece = { kind: 'member', i: all.findIndex((mb) => mb.name === 'T3') };
   const DEFAULT_Z = FRAMES[3] ?? -70;
+  // From the keyboard (L, stages/load-keys.ts): the rafter of the same frame, the chancel arch
+  // beam, then back to the ridge purlin, each from its own frame.
+  const piece = (name: string): Piece => ({
+    kind: 'member',
+    i: all.findIndex((mb) => mb.name === name),
+  });
+  const KEYED: readonly { p: Piece; z: number }[] = [
+    { p: piece('V4'), z: DEFAULT_Z },
+    { p: piece('V12'), z: Z6 },
+    { p: DEFAULT, z: DEFAULT_Z },
+  ];
+  const keys = createLoadKeys(KEYED.length);
+  let keyShown = -1;
   let pathKey = '';
   let path: LoadPath | null = null;
   let picked: { p: Piece; z: number } | null = null;
@@ -960,6 +976,9 @@ if (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))
   else onShadow = makeShadow;
   return {
     group,
+    dispose() {
+      keys.dispose();
+    },
     update({
       phase,
       pointer,
@@ -988,9 +1007,20 @@ if (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))
               ? { kind: 'member', i: memberOf[h.instanceId] ?? 0 }
               : { kind: 'footing', i: h.instanceId };
           picked = { p, z: h.point.z };
+          keys.clear();
+          keyShown = -1;
           pickedUntil = time + (camera.aspect < 1 ? 2.6 : 1.2);
         }
       }
+      keys.active = canPick;
+      const keyed = KEYED[keys.choice];
+      if (keyed && keys.choice !== keyShown) {
+        // Held while the frame can be read, until the next press or a pick by the pointer.
+        picked = keyed;
+        pickedUntil = Infinity;
+        keyShown = keys.choice;
+      }
+      if (!keyed) keyShown = -1;
       if (picked && (time > pickedUntil || !canPick)) picked = null;
       if (picked) show(picked.p, picked.z);
       else show(DEFAULT, DEFAULT_Z);
@@ -1145,6 +1175,9 @@ export const structures: StageModule = {
     const ghost = { at: new THREE.Vector3(), opacity: 0, time: 0 };
     return {
       group,
+      dispose() {
+        church.dispose();
+      },
       update(f) {
         const presence =
           smooth(from - 0.5, from + 0.6, f.k) * (1 - smooth(to - 0.6, to + 0.4, f.k));
