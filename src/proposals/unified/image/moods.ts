@@ -30,6 +30,11 @@ export interface Mood {
   fly: number;
   /** Camera vertical field of view, degrees (landscape). */
   fov: number;
+  /**
+   * The same on a portrait screen (aspect < 1), before the portrait widening of flight/camera.ts.
+   * A knot that sets `fov` and not this one sets both.
+   */
+  fovTall: number;
   /** The sea: reflection and glitter, 0 to 1 (0 also switches the reflection off). */
   water: number;
   /** The cloud layers, 0 to 1. */
@@ -52,6 +57,7 @@ export const BASE: Mood = {
   colour: 0,
   fly: 0,
   fov: 34,
+  fovTall: 34,
   water: 1,
   clouds: 0,
   storm: 1,
@@ -73,11 +79,23 @@ export const MOODS: Record<string, Partial<Mood>> = {
     dawn: 0.08,
     fogColor: [0.067, 0.096, 0.13],
     fog: 0.014,
-    fov: 65,
+    // Wide on a phone so the whole portal fits the portrait frame; a normal lens on a desktop.
+    fov: 48,
+    fovTall: 65,
   },
-  nave: { sat: 0.94, exposure: 1.13, fog: 0.013, fov: 66, fly: 1, dawn: 0.12, bloom: 0.25 },
-  nave2: { sat: 1, fov: 72, fly: 1, dawn: 0.1, bloom: 0.24 },
-  apse: { sat: 0.8, dawn: 0.22, fog: 0.018, exposure: 1.05, fov: 52 },
+  nave: {
+    sat: 0.94,
+    exposure: 1.13,
+    fog: 0.013,
+    fov: 50,
+    fovTall: 66,
+    fly: 1,
+    dawn: 0.12,
+    bloom: 0.25,
+  },
+  nave2: { sat: 1, fov: 54, fovTall: 72, fly: 1, dawn: 0.1, bloom: 0.24 },
+  // The phone's lens closes in two steps (nave2, apse, bay) rather than all at once.
+  apse: { sat: 0.8, dawn: 0.22, fog: 0.018, exposure: 1.05, fov: 52, fovTall: 60 },
   roof: {
     lamp: 0.16,
     bloom: 0.18,

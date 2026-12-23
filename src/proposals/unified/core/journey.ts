@@ -153,6 +153,8 @@ const FULL: Mood[] = (() => {
       m = { ...m, water: 0, clouds: 0, dawn: 1, storm: 0, fly: 1, fov: 46 };
     else if (k.id === 'return')
       m = { ...m, water: 1, clouds: 0, dawn: 1, storm: 0, fly: 1, fov: 46 };
+    // A knot that changes the lens without a portrait value of its own changes both.
+    if (MOODS[k.id]?.fovTall === undefined && m.fov !== prev.fov) m = { ...m, fovTall: m.fov };
     out.push(m);
     prev = m;
   }

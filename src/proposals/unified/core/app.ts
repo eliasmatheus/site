@@ -644,7 +644,7 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
     }
     frame.body.copy(astronaut.root.position);
     applyCamera(camera, pose, {
-      fov: mood.fov,
+      fov: camera.aspect < 1 ? mood.fovTall : mood.fov,
       speed: scroll.speed,
       time,
       dt,
