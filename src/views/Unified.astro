@@ -817,7 +817,21 @@ const work = localePath(locale, '/work/');
     }
   }
 
+  /* A language picked in flight: the words on screen develop again, like the film. */
+  [data-retell] :is(.copy, .caption, .chapters, .top, .gate, .again, .fix) {
+    animation: retell 0.6s ease-out;
+  }
+  @keyframes retell {
+    from {
+      opacity: 0.15;
+      filter: blur(6px);
+    }
+  }
+
   @media (prefers-reduced-motion: reduce) {
+    [data-retell] :is(.copy, .caption, .chapters, .top, .gate, .again, .fix) {
+      animation: none;
+    }
     .copy article {
       transform: none;
       filter: none;

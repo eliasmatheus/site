@@ -80,6 +80,11 @@ export function boot(): void {
     const { locale, path } = (e as CustomEvent<LangSwitchDetail>).detail;
     e.preventDefault();
     retell(root, locale);
+    // The new words develop like the film: a short fade from a blur (Unified.astro, retell).
+    root.removeAttribute('data-retell');
+    void root.offsetWidth;
+    root.setAttribute('data-retell', '');
+    window.setTimeout(() => root.removeAttribute('data-retell'), 700);
     history.replaceState(history.state, '', path + location.search + location.hash);
     setLang(locale);
   });
