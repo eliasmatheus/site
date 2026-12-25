@@ -165,6 +165,16 @@ O resto desta seção descreve os testes parados, da revisão de 13/12/2026 (`re
 - **Pacer em Vitest.** `src/engine/pacer.journey.test.ts` percorre a jornada inteira num `window` falso com frames de 16, 100, 350 e 1000 ms: uma parada por gesto, fila de no máximo `MAX_AHEAD`, autopilot com a duração dele no relógio do pacer, nenhum frame pulando mais de 0,4 parada.
 - **Requisições da landing.** `tests/e2e/landing-requests.json` lista, por projeto, tudo o que a landing pede antes da intenção (sem hash). Um arquivo novo quebra o teste; depois de uma mudança de propósito, regrave a lista (o comando está no topo de `tests/e2e/landing-intent.spec.ts`) e revise o diff.
 
+## Idiomas (i18n, 25/12/2026)
+
+- **Três idiomas, uma URL cada.** Inglês na raiz (`/`, `/work/`, `/journey/`), português do Brasil em `/pt/` e espanhol em `/es/`. É o i18n do Astro com `prefixDefaultLocale: false`: o inglês, que é o público principal, fica nas URLs que já existiam e já estão indexadas, e cada idioma é HTML estático no seu idioma, que buscador lê sem JavaScript. Cada página tem `lang`, canonical e `hreflang` para as três (mais `x-default` no inglês), e `og:locale`.
+- **Uma view por página.** `src/pages/<idioma>/` só aponta para a view compartilhada em `src/views/`; o idioma vem de `Astro.currentLocale` (`src/i18n/page.ts`). A copy fica em `src/content/*.ts` (um objeto por idioma) e, na viagem, em `core/copy.ts` com os três idiomas lado a lado. O inglês é a fonte.
+- **Primeira visita no idioma do navegador, sem piscar.** Quem decide é a borda da Vercel (`vercel.json`, `redirects` com `has`/`missing`): sem cookie `lang`, o primeiro idioma suportado do `Accept-Language` (`pt-*`, `es-*`, senão inglês) leva a `/pt/...` ou `/es/...` antes de qualquer HTML. Nada de JavaScript decidindo depois da pintura. Buscadores, sem `Accept-Language`, ficam no inglês.
+- **Escolha manual vence.** O seletor (`src/components/LangSwitch.astro`, `src/i18n/switch.ts`) grava o cookie `lang` (um ano, só o idioma, sem dado do visitante; é preferência pedida por quem visita, não rastreio) e a borda passa a seguir o cookie. Links de verdade, então funciona sem JavaScript. No desktop são três códigos (EN · PT · ES); no celular, um código que abre a lista.
+- **Trocar no meio do caminho.** Na viagem a troca é no lugar: palavras, URL (`history.replaceState`), título e as palavras desenhadas no mundo (anúncio, métricas, botão, foto) mudam e o voo, o som e a posição continuam (`core/lang.ts`). Nas outras páginas a página do outro idioma carrega e volta ao mesmo ponto do scroll antes da primeira pintura (`src/i18n/inline.mjs`).
+- **CSP.** Scripts inline só rodam com hash. Os de `src/i18n/inline.mjs` são hasheados no `astro.config.mjs` a partir da mesma string que a página renderiza.
+- **404.** A Vercel serve um `404.html` só: ele leva os três idiomas e mostra um, escolhido no `<head>` (prefixo do endereço, cookie, navegador).
+
 ## Acessibilidade
 
 - `prefers-reduced-motion`: sem voo, sem partículas, cenas viram seções com fade simples; quests continuam usáveis.
