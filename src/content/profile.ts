@@ -1,5 +1,6 @@
-// The landing (/): the short version for people in a hurry, and the door to the journey, per
-// language (src/i18n/locales.ts). Experience, projects and contact links come from work.ts.
+// The work page (/work/): who he is, for people in a hurry, per language (src/i18n/locales.ts).
+// Experience, projects and contact links come from work.ts. It was the landing until the trip
+// became the home.
 import type { Locale } from '../i18n/locales';
 
 const en = {
@@ -23,21 +24,11 @@ const en = {
       'The method did not change. Care with the details, safety first, and a plan the next person can understand.',
     ],
   },
-  door: {
-    title: 'That was the short version',
-    text: 'The long one starts on a launch pad in Brazil.',
-    cta: 'Begin the journey →',
-    // The journey opens on the first frame, on Earth (src/scenes/start), then flies to Saturn.
-    // The link moves on as one scroll gesture would (the same glide into the first frame);
-    // the href is the way in without JS (in the page's language). Scrolling on past the door
-    // gets there too.
-    href: '/journey',
-  },
 };
 
-export type LandingCopy = typeof en;
+export type ProfileCopy = typeof en;
 
-export const landing: Record<Locale, LandingCopy> = {
+export const profile: Record<Locale, ProfileCopy> = {
   en,
   pt: {
     title: 'Elias Matheus · Software engineer',
@@ -58,12 +49,6 @@ export const landing: Record<Locale, LandingCopy> = {
         'O método não mudou. Cuidado com os detalhes, segurança em primeiro lugar e um plano que a próxima pessoa consiga entender.',
       ],
     },
-    door: {
-      title: 'Essa foi a versão curta',
-      text: 'A longa começa numa plataforma de lançamento no Brasil.',
-      cta: 'Começar a jornada →',
-      href: '/journey',
-    },
   },
   es: {
     title: 'Elias Matheus · Software engineer',
@@ -83,12 +68,6 @@ export const landing: Record<Locale, LandingCopy> = {
         'En 2020 escribí mis primeras líneas de código y ya no pude parar. Desde entonces construí plataformas de pago, banca en línea y productos agritech. Sobre todo en el frontend, hoy en todo el stack.',
         'El método no cambió. Cuidado en los detalles, la seguridad primero y un plan que la próxima persona pueda entender.',
       ],
-    },
-    door: {
-      title: 'Esa fue la versión corta',
-      text: 'La larga empieza en una plataforma de lanzamiento en Brasil.',
-      cta: 'Empezar el viaje →',
-      href: '/journey',
     },
   },
 };

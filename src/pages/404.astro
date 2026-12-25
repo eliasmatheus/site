@@ -24,7 +24,7 @@ import { PICK_404 } from '../i18n/inline.mjs';
           <a class="home" href={localePath(l, '/')}>
             {notFound[l].home}
           </a>
-          <a href={`${localePath(l, '/')}#projects`}>{notFound[l].work}</a>
+          <a href={localePath(l, '/work/')}>{notFound[l].work}</a>
         </p>
         <span class="title" hidden>
           {notFound[l].title}
