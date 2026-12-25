@@ -12,7 +12,10 @@
  * first frame of the ringed planet (already lit), then in CSS the star, the black hole and its
  * disk seen from just above. Every line of copy stays readable.
  */
-import { horizon } from '../../content/horizon';
+import { horizon as copy } from '../../content/horizon';
+import { pageLocale } from '../../i18n/page';
+
+const horizon = copy[pageLocale(Astro)];
 
 /** The first line sits beside the planet (wide) or under it (upright), never over it. */
 const first = new Set([0]);

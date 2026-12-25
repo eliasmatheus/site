@@ -106,10 +106,11 @@ function addLate(el: HTMLElement): void {
   const next = document.createElement('p');
   next.className = 'start-next';
   next.setAttribute('aria-hidden', 'true');
+  // The cues' words come with the page, in its language (Start.astro).
   for (const [cls, text] of [
     ['arrow', ''],
-    ['wheel', 'Scroll to continue'],
-    ['touch', 'Swipe up to continue'],
+    ['wheel', el.dataset['cueWheel'] ?? ''],
+    ['touch', el.dataset['cueTouch'] ?? ''],
   ] as const) {
     const span = document.createElement('span');
     span.className = cls;

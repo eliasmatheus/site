@@ -1,16 +1,21 @@
 ---
 import { site } from '../../content/site';
 import { toBeContinued } from '../../content/toBeContinued';
+import { localePath } from '../../i18n/locales';
+import { pageLocale } from '../../i18n/page';
+
+const locale = pageLocale(Astro);
+const t = toBeContinued[locale];
 ---
 
 <section class="end" data-scene="to-be-continued" aria-labelledby="end-title">
   <div class="glow" aria-hidden="true"></div>
   <div class="copy">
-    <p class="kicker">{toBeContinued.kicker}</p>
-    <h2 id="end-title">{toBeContinued.title}</h2>
-    <p class="text">{toBeContinued.text}</p>
-    <a class="cta" href="/">
-      {site.header.work}
+    <p class="kicker">{t.kicker}</p>
+    <h2 id="end-title">{t.title}</h2>
+    <p class="text">{t.text}</p>
+    <a class="cta" href={localePath(locale, '/')}>
+      {site[locale].header.work}
     </a>
   </div>
 </section>
