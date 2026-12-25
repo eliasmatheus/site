@@ -3,17 +3,25 @@ import '@fontsource-variable/space-grotesk';
 import '@fontsource-variable/jetbrains-mono';
 import '@fontsource-variable/fraunces/wght-italic.css';
 import Analytics from '@vercel/analytics/astro';
+import { LANG_TAG, LOCALES, OG_LOCALE, basePath, localePath, type Locale } from '../i18n/locales';
+import { pageLocale } from '../i18n/page';
 
 interface Props {
   title: string;
   description: string;
+  /** False on a page with no versions in other languages (the 404). */
+  alternates?: boolean;
 }
 
-const { title, description } = Astro.props;
+const { title, description, alternates = true } = Astro.props;
+const locale = pageLocale(Astro);
+// The same page in each language, as absolute URLs with their trailing slash (the build's format).
+const base = basePath(Astro.url.pathname).replace(/\/?$/, '/');
+const href = (l: Locale): string => new URL(localePath(l, base), Astro.site).href;
 ---
 
 <!doctype html>
-<html lang="en">
+<html lang={LANG_TAG[locale]}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -22,6 +30,19 @@ const { title, description } = Astro.props;
     <meta name="theme-color" content="#07080c" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <title>{title}</title>
+    {alternates && (
+      <>
+        <link rel="canonical" href={href(locale)} />
+        {LOCALES.map((l) => (
+          <link rel="alternate" hreflang={LANG_TAG[l]} href={href(l)} />
+        ))}
+        <link rel="alternate" hreflang="x-default" href={href('en')} />
+        <meta property="og:locale" content={OG_LOCALE[locale]} />
+        {LOCALES.filter((l) => l !== locale).map((l) => (
+          <meta property="og:locale:alternate" content={OG_LOCALE[l]} />
+        ))}
+      </>
+    )}
     <slot name="head" />
     <!-- Before first paint: with JS the journey is staged; without it, scenes stay in flow. -->
     <script is:inline>
@@ -30,6 +51,21 @@ const { title, description } = Astro.props;
   </head>
   <body>
     <slot />
+    <!-- A language picked with the switch (src/i18n/switch.ts) reloads the page: back where the
+         visitor was, before the first paint. -->
+    <script is:inline>
+      try {
+        const k = 'lang:scroll';
+        const v = JSON.parse(sessionStorage.getItem(k) || 'null');
+        sessionStorage.removeItem(k);
+        if (v && v.path === location.pathname) {
+          history.scrollRestoration = 'manual';
+          scrollTo(0, v.y);
+        }
+      } catch {
+        // No storage (private mode): the page opens at its top.
+      }
+    </script>
     <!-- In the body: its custom element would end the <head> early, and the CSP <meta> with it. -->
     <Analytics />
   </body>

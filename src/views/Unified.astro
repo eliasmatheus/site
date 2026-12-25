@@ -5,20 +5,26 @@
  * anywhere and kept out of search.
  */
 import '@fontsource-variable/fraunces';
-import Base from '../../../layouts/Base.astro';
-import { copy, chapters } from '../../../proposals/unified/core/copy';
+import LangSwitch from '../components/LangSwitch.astro';
+import Base from '../layouts/Base.astro';
+import { localePath } from '../i18n/locales';
+import { pageLocale } from '../i18n/page';
+import { copy, chapters, ui } from '../proposals/unified/core/copy';
 
-const title = 'Elias Matheus · Long Exposure';
+// Built once per language. In flight the language can change in place (core/boot.ts): every
+// word below that changes with it is marked data-t (the interface, core/copy.ts `ui`) or data-w
+// (a stop's words), and is filled again from the same copy.
+const locale = pageLocale(Astro);
+const title = ui.title[locale];
 const opening = copy[0];
-const description =
-  'A structural engineer went looking for the work that was his. One long exposure of how he found it.';
+const description = ui.description[locale];
 const url = new URL(Astro.url.pathname, Astro.site);
 const image = new URL('/og/long-exposure.jpg', Astro.site);
+const work = localePath(locale, '/');
 ---
 
 <Base title={title} description={description}>
   <meta slot="head" name="robots" content="noindex, nofollow" />
-  <link slot="head" rel="canonical" href={url} />
   <meta slot="head" property="og:type" content="website" />
   <meta slot="head" property="og:site_name" content="Elias Matheus" />
   <meta slot="head" property="og:title" content={title} />
@@ -27,11 +33,7 @@ const image = new URL('/og/long-exposure.jpg', Astro.site);
   <meta slot="head" property="og:image" content={image} />
   <meta slot="head" property="og:image:width" content="1200" />
   <meta slot="head" property="og:image:height" content="750" />
-  <meta
-    slot="head"
-    property="og:image:alt"
-    content="A ring of light stands half sunk in a stormy sea at night, under a large eclipse."
-  />
+  <meta slot="head" property="og:image:alt" content={ui.imageAlt[locale]} />
   <meta slot="head" name="twitter:card" content="summary_large_image" />
   <meta slot="head" name="twitter:title" content={title} />
   <meta slot="head" name="twitter:description" content={description} />
@@ -41,34 +43,36 @@ const image = new URL('/og/long-exposure.jpg', Astro.site);
 
     <header class="top">
       <p class="who">
-        <span>{opening?.kicker}</span>
+        <span>{opening?.kicker[locale]}</span>
         <span class="rule" aria-hidden="true"></span>
-        <span class="role">{opening?.label}</span>
+        <span class="role">{opening?.label[locale]}</span>
       </p>
       <p class="frame" aria-hidden="true">
         <span data-frame>00</span>
         <span class="of">/ 0{chapters.length}</span>
       </p>
       <div class="right">
+        <LangSwitch class="link lang" />
         <button class="link sound" type="button" data-sound aria-pressed="false">
-          <span class="dot" aria-hidden="true"></span>Sound
+          <span class="dot" aria-hidden="true"></span>
+          <span data-t="sound">{ui.sound[locale]}</span>
           <b class="visually-hidden" data-sound-state>
-            off
+            {ui.off[locale]}
           </b>
         </button>
-        <a class="link work" href="/work/">
-          Work <span aria-hidden="true">↗</span>
+        <a class="link work" href={work} data-t-href="/">
+          <span data-t="work">{ui.work[locale]}</span> <span aria-hidden="true">↗</span>
         </a>
       </div>
     </header>
 
-    <nav class="chapters" aria-label="Chapters">
+    <nav class="chapters" aria-label={ui.chapters[locale]} data-t-aria="chapters">
       <ol>
         {chapters.map((c, i) => (
           <li>
             <button type="button" data-chapter={c.id}>
               <span class="n">0{i + 1}</span>
-              {c.title}
+              <span data-w="chapter">{c.title[locale]}</span>
             </button>
           </li>
         ))}
@@ -79,15 +83,25 @@ const image = new URL('/og/long-exposure.jpg', Astro.site);
       {copy.map((c) => (
         <article data-stop={c.id} aria-hidden="true">
           <p class="kicker">
-            <span class="n">{c.kicker}</span>
+            <span class="n">{c.kicker[locale]}</span>
             <span class="rule" aria-hidden="true" />
-            <span>{c.label}</span>
+            <span data-w="label">{c.label[locale]}</span>
           </p>
-          {c.id === 'portrait' ? <h1 set:html={c.title} /> : <h2 set:html={c.title} />}
+          {c.id === 'portrait' ? (
+            <h1 data-w="title" set:html={c.title[locale]} />
+          ) : (
+            <h2 data-w="title" set:html={c.title[locale]} />
+          )}
           {c.body.map((p) => (
-            <p class="body">{p}</p>
+            <p class="body" data-w="body">
+              {p[locale]}
+            </p>
           ))}
-          {c.quest && <p class="quest">{c.quest}</p>}
+          {c.quest && (
+            <p class="quest" data-w="quest">
+              {c.quest[locale]}
+            </p>
+          )}
         </article>
       ))}
     </main>
@@ -96,18 +110,18 @@ const image = new URL('/og/long-exposure.jpg', Astro.site);
       <span class="key" aria-hidden="true">
         ( )
       </span>{' '}
-      Fix the line
+      <span data-t="fix">{ui.fix[locale]}</span>
     </button>
 
     <div class="again" data-again hidden>
-      <a class="pill solid" href="/work/">
-        See my work <span aria-hidden="true">↗</span>
+      <a class="pill solid" href={work} data-t-href="/">
+        <span data-t="seeWork">{ui.seeWork[locale]}</span> <span aria-hidden="true">↗</span>
       </a>
       <button class="pill" type="button" data-save data-tap>
-        Keep the photo
+        <span data-t="keep">{ui.keep[locale]}</span>
       </button>
       <button class="pill" type="button" data-again-fly data-tap>
-        Fly again <span aria-hidden="true">↑</span>
+        <span data-t="again">{ui.again[locale]}</span> <span aria-hidden="true">↑</span>
       </button>
     </div>
 
@@ -117,32 +131,36 @@ const image = new URL('/og/long-exposure.jpg', Astro.site);
     <div class="shutter" data-shutter aria-hidden="true"></div>
 
     <div class="gate" data-gate>
-      <p class="g-kicker">A long exposure</p>
-      <p class="g-note">Best with headphones</p>
+      <p class="g-kicker" data-t="gateKicker">
+        {ui.gateKicker[locale]}
+      </p>
+      <p class="g-note" data-t="gateNote">
+        {ui.gateNote[locale]}
+      </p>
       <div class="g-buttons">
-        <button type="button" data-enter="sound">
-          Enter with sound
+        <button type="button" data-enter="sound" data-t="enterSound">
+          {ui.enterSound[locale]}
         </button>
-        <button type="button" data-enter="muted" class="ghost">
-          Enter muted
+        <button type="button" data-enter="muted" class="ghost" data-t="enterMuted">
+          {ui.enterMuted[locale]}
         </button>
       </div>
       <p class="g-load" data-load>
-        Developing <span data-load-n>0</span>%
+        <span data-t="developing">{ui.developing[locale]}</span> <span data-load-n>0</span>%
       </p>
     </div>
 
     <noscript>
       <div class="nojs">
-        <p>This trip needs JavaScript and WebGL. The work is one click away.</p>
-        <a href="/work/">Work ↗</a>
+        <p>{ui.noJs[locale]}</p>
+        <a href={work}>{ui.work[locale]} ↗</a>
       </div>
     </noscript>
   </div>
 </Base>
 
 <script>
-  import { boot } from '../../../proposals/unified/core/boot';
+  import { boot } from '../proposals/unified/core/boot';
   boot();
 </script>
 
@@ -288,6 +306,12 @@ const image = new URL('/og/long-exposure.jpg', Astro.site);
     justify-content: flex-end;
     align-items: center;
     gap: 34px;
+  }
+  /* The language switch (components/LangSwitch.astro), in the voice of Sound and Work. */
+  .right :global(.lang-switch) {
+    font: 500 11px/1 var(--font-sans);
+    letter-spacing: 0.2em;
+    color: var(--ink);
   }
   .pill {
     font: 500 13px/1 var(--font-sans);
@@ -725,7 +749,7 @@ const image = new URL('/og/long-exposure.jpg', Astro.site);
       font-size: 9px;
     }
     .right {
-      gap: 22px;
+      gap: 16px;
       align-self: start;
     }
     .stamp {

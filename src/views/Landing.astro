@@ -1,10 +1,17 @@
 ---
 import Journey from '../components/Journey.astro';
+import LangSwitch from '../components/LangSwitch.astro';
 import Base from '../layouts/Base.astro';
-import { landing } from '../content/landing';
-import { site } from '../content/site';
-import { work } from '../content/work';
+import { landing as landingCopy } from '../content/landing';
+import { site as siteCopy } from '../content/site';
+import { work as workCopy } from '../content/work';
+import { localePath } from '../i18n/locales';
+import { pageLocale } from '../i18n/page';
 
+const locale = pageLocale(Astro);
+const landing = landingCopy[locale];
+const site = siteCopy[locale];
+const work = workCopy[locale];
 const email = work.contact.links.email.href.replace('mailto:', '');
 const [first, ...rest] = site.header.name.split(' ');
 const profiles = [work.contact.links.github, work.contact.links.linkedin];
@@ -17,7 +24,10 @@ const profiles = [work.contact.links.github, work.contact.links.linkedin];
   <div class="wrap">
     <header class="id">
       <div>
-        <p class="eyebrow">{landing.eyebrow}</p>
+        <div class="top">
+          <p class="eyebrow">{landing.eyebrow}</p>
+          <LangSwitch class="lang" />
+        </div>
         <h1 class="name">
           {`${first} `}
           <span class="last">
@@ -47,7 +57,7 @@ const profiles = [work.contact.links.github, work.contact.links.linkedin];
         </h1>
         <p class="pos">{work.positioning.headline}</p>
         <p class="intro">{work.positioning.text}</p>
-        <nav aria-label="On this page" data-section-nav>
+        <nav aria-label={landing.navLabel} data-section-nav>
           <ul>
             {landing.nav.map((n) => (
               <li>
@@ -95,7 +105,7 @@ const profiles = [work.contact.links.github, work.contact.links.linkedin];
       </section>
 
       <section id="projects" aria-labelledby="h-projects">
-        <h2 id="h-projects">{landing.nav[2].label}</h2>
+        <h2 id="h-projects">{landing.nav[2]?.label}</h2>
         <ul class="items">
           {work.projects.items.map((p) => (
             <li class="item">
@@ -117,7 +127,7 @@ const profiles = [work.contact.links.github, work.contact.links.linkedin];
       <canvas class="ring" data-ring aria-hidden="true"></canvas>
       <h2 id="h-door">{landing.door.title}</h2>
       <p>{landing.door.text}</p>
-      <a href={landing.door.href} data-journey-next>
+      <a href={localePath(locale, landing.door.href)} data-journey-next>
         {landing.door.cta}
       </a>
     </div>
@@ -216,8 +226,21 @@ const profiles = [work.contact.links.github, work.contact.links.linkedin];
       0 1px 16px rgb(5 6 10 / 0.9);
   }
 
+  /* The eyebrow and the language switch share the first line. */
+  .top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    margin: -12px 0 6px;
+  }
+
+  .top .lang {
+    color: var(--muted);
+  }
+
   .eyebrow {
-    margin: 0 0 18px;
+    margin: 0;
     font-family: var(--font-mono);
     font-size: 11px;
     letter-spacing: 2px;
