@@ -3,6 +3,13 @@
 // here can never leave a script blocked. Plain JavaScript (the config imports it as it is).
 
 /**
+ * Marks the page as running JavaScript before the first paint: the journey (/journey/) stages its
+ * scenes under html.js and leaves them in flow without it (src/components/Stage.astro and the
+ * scenes). Only the journey page carries it (src/views/JourneyPage.astro); nothing else reads it.
+ */
+export const MARK_JS = `document.documentElement.classList.add('js')`;
+
+/**
  * After the language switch reloads the page in another language (src/i18n/switch.ts), back to
  * where the visitor was, before the first paint. End of <body> (src/layouts/Base.astro).
  */

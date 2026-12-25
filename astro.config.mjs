@@ -2,7 +2,7 @@
 import { defineConfig } from 'astro/config';
 import react from '@astrojs/react';
 import { createHash } from 'node:crypto';
-import { PICK_404, RESTORE_SCROLL } from './src/i18n/inline.mjs';
+import { MARK_JS, PICK_404, RESTORE_SCROLL } from './src/i18n/inline.mjs';
 
 /**
  * The CSP hash of an inline script (src/i18n/inline.mjs): Astro hashes the scripts it bundles,
@@ -88,7 +88,7 @@ export default defineConfig({
         "base-uri 'self'",
         "form-action 'self'",
       ],
-      scriptDirective: { hashes: [RESTORE_SCROLL, PICK_404].map(inlineHash) },
+      scriptDirective: { hashes: [MARK_JS, RESTORE_SCROLL, PICK_404].map(inlineHash) },
       // Inline style attributes (custom properties on the stage) stay allowed.
       styleDirective: { resources: ["'self'", "'unsafe-inline'"] },
     },

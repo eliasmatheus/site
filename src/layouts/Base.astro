@@ -45,10 +45,6 @@ const href = (l: Locale): string => new URL(localePath(l, base), Astro.site).hre
       </>
     )}
     <slot name="head" />
-    <!-- Before first paint: with JS the journey is staged; without it, scenes stay in flow. -->
-    <script is:inline>
-      document.documentElement.classList.add('js');
-    </script>
   </head>
   <body>
     <slot />
