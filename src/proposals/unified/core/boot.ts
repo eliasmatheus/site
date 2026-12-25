@@ -6,7 +6,7 @@
  * the URL with them, but the flight, the sound and the photograph go on where they are.
  */
 import { LANG_TAG, localePath, type Locale } from '../../../i18n/locales';
-import { LANG_SWITCH_EVENT, markCurrent, type LangSwitchDetail } from '../../../i18n/switch';
+import type { LangSwitchDetail } from '../../../i18n/switch';
 import { copy, ui, type UiKey } from './copy';
 import { lang, onLang, setLang } from './lang';
 import { createSound } from './sound';
@@ -49,7 +49,6 @@ function retell(root: HTMLElement, locale: Locale): void {
   document
     .querySelector('meta[name="description"]')
     ?.setAttribute('content', ui.description[locale]);
-  markCurrent(locale);
 }
 
 export function boot(): void {
@@ -75,7 +74,9 @@ export function boot(): void {
     showLoad();
   };
 
-  window.addEventListener(LANG_SWITCH_EVENT, (e) => {
+  // The switch's event (src/i18n/switch.ts, LANG_SWITCH_EVENT), named here rather than imported:
+  // a shared module would split the switch's script out of the landing's HTML.
+  window.addEventListener('langswitch', (e) => {
     const { locale, path } = (e as CustomEvent<LangSwitchDetail>).detail;
     e.preventDefault();
     retell(root, locale);
