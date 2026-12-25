@@ -52,7 +52,7 @@ const work = localePath(locale, '/');
         <span class="of">/ 0{chapters.length}</span>
       </p>
       <div class="right">
-        <LangSwitch class="link lang" />
+        <LangSwitch class="lang top-lang" />
         <button class="link sound" type="button" data-sound aria-pressed="false">
           <span class="dot" aria-hidden="true"></span>
           <span data-t="sound">{ui.sound[locale]}</span>
@@ -128,6 +128,8 @@ const work = localePath(locale, '/');
     <p class="caption" data-caption aria-live="polite"></p>
     <p class="visually-hidden" data-announce aria-live="polite"></p>
     <p class="stamp" data-stamp aria-hidden="true"></p>
+    <!-- On a phone the language sits in the bottom corner, across from the date on the film. -->
+    <LangSwitch class="lang foot-lang" />
     <div class="shutter" data-shutter aria-hidden="true"></div>
 
     <div class="gate" data-gate>
@@ -308,6 +310,9 @@ const work = localePath(locale, '/');
     gap: 34px;
   }
   /* The language switch (components/LangSwitch.astro), in the voice of Sound and Work. */
+  .lx > :global(.foot-lang) {
+    display: none;
+  }
   .right :global(.lang-switch) {
     font: 500 11px/1 var(--font-sans);
     letter-spacing: 0.2em;
@@ -749,8 +754,37 @@ const work = localePath(locale, '/');
       font-size: 9px;
     }
     .right {
-      gap: 16px;
+      gap: 22px;
       align-self: start;
+    }
+    /* On a phone the header keeps only his name, Sound and Work; the language goes to the
+       bottom corner, across from the date, and its list opens upwards. */
+    .right :global(.top-lang) {
+      display: none;
+    }
+    .lx > :global(.foot-lang) {
+      display: inline-flex;
+      position: absolute;
+      right: calc(var(--pad) - 12px);
+      bottom: calc(var(--pad) + env(safe-area-inset-bottom) - 14px);
+      z-index: 3;
+      font: 500 11px/1 var(--font-sans);
+      letter-spacing: 0.2em;
+      color: var(--ink);
+    }
+    .lx > :global(.foot-lang) :global(.menu ul) {
+      top: auto;
+      bottom: calc(100% + 2px);
+    }
+    /* At the end the words and the three buttons take the bottom: the language goes up, under
+       Work, and its list opens downwards. */
+    [data-final] > :global(.foot-lang) {
+      top: calc(var(--pad) + 34px);
+      bottom: auto;
+    }
+    [data-final] > :global(.foot-lang) :global(.menu ul) {
+      top: calc(100% + 2px);
+      bottom: auto;
     }
     .stamp {
       left: var(--pad);

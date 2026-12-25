@@ -5,6 +5,7 @@ import '@fontsource-variable/fraunces/wght-italic.css';
 import Analytics from '@vercel/analytics/astro';
 import { LANG_TAG, LOCALES, OG_LOCALE, basePath, localePath, type Locale } from '../i18n/locales';
 import { pageLocale } from '../i18n/page';
+import { RESTORE_SCROLL } from '../i18n/inline.mjs';
 
 interface Props {
   title: string;
@@ -53,19 +54,7 @@ const href = (l: Locale): string => new URL(localePath(l, base), Astro.site).hre
     <slot />
     <!-- A language picked with the switch (src/i18n/switch.ts) reloads the page: back where the
          visitor was, before the first paint. -->
-    <script is:inline>
-      try {
-        const k = 'lang:scroll';
-        const v = JSON.parse(sessionStorage.getItem(k) || 'null');
-        sessionStorage.removeItem(k);
-        if (v && v.path === location.pathname) {
-          history.scrollRestoration = 'manual';
-          scrollTo(0, v.y);
-        }
-      } catch {
-        // No storage (private mode): the page opens at its top.
-      }
-    </script>
+    <script is:inline set:html={RESTORE_SCROLL} />
     <!-- In the body: its custom element would end the <head> early, and the CSP <meta> with it. -->
     <Analytics />
   </body>

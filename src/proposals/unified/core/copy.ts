@@ -207,8 +207,8 @@ export const ui = {
   work: { en: 'Work', pt: 'Trabalhos', es: 'Trabajos' },
   chapters: { en: 'Chapters', pt: 'Capítulos', es: 'Capítulos' },
   fix: { en: 'Fix the line', pt: 'Corrigir a linha', es: 'Arreglar la línea' },
-  seeWork: { en: 'See my work', pt: 'Ver meus trabalhos', es: 'Ver mis trabajos' },
-  keep: { en: 'Keep the photo', pt: 'Guardar a foto', es: 'Guardar la foto' },
+  seeWork: { en: 'See my work', pt: 'Meus trabalhos', es: 'Mis trabajos' },
+  keep: { en: 'Keep the photo', pt: 'Guardar foto', es: 'Guardar foto' },
   again: { en: 'Fly again', pt: 'Voar de novo', es: 'Volar otra vez' },
   gateKicker: { en: 'A long exposure', pt: 'Uma longa exposição', es: 'Una larga exposición' },
   gateNote: {

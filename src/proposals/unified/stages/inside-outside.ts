@@ -72,7 +72,8 @@ export function mountInsideOutsideControl(): void {
       .lx-guts-toggle {
         position: fixed;
         top: clamp(16px, 2.6vw, 36px);
-        right: calc(clamp(16px, 2.6vw, 36px) + 198px);
+        /* Left of the header's language, Sound and Work, in their longest words (Spanish). */
+        right: calc(clamp(16px, 2.6vw, 36px) + 340px);
         z-index: 12;
         display: inline-flex;
         align-items: center;

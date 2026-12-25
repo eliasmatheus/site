@@ -8,31 +8,12 @@
 import Base from '../layouts/Base.astro';
 import { notFound } from '../content/notFound';
 import { LANG_TAG, LOCALES, localePath } from '../i18n/locales';
+import { PICK_404 } from '../i18n/inline.mjs';
 ---
 
 <Base title={notFound.en.title} description={notFound.en.text} alternates={false}>
   <meta slot="head" name="robots" content="noindex" />
-  <script slot="head" is:inline>
-    {
-      let l = location.pathname.split('/')[1];
-      if (l !== 'pt' && l !== 'es') {
-        const m = document.cookie.match(/(?:^|; )lang=(en|pt|es)/);
-        l = m ? m[1] : 'en';
-        if (!m) {
-          for (const tag of navigator.languages || [navigator.language || '']) {
-            const p = String(tag).toLowerCase().slice(0, 2);
-            if (p === 'pt' || p === 'es' || p === 'en') {
-              l = p;
-              break;
-            }
-          }
-        }
-      }
-      const h = document.documentElement;
-      h.dataset.l = l;
-      h.lang = { en: 'en', pt: 'pt-BR', es: 'es' }[l] || 'en';
-    }
-  </script>
+  <script slot="head" is:inline set:html={PICK_404} />
   <main class="lost">
     {LOCALES.map((l) => (
       <section class="block" data-l={l} lang={LANG_TAG[l]}>

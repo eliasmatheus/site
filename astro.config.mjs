@@ -1,6 +1,16 @@
 // @ts-check
 import { defineConfig } from 'astro/config';
 import react from '@astrojs/react';
+import { createHash } from 'node:crypto';
+import { PICK_404, RESTORE_SCROLL } from './src/i18n/inline.mjs';
+
+/**
+ * The CSP hash of an inline script (src/i18n/inline.mjs): Astro hashes the scripts it bundles,
+ * not the ones written inline, so these are listed here from the very strings the pages render.
+ * @param {string} code
+ * @returns {`sha256-${string}`}
+ */
+const inlineHash = (code) => `sha256-${createHash('sha256').update(code).digest('base64')}`;
 
 /**
  * The lab (src/lab) holds experiments for future scenes. Its pages exist only on the dev
@@ -73,6 +83,7 @@ export default defineConfig({
         "base-uri 'self'",
         "form-action 'self'",
       ],
+      scriptDirective: { hashes: [RESTORE_SCROLL, PICK_404].map(inlineHash) },
       // Inline style attributes (custom properties on the stage) stay allowed.
       styleDirective: { resources: ["'self'", "'unsafe-inline'"] },
     },
