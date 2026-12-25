@@ -88,32 +88,57 @@ export function boot(): void {
   let entered: boolean | null = null;
   let start: ((withSound: boolean) => void) | null = null;
 
-  void import('./app')
-    .then(async (m) => {
-      setProgress(0.35);
-      const app = await m.createApp({
-        root,
-        sound,
-        reduced,
-        shot: shot === null ? null : Number(shot),
-        onProgress: (p) => setProgress(0.35 + p * 0.65),
-      });
-      setProgress(1);
-      // The audio graph, made while the visitor reads the gate, not in the click's frame.
-      if (shot === null) {
-        const idle = window.requestIdleCallback ?? ((f: () => void) => window.setTimeout(f, 200));
-        idle(() => {
-          if (entered === null) sound.prepare();
+  /**
+   * The film develops from the visitor's first sign (a move, a touch, a key, the wheel, focus on a
+   * button), not on load: the home paints its words and buttons first, with nothing heavy on the
+   * main thread, and three.js, the suit and the shaders come once someone is there. Captures
+   * (?shot, ?rec) and a visitor who already chose to enter start at once.
+   */
+  const SIGNS = [
+    'pointermove',
+    'pointerdown',
+    'touchstart',
+    'keydown',
+    'wheel',
+    'focusin',
+  ] as const;
+  let developing = false;
+  const develop = (): void => {
+    if (developing) return;
+    developing = true;
+    for (const type of SIGNS) window.removeEventListener(type, develop);
+    load();
+  };
+  const load = (): void => {
+    void import('./app')
+      .then(async (m) => {
+        setProgress(0.35);
+        const app = await m.createApp({
+          root,
+          sound,
+          reduced,
+          shot: shot === null ? null : Number(shot),
+          onProgress: (p) => setProgress(0.35 + p * 0.65),
         });
-      }
-      start = (withSound) => app.start(withSound);
-      if (shot !== null) app.start(false);
-      else if (entered !== null) app.start(entered);
-    })
-    .catch(() => {
-      failed = true;
-      showLoad();
-    });
+        setProgress(1);
+        // The audio graph, made while the visitor reads the gate, not in the click's frame.
+        if (shot === null) {
+          const idle = window.requestIdleCallback ?? ((f: () => void) => window.setTimeout(f, 200));
+          idle(() => {
+            if (entered === null) sound.prepare();
+          });
+        }
+        start = (withSound) => app.start(withSound);
+        if (shot !== null) app.start(false);
+        else if (entered !== null) app.start(entered);
+      })
+      .catch(() => {
+        failed = true;
+        showLoad();
+      });
+  };
+  if (shot !== null || params.has('rec')) develop();
+  else for (const type of SIGNS) window.addEventListener(type, develop, { passive: true });
 
   for (const b of root.querySelectorAll<HTMLButtonElement>('[data-enter]')) {
     b.addEventListener('click', () => {
