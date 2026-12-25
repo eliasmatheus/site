@@ -1,21 +1,24 @@
 {
   "redirects": [
-    { "source": "/work", "destination": "/", "permanent": true },
+    { "source": "/proposals/unified", "destination": "/", "permanent": true },
+    { "source": "/proposals/unified/", "destination": "/", "permanent": true },
+    { "source": "/:lang(pt|es)/proposals/unified", "destination": "/:lang/", "permanent": true },
+    { "source": "/:lang(pt|es)/proposals/unified/", "destination": "/:lang/", "permanent": true },
     { "source": "/start", "destination": "/journey", "permanent": false },
     {
-      "source": "/:path((?:journey|proposals/unified)/?)?",
+      "source": "/:path((?:journey|work)/?)?",
       "has": [{ "type": "cookie", "key": "lang", "value": "pt" }],
       "destination": "/pt/:path",
       "permanent": false
     },
     {
-      "source": "/:path((?:journey|proposals/unified)/?)?",
+      "source": "/:path((?:journey|work)/?)?",
       "has": [{ "type": "cookie", "key": "lang", "value": "es" }],
       "destination": "/es/:path",
       "permanent": false
     },
     {
-      "source": "/:path((?:journey|proposals/unified)/?)?",
+      "source": "/:path((?:journey|work)/?)?",
       "missing": [{ "type": "cookie", "key": "lang" }],
       "has": [
         {
@@ -28,7 +31,7 @@
       "permanent": false
     },
     {
-      "source": "/:path((?:journey|proposals/unified)/?)?",
+      "source": "/:path((?:journey|work)/?)?",
       "missing": [{ "type": "cookie", "key": "lang" }],
       "has": [
         {

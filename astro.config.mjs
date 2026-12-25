@@ -61,10 +61,15 @@ export default defineConfig({
     routing: { prefixDefaultLocale: false, redirectToDefaultLocale: false },
   },
   vite: { plugins: [testHooks()] },
-  // The old work page now lives on the landing. Vercel answers with a 308 (vercel.json);
-  // this static redirect covers local previews.
+  // The trip was a proposal at /proposals/unified/ before it became the home. Vercel answers
+  // with a 308 (vercel.json); these static redirects cover local previews.
   // The first frame was its own page (/start) before it opened the journey.
-  redirects: { '/work': '/', '/start': '/journey' },
+  redirects: {
+    '/proposals/unified': '/',
+    '/pt/proposals/unified': '/pt/',
+    '/es/proposals/unified': '/es/',
+    '/start': '/journey',
+  },
   // Content Security Policy as a <meta> on every page: Astro hashes the scripts it emits, so
   // only those run. Everything else comes from the site itself; three.js decodes textures and
   // models through blob: URLs. frame-ancestors cannot live in a <meta>: it is a header

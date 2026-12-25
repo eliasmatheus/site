@@ -1,8 +1,8 @@
 ---
 /**
- * Proposal: Long Exposure, by the three labs together (round 7, the final script). The whole trip,
- * from the portrait on the stone to the same stone at dawn, in eight stops. Not linked from
- * anywhere and kept out of search.
+ * The home (/, /pt/, /es/): Long Exposure, by the three labs together (round 7, the final script).
+ * The whole trip, from the portrait on the stone to the same stone at dawn, in eight stops. Its
+ * first address, /proposals/unified/, now leads here (vercel.json).
  */
 import '@fontsource-variable/fraunces';
 import LangSwitch from '../components/LangSwitch.astro';
@@ -20,11 +20,10 @@ const opening = copy[0];
 const description = ui.description[locale];
 const url = new URL(Astro.url.pathname, Astro.site);
 const image = new URL('/og/long-exposure.jpg', Astro.site);
-const work = localePath(locale, '/');
+const work = localePath(locale, '/work/');
 ---
 
 <Base title={title} description={description}>
-  <meta slot="head" name="robots" content="noindex, nofollow" />
   <meta slot="head" property="og:type" content="website" />
   <meta slot="head" property="og:site_name" content="Elias Matheus" />
   <meta slot="head" property="og:title" content={title} />
@@ -60,7 +59,7 @@ const work = localePath(locale, '/');
             {ui.off[locale]}
           </b>
         </button>
-        <a class="link work" href={work} data-t-href="/">
+        <a class="link work" href={work} data-t-href="/work/">
           <span data-t="work">{ui.work[locale]}</span> <span aria-hidden="true">↗</span>
         </a>
       </div>
@@ -114,7 +113,7 @@ const work = localePath(locale, '/');
     </button>
 
     <div class="again" data-again hidden>
-      <a class="pill solid" href={work} data-t-href="/">
+      <a class="pill solid" href={work} data-t-href="/work/">
         <span data-t="seeWork">{ui.seeWork[locale]}</span> <span aria-hidden="true">↗</span>
       </a>
       <button class="pill" type="button" data-save data-tap>
