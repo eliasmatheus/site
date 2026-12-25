@@ -16,6 +16,8 @@ import { cloudVolume } from './cumulus';
 import { AD_PORTAL_AT, AD_PORTAL_YAW } from '../flight/route';
 import { wetBasalt } from '../image/basalt';
 import { attachInsideOutside } from './inside-outside';
+import { world } from '../core/copy';
+import { lang, onLang } from '../core/lang';
 
 /** Clear opening dimensions of the wide Ad Portal (metres). */
 // Wider, as Elias asked (Opus, integration; was 7.4 m).
@@ -32,10 +34,7 @@ const LINTEL_H = 1.15;
  * high-DPI canvas (zero box, zero card border, zero 2D HUD plate). Sized so it remains crisp and
  * readable in 3D perspective on both 1440x900 desktop and 390x844 mobile.
  */
-function createLightLetteringTexture(): THREE.CanvasTexture {
-  const c = document.createElement('canvas');
-  c.width = 2048;
-  c.height = 768;
+function drawLettering(c: HTMLCanvasElement, lines: readonly [string, string, string]): void {
   const g = c.getContext('2d');
   if (g) {
     g.clearRect(0, 0, c.width, c.height);
@@ -50,6 +49,11 @@ function createLightLetteringTexture(): THREE.CanvasTexture {
       coreColor: string,
     ) => {
       g.font = font;
+      // A longer line in another language is set smaller, never cut by the jambs.
+      const room = c.width * 0.92;
+      const wide = g.measureText(text).width;
+      if (wide > room)
+        g.font = font.replace(/(\d+)px/, (_, px) => `${Math.floor((Number(px) * room) / wide)}px`);
       // Deep atmospheric shadow halo so luminous warm-white letters stay razor-crisp over daylight sky.
       g.shadowColor = 'rgba(6, 14, 26, 0.95)';
       g.shadowBlur = 28;
@@ -71,32 +75,38 @@ function createLightLetteringTexture(): THREE.CanvasTexture {
       g.fillText(text, c.width / 2, y);
     };
 
+    drawGlowingLine(lines[0], 215, '600 132px Georgia, "Times New Roman", serif', 42, '#fffbf2');
     drawGlowingLine(
-      'Learn to code.',
-      215,
-      '600 132px Georgia, "Times New Roman", serif',
-      42,
-      '#fffbf2',
-    );
-    drawGlowingLine(
-      'Pay only once you are',
+      lines[1],
       415,
       '600 108px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
       34,
       '#fff7e6',
     );
     drawGlowingLine(
-      'working in tech.',
+      lines[2],
       535,
       '600 108px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
       34,
       '#fff7e6',
     );
   }
+}
+
+/** The lettering as a texture, drawn again in the new language when it changes in flight. */
+function createLightLetteringTexture(): { tex: THREE.CanvasTexture; stop: () => void } {
+  const c = document.createElement('canvas');
+  c.width = 2048;
+  c.height = 768;
+  drawLettering(c, world.ad[lang()]);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;
-  return tex;
+  const stop = onLang((l) => {
+    drawLettering(c, world.ad[l]);
+    tex.needsUpdate = true;
+  });
+  return { tex, stop };
 }
 
 /** Creates a delicate hanging warm-white luminous crescent arc spanning the inner portal opening. */
@@ -359,7 +369,8 @@ export const post: StageModule = {
     portalRoot.add(arcLower, arcUpper);
 
     // 5. 3D glowing light lettering floating naturally inside the portal space (never a 2D HUD card).
-    const textTex = createLightLetteringTexture();
+    const lettering = createLightLetteringTexture();
+    const textTex = lettering.tex;
     const textUniforms = {
       uMap: { value: textTex },
       uVis: { value: 0 },
@@ -443,6 +454,7 @@ export const post: StageModule = {
         textPlane.visible = textUniforms.uVis.value > 0.01;
       },
       dispose() {
+        lettering.stop();
         textTex.dispose();
       },
     };

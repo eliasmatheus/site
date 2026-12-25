@@ -6,6 +6,8 @@
  * Owner: Neon (round 2's signature "beautiful on the outside, elegant in the guts" layer).
  */
 import * as THREE from 'three';
+import { world } from '../core/copy';
+import { lang, onLang } from '../core/lang';
 
 export interface InsideOutsideUniforms {
   uGuts: { value: number };
@@ -146,12 +148,19 @@ export function mountInsideOutsideControl(): void {
   btn.setAttribute('data-tap', '');
   btn.setAttribute('data-guts-toggle', '');
   btn.setAttribute('aria-pressed', 'false');
-  btn.title = 'Toggle Inside / Outside structural shader view (G)';
   btn.hidden = true;
   btn.innerHTML =
     '<span class="lx-guts-diamond" aria-hidden="true"></span>' +
-    '<span>Inside / Outside</span>' +
+    '<span data-guts-label></span>' +
     '<span class="lx-guts-key" aria-hidden="true">G</span>';
+  // Its words follow the trip's language, also when it changes in flight (core/lang.ts).
+  const name = (l: ReturnType<typeof lang>): void => {
+    btn.title = world.insideOutsideTitle[l];
+    const label = btn.querySelector('[data-guts-label]');
+    if (label) label.textContent = world.insideOutside[l];
+  };
+  name(lang());
+  onLang(name);
   btn.addEventListener('click', () => toggleInsideOutside());
   host.appendChild(btn);
   buttonEl = btn;

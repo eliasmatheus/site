@@ -8,6 +8,8 @@
  */
 import * as THREE from 'three';
 import type { StageModule } from '../core/stage';
+import { world } from '../core/copy';
+import { lang } from '../core/lang';
 
 export const photograph: StageModule = {
   id: 'photograph',
@@ -60,7 +62,7 @@ export const photograph: StageModule = {
       g.textBaseline = 'middle';
       g.fillStyle = '#6d665c';
       g.fillText(
-        `ELIAS MATHEUS · LONG EXPOSURE · BULB ${pad2(Math.floor(sec / 60))}:${pad2(sec % 60)}`,
+        `${world.photo[lang()]} ${pad2(Math.floor(sec / 60))}:${pad2(sec % 60)}`,
         border,
         border + h + margin / 2,
       );

@@ -11,7 +11,8 @@ import { createAstronaut } from './astronaut';
 import { disposeObject } from './dispose';
 import { JOINT_FIRST, JOINT_SECOND } from '../stages/structures';
 import { REJOIN_K, bandAt, halfLightAt, lampOutAt, trailHeadAt } from './bands';
-import { captions, copy, runs, stretches, years } from './copy';
+import { captions, copy, runs, stopName, stretches, ui, years } from './copy';
+import { lang, onLang } from './lang';
 import { newPose, poseAt, stanceAt } from './flight';
 import { createScroll } from './input';
 import {
@@ -367,14 +368,7 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
    * on). The caption has its own live region; this one only names the place.
    */
   const announceEl = q<HTMLElement>('[data-announce]');
-  const stopNames = new Map<StopId, string>(
-    copy.map((c) => [
-      c.id,
-      c.id === 'portrait'
-        ? `${c.kicker}, ${c.label}`
-        : `Stop ${Number(c.kicker)} of ${copy.length - 1}: ${c.chapter ?? c.label}`,
-    ]),
-  );
+  const stopNames = new Map<StopId, (typeof copy)[number]>(copy.map((c) => [c.id, c]));
   let announced: StopId | null = null;
   const captionEl = q<HTMLElement>('[data-caption]');
   const captionAt = captions.map((c) => knotIndex(c.knot) + c.offset);
@@ -385,7 +379,9 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
    * around the lines that need it (flight/pace.ts, HOLDS). It gives way to the next caption, to the
    * words of a stop it arrives at, or to a jump (keys, the chapter list).
    */
-  const captionRead = captions.map((c) => Math.max(1.8, 0.6 + c.text.length / 16));
+  const readTime = (): number[] =>
+    captions.map((c) => Math.max(1.8, 0.6 + c.text[lang()].length / 16));
+  let captionRead = readTime();
   /** How far past its window (knots) a caption may still be finishing. */
   const CAPTION_LINGER = 1.6;
   /** Seconds the shown caption has been on screen, and the stop whose words it took over. */
@@ -408,8 +404,17 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
 
   const syncSound = (): void => {
     soundBtn?.setAttribute('aria-pressed', String(sound.on));
-    if (soundState) soundState.textContent = sound.on ? 'on' : 'off';
+    if (soundState) soundState.textContent = (sound.on ? ui.on : ui.off)[lang()];
   };
+  // A new language in flight (core/boot.ts swaps the page's words): the caption on screen, the
+  // sound's state and the time each caption needs to be read follow it; the next stop reached is
+  // named in it.
+  onLang((l) => {
+    captionRead = readTime();
+    syncSound();
+    const c = captions[captionShown];
+    if (captionEl && c) captionEl.textContent = c.text[l];
+  });
   soundBtn?.addEventListener('click', () => {
     sound.start(!sound.on);
     syncSound();
@@ -820,7 +825,8 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
         wordsLastOn = time;
         if (announceEl && id !== announced) {
           announced = id;
-          announceEl.textContent = stopNames.get(id) ?? '';
+          const c = stopNames.get(id);
+          announceEl.textContent = c ? stopName(c, lang()) : '';
         }
       }
     }
@@ -860,7 +866,7 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
       (caption !== captionShown || captionEl.classList.contains('on') !== captionOn)
     ) {
       const c = captions[caption];
-      if (c) captionEl.textContent = c.text;
+      if (c) captionEl.textContent = c.text[lang()];
       captionEl.classList.toggle('on', captionOn);
     }
     captionShown = caption;

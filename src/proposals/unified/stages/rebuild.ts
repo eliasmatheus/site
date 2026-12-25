@@ -21,11 +21,13 @@ import {
 import { createBridge, deckPoint } from './bridge';
 import { createBridgeLoad } from './bridge-load';
 import { createLoadKeys } from './load-keys';
+import { world } from '../core/copy';
+import { lang, onLang } from '../core/lang';
+import type { Locale } from '../../../i18n/locales';
 
 interface MetricPin {
-  id: string;
-  value: string;
-  label: string;
+  /** Its words, in every language: core/copy.ts, world.metrics. */
+  id: keyof typeof world.metrics;
   /** Where it stands beside the deck: z, and height over the sea (west of the deck). */
   at: readonly [number, number];
   window: readonly [number, number, number, number];
@@ -35,29 +37,21 @@ interface MetricPin {
 const METRIC_PINS: readonly MetricPin[] = [
   {
     id: 'bundle',
-    value: '1.22 MB -> 81 kB',
-    label: 'Initial transfer, 93% smaller',
     at: [-336, 15],
     window: [0.04, 0.09, 0.21, 0.29],
   },
   {
     id: 'tests',
-    value: '0 -> 2,960 tests',
-    label: '66.4% line coverage, under a minute',
     at: [-372, 26],
     window: [0.3, 0.38, 0.7, 0.8],
   },
   {
     id: 'upgrade',
-    value: 'v8 -> v22 live',
-    label: '4,686 commits, 4 button systems to 1',
     at: [-404, 16],
     window: [0.76, 0.82, 0.96, 1.04],
   },
   {
     id: 'ai-docs',
-    value: '26 docs, 12 rules',
-    label: 'Maintained alongside AI agents',
     at: [-430, 30],
     window: [1.02, 1.08, 1.2, 1.28],
   },
@@ -167,7 +161,7 @@ function mountPinsDom(): Map<string, HTMLElement> {
   const layer = document.createElement('div');
   layer.className = 'lx-pins-layer';
   layer.setAttribute('data-neon-pins', '');
-  layer.setAttribute('aria-label', 'Audited engineering metrics');
+  layer.setAttribute('aria-label', world.metricsLabel[lang()]);
 
   for (const pin of METRIC_PINS) {
     const el = document.createElement('div');
@@ -175,17 +169,37 @@ function mountPinsDom(): Map<string, HTMLElement> {
     el.innerHTML =
       '<span class="lx-pin-dot" aria-hidden="true"></span>' +
       '<span class="lx-pin-stem" aria-hidden="true"></span>' +
-      `<div class="lx-pin-card"><strong class="lx-pin-value">${pin.value}</strong><span class="lx-pin-label">${pin.label}</span></div>`;
+      '<div class="lx-pin-card"><strong class="lx-pin-value"></strong><span class="lx-pin-label"></span></div>';
     layer.appendChild(el);
     map.set(pin.id, el);
   }
 
   host.appendChild(layer);
+  fillPins(map, lang());
   return map;
 }
 
+/** The pins' words in `locale` (again when the language changes in flight). */
+function fillPins(map: Map<string, HTMLElement>, locale: Locale): void {
+  for (const [id, el] of map) {
+    const m = world.metrics[id as MetricPin['id']];
+    const value = el.querySelector('.lx-pin-value');
+    const label = el.querySelector('.lx-pin-label');
+    if (value) value.textContent = m.value[locale];
+    if (label) label.textContent = m.label[locale];
+  }
+  document
+    .querySelector('[data-neon-pins]')
+    ?.setAttribute('aria-label', world.metricsLabel[locale]);
+}
+
 /** The tests, written large in the sky over the bridge (both views). */
-function mountTestsDom(): { root: HTMLElement; flash(): void; remove(): void } | null {
+function mountTestsDom(): {
+  root: HTMLElement;
+  fill(locale: Locale): void;
+  flash(): void;
+  remove(): void;
+} | null {
   if (typeof document === 'undefined') return null;
   document.querySelector('[data-bridge-tests]')?.remove();
   const styleId = 'lx-bridge-tests-style';
@@ -270,13 +284,19 @@ function mountTestsDom(): { root: HTMLElement; flash(): void; remove(): void } |
   root.setAttribute('data-bridge-tests', '');
   root.setAttribute('aria-hidden', 'true');
   // The audited value (METRIC_PINS, tests), typeset: the arrow and the word in italics.
-  root.innerHTML =
-    '<div class="lx-tests-value">0 &rarr; 2,960 <em>tests</em></div>' +
-    '<div class="lx-tests-label">66.4% line coverage, under a minute</div>';
+  const fill = (locale: Locale): void => {
+    const [n, word] = world.testsFlash[locale];
+    // Trusted markup from core/copy.ts: an arrow entity and the word in italics.
+    root.innerHTML =
+      `<div class="lx-tests-value">${n} <em>${word}</em></div>` +
+      `<div class="lx-tests-label">${world.metrics.tests.label[locale]}</div>`;
+  };
+  fill(lang());
   host.appendChild(root);
   let timer = 0;
   return {
     root,
+    fill,
     flash() {
       root.removeAttribute('data-flash');
       void root.offsetWidth;
@@ -299,6 +319,10 @@ export const rebuild: StageModule = {
     mountInsideOutsideControl();
     const pinEls = mountPinsDom();
     const tests = mountTestsDom();
+    const stopLang = onLang((l) => {
+      fillPins(pinEls, l);
+      tests?.fill(l);
+    });
     const bridge = createBridge(mobile);
     group.add(bridge.group);
     const load = createBridgeLoad();
@@ -508,6 +532,7 @@ export const rebuild: StageModule = {
         }
       },
       dispose() {
+        stopLang();
         keys.dispose();
         tests?.remove();
       },
