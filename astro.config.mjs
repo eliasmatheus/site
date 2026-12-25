@@ -41,6 +41,15 @@ export default defineConfig({
   site: 'https://eliasmatheus.com.br',
   output: 'static',
   integrations: [react(), labPages()],
+  // One URL per language (src/i18n/locales.ts): English at the root, Portuguese and Spanish under
+  // /pt/ and /es/, each page built to static HTML in its own language (src/pages/pt, src/pages/es,
+  // one shared view each in src/views). The browser's language is picked at the edge
+  // (vercel.json), so no page is swapped after paint.
+  i18n: {
+    locales: ['en', 'pt', 'es'],
+    defaultLocale: 'en',
+    routing: { prefixDefaultLocale: false, redirectToDefaultLocale: false },
+  },
   vite: { plugins: [testHooks()] },
   // The old work page now lives on the landing. Vercel answers with a 308 (vercel.json);
   // this static redirect covers local previews.
