@@ -28,6 +28,8 @@ export interface Pose {
   lift: number;
   /** Bank into the turn (radians, + to his left). */
   bank: number;
+  /** How far his legs trail up behind him, towards his back (0 to 1, see core/astronaut.ts). */
+  legs: number;
 }
 
 export interface Stance {
@@ -94,6 +96,10 @@ const K = {
   above: at('above'),
   gate3: at('gate3'),
   dawn: at('dawn'),
+  lift: at('lift'),
+  door: at('door'),
+  nave2: at('nave2'),
+  apse: at('apse'),
   photograph: at('photograph'),
   descent: at('descent'),
   home: at('home'),
@@ -211,6 +217,17 @@ function crossLift(k: number): number {
 
 /** How far the body is carried above the line of flight, chest up (radians). */
 const ATTACK = 0.42;
+/**
+ * Through the church (Elias, 24/12: never upright there, as if standing): the camera follows close
+ * behind him at about his height, so a chest carried high and a back fully arched read as a man
+ * standing with his legs hanging. There he flies lower and straighter, rolled a little about his
+ * own line of flight so the camera sees him gliding on the diagonal, the legs trailing a little
+ * higher, toes pointed. Eased in through the door and out before the apse.
+ */
+const CHURCH = { attack: 0.3, arch: 0.3, roll: 0.55, legs: 0.2 };
+function churchAt(k: number): number {
+  return ease(K.lift + 0.3, K.door, k) * (1 - ease(K.nave2 + 0.3, K.apse, k));
+}
 /** Most the back arches to bring the helmet up (radians, spread over the spine). */
 const ARCH_MAX = 0.55;
 /** Most he lifts his head on the neck (radians). */
@@ -263,6 +280,7 @@ export function poseAt(k: number, out: Pose, tall = false, flyNow?: number): Pos
 
   // Flying: the body along the route, chest up by ATTACK, belly towards the way down-ahead.
   const elev = Math.asin(clamp(head.y, -1, 1));
+  const church = churchAt(k);
   flat.set(head.x, 0, head.z);
   if (flat.lengthSq() < 1e-3) {
     // Straight up or down: away from the camera.
@@ -275,7 +293,15 @@ export function poseAt(k: number, out: Pose, tall = false, flyNow?: number): Pos
   const steep = THREE.MathUtils.smoothstep(elev, 0.45, 1.0);
   const prone = proneAt(k);
   const bodyElev = THREE.MathUtils.lerp(
-    clamp(THREE.MathUtils.lerp(elev * 0.4 + ATTACK, Math.min(elev - 0.2, 0.95), steep), -0.35, 1.2),
+    clamp(
+      THREE.MathUtils.lerp(
+        elev * 0.4 + THREE.MathUtils.lerp(ATTACK, CHURCH.attack, church),
+        Math.min(elev - 0.2, 0.95),
+        steep,
+      ),
+      -0.35,
+      1.2,
+    ),
     // Prone: along the line of flight, a little chest up, diving head first on the way down.
     clamp(elev * 0.67 + 0.04 - 0.28 * (1 - ease(K.arrival, K.arrival + 0.68, k)), -0.9, 0.9),
     prone,
@@ -294,16 +320,19 @@ export function poseAt(k: number, out: Pose, tall = false, flyNow?: number): Pos
   // + is to his left (S): the left side goes down, a negative turn about where he heads.
   qBank.setFromAxisAngle(head, -out.bank);
   qFly.premultiply(qBank);
+  // In the church, the roll about his own line of flight (CHURCH).
+  if (church > 0) qFly.premultiply(qBank.setFromAxisAngle(head, CHURCH.roll * church));
 
   // He looks where he goes, a little below the line ahead.
   out.gaze.copy(head).addScaledVector(Y, -GAZE_DIP).normalize();
   // What brings the visor (his chest's front, F, and the visor's own dip) up to the gaze, in his
   // own plane: mostly from the back, the rest from the neck (more would open the collar).
   const need = Math.atan2(out.gaze.dot(U), out.gaze.dot(F)) + VISOR_DIP;
-  const arch = clamp(need * 0.62, 0, ARCH_MAX);
+  const arch = clamp(need * 0.62, 0, THREE.MathUtils.lerp(ARCH_MAX, CHURCH.arch, church));
   const straight = 1 - 0.4 * steep;
   out.arch = arch * fly * straight;
   out.lift = clamp(need - arch, 0, LIFT_MAX) * fly * straight;
+  out.legs = CHURCH.legs * church * fly;
 
   out.quat.slerpQuaternions(qUp, qFly, fly);
   // The knots' standing turns (the portraits, the conductor) belong to him upright.
@@ -322,6 +351,7 @@ export function newPose(): Pose {
     arch: 0,
     lift: 0,
     bank: 0,
+    legs: 0,
   };
 }
 

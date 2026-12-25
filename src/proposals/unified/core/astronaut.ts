@@ -97,6 +97,8 @@ export interface Astronaut {
     /** Bank into the turn (radians, + to his left): the inside arm drops, the outside one lifts. */
     bank?: number;
     reach?: number;
+    /** His legs trailing up behind him, towards his back, in flight (0 to 1). */
+    legs?: number;
   }): void;
 }
 
@@ -503,6 +505,7 @@ export function createAstronaut(renderer: THREE.WebGLRenderer): Astronaut {
       lift = 0,
       bank = 0,
       reach = 0,
+      legs = 0,
     }) {
       mixer?.update(dt);
       // The helmet rides the neck now: hold it at rest, as it was on the chest.
@@ -541,6 +544,9 @@ export function createAstronaut(renderer: THREE.WebGLRenderer): Astronaut {
           const trim = arm ? (left ? -bank : bank) * 0.55 * fly : 0;
           want
             .copy(l.float)
+            // Towards his back (-z in his own frame): the legs trail higher behind him.
+            .add(bw.set(0, 0, arm ? 0 : -legs))
+            .normalize()
             .lerp(HOVER[i] ?? l.float, hover)
             .lerp(held ?? l.float, hold)
             .lerp(REACH, held ? reach : 0)

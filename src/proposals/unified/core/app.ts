@@ -684,6 +684,7 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
       lift: held.lift,
       bank: held.bank,
       reach: smooth(kDive - 0.55, kDive, k) * (1 - smooth(kDive + 1, kDive + 1.6, k)),
+      legs: pose.legs,
       // Reduced motion: his idle animation holds too.
       dt: reduced ? 0 : dt,
       fly: held.fly,
