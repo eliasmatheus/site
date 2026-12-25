@@ -115,6 +115,9 @@ export function boot(): void {
     load();
   };
   const load = (): void => {
+    // The audio graph, made while the film develops, a slice at a time (core/sound.ts): its
+    // context alone is a long task on a phone, and right after Ready it would land on the tap.
+    if (shot === null) sound.prepare();
     void import('./app')
       .then(async (m) => {
         setProgress(0.35);
@@ -126,13 +129,6 @@ export function boot(): void {
           onProgress: (p) => setProgress(0.35 + p * 0.65),
         });
         setProgress(1);
-        // The audio graph, made while the visitor reads the gate, not in the click's frame.
-        if (shot === null) {
-          const idle = window.requestIdleCallback ?? ((f: () => void) => window.setTimeout(f, 200));
-          idle(() => {
-            if (entered === null) sound.prepare();
-          });
-        }
         start = (withSound) => app.start(withSound);
         if (shot !== null) app.start(false);
         else if (entered !== null) app.start(entered);

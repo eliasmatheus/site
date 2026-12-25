@@ -79,7 +79,7 @@ function valueAt(x: number, y: number, z: number, cells: number, lattice: Float3
  * The volume: red is the billowing shape (smooth noise remapped by cellular noise, Perlin-Worley),
  * green the finer cellular detail that erodes its edges. Seeded, the same every visit.
  */
-function makeVolume(): THREE.Data3DTexture {
+function* volumeSlices(): Generator<void, THREE.Data3DTexture> {
   let seed = 7;
   const rnd = (): number => {
     seed = (seed * 16807) % 2147483647;
@@ -112,6 +112,8 @@ function makeVolume(): THREE.Data3DTexture {
         const i = (x + N * (y + N * z)) * 2;
         data[i] = Math.round(shape * 255);
         data[i + 1] = Math.round(detail * 255);
+        // A pause point after every few slices (makeVolume runs them all at once).
+        if (x === N - 1 && y === N - 1 && z % 6 === 5) yield;
       }
   const t = new THREE.Data3DTexture(data, N, N, N);
   t.format = THREE.RGFormat;
@@ -122,6 +124,32 @@ function makeVolume(): THREE.Data3DTexture {
   t.unpackAlignment = 1;
   t.needsUpdate = true;
   return t;
+}
+
+function makeVolume(): THREE.Data3DTexture {
+  const slices = volumeSlices();
+  for (;;) {
+    const step = slices.next();
+    if (step.done) return step.value;
+  }
+}
+
+/**
+ * The volume made ahead, a few slices per task with `pause` between them, so building it at the
+ * gate never holds the main thread for long (a tap there answers at once). Later calls to
+ * cloudVolume() find it made.
+ */
+export async function prepareCloudVolume(pause: () => Promise<void>): Promise<void> {
+  if (volume) return;
+  const slices = volumeSlices();
+  for (;;) {
+    const step = slices.next();
+    if (step.done) {
+      volume ??= step.value;
+      return;
+    }
+    await pause();
+  }
 }
 
 const MARCH_VERTEX = /* glsl */ `

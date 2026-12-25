@@ -38,6 +38,17 @@ export interface Sound {
   guts(on: boolean): void;
 }
 
+/** Pink noise (Paul Kellet's filter) into d[from..to), carrying the filter's state across calls. */
+function pinkNoise(d: Float32Array, from: number, to: number, b: [number, number, number]): void {
+  for (let i = from; i < to; i++) {
+    const w = Math.random() * 2 - 1;
+    b[0] = 0.99765 * b[0] + w * 0.099046;
+    b[1] = 0.963 * b[1] + w * 0.2965164;
+    b[2] = 0.57 * b[2] + w * 1.0526913;
+    d[i] = (b[0] + b[1] + b[2] + w * 0.1848) * 0.18;
+  }
+}
+
 export function createSound(): Sound {
   let ctx: AudioContext | null = null;
   let on = false;
@@ -54,6 +65,10 @@ export function createSound(): Sound {
   let noise: AudioBuffer | null = null;
   /** When the next beat of the ensemble falls (audio clock). */
   let nextBeat = 0;
+
+  /** The noise made ahead, a slice per task (prepare), so building the graph is quick. */
+  let pink: Float32Array<ArrayBuffer>[] | null = null;
+  let preparing = false;
 
   const build = (): void => {
     const Ctor =
@@ -72,21 +87,16 @@ export function createSound(): Sound {
     comp.ratio.value = 3;
     tone.connect(master).connect(comp).connect(c.destination);
 
-    // Noise, pinkish (Paul Kellet's filter), four seconds, looped.
-    const len = c.sampleRate * 4;
-    noise = c.createBuffer(2, len, c.sampleRate);
-    for (let ch = 0; ch < 2; ch++) {
-      const d = noise.getChannelData(ch);
-      let b0 = 0;
-      let b1 = 0;
-      let b2 = 0;
-      for (let i = 0; i < len; i++) {
-        const w = Math.random() * 2 - 1;
-        b0 = 0.99765 * b0 + w * 0.099046;
-        b1 = 0.963 * b1 + w * 0.2965164;
-        b2 = 0.57 * b2 + w * 1.0526913;
-        d[i] = (b0 + b1 + b2 + w * 0.1848) * 0.18;
-      }
+    // Noise, pinkish (Paul Kellet's filter), about four seconds, looped: made ahead when it
+    // could be (prepare), here at once when sound is turned on before that.
+    if (pink) {
+      const made = pink;
+      noise = c.createBuffer(2, made[0]?.length ?? 1, c.sampleRate);
+      made.forEach((d, ch) => noise?.copyToChannel(d, ch));
+    } else {
+      const len = c.sampleRate * 4;
+      noise = c.createBuffer(2, len, c.sampleRate);
+      for (let ch = 0; ch < 2; ch++) pinkNoise(noise.getChannelData(ch), 0, len, [0, 0, 0]);
     }
 
     // The sea: noise, low, swelling like waves on rocks.
@@ -269,7 +279,33 @@ export function createSound(): Sound {
       return on;
     },
     prepare() {
-      if (!ctx) build();
+      // At the gate, before any click: the noise a slice per task, then the graph, so no tap
+      // there waits on it.
+      if (ctx || preparing) return;
+      preparing = true;
+      const len = 48000 * 4;
+      const made = [new Float32Array(len), new Float32Array(len)];
+      const state: [number, number, number][] = [
+        [0, 0, 0],
+        [0, 0, 0],
+      ];
+      const SLICE = 24000;
+      let at = 0;
+      const step = (): void => {
+        if (ctx) return;
+        const end = Math.min(len, at + SLICE);
+        made.forEach((d, ch) => pinkNoise(d, at, end, state[ch] ?? [0, 0, 0]));
+        at = end;
+        if (at < len) {
+          setTimeout(step, 0);
+          return;
+        }
+        pink = made;
+        setTimeout(() => {
+          if (!ctx) build();
+        }, 0);
+      };
+      step();
     },
     start(withSound) {
       // Muted, nothing is made: the audio graph and its noise cost a long frame at the click.

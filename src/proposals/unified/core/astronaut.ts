@@ -285,7 +285,7 @@ export function createAstronaut(renderer: THREE.WebGLRenderer): Astronaut {
       new GLTFLoader().load(
         '/models/start/traveller.glb',
         (gltf) =>
-          void faceAssets.then((assets) => {
+          void faceAssets.then(async (assets) => {
             const model = gltf.scene;
             dressSuit(model);
             if (assets) face = fitVisor(model, assets);
@@ -417,6 +417,9 @@ export function createAstronaut(renderer: THREE.WebGLRenderer): Astronaut {
               if (clip) mixer.clipAction(clip).play();
             }
 
+            // A task of its own for the reflection (its generator compiles and draws): the gate
+            // stays answerable between the two.
+            await new Promise((done) => setTimeout(done, 0));
             // A night for the visor to reflect: dark, a horizon line, a few warm lights.
             const env = new THREE.Scene();
             env.background = new THREE.Color(0x020306);

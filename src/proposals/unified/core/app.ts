@@ -34,6 +34,7 @@ import type { Sound } from './sound';
 import type { Frame, StageInstance, StageModule } from './stage';
 import { createTrail } from './trail';
 import { isInsideOutsideActive } from '../stages/inside-outside';
+import { prepareCloudVolume } from '../stages/cumulus';
 
 interface Options {
   root: HTMLElement;
@@ -74,6 +75,12 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
   scene.add(camera);
 
   const ctx = { scene, camera, renderer, mobile, reduced };
+  /**
+   * Everything at the gate is made in short tasks with a pause between them, so a tap there (Enter,
+   * the language) is answered in the frame it lands in, not after a long build.
+   */
+  const breathe = (): Promise<void> => new Promise((done) => setTimeout(done, 0));
+  await prepareCloudVolume(breathe);
   // Stages that live the whole trip are made now; the others (stages/index.ts WINDOWS) as the
   // flight comes near them, and freed when it is far: at most three of those at once.
   interface Slot {
@@ -107,6 +114,7 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
     slot.inst.group.name ||= m.id;
     scene.add(slot.inst.group);
     slots.push(slot);
+    await breathe();
   }
   o.onProgress(0.25);
 
@@ -342,16 +350,53 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
       o.visible = true;
     }
   });
+  await breathe();
   const compiled = compileFor(scene);
   for (const x of hiddenAtGate) x.visible = false;
   await compiled;
-  post.warm();
   // Compiled: now the stages that live only near the flight let go of the rest until needed.
   for (const sl of slots) if (sl.lazy) free(sl, warm);
-  // Geometry too, of everything that stays, the parts kept hidden until their moment included:
-  // otherwise each one is sent to the GPU in the frame it first shows (a long frame in the
-  // opening).
-  upload(scene, drawables(scene));
+  await breathe();
+  // Textures and geometry of everything that stays, the parts kept hidden until their moment
+  // included: otherwise each one is sent to the GPU in the frame it first shows (a long frame in
+  // the opening). A few at a time, with a pause between, before the post chain's first frame.
+  const textures = new Set<THREE.Texture>();
+  scene.traverse((x) => {
+    const m = (x as Partial<THREE.Mesh>).material;
+    for (const mat of m === undefined ? [] : [m].flat()) {
+      for (const v of Object.values(mat)) if (v instanceof THREE.Texture) textures.add(v);
+      if (mat instanceof THREE.ShaderMaterial) {
+        for (const u of Object.values(mat.uniforms)) {
+          const v: unknown = (u as { value?: unknown }).value;
+          if (v instanceof THREE.Texture) textures.add(v);
+        }
+      }
+    }
+  });
+  let spent = performance.now();
+  for (const t of textures) {
+    renderer.initTexture(t);
+    if (performance.now() - spent > 24) {
+      await breathe();
+      spent = performance.now();
+    }
+  }
+  // Materials that changed since the compile (the visor takes his face once it has loaded) get
+  // their programs now, off the main thread where the driver can, not in their first draw.
+  await compileFor(scene);
+  const parts = drawables(scene);
+  spent = performance.now();
+  // A few objects per draw (each draw walks the whole scene), a pause once a slice of work has
+  // gone by.
+  for (let i = 0; i < parts.length; i += 6) {
+    upload(scene, parts.slice(i, i + 6));
+    if (performance.now() - spent > 24) {
+      await breathe();
+      spent = performance.now();
+    }
+  }
+  post.warm();
+  await breathe();
   o.onProgress(1);
 
   // Interface.

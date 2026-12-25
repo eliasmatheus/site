@@ -58,10 +58,19 @@ export async function bakeCloudSea(mobile: boolean): Promise<CloudSea | null> {
       texture.generateMipmaps = false;
       return { texture, pitch, fov, aspect };
     };
+    // A task between the steps: each still is a long GPU wait, and a tap at the gate answers
+    // between them, not after both.
+    const pause = (): Promise<void> => new Promise((done) => setTimeout(done, 0));
+    await pause();
     const climb = take([0, 2.6, -6], 0.18, 74);
+    await pause();
     const above = take([0, 2.9, -6], 0.12, 74);
-    renderer.dispose();
-    canvas.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext();
+    // The lab's context is let go later, once its GPU work is long done: released at once, it
+    // waits for the stills to finish, a long block at the gate.
+    window.setTimeout(() => {
+      renderer.dispose();
+      canvas.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext();
+    }, 4000);
     return { climb, above };
   } catch {
     return null;
