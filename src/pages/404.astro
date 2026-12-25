@@ -36,7 +36,7 @@ import { PICK_404 } from '../i18n/inline.mjs';
 
 <script>
   const l = document.documentElement.dataset['l'];
-  const title = document.querySelector(`[data-l="${l}"] .title`)?.textContent?.trim();
+  const title = document.querySelector(`.block[data-l="${l}"] .title`)?.textContent?.trim();
   if (title) document.title = title;
 </script>
 
