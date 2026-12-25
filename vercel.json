@@ -1,7 +1,45 @@
 {
   "redirects": [
     { "source": "/work", "destination": "/", "permanent": true },
-    { "source": "/start", "destination": "/journey", "permanent": false }
+    { "source": "/start", "destination": "/journey", "permanent": false },
+    {
+      "source": "/:path((?:journey|proposals/unified)/?)?",
+      "has": [{ "type": "cookie", "key": "lang", "value": "pt" }],
+      "destination": "/pt/:path",
+      "permanent": false
+    },
+    {
+      "source": "/:path((?:journey|proposals/unified)/?)?",
+      "has": [{ "type": "cookie", "key": "lang", "value": "es" }],
+      "destination": "/es/:path",
+      "permanent": false
+    },
+    {
+      "source": "/:path((?:journey|proposals/unified)/?)?",
+      "missing": [{ "type": "cookie", "key": "lang" }],
+      "has": [
+        {
+          "type": "header",
+          "key": "accept-language",
+          "value": "^(\\s*([a-df-z*][^,]*|e[a-mo-rt-z][^,]*),)*\\s*pt([-_;,].*)?$"
+        }
+      ],
+      "destination": "/pt/:path",
+      "permanent": false
+    },
+    {
+      "source": "/:path((?:journey|proposals/unified)/?)?",
+      "missing": [{ "type": "cookie", "key": "lang" }],
+      "has": [
+        {
+          "type": "header",
+          "key": "accept-language",
+          "value": "^(\\s*([a-df-oq-z*][^,]*|e[a-mo-z][^,]*|p[a-su-z][^,]*),)*\\s*es([-_;,].*)?$"
+        }
+      ],
+      "destination": "/es/:path",
+      "permanent": false
+    }
   ],
   "headers": [
     {
