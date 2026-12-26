@@ -1,0 +1,272 @@
+---
+/**
+ * A proposal for the first screen: "As it hangs, so it stands." Strings and weights hang over a
+ * still basin; in the water, the same shape stands, built. Scrolling goes through the surface and
+ * down to its door, where the trip's first stop begins. One view for the three languages.
+ */
+import '@fontsource-variable/fraunces';
+import LangSwitch from '../../components/LangSwitch.astro';
+import Base from '../../layouts/Base.astro';
+import { localePath } from '../../i18n/locales';
+import { pageLocale } from '../../i18n/page';
+import { copy, ui, type Words } from '../unified/core/copy';
+
+const l = pageLocale(Astro);
+const first = copy[0];
+const stands = copy[1];
+if (!first || !stands) throw new Error('copy');
+/** The words in every language, for the switch to change in place. */
+const say = (w: Words) => ({ 'data-en': w.en, 'data-pt': w.pt, 'data-es': w.es });
+const [line, scroll] = first.body;
+---
+
+<Base title={ui.title[l]} description={ui.description[l]} alternates={false}>
+  <meta slot="head" name="robots" content="noindex, nofollow" />
+  <div class="op" data-op>
+    <div class="stage">
+      <picture class="still hangs">
+        <source media="(max-width: 767px)" srcset="/images/proposals/opus/hangs-tall.webp" />
+        <img src="/images/proposals/opus/hangs-wide.webp" alt="" fetchpriority="high" />
+      </picture>
+      <picture class="still built">
+        <source media="(max-width: 767px)" srcset="/images/proposals/opus/stands-tall.webp" />
+        <img src="/images/proposals/opus/stands-wide.webp" alt="" loading="lazy" />
+      </picture>
+      <canvas aria-hidden="true"></canvas>
+
+      <header>
+        <p class="who">
+          <span>{first.kicker[l]}</span>
+          <span class="role">{first.label[l]}</span>
+        </p>
+        <div class="right">
+          <LangSwitch class="top-lang" />
+          <a class="work" href={localePath(l, '/work/')} data-work>
+            <span data-en={ui.work.en} data-pt={ui.work.pt} data-es={ui.work.es}>
+              {ui.work[l]}
+            </span>
+            <span aria-hidden="true">↗</span>
+          </a>
+        </div>
+      </header>
+
+      <main>
+        <section class="first">
+          <h1 {...say(first.title)} set:html={first.title[l]} />
+          <div class="aside">
+            {line && <p {...say(line)} set:html={line[l]} />}
+            {scroll && <p class="scroll" {...say(scroll)} set:html={scroll[l]} />}
+          </div>
+        </section>
+        <section class="next">
+          <p class="n">
+            <span>{stands.kicker[l]}</span>
+            <span {...say(stands.label)} set:html={stands.label[l]} />
+          </p>
+          <h2 {...say(stands.title)} set:html={stands.title[l]} />
+          {stands.body.map((b) => (
+            <p {...say(b)} set:html={b[l]} />
+          ))}
+        </section>
+      </main>
+    </div>
+  </div>
+</Base>
+
+<script>
+  import { boot } from './boot';
+  boot();
+</script>
+
+<style>
+  .op {
+    --bone: #efe6d8;
+    --dim: rgb(239 230 216 / 0.74);
+    --pad: clamp(18px, 2.6vw, 38px);
+    height: 520vh;
+    color: var(--bone);
+    background: #0b1113;
+  }
+  .stage {
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    height: 100svh;
+    overflow: hidden;
+  }
+  canvas,
+  .still,
+  .still img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    object-fit: cover;
+  }
+  canvas {
+    opacity: 0;
+    transition: opacity 1.4s ease;
+  }
+  [data-live] canvas {
+    opacity: 1;
+  }
+  .built {
+    opacity: 0;
+    transition: opacity 0.6s ease;
+  }
+  [data-stands] .built {
+    opacity: 1;
+  }
+  header {
+    position: absolute;
+    inset: 0 0 auto;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: calc(var(--pad) - 8px) var(--pad) 0;
+    font: 500 11px/1 var(--font-sans);
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    z-index: 2;
+  }
+  .who {
+    display: flex;
+    gap: 22px;
+    margin: 0;
+  }
+  .role {
+    color: var(--dim);
+  }
+  .right {
+    display: flex;
+    align-items: center;
+    gap: 34px;
+  }
+  .right :global(.lang-switch) {
+    font: inherit;
+    letter-spacing: 0.2em;
+  }
+  .work {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    text-decoration: none;
+  }
+  .work span:first-child {
+    padding: 5px 0;
+    border-bottom: 1px solid currentColor;
+  }
+  section {
+    position: absolute;
+    left: var(--pad);
+    right: var(--pad);
+    bottom: calc(var(--pad) + 6px);
+    pointer-events: none;
+    transition:
+      opacity 0.7s ease,
+      transform 0.9s cubic-bezier(0.2, 0.7, 0.1, 1);
+  }
+  h1,
+  h2 {
+    margin: 0;
+    font:
+      340 clamp(40px, 4.35vw, 76px) / 1.04 'Fraunces Variable',
+      Georgia,
+      serif;
+    letter-spacing: -0.028em;
+  }
+  h1 :global(em),
+  h2 :global(em) {
+    font-style: italic;
+    font-weight: 300;
+  }
+  h1 :global(em) {
+    display: block;
+  }
+  .aside {
+    width: 320px;
+    margin-top: 26px;
+  }
+  section p {
+    margin: 0;
+    font: 400 15px/1.5 var(--font-sans);
+    color: var(--bone);
+    text-wrap: pretty;
+  }
+  .aside .scroll {
+    margin-top: 14px;
+    color: var(--dim);
+  }
+  [data-gone] .first {
+    opacity: 0;
+    transform: translateY(-18px);
+  }
+  .next {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  [data-stands] .next {
+    opacity: 1;
+    transform: none;
+  }
+  .next .n {
+    display: flex;
+    gap: 14px;
+    margin-bottom: 14px;
+    font: 500 12px/1 var(--font-mono);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+  }
+  .next .n span:first-child {
+    color: #ff7a55;
+  }
+  .next h2 + p {
+    margin-top: 14px;
+  }
+
+  @media (max-width: 767px), (pointer: coarse) and (max-width: 1024px) {
+    header {
+      align-items: flex-start;
+      padding-top: calc(var(--pad) - 2px + env(safe-area-inset-top));
+    }
+    .who {
+      flex-direction: column;
+      gap: 9px;
+      padding-top: 10px;
+    }
+    .role {
+      font-size: 10px;
+      letter-spacing: 0.16em;
+    }
+    .right {
+      gap: 10px;
+    }
+    .work {
+      min-height: 44px;
+    }
+    h1,
+    h2 {
+      font-size: clamp(33px, 9.4vw, 46px);
+    }
+    section {
+      bottom: calc(var(--pad) + 4px + env(safe-area-inset-bottom));
+    }
+    .aside {
+      width: auto;
+      max-width: 330px;
+      margin-top: 16px;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .op {
+      height: 220vh;
+    }
+    section {
+      transition: opacity 0.3s linear;
+      transform: none !important;
+    }
+  }
+</style>
