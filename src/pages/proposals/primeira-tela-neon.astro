@@ -1,0 +1,666 @@
+---
+/**
+ * Neon Lab proposal for the first screen of eliasmatheus.com.br (/proposals/primeira-tela-neon/).
+ * Noindex prototype: a shallow tidal basalt mirror under blue-hour twilight (no eclipse on frame 0),
+ * a 3D luminous architectural ring seated in stone and water, grounded boots with real contact
+ * shadow, interactive GPU shallow-water ripples, and the beginning of the passage to the church.
+ */
+import '@fontsource-variable/fraunces';
+import LangSwitch from '../../components/LangSwitch.astro';
+import Base from '../../layouts/Base.astro';
+import { localePath } from '../../i18n/locales';
+import { copy, ui } from '../../proposals/unified/core/copy';
+
+const locale = 'en';
+const opening = copy[0];
+const title = `${opening?.kicker[locale] ?? 'Elias Matheus'} · Neon Proposal`;
+const description = ui.description[locale];
+const workHref = localePath(locale, '/work/');
+---
+
+<Base title={title} description={description} alternates={false}>
+  <meta slot="head" name="robots" content="noindex, nofollow" />
+
+  <div class="neon-stage" data-neon-stage data-ready="false">
+    <!-- Pure CSS twilight backdrop painted immediately (0 KB WebGL until first visitor sign). -->
+    <div class="backdrop" aria-hidden="true">
+      <div class="backdrop-horizon"></div>
+      <div class="backdrop-ring"></div>
+      <div class="backdrop-water"></div>
+    </div>
+
+    <canvas class="gl" data-gl aria-hidden="true"></canvas>
+
+    <header class="top">
+      <div class="identity">
+        <span class="name">{opening?.kicker[locale]}</span>
+        <span class="sep" aria-hidden="true"></span>
+        <span class="role">{opening?.label[locale]}</span>
+      </div>
+
+      <nav class="actions" aria-label="Site controls">
+        <LangSwitch class="lang top-lang" />
+        <button class="control sound" type="button" data-sound aria-pressed="false">
+          <span class="dot" aria-hidden="true"></span>
+          <span data-t="sound">{ui.sound[locale]}</span>
+          <span class="visually-hidden" data-sound-state>
+            {ui.off[locale]}
+          </span>
+        </button>
+        <a class="control work" href={workHref} data-t-href="/work/">
+          <span data-t="work">{ui.work[locale]}</span>
+          <span class="arrow" aria-hidden="true">
+            ↗
+          </span>
+        </a>
+      </nav>
+    </header>
+
+    <main class="opening" data-opening>
+      <h1 class="headline" data-w="title" set:html={opening?.title[locale]} />
+      <div class="aside">
+        <p class="lead" data-w="body0">
+          {opening?.body[0]?.[locale]}
+        </p>
+        <p class="scroll-cue">
+          <span class="plumb" aria-hidden="true">
+            <span class="bead"></span>
+          </span>
+          <span data-w="body1">{opening?.body[1]?.[locale]}</span>
+        </p>
+      </div>
+    </main>
+
+    <!-- Quiet threshold cue that appears only as the passage crosses into Stop 01 (the church). -->
+    <aside class="threshold" data-threshold aria-hidden="true">
+      <p class="threshold-kicker">
+        <span class="num">01</span>
+        <span class="rule" aria-hidden="true"></span>
+        <span data-w="standsLabel">{copy[1]?.label[locale]}</span>
+      </p>
+      <p class="threshold-title" data-w="standsTitle" set:html={copy[1]?.title[locale]} />
+    </aside>
+
+    <!-- Subtle scroll progress hairline along the right edge, wakes once the visitor scrolls. -->
+    <div class="progress-rail" data-rail aria-hidden="true">
+      <div class="progress-fill" data-rail-fill></div>
+    </div>
+
+    <!-- Mobile language selector docked quietly at bottom-right. -->
+    <LangSwitch class="lang foot-lang" />
+
+    <p class="visually-hidden" data-announce aria-live="polite"></p>
+
+    <noscript>
+      <div class="nojs">
+        <p>{ui.noJs[locale]}</p>
+        <a href={workHref}>{ui.work[locale]} ↗</a>
+      </div>
+    </noscript>
+  </div>
+</Base>
+
+<script>
+  import { bootNeon } from '../../proposals/primeira-tela-neon/boot';
+  bootNeon();
+</script>
+
+<style is:global>
+  html,
+  body {
+    height: 100%;
+    overflow: hidden;
+    overscroll-behavior: none;
+    background: #070a0f;
+  }
+</style>
+
+<style>
+  .neon-stage {
+    --abyss: #070a0f;
+    --slate: #131b26;
+    --ink: #edf0f4;
+    --muted: rgba(237, 240, 244, 0.62);
+    --faint: rgba(237, 240, 244, 0.24);
+    --tungsten: #f28b50;
+    --pad: clamp(20px, 3vw, 44px);
+    position: fixed;
+    inset: 0;
+    overflow: hidden;
+    background: var(--abyss);
+    color: var(--ink);
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* Pure CSS first-paint atmosphere: mirrors the WebGL twilight composition before JS loads. */
+  .backdrop {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    background:
+      radial-gradient(ellipse 68% 42% at 41% 52%, rgba(242, 139, 80, 0.14), transparent 68%),
+      linear-gradient(
+        180deg,
+        #06090f 0%,
+        #0c131e 28%,
+        #182230 47%,
+        #2b2d34 55%,
+        #0b1017 59%,
+        #06090e 100%
+      );
+    transition: opacity 0.9s ease;
+  }
+
+  .backdrop-horizon {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 52%;
+    height: 14%;
+    background: radial-gradient(
+      ellipse 70% 55% at 44% 40%,
+      rgba(154, 118, 96, 0.22),
+      transparent 75%
+    );
+    filter: blur(18px);
+  }
+
+  .backdrop-ring {
+    position: absolute;
+    left: 41%;
+    top: 43%;
+    width: min(34vw, 390px);
+    height: min(34vw, 390px);
+    transform: translate(-50%, -50%);
+    border-radius: 50%;
+    border: 2px solid rgba(255, 186, 132, 0.55);
+    box-shadow:
+      0 0 36px rgba(242, 139, 80, 0.28),
+      inset 0 0 28px rgba(242, 139, 80, 0.14);
+    mask-image: linear-gradient(180deg, #000 0%, #000 72%, transparent 86%);
+    -webkit-mask-image: linear-gradient(180deg, #000 0%, #000 72%, transparent 86%);
+    opacity: 0.82;
+  }
+
+  .backdrop-water {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 56%;
+    bottom: 0;
+    background:
+      radial-gradient(ellipse 26% 58% at 41% 16%, rgba(242, 139, 80, 0.18), transparent 72%),
+      linear-gradient(180deg, rgba(16, 23, 33, 0.55) 0%, rgba(6, 9, 14, 0.94) 100%);
+  }
+
+  .gl {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    z-index: 1;
+    opacity: 0;
+    transition: opacity 0.85s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .neon-stage[data-ready='true'] .gl {
+    opacity: 1;
+  }
+
+  .neon-stage[data-ready='true'] .backdrop {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  /* Subtle dark veil along the lowest edge so typography always clears WCAG contrast cleanly. */
+  .neon-stage::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 40%;
+    background: linear-gradient(180deg, transparent 0%, rgba(5, 8, 13, 0.58) 100%);
+    pointer-events: none;
+    z-index: 2;
+  }
+
+  .top {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 4;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    padding: var(--pad) var(--pad) 0;
+  }
+
+  .identity {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-width: 0;
+  }
+
+  .identity .name {
+    font: 500 13px/1 var(--font-sans);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ink);
+  }
+
+  .identity .sep {
+    width: 24px;
+    height: 1px;
+    background: var(--tungsten);
+    opacity: 0.78;
+    flex: none;
+  }
+
+  .identity .role {
+    font: 400 11px/1 var(--font-sans);
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+
+  .actions {
+    display: flex;
+    align-items: center;
+    gap: clamp(18px, 2.4vw, 34px);
+  }
+
+  .actions :global(.lang-switch) {
+    font: 500 11px/1 var(--font-sans);
+    letter-spacing: 0.2em;
+    color: var(--ink);
+  }
+
+  .control {
+    font: 500 11px/1 var(--font-sans);
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--ink);
+    background: none;
+    border: 0;
+    padding: 12px 0;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    text-decoration: none;
+    cursor: pointer;
+    opacity: 0.88;
+    transition: opacity 0.25s ease;
+  }
+
+  .control:hover,
+  .control:focus-visible {
+    opacity: 1;
+  }
+
+  .control.work {
+    position: relative;
+  }
+
+  .control.work::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 10px;
+    height: 1px;
+    background: rgba(237, 240, 244, 0.56);
+    transform-origin: left;
+    transition:
+      background-color 0.25s ease,
+      transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .control.work:hover::after {
+    background: var(--tungsten);
+  }
+
+  .sound .dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    border: 1px solid var(--tungsten);
+    transition:
+      background-color 0.25s ease,
+      box-shadow 0.25s ease;
+  }
+
+  .sound[aria-pressed='true'] .dot {
+    background: var(--tungsten);
+    box-shadow: 0 0 10px rgba(242, 139, 80, 0.65);
+  }
+
+  /* Opening editorial composition anchored in the dark water foreground. */
+  .opening {
+    position: absolute;
+    left: var(--pad);
+    right: var(--pad);
+    bottom: calc(var(--pad) + 12px);
+    z-index: 3;
+    display: grid;
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 356px);
+    column-gap: clamp(32px, 5vw, 72px);
+    align-items: end;
+    pointer-events: none;
+    transition:
+      opacity 0.55s ease,
+      transform 0.75s cubic-bezier(0.2, 0.7, 0.1, 1);
+  }
+
+  .opening.retell {
+    animation: retell-fade 0.55s ease;
+  }
+
+  @keyframes retell-fade {
+    0% {
+      opacity: 0.35;
+      filter: blur(4px);
+    }
+    100% {
+      opacity: 1;
+      filter: none;
+    }
+  }
+
+  .headline {
+    margin: 0;
+    font:
+      380 clamp(38px, 4.5vw, 66px) / 1.05 'Fraunces Variable',
+      Georgia,
+      serif;
+    font-variation-settings:
+      'opsz' 72,
+      'SOFT' 30;
+    letter-spacing: -0.024em;
+    color: var(--ink);
+    text-wrap: balance;
+    text-shadow: 0 2px 28px rgba(4, 7, 12, 0.52);
+  }
+
+  .headline :global(em) {
+    display: block;
+    font-style: italic;
+    font-weight: 300;
+    color: rgba(237, 240, 244, 0.94);
+  }
+
+  .aside {
+    display: flex;
+    flex-direction: column;
+    gap: 26px;
+    padding-bottom: 6px;
+  }
+
+  .lead {
+    margin: 0;
+    max-width: 38ch;
+    font: 400 15px/1.55 var(--font-sans);
+    color: rgba(237, 240, 244, 0.84);
+    text-wrap: pretty;
+  }
+
+  .scroll-cue {
+    margin: 0;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    font: 400 13px/1.3 var(--font-sans);
+    letter-spacing: 0.015em;
+    color: var(--muted);
+  }
+
+  /* Architectural plumb-line: quiet downward drift echoing gravity and structural axes. */
+  .plumb {
+    position: relative;
+    width: 1px;
+    height: 28px;
+    background: rgba(237, 240, 244, 0.22);
+    overflow: hidden;
+    flex: none;
+  }
+
+  .plumb .bead {
+    position: absolute;
+    left: 0;
+    top: -10px;
+    width: 1px;
+    height: 10px;
+    background: var(--tungsten);
+    animation: plumb-fall 2.6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  }
+
+  @keyframes plumb-fall {
+    0% {
+      transform: translateY(0);
+      opacity: 0;
+    }
+    20% {
+      opacity: 1;
+    }
+    80% {
+      opacity: 1;
+    }
+    100% {
+      transform: translateY(38px);
+      opacity: 0;
+    }
+  }
+
+  /* Threshold cue when crossing into Stop 01 (What stands / church). */
+  .threshold {
+    position: absolute;
+    left: var(--pad);
+    bottom: calc(var(--pad) + 18px);
+    z-index: 3;
+    pointer-events: none;
+    opacity: 0;
+    transform: translateY(14px);
+    transition:
+      opacity 0.65s ease,
+      transform 0.8s cubic-bezier(0.2, 0.7, 0.1, 1);
+  }
+
+  .threshold-kicker {
+    margin: 0 0 12px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font: 500 11px/1 var(--font-mono);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+
+  .threshold-kicker .num {
+    color: var(--tungsten);
+  }
+
+  .threshold-kicker .rule {
+    width: 32px;
+    height: 1px;
+    background: var(--tungsten);
+    opacity: 0.7;
+  }
+
+  .threshold-title {
+    margin: 0;
+    font:
+      380 clamp(30px, 3.6vw, 52px) / 1.06 'Fraunces Variable',
+      Georgia,
+      serif;
+    letter-spacing: -0.02em;
+    color: var(--ink);
+  }
+
+  .threshold-title :global(em) {
+    font-style: italic;
+    font-weight: 300;
+  }
+
+  /* Quiet right-edge depth gauge during the passage. */
+  .progress-rail {
+    position: absolute;
+    right: calc(var(--pad) * 0.55);
+    top: 50%;
+    transform: translateY(-50%);
+    width: 1px;
+    height: 88px;
+    background: rgba(237, 240, 244, 0.14);
+    z-index: 3;
+    opacity: 0;
+    transition: opacity 0.6s ease;
+    pointer-events: none;
+  }
+
+  .progress-rail.on {
+    opacity: 1;
+  }
+
+  .progress-fill {
+    width: 100%;
+    height: 100%;
+    background: var(--tungsten);
+    transform-origin: top;
+    transform: scaleY(0);
+  }
+
+  .neon-stage > :global(.foot-lang) {
+    display: none;
+  }
+
+  .nojs {
+    position: absolute;
+    inset: 0;
+    z-index: 20;
+    background: var(--abyss);
+    display: grid;
+    place-content: center;
+    gap: 12px;
+    text-align: center;
+    padding: 24px;
+  }
+
+  @media (max-width: 767px), (pointer: coarse) and (max-width: 1024px) {
+    .neon-stage {
+      --pad: 20px;
+    }
+
+    .backdrop-ring {
+      left: 44%;
+      top: 37%;
+      width: 66vw;
+      height: 66vw;
+    }
+
+    .top {
+      align-items: flex-start;
+    }
+
+    .identity {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 7px 10px;
+      padding-top: 10px;
+    }
+
+    .identity .name {
+      grid-column: 1 / span 2;
+      font-size: 12px;
+    }
+
+    .identity .sep {
+      width: 14px;
+    }
+
+    .identity .role {
+      font-size: 9.5px;
+      letter-spacing: 0.18em;
+    }
+
+    .actions {
+      gap: 18px;
+    }
+
+    .actions :global(.top-lang) {
+      display: none;
+    }
+
+    .neon-stage > :global(.foot-lang) {
+      display: inline-flex;
+      position: absolute;
+      right: calc(var(--pad) - 10px);
+      bottom: calc(var(--pad) + env(safe-area-inset-bottom) - 10px);
+      z-index: 4;
+      font: 500 11px/1 var(--font-sans);
+      letter-spacing: 0.2em;
+      color: var(--ink);
+    }
+
+    .neon-stage > :global(.foot-lang) :global(.menu ul) {
+      top: auto;
+      bottom: calc(100% + 4px);
+    }
+
+    .opening {
+      bottom: calc(var(--pad) + 34px + env(safe-area-inset-bottom));
+      grid-template-columns: 1fr;
+      row-gap: 14px;
+    }
+
+    .headline {
+      font-size: clamp(31px, 8.6vw, 40px);
+      line-height: 1.07;
+    }
+
+    .aside {
+      gap: 20px;
+      padding-bottom: 0;
+    }
+
+    .lead {
+      font-size: 14.5px;
+      max-width: 34ch;
+    }
+
+    .scroll-cue {
+      font-size: 12.5px;
+    }
+
+    .plumb {
+      height: 22px;
+    }
+
+    .progress-rail {
+      display: none;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .gl,
+    .backdrop,
+    .opening,
+    .threshold,
+    .progress-rail {
+      transition: none;
+    }
+
+    .plumb .bead {
+      animation: none;
+      top: 9px;
+      opacity: 0.9;
+    }
+  }
+</style>
