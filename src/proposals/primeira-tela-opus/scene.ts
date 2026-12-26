@@ -10,6 +10,8 @@
 import * as THREE from 'three';
 import {
   BACK,
+  BAY,
+  BAYS,
   DOOR,
   FRONT,
   HALF,
@@ -39,6 +41,8 @@ export interface Opening {
   pointer(x: number, y: number, down: boolean): void;
   leave(): void;
   resize(): void;
+  /** Fewer pixels, for a device that cannot keep up. False when there is nothing left to give. */
+  lighter(): boolean;
   frame(dt: number): void;
   dispose(): void;
 }
@@ -79,7 +83,7 @@ export function createOpening(o: Options): Opening {
   renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
   renderer.toneMapping = THREE.NoToneMapping;
   renderer.autoClear = false;
-  const dpr = Math.min(devicePixelRatio || 1, o.mobile ? 2 : 1.75);
+  let dpr = Math.min(devicePixelRatio || 1, o.mobile ? 2 : 1.5);
 
   const net = createNet();
   const basin = createBasin(renderer);
@@ -387,7 +391,8 @@ void main() {
           top[0] ?? 0,
         );
       const h = (x: number): number => KNEE + (RIDGE - KNEE) * (1 - Math.abs(x) / HALF);
-      const xs = [-HALF, -HALF * 0.66, -DOOR, -DOOR * 0.5, 0, DOOR * 0.5, DOOR, HALF * 0.66, HALF];
+      const wide = HALF + 0.015;
+      const xs = [-wide, -HALF * 0.66, -DOOR, -DOOR * 0.5, 0, DOOR * 0.5, DOOR, HALF * 0.66, wide];
       for (let i = 0; i + 1 < xs.length; i++) {
         const x0 = xs[i] ?? 0;
         const x1 = xs[i + 1] ?? 0;
@@ -415,58 +420,43 @@ void main() {
             kind,
           );
         };
-        if (!open) add(0, 0, RING, RING);
+        if (!open) add(-0.03, -0.03, RING, RING);
         add(RING, RING, h(x0), h(x1));
       }
     }
     // The roof runs past the walls: a thin edge that throws the shade a house needs.
+    // Bay by bay, each corner on the knot under it, so it never parts from the wall.
     const lap = 0.16;
+    const up = 0.055;
+    const low = KNEE - (lap * (RIDGE - KNEE)) / HALF;
+    const under = (z: number, x: number): [number, number] => {
+      const top = knotsOf(z);
+      const i = top.reduce(
+        (m, k) => (Math.abs(planAt(k)[0] - x) < Math.abs(planAt(m)[0] - x) ? k : m),
+        top[0] ?? 0,
+      );
+      return [i, 1];
+    };
     for (const side of [-1, 1]) {
-      const low = KNEE - (lap * (RIDGE - KNEE)) / HALF;
       const n: P3 = [side * pitch.x, pitch.y, 0];
       const x1 = side * (HALF + lap);
-      const up = 0.055;
-      const zero: [number, number][] = [
-        [0, 0],
-        [0, 0],
-        [0, 0],
-        [0, 0],
-      ];
-      const z0 = FRONT + lap;
-      const z1 = BACK - lap;
-      panel(
-        [
-          [0, RIDGE + up, z0],
-          [x1, low + up, z0],
-          [x1, low + up, z1],
-          [0, RIDGE + up, z1],
-        ],
-        zero,
-        n,
-        1,
-      );
-      panel(
-        [
-          [x1, low - 0.03, z0],
-          [x1, low + up, z0],
-          [x1, low + up, z1],
-          [x1, low - 0.03, z1],
-        ],
-        zero,
-        [side, 0, 0],
-        4,
-      );
-      panel(
-        [
-          [0, RIDGE - 0.03, z0],
-          [x1, low - 0.03, z0],
-          [x1, low + up, z0],
-          [0, RIDGE + up, z0],
-        ],
-        zero,
-        [0, 0, 1],
-        4,
-      );
+      for (let bay = 0; bay < BAYS; bay++) {
+        const za = FRONT - bay * BAY;
+        const zb = za - BAY;
+        const z0 = bay === 0 ? za + lap : za;
+        const z1 = bay === BAYS - 1 ? zb - lap : zb;
+        const ra = under(za, 0);
+        const rb = under(zb, 0);
+        const ka = under(za, side * HALF);
+        const kb = under(zb, side * HALF);
+        // prettier-ignore
+        panel([[0, RIDGE + up, z0], [x1, low + up, z0], [x1, low + up, z1], [0, RIDGE + up, z1]], [ra, ka, kb, rb], n, 1);
+        // prettier-ignore
+        panel([[x1, low - 0.03, z0], [x1, low + up, z0], [x1, low + up, z1], [x1, low - 0.03, z1]], [ka, ka, kb, kb], [side, 0, 0], 4);
+        if (bay > 0) continue;
+        // prettier-ignore
+        panel([[0, RIDGE - 0.03, z0], [x1, low - 0.03, z0], [x1, low + up, z0], [0, RIDGE + up, z0]], [ra, ka, ka, ra], [0, 0, 1], 4);
+      }
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -487,6 +477,8 @@ void main() {
   vPlan = vec3(position.x, position.y + ${HEIGHT.toFixed(4)}, ${FRONT.toFixed(4)} - position.z) / ${SCALE.toFixed(6)};
   vec3 r = texelFetch(uRest, ivec2(int(mod(aFollow.x, ${TEX_W}.)), int(floor(aFollow.x / ${TEX_W}.))), 0).xyz;
   vec3 move = knotAt(aFollow.x) - vec3(r.x, -r.y, r.z);
+  // Stone follows, but only so far.
+  move *= 0.7 / (1. + 9. * length(move));
   vWorld = position + move * aFollow.y;
   vN = aNormal;
   vFace = aFace;
@@ -643,7 +635,7 @@ void main() {
   float along = smoothstep(-0.5, 1., m.z) * smoothstep(30.5, 29., m.z);
   float away = max(abs(m.x) - 7., 0.);
   c += rock * flame * along * step(7., abs(m.x)) * exp(-away * 0.55) * (0.25 + 0.75 * exp(-w * w * 1.6 / (1. + away))) * 0.5;
-  if (d < 0.) {
+  if (d < -0.12) {
     // Inside, a polished floor.
     c = rock * vec3(0.05, 0.066, 0.07) * uBack + vec3(0.12, 0.115, 0.11) * flame * (1.1 + 1.6 * exp(-abs(abs(m.x) - 6.) * 0.6)) * (0.8 + 0.3 * rough);
     c += flame * 0.16 * exp(-abs(m.x) * 0.9) * smoothstep(0., 24., m.z);
@@ -956,8 +948,8 @@ void main() {
       push.dx = ray.x;
       push.dy = ray.y * flip;
       push.dz = ray.z;
-      push.vx = THREE.MathUtils.clamp(mx * 5, -11, 11);
-      push.vy = THREE.MathUtils.clamp(my * flip * 5, -8, 8);
+      push.vx = THREE.MathUtils.clamp(mx * 10, -20, 20);
+      push.vy = THREE.MathUtils.clamp(my * flip * 3, -5, 5);
       push.strength = Math.min(1, push.strength + move * dt * 6);
     }
     if (!above0 && camera.position.y > 0.05 && Math.abs(onWater.z - BASIN_Z) < BASIN / 2) {
@@ -1175,6 +1167,12 @@ void main() {
       swayTo.set(0, 0);
     },
     resize,
+    lighter() {
+      if (dpr <= 1) return false;
+      dpr = Math.max(1, dpr * 0.8);
+      resize();
+      return true;
+    },
     frame,
     dispose() {
       basin.dispose();

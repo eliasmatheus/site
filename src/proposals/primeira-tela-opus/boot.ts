@@ -36,6 +36,18 @@ export function boot(): void {
     history.replaceState(history.state, '', path + location.search + location.hash);
   });
 
+  /** The second still, fetched only where the scene will not run. */
+  const useStills = (): void => {
+    root.removeAttribute('data-live');
+    for (const el of root.querySelectorAll<HTMLSourceElement>('[data-srcset]')) {
+      el.srcset = el.dataset['srcset'] ?? '';
+    }
+    for (const el of root.querySelectorAll<HTMLImageElement>('img[data-src]')) {
+      el.src = el.dataset['src'] ?? '';
+    }
+  };
+  if (reduced.matches) useStills();
+
   let goal = 0;
   let shown = 0;
   const mark = (p: number): void => {
@@ -51,11 +63,19 @@ export function boot(): void {
   let opening: Opening | null = null;
   let raf = 0;
   let last = 0;
+  /** Frames in a row slower than 45 a second. */
+  let slow = 0;
+  let relief = true;
   const tick = (now: number): void => {
     raf = 0;
     if (!opening) return;
     const dt = Math.min(0.05, Math.max(0.001, (now - last) / 1000));
     last = now;
+    slow = dt > 0.022 ? slow + 1 : Math.max(0, slow - 2);
+    if (relief && slow > 45) {
+      relief = opening.lighter();
+      slow = 0;
+    }
     shown += (goal - shown) * (1 - Math.exp(-dt * 5));
     if (Math.abs(goal - shown) < 1e-4) shown = goal;
     opening.setProgress(shown);
@@ -89,7 +109,7 @@ export function boot(): void {
         run();
       })
       // No WebGL: the stills stay.
-      .catch(() => root.setAttribute('data-still', ''));
+      .catch(() => useStills());
   };
   if (manual) develop();
   else for (const s of SIGNS) window.addEventListener(s, develop, { passive: true });
@@ -114,7 +134,7 @@ export function boot(): void {
     run();
   });
   reduced.addEventListener('change', () => {
-    if (reduced.matches) root.removeAttribute('data-live');
+    if (reduced.matches) useStills();
     last = performance.now();
     run();
   });
