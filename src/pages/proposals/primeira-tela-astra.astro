@@ -10,8 +10,11 @@ if (!first) throw new Error('Missing opening');
 <meta name="robots" content="noindex,nofollow" />
 <section id="flight">
   <div class="world">
-    <canvas id="range" aria-hidden="true"></canvas>
-    <canvas id="birds" aria-hidden="true"></canvas>
+    <picture>
+      <source media="(max-aspect-ratio:1/1)" srcset="/images/astra/390.avif" />
+      <img src="/images/astra/1440.avif" fetchpriority="high" alt="" />
+    </picture>
+    <canvas id="survey" aria-hidden="true"></canvas>
   </div>
   <header>
     <div>
@@ -70,14 +73,38 @@ if (!first) throw new Error('Missing opening');
     position: fixed;
     inset: 0;
     z-index: 100;
-    background: #efeada;
-    color: #132634;
+    background: #050a10;
+    color: #f6f3ed;
     overflow: hidden;
     font:
       500 16px 'Space Grotesk Variable',
       sans-serif;
     touch-action: none;
     transition: opacity 0.85s;
+  }
+  picture,
+  img {
+    display: block;
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+  picture {
+    transition: opacity 0.48s;
+  }
+  .exposed picture {
+    opacity: 0;
+  }
+  .world::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, #04080f99, transparent 52%);
+    transition: opacity 1s;
+  }
+  .depart .world::after {
+    opacity: 0;
   }
   .world,
   canvas {
@@ -88,11 +115,14 @@ if (!first) throw new Error('Missing opening');
     pointer-events: none;
   }
   .world {
-    transform-origin: 74% 71%;
-    transition: transform 3s cubic-bezier(0.4, 0, 0.2, 1);
+    background:
+      radial-gradient(ellipse at 74% 48%, #193548, transparent 55%),
+      radial-gradient(ellipse at 55% 65%, #411f1b, transparent 45%), #04080f;
   }
-  .depart .world {
-    transform: scale(3.6);
+  canvas {
+    mix-blend-mode: screen;
+    opacity: 0;
+    transition: opacity 0.45s;
   }
   header {
     position: absolute;
@@ -144,8 +174,8 @@ if (!first) throw new Error('Missing opening');
   }
   article {
     position: absolute;
-    left: 7%;
-    top: 26%;
+    left: 5%;
+    top: 33%;
     transition: opacity 0.6s;
   }
   .depart article {
@@ -154,7 +184,7 @@ if (!first) throw new Error('Missing opening');
   h1 {
     margin: 0;
     font:
-      380 min(5.05vw, 8vh)/1.02 'Fraunces Variable',
+      380 min(4.4vw, 8vh)/1.02 'Fraunces Variable',
       serif;
     letter-spacing: -0.058em;
     max-width: 10em;
@@ -162,7 +192,7 @@ if (!first) throw new Error('Missing opening');
   }
   h1 :global(em) {
     display: block;
-    color: #954129;
+    color: #e4bfa3;
   }
   article:not([data-version='en']) h1 {
     font-size: min(4.25vw, 6.7vh);
@@ -177,7 +207,7 @@ if (!first) throw new Error('Missing opening');
   .go {
     position: fixed;
     bottom: 5%;
-    left: 7%;
+    left: 5%;
     display: flex;
     align-items: center;
     gap: 16px;
@@ -229,8 +259,8 @@ if (!first) throw new Error('Missing opening');
       font-size: 16px;
       max-width: 20em;
     }
-    .world {
-      transform-origin: 66% 77%;
+    .world::after {
+      background: linear-gradient(#04080f88, transparent 45%);
     }
   }
   @media (max-width: 360px) {
@@ -245,8 +275,8 @@ if (!first) throw new Error('Missing opening');
     .go span {
       transition: none;
     }
-    .depart .world {
-      transform: none;
+    picture {
+      opacity: 1 !important;
     }
   }
 </style>
