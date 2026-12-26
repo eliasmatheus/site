@@ -77,7 +77,7 @@ void main(){
  float loose=pow(grain.x,5.)*(1.-enter);
  float phase=p.z*.33+p.y*.28+t*.76;
  float curl=phase+grain.z*5.+grain.x*2.;
- float sweep=loose*(.25+fire*2.9+smoothstep(6.,14.,p.y)*1.65);
+ float sweep=smoothstep(.75,2.,p.y)*loose*(.25+fire*2.9+smoothstep(6.,14.,p.y)*1.65);
  vec3 cold=vec3(.51,.73,.86),warm=vec3(1.,.4,.12);
  if(grain.w<.5){
  p+=sweep*vec3(cos(curl)+.55*sin(phase),.66*sin(curl)+.8,1.65*cos(phase+grain.y));
@@ -86,6 +86,12 @@ void main(){
  float edge=max(0.,max(abs(p.x)-7.,abs(p.z+67.)-16.));
  float axis=pow(abs(cos((p.z+52.)*.523599)),500.);
  light=mix(cold,warm,fire)*(.043+grain.y*.08+axis*.48)*exp(-edge*.29);
+ // Contact occlusion around each bearing line and its individual pads.
+ float dz=mod(p.z+55.,6.)-3.;
+ float dx=abs(p.x)-7.;
+ if(p.z>-54.)dx=min(abs(dx),abs(abs(p.x)-2.4));
+ if(p.z<-80.)dx=min(abs(dx),abs(abs(p.x)-4.));
+ light*=.06+.94*smoothstep(.85,1.95,length(vec2(dx,dz)));
  p.y+=edge*.19*sin(phase+p.x*.32);
  }else if(grain.w>2.5){
  float r=abs(p.x)-7.;
@@ -168,15 +174,19 @@ export function expose(canvas: HTMLCanvasElement, stage: HTMLElement) {
     y += (lift - y) * dt * 3;
     const angle =
       ((tall ? 0.38 : 0.49) + (tall ? 0.15 : 0.24) * Math.sin(time * 0.34) + x * 0.27) * (1 - a);
-    const distance = (tall ? 76 : 61) * (1 - b) + 13 * b;
+    const distance = (tall ? 76 : 61) * (1 - b) + (tall ? 13.2 : 12.9) * b;
     cam.position.set(
-      distance * Math.sin(angle) - 0.9 * b,
-      6 + (1 - a) * (15 + 6 * Math.sin(time * 0.46) + y * 9) - b,
+      distance * Math.sin(angle) - (tall ? 0.6 : 0.9) * b,
+      6 + (1 - a) * (15 + 6 * Math.sin(time * 0.46) + y * 9) - (tall ? 0.95 : 1) * b,
       -67 + distance * Math.cos(angle),
     );
-    cam.lookAt(0.3 * b, 5.6 - 2.15 * b, -67 - 3 * b);
+    cam.lookAt((tall ? 0.5 : 0.3) * b, 5.6 - 2.15 * b, -67 - 3.5 * b);
     cam.rotateZ((1 - a) * (-0.085 + 0.06 * Math.sin(time * 0.4)));
-    cam.fov = (tall ? 49 : 36) * (1 - b) + 64 * b;
+    const widen = tall ? Math.min(1.85, (1.15 / Math.max(0.35, cam.aspect)) ** 0.62) : 1;
+    const naveFov =
+      (2 * Math.atan(Math.tan(((tall ? 66 : 50) * Math.PI) / 360) * widen) * 180) / Math.PI;
+    cam.fov = (tall ? 49 : 36) * (1 - b) + naveFov * b;
+    if (travel === 1) stage.classList.add('arrived');
     cam.updateProjectionMatrix();
     cam.projectionMatrix.elements[8] = (tall ? -0.062 : -0.445) * (1 - a);
     cam.projectionMatrix.elements[9] = (tall ? 0.218 : 0.02) * (1 - a);

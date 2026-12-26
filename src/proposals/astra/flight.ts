@@ -59,7 +59,10 @@ function depart() {
       flying = true;
       chapter.click();
     }
-    if ((!reduced.matches && elapsed < 4200) || chapter.getAttribute('aria-current') !== 'true')
+    if (
+      (!reduced.matches && !stage.classList.contains('arrived') && elapsed < 8500) ||
+      chapter.getAttribute('aria-current') !== 'true'
+    )
       return;
     clearInterval(timer);
     progress.value = 1;
