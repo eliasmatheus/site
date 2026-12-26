@@ -109,7 +109,7 @@ let time = 0,
   px = -999,
   py = -999,
   leaving = false;
-const birds = Array.from({ length: 2900 }, () => ({
+const birds = Array.from({ length: 1900 }, () => ({
   u: random(),
   spread: random() + random() + random() - 1.5,
   depth: random(),
@@ -136,9 +136,11 @@ function draw() {
         (tall ? 0.28 : 0.405) * sin(u * 2.11) -
         (tall ? 0.08 : 0.2) * u ** 5 +
         (0.056 * wave + spread * 1.25) * sin(PI * u) * (tall ? 0.57 : 1));
-    if (!tall) {
+    if (tall) {
+      y = h * (0.373 + Math.log1p(exp(40 * (y / h - 0.373))) / 40);
+    } else {
       const limit = 0.18 + 0.15 * Math.max(0, Math.min(1, (x / w - 0.46) * 7));
-      const ceiling = limit + 0.45 * Math.max(0, (x / w - 0.65) * 5);
+      const ceiling = limit + 0.85 * Math.max(0, (x / w - 0.65) * 5);
       y = h * (0.125 + Math.log1p(exp(32 * (y / h - 0.125))) / 32);
       y = h * (ceiling - Math.log1p(exp(32 * (ceiling - y / h))) / 32);
     }
@@ -153,6 +155,7 @@ function draw() {
     const a = size * cos(angle),
       c = size * sin(angle);
     const beat = sin(time * (8 + b.depth * 5) + b.phase) * 0.56 - 0.24;
+    ink.beginPath();
     ink.moveTo(x - a - c * beat, y - c + a * beat);
     ink.quadraticCurveTo(x - 0.37 * a + c * 0.4, y - 0.37 * c - a * 0.4, x, y);
     ink.quadraticCurveTo(
@@ -175,9 +178,8 @@ function draw() {
       x - a - c * beat,
       y - c + a * beat,
     );
-    ink.closePath();
+    ink.fill();
   }
-  ink.fill();
 }
 let last = performance.now();
 function tick(now: number) {
@@ -217,23 +219,40 @@ function depart() {
   stage.classList.add('depart');
   window.dispatchEvent(new Event('focusin'));
   trip.querySelector<HTMLButtonElement>('[data-enter=muted]')?.click();
+  const chapter = required(trip.querySelector<HTMLButtonElement>('[data-chapter=stands]'));
+  const progress = required(stage.querySelector<HTMLProgressElement>('progress'));
+  const startTime = performance.now();
+  let flying = false;
   const timer = setInterval(() => {
+    const elapsed = performance.now() - startTime;
+    progress.value = Math.min(0.94, 1 - exp(-elapsed / 2900));
+    if (elapsed > 20000) {
+      clearInterval(timer);
+      location.assign(
+        document.documentElement.lang.startsWith('pt')
+          ? '/pt/'
+          : document.documentElement.lang === 'es'
+            ? '/es/'
+            : '/',
+      );
+      return;
+    }
     if (trip.dataset['state'] !== 'live') return;
+    if (!flying) {
+      flying = true;
+      chapter.click();
+    }
+    if (chapter.getAttribute('aria-current') !== 'true') return;
     clearInterval(timer);
-    trip.inert = false;
-    trip.querySelector<HTMLButtonElement>('[data-chapter=stands]')?.click();
+    progress.value = 1;
+    stage.style.opacity = '0';
     setTimeout(
       () => {
-        stage.style.opacity = '0';
-        setTimeout(
-          () => {
-            stage.remove();
-            window.removeEventListener('resize', paint);
-          },
-          reduced.matches ? 0 : 860,
-        );
+        trip.inert = false;
+        stage.remove();
+        window.removeEventListener('resize', paint);
       },
-      reduced.matches ? 0 : 1650,
+      reduced.matches ? 0 : 860,
     );
   }, 80);
 }

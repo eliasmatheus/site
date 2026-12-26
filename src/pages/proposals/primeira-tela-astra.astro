@@ -41,11 +41,31 @@ if (!first) throw new Error('Missing opening');
       </button>
     </article>
   ))}
+  <progress aria-hidden="true" max="1" value="0"></progress>
 </section>
 <script>
   import '../../proposals/astra/flight';
 </script>
 <style>
+  progress {
+    display: none;
+  }
+  .depart progress {
+    display: block;
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    height: 3px;
+    accent-color: #ffda9b;
+  }
+  :global([data-lx][data-state='gate']) {
+    --font-mono: monospace;
+  }
+
+  :global(body:has(#flight:not(.depart)) [data-lx]) {
+    --font-mono: monospace;
+  }
   #flight {
     position: fixed;
     inset: 0;
