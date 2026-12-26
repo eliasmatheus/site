@@ -1,14 +1,6 @@
 ---
-import Journey from '../components/Journey.astro';
-import Base from '../layouts/Base.astro';
-import { site } from '../content/site';
+// The journey on its own. One view for every language (src/views/JourneyPage.astro).
+import JourneyPage from '../views/JourneyPage.astro';
 ---
 
-<Base
-  title={site.title}
-  description="Meet Elias. The long version, from a launch pad in Brazil out past Saturn."
->
-  <main>
-    <Journey />
-  </main>
-</Base>
+<JourneyPage />

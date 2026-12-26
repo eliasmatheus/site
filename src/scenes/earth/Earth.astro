@@ -9,7 +9,10 @@
  * canvas). Until the renderer has the planet's map, and without WebGL or JS, the still stands
  * in: the renderer's own first frame, rendered and saved (public/images/earth).
  */
-import { earth } from '../../content/earth';
+import { earth as copy } from '../../content/earth';
+import { pageLocale } from '../../i18n/page';
+
+const earth = copy[pageLocale(Astro)];
 ---
 
 <section class="earth" data-scene="earth" aria-labelledby="earth-title">

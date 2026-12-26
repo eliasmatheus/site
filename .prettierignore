@@ -13,3 +13,7 @@ CLAUDE.md
 scroll.json
 verdict.json
 attempts.md
+# Generated head mesh for the unified proposal
+src/proposals/unified/image/head/head.json
+# Third party, kept as it came (MIT, see its LICENSE)
+src/proposals/unified/vendor/

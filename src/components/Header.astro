@@ -1,6 +1,9 @@
 ---
-import { site } from '../content/site';
+import LangSwitch from './LangSwitch.astro';
+import { questsLabel, site } from '../content/site';
 import { JOURNEY_QUESTS } from '../engine/quests';
+import { localePath } from '../i18n/locales';
+import { pageLocale } from '../i18n/page';
 
 interface Props {
   /** Start hidden: the journey is further down the page. */
@@ -8,27 +11,32 @@ interface Props {
 }
 
 const { away = false } = Astro.props;
+const locale = pageLocale(Astro);
+const t = site[locale].header;
+const home = localePath(locale, '/');
+const workPage = localePath(locale, '/work/');
 ---
 
 <header class="header" data-header data-away={away ? '' : undefined}>
-  <a class="name" href="/">
-    {site.header.name}
+  <a class="name" href={home}>
+    {t.name}
   </a>
   <span class="bar" aria-hidden="true">
     <span class="fill" data-bar></span>
   </span>
   <span class="controls">
-    <span class="quests" data-quests aria-live="polite">
-      {site.header.quests(0, JOURNEY_QUESTS.length)}
+    <span class="quests" data-quests data-word={t.quests} aria-live="polite">
+      {questsLabel(t.quests, 0, JOURNEY_QUESTS.length)}
     </span>
-    <a class="work" href="/">
-      {site.header.work}
+    <LangSwitch class="lang" />
+    <a class="work" href={workPage}>
+      {t.work}
     </a>
   </span>
 </header>
 
 <script>
-  import { site } from '../content/site';
+  import { questsLabel } from '../content/site';
   import { JOURNEY_QUESTS, loadQuests, QUESTS_EVENT } from '../engine/quests';
 
   const el = document.querySelector<HTMLElement>('[data-quests]');
@@ -36,7 +44,7 @@ const { away = false } = Astro.props;
     if (!el) return;
     const done = loadQuests();
     const count = JOURNEY_QUESTS.filter((q) => done.has(q)).length;
-    el.textContent = site.header.quests(count, JOURNEY_QUESTS.length);
+    el.textContent = questsLabel(el.dataset['word'] ?? '', count, JOURNEY_QUESTS.length);
   };
   render();
   window.addEventListener(QUESTS_EVENT, render);

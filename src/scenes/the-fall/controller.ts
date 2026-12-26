@@ -15,7 +15,6 @@
  * is in the scene, and the old computer still opens.
  */
 import { brightView } from '../../components/header-view';
-import { theFall } from '../../content/the-fall';
 import { createGlSlot } from '../gl-slot';
 import { createSettle } from '../settle';
 import type { SceneController } from '../registry';
@@ -40,7 +39,10 @@ const theFallScene: SceneController = ({ el, mode }) => {
   const retro = q<HTMLElement>('[data-retro]');
   const noWebgl = q<HTMLElement>('[data-no-webgl]');
   const views = q<HTMLElement>('[data-views]');
-  const cue = createCue(cueElement(el, theFall.cue));
+  // The words made here come with the page, in its language (TheFall.astro): the cue, and the
+  // moments seen through the gaps, newest first, then the first computer.
+  const cue = createCue(cueElement(el, el.dataset['cue'] ?? ''));
+  const moments = JSON.parse(el.dataset['moments'] ?? '[]') as string[];
   const still = mode === 'fade';
   const coarse = window.matchMedia('(pointer: coarse)').matches;
 
@@ -292,8 +294,7 @@ const theFallScene: SceneController = ({ el, mode }) => {
       if (s.glimpse !== glimpseAt) {
         glimpseAt = s.glimpse;
         glimpse?.toggleAttribute('data-on', s.glimpse >= 0);
-        const label =
-          s.glimpse >= theFall.moments.length ? theFall.first : theFall.moments[s.glimpse]?.label;
+        const label = moments[Math.min(s.glimpse, moments.length - 1)];
         if (glimpseText && label) glimpseText.textContent = label;
       }
       if (retro && s.hole !== hole) {

@@ -1,6 +1,16 @@
 // @ts-check
 import { defineConfig } from 'astro/config';
 import react from '@astrojs/react';
+import { createHash } from 'node:crypto';
+import { MARK_JS, PICK_404, RESTORE_SCROLL } from './src/i18n/inline.mjs';
+
+/**
+ * The CSP hash of an inline script (src/i18n/inline.mjs): Astro hashes the scripts it bundles,
+ * not the ones written inline, so these are listed here from the very strings the pages render.
+ * @param {string} code
+ * @returns {`sha256-${string}`}
+ */
+const inlineHash = (code) => `sha256-${createHash('sha256').update(code).digest('base64')}`;
 
 /**
  * The lab (src/lab) holds experiments for future scenes. Its pages exist only on the dev
@@ -41,11 +51,25 @@ export default defineConfig({
   site: 'https://eliasmatheus.com.br',
   output: 'static',
   integrations: [react(), labPages()],
+  // One URL per language (src/i18n/locales.ts): English at the root, Portuguese and Spanish under
+  // /pt/ and /es/, each page built to static HTML in its own language (src/pages/pt, src/pages/es,
+  // one shared view each in src/views). The browser's language is picked at the edge
+  // (vercel.json), so no page is swapped after paint.
+  i18n: {
+    locales: ['en', 'pt', 'es'],
+    defaultLocale: 'en',
+    routing: { prefixDefaultLocale: false, redirectToDefaultLocale: false },
+  },
   vite: { plugins: [testHooks()] },
-  // The old work page now lives on the landing. Vercel answers with a 308 (vercel.json);
-  // this static redirect covers local previews.
+  // The trip was a proposal at /proposals/unified/ before it became the home. Vercel answers
+  // with a 308 (vercel.json); these static redirects cover local previews.
   // The first frame was its own page (/start) before it opened the journey.
-  redirects: { '/work': '/', '/start': '/journey' },
+  redirects: {
+    '/proposals/unified': '/',
+    '/pt/proposals/unified': '/pt/',
+    '/es/proposals/unified': '/es/',
+    '/start': '/journey',
+  },
   // Content Security Policy as a <meta> on every page: Astro hashes the scripts it emits, so
   // only those run. Everything else comes from the site itself; three.js decodes textures and
   // models through blob: URLs. frame-ancestors cannot live in a <meta>: it is a header
@@ -64,6 +88,7 @@ export default defineConfig({
         "base-uri 'self'",
         "form-action 'self'",
       ],
+      scriptDirective: { hashes: [MARK_JS, RESTORE_SCROLL, PICK_404].map(inlineHash) },
       // Inline style attributes (custom properties on the stage) stay allowed.
       styleDirective: { resources: ["'self'", "'unsafe-inline'"] },
     },

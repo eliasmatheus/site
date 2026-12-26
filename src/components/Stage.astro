@@ -7,6 +7,8 @@
 import { createTimeline } from '../engine/timeline';
 import { MODE_CONFIG } from '../engine/engine';
 import { SCENES } from '../scenes/registry';
+import { site } from '../content/site';
+import { pageLocale } from '../i18n/page';
 
 interface Props {
   id?: string;
@@ -58,7 +60,7 @@ const length = createTimeline(SCENES, MODE_CONFIG.fly).length;
     </div>
     <div class="rewind" aria-hidden="true">
       <span>
-        ◀◀ <small>Rewind</small>
+        ◀◀ <small>{site[pageLocale(Astro)].rewind}</small>
       </span>
     </div>
   </div>

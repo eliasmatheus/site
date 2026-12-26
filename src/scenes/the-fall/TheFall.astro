@@ -10,10 +10,19 @@
  * every line stays readable.
  */
 import '@fontsource/press-start-2p/latin-400.css';
-import { theFall } from '../../content/the-fall';
+import { theFall as copy } from '../../content/the-fall';
+import { pageLocale } from '../../i18n/page';
+
+const theFall = copy[pageLocale(Astro)];
 ---
 
-<section class="fall" data-scene="the-fall" aria-labelledby="fall-title">
+<section
+  class="fall"
+  data-scene="the-fall"
+  data-cue={theFall.cue}
+  data-moments={JSON.stringify([...theFall.moments.map((m) => m.label), theFall.first])}
+  aria-labelledby="fall-title"
+>
   <div class="still" aria-hidden="true"></div>
   <div class="views" data-views aria-hidden="true"></div>
   <canvas class="gl" data-gl role="img" aria-label={theFall.label}></canvas>
@@ -26,7 +35,7 @@ import { theFall } from '../../content/the-fall';
 
   <p class="glimpse" data-glimpse aria-live="polite">
     {theFall.glimpse}
-    <b data-glimpse-text>{theFall.moments[0].label}</b>
+    <b data-glimpse-text>{theFall.moments[0]?.label}</b>
   </p>
 
   <div class="retro" data-retro data-screen="0">

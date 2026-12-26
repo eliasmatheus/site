@@ -1,0 +1,840 @@
+---
+/**
+ * The home (/, /pt/, /es/): Long Exposure, by the three labs together (round 7, the final script).
+ * The whole trip, from the portrait on the stone to the same stone at dawn, in eight stops. Its
+ * first address, /proposals/unified/, now leads here (vercel.json).
+ */
+import '@fontsource-variable/fraunces';
+import LangSwitch from '../components/LangSwitch.astro';
+import Base from '../layouts/Base.astro';
+import { localePath } from '../i18n/locales';
+import { pageLocale } from '../i18n/page';
+import { copy, chapters, ui } from '../proposals/unified/core/copy';
+
+// Built once per language. In flight the language can change in place (core/boot.ts): every
+// word below that changes with it is marked data-t (the interface, core/copy.ts `ui`) or data-w
+// (a stop's words), and is filled again from the same copy.
+const locale = pageLocale(Astro);
+const title = ui.title[locale];
+const opening = copy[0];
+const description = ui.description[locale];
+const url = new URL(Astro.url.pathname, Astro.site);
+const image = new URL('/og/long-exposure.jpg', Astro.site);
+const work = localePath(locale, '/work/');
+---
+
+<Base title={title} description={description}>
+  <meta slot="head" property="og:type" content="website" />
+  <meta slot="head" property="og:site_name" content="Elias Matheus" />
+  <meta slot="head" property="og:title" content={title} />
+  <meta slot="head" property="og:description" content={description} />
+  <meta slot="head" property="og:url" content={url} />
+  <meta slot="head" property="og:image" content={image} />
+  <meta slot="head" property="og:image:width" content="1200" />
+  <meta slot="head" property="og:image:height" content="750" />
+  <meta slot="head" property="og:image:alt" content={ui.imageAlt[locale]} />
+  <meta slot="head" name="twitter:card" content="summary_large_image" />
+  <meta slot="head" name="twitter:title" content={title} />
+  <meta slot="head" name="twitter:description" content={description} />
+  <meta slot="head" name="twitter:image" content={image} />
+  <div class="lx" data-lx data-state="gate">
+    <canvas class="gl" data-gl aria-hidden="true"></canvas>
+
+    <header class="top">
+      <p class="who">
+        <span>{opening?.kicker[locale]}</span>
+        <span class="rule" aria-hidden="true"></span>
+        <span class="role">{opening?.label[locale]}</span>
+      </p>
+      <p class="frame" aria-hidden="true">
+        <span data-frame>00</span>
+        <span class="of">/ 0{chapters.length}</span>
+      </p>
+      <div class="right">
+        <LangSwitch class="lang top-lang" />
+        <button class="link sound" type="button" data-sound aria-pressed="false">
+          <span class="dot" aria-hidden="true"></span>
+          <span data-t="sound">{ui.sound[locale]}</span>
+          <b class="visually-hidden" data-sound-state>
+            {ui.off[locale]}
+          </b>
+        </button>
+        <a class="link work" href={work} data-t-href="/work/">
+          <span data-t="work">{ui.work[locale]}</span> <span aria-hidden="true">↗</span>
+        </a>
+      </div>
+    </header>
+
+    <nav class="chapters" aria-label={ui.chapters[locale]} data-t-aria="chapters">
+      <ol>
+        {chapters.map((c, i) => (
+          <li>
+            <button type="button" data-chapter={c.id}>
+              <span class="n">0{i + 1}</span>
+              <span data-w="chapter">{c.title[locale]}</span>
+            </button>
+          </li>
+        ))}
+      </ol>
+    </nav>
+
+    <main class="copy" data-copy>
+      {copy.map((c) => (
+        <article data-stop={c.id} aria-hidden="true">
+          <p class="kicker">
+            <span class="n">{c.kicker[locale]}</span>
+            <span class="rule" aria-hidden="true" />
+            <span data-w="label">{c.label[locale]}</span>
+          </p>
+          {c.id === 'portrait' ? (
+            <h1 data-w="title" set:html={c.title[locale]} />
+          ) : (
+            <h2 data-w="title" set:html={c.title[locale]} />
+          )}
+          {c.body.map((p) => (
+            <p class="body" data-w="body">
+              {p[locale]}
+            </p>
+          ))}
+          {c.quest && (
+            <p class="quest" data-w="quest">
+              {c.quest[locale]}
+            </p>
+          )}
+        </article>
+      ))}
+    </main>
+
+    <button class="fix" type="button" data-fix data-tap hidden>
+      <span class="key" aria-hidden="true">
+        ( )
+      </span>{' '}
+      <span data-t="fix">{ui.fix[locale]}</span>
+    </button>
+
+    <div class="again" data-again hidden>
+      <a class="pill solid" href={work} data-t-href="/work/">
+        <span data-t="seeWork">{ui.seeWork[locale]}</span> <span aria-hidden="true">↗</span>
+      </a>
+      <button class="pill" type="button" data-save data-tap>
+        <span data-t="keep">{ui.keep[locale]}</span>
+      </button>
+      <button class="pill" type="button" data-again-fly data-tap>
+        <span data-t="again">{ui.again[locale]}</span> <span aria-hidden="true">↑</span>
+      </button>
+    </div>
+
+    <p class="caption" data-caption aria-live="polite"></p>
+    <p class="visually-hidden" data-announce aria-live="polite"></p>
+    <p class="stamp" data-stamp aria-hidden="true"></p>
+    <!-- On a phone the language sits in the bottom corner, across from the date on the film. -->
+    <LangSwitch class="lang foot-lang" />
+    <div class="shutter" data-shutter aria-hidden="true"></div>
+
+    <div class="gate" data-gate>
+      <p class="g-kicker" data-t="gateKicker">
+        {ui.gateKicker[locale]}
+      </p>
+      <p class="g-note" data-t="gateNote">
+        {ui.gateNote[locale]}
+      </p>
+      <div class="g-buttons">
+        <button type="button" data-enter="sound" data-t="enterSound">
+          {ui.enterSound[locale]}
+        </button>
+        <button type="button" data-enter="muted" class="ghost" data-t="enterMuted">
+          {ui.enterMuted[locale]}
+        </button>
+      </div>
+      <p class="g-load" data-load>
+        <span data-t="developing">{ui.developing[locale]}</span> <span data-load-n>0</span>%
+      </p>
+    </div>
+
+    <noscript>
+      <div class="nojs">
+        <p>{ui.noJs[locale]}</p>
+        <a href={work}>{ui.work[locale]} ↗</a>
+      </div>
+    </noscript>
+  </div>
+</Base>
+
+<script>
+  import { boot } from '../proposals/unified/core/boot';
+  boot();
+</script>
+
+<style is:global>
+  html,
+  body {
+    height: 100%;
+    overflow: hidden;
+    overscroll-behavior: none;
+    background: #071320;
+  }
+</style>
+
+<style>
+  .lx {
+    --coral: #ff633d;
+    --paper: #fff7ed;
+    --silver: #accee5;
+    --ink: #eef2f6;
+    --dim: rgba(238, 242, 246, 0.62);
+    --pad: clamp(16px, 2.6vw, 36px);
+    position: fixed;
+    inset: 0;
+    overflow: hidden;
+    color: var(--ink);
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .gl {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+  /* A soft floor under the words, so they read over any light. */
+  .lx::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 46%;
+    background: linear-gradient(transparent, rgba(4, 10, 18, 0.45));
+    pointer-events: none;
+    z-index: 1;
+  }
+
+  .top {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    padding: var(--pad) var(--pad) 0;
+    font: 500 13px/1 var(--font-sans);
+    z-index: 3;
+  }
+  .top p {
+    margin: 0;
+  }
+  /* His name and what he does, one quiet line (the opening's words, core/copy.ts). */
+  .who {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    font: 500 11px/1 var(--font-sans);
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+  }
+  .who .rule {
+    width: 28px;
+    height: 1px;
+    background: var(--coral);
+  }
+  .who .role {
+    color: var(--dim);
+  }
+  /* The trip's own interface (the counter, the chapters, the date) wakes as he takes off. */
+  .frame,
+  .chapters,
+  .stamp {
+    visibility: hidden;
+  }
+  [data-awake] .frame,
+  [data-awake] .chapters,
+  [data-awake] .stamp {
+    visibility: visible;
+  }
+  .frame {
+    opacity: 0;
+    transition: opacity 0.9s ease;
+  }
+  [data-awake] .frame {
+    opacity: 1;
+  }
+  .link {
+    font: 500 11px/1 var(--font-sans);
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--ink);
+    background: none;
+    border: 0;
+    padding: 12px 0;
+    min-height: 40px;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .link.work {
+    padding-bottom: 6px;
+    min-height: 0;
+    margin-top: 6px;
+    border-bottom: 1px solid rgba(238, 242, 246, 0.7);
+  }
+  .sound .dot {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    border: 1px solid var(--coral);
+    margin-right: 4px;
+  }
+  .sound[aria-pressed='true'] .dot {
+    background: var(--coral);
+  }
+  .frame {
+    font: 500 12px/1 var(--font-mono);
+    color: var(--dim);
+    display: flex;
+    gap: 6px;
+  }
+  .frame [data-frame] {
+    color: var(--ink);
+  }
+  .right {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 34px;
+  }
+  /* The language switch (components/LangSwitch.astro), in the voice of Sound and Work. */
+  .lx > :global(.foot-lang) {
+    display: none;
+  }
+  .right :global(.lang-switch) {
+    font: 500 11px/1 var(--font-sans);
+    letter-spacing: 0.2em;
+    color: var(--ink);
+  }
+  .pill {
+    font: 500 13px/1 var(--font-sans);
+    color: var(--ink);
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 999px;
+    padding: 10px 15px;
+    min-height: 36px;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    text-decoration: none;
+    cursor: pointer;
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+  }
+  .pill.solid {
+    background: var(--paper);
+    color: #0a0f16;
+    border-color: var(--paper);
+  }
+
+  .chapters {
+    position: absolute;
+    top: calc(var(--pad) + 52px);
+    right: var(--pad);
+    z-index: 3;
+    opacity: 0;
+    transition: opacity 1s ease;
+  }
+  [data-state='live'][data-awake] .chapters {
+    opacity: 1;
+  }
+  .chapters ol {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    text-align: right;
+  }
+  .chapters button {
+    font: 400 13px/1 var(--font-sans);
+    color: var(--dim);
+    background: none;
+    border: 0;
+    padding: 5px 0;
+    cursor: pointer;
+    display: inline-flex;
+    gap: 10px;
+    align-items: baseline;
+  }
+  .chapters .n {
+    font: 500 12px/1 var(--font-mono);
+    color: var(--coral);
+  }
+  .chapters button[aria-current='true'] {
+    color: var(--ink);
+  }
+
+  .copy {
+    position: absolute;
+    left: var(--pad);
+    bottom: calc(var(--pad) + 30px);
+    width: min(580px, calc(100vw - 2 * var(--pad)));
+    z-index: 2;
+    pointer-events: none;
+  }
+  .copy article {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    width: 100%;
+    opacity: 0;
+    transform: translateY(14px);
+    filter: blur(6px);
+    transition:
+      opacity 0.7s ease,
+      transform 0.9s cubic-bezier(0.2, 0.7, 0.1, 1),
+      filter 0.7s ease;
+  }
+  .copy article.on {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+  .kicker {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 0 0 14px;
+    font: 500 12px/1 var(--font-mono);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--dim);
+  }
+  .kicker .n {
+    color: var(--coral);
+  }
+  .kicker .rule {
+    width: 40px;
+    height: 1px;
+    background: var(--coral);
+    opacity: 0.7;
+  }
+  .copy :is(h1, h2) {
+    margin: 0;
+    font:
+      400 clamp(34px, 4.4vw, 62px) / 1.04 'Fraunces Variable',
+      Georgia,
+      serif;
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+  }
+  .copy :is(h1, h2) :global(em) {
+    font-style: italic;
+    font-weight: 300;
+  }
+  .body {
+    margin: 14px 0 0;
+    max-width: 48ch;
+    font: 400 clamp(15px, 1.15vw, 17px) / 1.5 var(--font-sans);
+    color: rgba(238, 242, 246, 0.82);
+    text-wrap: pretty;
+  }
+  .body + .body {
+    margin-top: 8px;
+  }
+  /* The stop's quest: how to play it, in one quiet line. */
+  .quest {
+    margin: 12px 0 0;
+    font: 500 12px/1.4 var(--font-mono);
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--dim);
+  }
+
+  /* The opening's words in an editorial grid (Neon, primeira vista r2): the title on the left, the
+     line under it and the invitation to scroll on the right, on the same base. His name and what
+     he does are in the header. */
+  .copy article[data-stop='portrait'] {
+    width: calc(100vw - 2 * var(--pad) - 2vw);
+    left: 2vw;
+    display: grid;
+    grid-template-columns: 1fr minmax(0, 340px);
+    column-gap: 48px;
+    align-items: end;
+  }
+  .copy article[data-stop='portrait'] .kicker {
+    display: none;
+  }
+  .copy article[data-stop='portrait'] h1 {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+    font-size: clamp(36px, 4.5vw, 66px);
+    line-height: 1.06;
+  }
+  .copy article[data-stop='portrait'] h1 :global(em) {
+    display: block;
+  }
+  .copy article[data-stop='portrait'] .body {
+    grid-column: 2;
+    margin: 0;
+    font-size: 15px;
+    letter-spacing: 0.01em;
+  }
+  .copy article[data-stop='portrait'] .body + .body {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin: 28px 0 6px;
+    font-size: 13px;
+    color: var(--dim);
+  }
+  .copy article[data-stop='portrait'] .body + .body::before {
+    content: '';
+    width: 22px;
+    height: 1px;
+    background: var(--coral);
+    flex: none;
+  }
+
+  /* Captions: the moments that happen in flight, between stops. */
+  .caption {
+    position: absolute;
+    left: var(--pad);
+    bottom: calc(var(--pad) + 30px);
+    width: min(620px, calc(100vw - 2 * var(--pad)));
+    margin: 0;
+    z-index: 2;
+    pointer-events: none;
+    font:
+      300 italic clamp(22px, 2.2vw, 32px) / 1.2 'Fraunces Variable',
+      Georgia,
+      serif;
+    color: var(--ink);
+    text-wrap: balance;
+    opacity: 0;
+    transform: translateY(10px);
+    transition:
+      opacity 0.5s ease,
+      transform 0.7s cubic-bezier(0.2, 0.7, 0.1, 1);
+  }
+  .caption.on {
+    opacity: 1;
+    transform: none;
+  }
+
+  .stamp {
+    position: absolute;
+    right: var(--pad);
+    bottom: calc(var(--pad) + 30px);
+    margin: 0;
+    z-index: 2;
+    font: 600 17px/1 var(--font-mono);
+    letter-spacing: 0.12em;
+    color: #ff8a3d;
+    text-shadow:
+      0 0 6px rgba(255, 110, 40, 0.9),
+      0 0 18px rgba(255, 90, 30, 0.45);
+    opacity: 0;
+    transition: opacity 1.2s ease 0.6s;
+  }
+  [data-state='live'][data-awake] .stamp {
+    opacity: 0.9;
+  }
+
+  .fix {
+    position: absolute;
+    left: 50%;
+    top: 64%;
+    transform: translateX(-50%);
+    z-index: 4;
+    font: 500 13px/1 var(--font-sans);
+    color: #160c02;
+    background: #ffb347;
+    border: 0;
+    border-radius: 999px;
+    padding: 13px 20px;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    cursor: pointer;
+    box-shadow: 0 0 40px rgba(255, 179, 71, 0.35);
+  }
+  .fix .key {
+    font-family: var(--font-mono);
+    font-weight: 600;
+  }
+  .again {
+    position: absolute;
+    right: var(--pad);
+    bottom: calc(var(--pad) + 30px);
+    display: flex;
+    gap: 8px;
+    z-index: 4;
+  }
+  /* At the end the buttons take the stamp's corner: the date steps up above them. */
+  [data-final] .stamp {
+    bottom: calc(var(--pad) + 30px + 58px);
+  }
+  .fix[hidden],
+  .again[hidden] {
+    display: none;
+  }
+
+  /* The shutter: two curtains meeting in the middle for a moment. */
+  .shutter {
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+    pointer-events: none;
+  }
+  .shutter::before,
+  .shutter::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 50%;
+    background: #000;
+    transform: scaleY(0);
+  }
+  .shutter::before {
+    top: 0;
+    transform-origin: top;
+  }
+  .shutter::after {
+    bottom: 0;
+    transform-origin: bottom;
+  }
+  .shutter.blink::before,
+  .shutter.blink::after {
+    animation: curtain 0.34s cubic-bezier(0.6, 0, 0.3, 1);
+  }
+  @keyframes curtain {
+    45%,
+    55% {
+      transform: scaleY(1);
+    }
+  }
+
+  .gate {
+    position: absolute;
+    inset: 0;
+    z-index: 10;
+    background: #071320;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    text-align: center;
+    transition: opacity 1.2s ease;
+  }
+  [data-state='intro'] .gate,
+  [data-state='live'] .gate {
+    opacity: 0;
+    pointer-events: none;
+  }
+  /* Gone for good once live: nothing of it can show through later. */
+  [data-state='live'] .gate {
+    visibility: hidden;
+    transition:
+      opacity 1.2s ease,
+      visibility 0s linear 1.2s;
+  }
+  /* Capture mode (?shot) goes straight to the moment, with no fade. */
+  [data-shot] .gate {
+    display: none;
+  }
+  .gate p {
+    margin: 0;
+  }
+  .g-kicker {
+    font:
+      300 italic 24px/1 'Fraunces Variable',
+      Georgia,
+      serif;
+    margin-bottom: 6px !important;
+  }
+  .g-note {
+    font: 500 10px/1 var(--font-mono);
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--dim);
+  }
+  .g-buttons {
+    display: flex;
+    gap: 8px;
+    margin-top: 10px;
+  }
+  .g-buttons button {
+    font: 500 13px/1 var(--font-sans);
+    border-radius: 999px;
+    padding: 13px 20px;
+    min-height: 44px;
+    border: 1px solid var(--paper);
+    background: var(--paper);
+    color: #0a0f16;
+    cursor: pointer;
+  }
+  .g-buttons .ghost {
+    background: transparent;
+    color: var(--ink);
+    border-color: rgba(255, 255, 255, 0.22);
+  }
+  .g-load {
+    font: 500 10px/1 var(--font-mono);
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: rgba(238, 242, 246, 0.3);
+    margin-top: 8px !important;
+  }
+  .nojs {
+    position: absolute;
+    inset: 0;
+    z-index: 20;
+    background: #071320;
+    display: grid;
+    place-content: center;
+    gap: 12px;
+    text-align: center;
+  }
+
+  @media (max-width: 767px), (pointer: coarse) and (max-width: 1024px) {
+    .caption {
+      bottom: calc(var(--pad) + 40px + env(safe-area-inset-bottom));
+      font-size: clamp(21px, 6vw, 26px);
+    }
+    .chapters,
+    .frame {
+      display: none;
+    }
+    .top {
+      grid-template-columns: 1fr auto;
+    }
+    .copy {
+      bottom: calc(var(--pad) + 40px + env(safe-area-inset-bottom));
+    }
+    .copy :is(h1, h2) {
+      font-size: clamp(30px, 8.6vw, 40px);
+    }
+    .body {
+      font-size: 16px;
+    }
+    /* On a phone the opening's words stack, left aligned over the dark troughs of the sea. */
+    .copy article[data-stop='portrait'] {
+      width: 100%;
+      left: 0;
+      display: block;
+    }
+    .copy article[data-stop='portrait'] h1 {
+      font-size: clamp(30px, 8.4vw, 38px);
+    }
+    .copy article[data-stop='portrait'] .body {
+      margin-top: 14px;
+      font-size: 15px;
+    }
+    .copy article[data-stop='portrait'] .body + .body {
+      margin-top: 40px;
+    }
+    .who {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 8px 10px;
+    }
+    .who span:first-child {
+      grid-column: 1 / span 2;
+    }
+    .who .rule {
+      width: 12px;
+    }
+    .who .role {
+      font-size: 9px;
+    }
+    .right {
+      gap: 22px;
+      align-self: start;
+    }
+    /* On a phone the header keeps only his name, Sound and Work; the language goes to the
+       bottom corner, across from the date, and its list opens upwards. */
+    .right :global(.top-lang) {
+      display: none;
+    }
+    .lx > :global(.foot-lang) {
+      display: inline-flex;
+      position: absolute;
+      right: calc(var(--pad) - 12px);
+      bottom: calc(var(--pad) + env(safe-area-inset-bottom) - 14px);
+      z-index: 3;
+      font: 500 11px/1 var(--font-sans);
+      letter-spacing: 0.2em;
+      color: var(--ink);
+    }
+    .lx > :global(.foot-lang) :global(.menu ul) {
+      top: auto;
+      bottom: calc(100% + 2px);
+    }
+    /* At the end the words and the three buttons take the bottom: the language goes up, under
+       Work, and its list opens downwards. */
+    [data-final] > :global(.foot-lang) {
+      top: calc(var(--pad) + 34px);
+      bottom: auto;
+    }
+    [data-final] > :global(.foot-lang) :global(.menu ul) {
+      top: calc(100% + 2px);
+      bottom: auto;
+    }
+    .stamp {
+      left: var(--pad);
+      right: auto;
+      bottom: calc(var(--pad) + env(safe-area-inset-bottom));
+      font-size: 14px;
+    }
+    .again {
+      left: var(--pad);
+      right: var(--pad);
+      bottom: calc(var(--pad) + 34px + env(safe-area-inset-bottom));
+    }
+    /* Under the line of code, which sits above him on a phone, clear of the words below. */
+    .fix {
+      top: 36%;
+    }
+    [data-final] .copy {
+      bottom: calc(var(--pad) + 52px + env(safe-area-inset-bottom));
+    }
+    [data-final] .stamp {
+      display: none;
+    }
+    .again {
+      bottom: calc(var(--pad) + env(safe-area-inset-bottom));
+      gap: 6px;
+    }
+    .again .pill {
+      font-size: 12px;
+      padding: 9px 11px;
+      min-height: 40px;
+    }
+  }
+
+  /* A language picked in flight: the words on screen develop again, like the film. */
+  [data-retell] :is(.copy, .caption, .chapters, .top, .gate, .again, .fix) {
+    animation: retell 0.6s ease-out;
+  }
+  @keyframes retell {
+    from {
+      opacity: 0.15;
+      filter: blur(6px);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    [data-retell] :is(.copy, .caption, .chapters, .top, .gate, .again, .fix) {
+      animation: none;
+    }
+    .copy article {
+      transform: none;
+      filter: none;
+    }
+  }
+</style>

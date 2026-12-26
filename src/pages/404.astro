@@ -1,0 +1,113 @@
+---
+/**
+ * Not found. Vercel serves this one file for every missing address, so it carries the three
+ * languages and shows one: the address's (/pt/..., /es/...), else the switch's choice (the lang
+ * cookie), else the browser's. The choice is made in the head, before the first paint; without
+ * JavaScript it stays in English.
+ */
+import Base from '../layouts/Base.astro';
+import { notFound } from '../content/notFound';
+import { LANG_TAG, LOCALES, localePath } from '../i18n/locales';
+import { PICK_404 } from '../i18n/inline.mjs';
+---
+
+<Base title={notFound.en.title} description={notFound.en.text} alternates={false}>
+  <meta slot="head" name="robots" content="noindex" />
+  <script slot="head" is:inline set:html={PICK_404} />
+  <main class="lost">
+    {LOCALES.map((l) => (
+      <section class="block" data-l={l} lang={LANG_TAG[l]}>
+        <p class="kicker">{notFound[l].kicker}</p>
+        <h1>{notFound[l].heading}</h1>
+        <p class="text">{notFound[l].text}</p>
+        <p class="links">
+          <a class="home" href={localePath(l, '/')}>
+            {notFound[l].home}
+          </a>
+          <a href={localePath(l, '/work/')}>{notFound[l].work}</a>
+        </p>
+        <span class="title" hidden>
+          {notFound[l].title}
+        </span>
+      </section>
+    ))}
+  </main>
+</Base>
+
+<script>
+  const l = document.documentElement.dataset['l'];
+  const title = document.querySelector(`.block[data-l="${l}"] .title`)?.textContent?.trim();
+  if (title) document.title = title;
+</script>
+
+<style>
+  .lost {
+    display: grid;
+    place-items: center;
+    min-height: 100vh;
+    min-height: 100dvh;
+    padding: 24px;
+    text-align: center;
+    background: radial-gradient(circle at 50% 40%, #181e24, #07080c 70%);
+  }
+
+  .block {
+    display: none;
+    max-width: 34ch;
+  }
+
+  /* English unless the head picked another language. */
+  :global(html:not([data-l])) .block[data-l='en'],
+  :global(html[data-l='en']) .block[data-l='en'],
+  :global(html[data-l='pt']) .block[data-l='pt'],
+  :global(html[data-l='es']) .block[data-l='es'] {
+    display: block;
+  }
+
+  .kicker {
+    margin: 0 0 18px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: var(--accent);
+  }
+
+  h1 {
+    margin: 0;
+    font-family: var(--font-serif);
+    font-size: clamp(40px, 7vw, 72px);
+    font-style: italic;
+    font-weight: 300;
+    line-height: 1;
+  }
+
+  .text {
+    margin: 18px 0 0;
+    color: var(--muted);
+  }
+
+  .links {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px 24px;
+    margin: 32px 0 0;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+  }
+
+  .links a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    text-decoration: none;
+    color: var(--muted);
+  }
+
+  .links a.home {
+    color: var(--fg);
+  }
+</style>

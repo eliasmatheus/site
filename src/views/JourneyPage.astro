@@ -1,0 +1,17 @@
+---
+import Journey from '../components/Journey.astro';
+import Base from '../layouts/Base.astro';
+import { site } from '../content/site';
+import { pageLocale } from '../i18n/page';
+import { MARK_JS } from '../i18n/inline.mjs';
+
+const t = site[pageLocale(Astro)];
+// MARK_JS, before the first paint: with JS the journey is staged; without it, scenes stay in flow.
+---
+
+<Base title={t.title} description={t.description}>
+  <script slot="head" is:inline set:html={MARK_JS} />
+  <main>
+    <Journey />
+  </main>
+</Base>

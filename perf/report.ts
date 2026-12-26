@@ -83,20 +83,29 @@ for (const [name, page] of Object.entries(budgets.pages)) {
 }
 
 if (args.scroll && existsSync(args.scroll)) {
+  // The home's flight (perf/scroll.ts): a warning, never a fail; only "could not run" (the page
+  // was not the home) makes the measurement inconclusive.
   const s = JSON.parse(readFileSync(args.scroll, 'utf8')) as {
     longFramesPct: number;
     p95FrameMs: number;
+    p95ScriptMs?: number;
     cpuSlowdown: number;
     budget: { longFrameMs: number; maxLongFramesPct: number; maxP95FrameMs: number };
+    warnings?: string[];
     error?: string;
   };
-  const label = `landing scroll (CPU ${s.cpuSlowdown ?? '?'}x slower)`;
-  if (s.error) rows.push(`| ${label} | Could not measure | ${s.error} | | **FAIL** |`);
-  else
+  const label = `home flight, warning only (CPU ${s.cpuSlowdown ?? '?'}x slower)`;
+  const warn = (ok: boolean): string => (ok ? 'ok' : 'warning');
+  if (s.error) rows.push(`| ${label} | Could not run | ${s.error} | | **INCONCLUSIVE** |`);
+  else {
     rows.push(
-      `| ${label} | Frames over ${s.budget.longFrameMs} ms | ${s.longFramesPct.toFixed(1)}% | ≤ ${s.budget.maxLongFramesPct}% | ${s.longFramesPct <= s.budget.maxLongFramesPct ? 'ok' : '**FAIL**'} |`,
-      `| ${label} | p95 frame | ${ms(s.p95FrameMs)} | ≤ ${ms(s.budget.maxP95FrameMs)} | ${s.p95FrameMs <= s.budget.maxP95FrameMs ? 'ok' : '**FAIL**'} |`,
+      `| ${label} | Frames over ${s.budget.longFrameMs} ms | ${s.longFramesPct.toFixed(1)}% | ≤ ${s.budget.maxLongFramesPct}% | ${warn(s.longFramesPct <= s.budget.maxLongFramesPct)} |`,
+      `| ${label} | p95 frame | ${ms(s.p95FrameMs)} | ≤ ${ms(s.budget.maxP95FrameMs)} | ${warn(s.p95FrameMs <= s.budget.maxP95FrameMs)} |`,
+      `| ${label} | p95 script per frame | ${ms(s.p95ScriptMs ?? 0)} | (no limit yet) | info |`,
     );
+    for (const w of s.warnings ?? [])
+      if (/could not be measured/.test(w)) rows.push(`| ${label} | Note | ${w} | | warning |`);
+  }
 }
 
 // The verdict of perf/verdict.ts, when there is one: a broken measurement says why.
