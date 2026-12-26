@@ -37,7 +37,7 @@ export function boot(): void {
   });
 
   /** The second still, fetched only where the scene will not run. */
-  const useStills = (): void => {
+  const showStills = (): void => {
     root.removeAttribute('data-live');
     for (const el of root.querySelectorAll<HTMLSourceElement>('[data-srcset]')) {
       el.srcset = el.dataset['srcset'] ?? '';
@@ -46,7 +46,7 @@ export function boot(): void {
       el.src = el.dataset['src'] ?? '';
     }
   };
-  if (reduced.matches) useStills();
+  if (reduced.matches) showStills();
 
   let goal = 0;
   let shown = 0;
@@ -109,7 +109,7 @@ export function boot(): void {
         run();
       })
       // No WebGL: the stills stay.
-      .catch(() => useStills());
+      .catch(() => showStills());
   };
   if (manual) develop();
   else for (const s of SIGNS) window.addEventListener(s, develop, { passive: true });
@@ -134,7 +134,7 @@ export function boot(): void {
     run();
   });
   reduced.addEventListener('change', () => {
-    if (reduced.matches) useStills();
+    if (reduced.matches) showStills();
     last = performance.now();
     run();
   });
