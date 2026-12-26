@@ -1,0 +1,232 @@
+---
+import Unified from '../../views/Unified.astro';
+import { copy, ui } from '../../proposals/unified/core/copy';
+import { LOCALES, localePath } from '../../i18n/locales';
+const first = copy[0];
+if (!first) throw new Error('Missing opening');
+---
+
+<Unified />
+<meta name="robots" content="noindex,nofollow" />
+<section id="flight">
+  <div class="world">
+    <canvas id="range" aria-hidden="true"></canvas>
+    <canvas id="birds" aria-hidden="true"></canvas>
+  </div>
+  <header>
+    <div>
+      <strong>Elias Matheus</strong>
+      <small>Software engineer</small>
+    </div>
+    <nav>
+      {LOCALES.map((l) => (
+        <button data-choice={l} aria-pressed={l === 'en'}>
+          {l}
+        </button>
+      ))}
+    </nav>
+    {LOCALES.map((l) => (
+      <a data-version={l} hidden={l !== 'en'} href={localePath(l, '/work/')}>
+        {ui.work[l]} ↗
+      </a>
+    ))}
+  </header>
+  {LOCALES.map((l) => (
+    <article data-version={l} hidden={l !== 'en'}>
+      <h1 set:html={first.title[l]} />
+      <p>{first.body[0]?.[l]}</p>
+      <button class="go">
+        <span>↓</span>
+        {first.body[1]?.[l]}
+      </button>
+    </article>
+  ))}
+</section>
+<script>
+  import '../../proposals/astra/flight';
+</script>
+<style>
+  #flight {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    background: #efeada;
+    color: #132634;
+    overflow: hidden;
+    font:
+      500 16px 'Space Grotesk Variable',
+      sans-serif;
+    touch-action: none;
+    transition: opacity 0.85s;
+  }
+  .world,
+  canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+  .world {
+    transform-origin: 74% 71%;
+    transition: transform 3s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+  .depart .world {
+    transform: scale(3.6);
+  }
+  header {
+    position: absolute;
+    inset: 4% 5% auto;
+    display: flex;
+    align-items: center;
+  }
+  strong {
+    font-size: 24px;
+    letter-spacing: -0.06em;
+    line-height: 1;
+  }
+  small {
+    display: block;
+    text-transform: uppercase;
+    font-size: 10px;
+    letter-spacing: 0.17em;
+    margin-top: 6px;
+  }
+  nav {
+    margin-left: auto;
+    display: flex;
+  }
+  button,
+  a {
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+    background: none;
+    border: none;
+    padding: 0;
+    min-height: 44px;
+  }
+  nav button {
+    font-size: 13px;
+    text-transform: uppercase;
+    width: 44px;
+  }
+  button[aria-pressed='true'],
+  nav button:hover,
+  a:hover {
+    text-decoration: underline;
+    text-underline-offset: 6px;
+  }
+  a {
+    margin-left: 3vw;
+    text-decoration: none;
+    padding: 11px 0;
+  }
+  article {
+    position: absolute;
+    left: 7%;
+    top: 26%;
+    transition: opacity 0.6s;
+  }
+  .depart article {
+    opacity: 0;
+  }
+  h1 {
+    margin: 0;
+    font:
+      380 min(5.05vw, 8vh)/1.02 'Fraunces Variable',
+      serif;
+    letter-spacing: -0.058em;
+    max-width: 10em;
+    text-wrap: balance;
+  }
+  h1 :global(em) {
+    display: block;
+    color: #954129;
+  }
+  article:not([data-version='en']) h1 {
+    font-size: min(4.25vw, 6.7vh);
+    max-width: 11em;
+  }
+  p {
+    margin: 3vh 0 0;
+    max-width: 21em;
+    font-size: clamp(16px, 1.25vw, 22px);
+    line-height: 1.48;
+  }
+  .go {
+    position: fixed;
+    bottom: 5%;
+    left: 7%;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    color: #fff7ed;
+  }
+  .go span {
+    border: 1px solid #fff9;
+    border-radius: 50%;
+    width: 44px;
+    line-height: 42px;
+    font-size: 22px;
+    transition: transform 0.3s;
+  }
+  .go:hover span {
+    transform: translateY(5px);
+  }
+  @media (max-aspect-ratio: 1/1) {
+    header {
+      inset: 3% 5% auto;
+    }
+    strong {
+      font-size: 18px;
+    }
+    small {
+      font-size: 8px;
+    }
+    nav button {
+      font-size: 12px;
+    }
+    a {
+      font-size: 14px;
+      margin-left: 1vw;
+    }
+    article {
+      top: 14%;
+      left: 6%;
+      right: 5%;
+    }
+    article:not([data-version='en']) h1 {
+      font-size: min(8vw, 4vh);
+      max-width: none;
+    }
+    h1 {
+      font-size: min(9.4vw, 5vh);
+      max-width: none;
+    }
+    p {
+      margin-top: 2vh;
+      font-size: 16px;
+      max-width: 20em;
+    }
+    .world {
+      transform-origin: 66% 77%;
+    }
+  }
+  @media (max-width: 360px) {
+    nav button {
+      width: 35px;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    #flight,
+    .world,
+    article,
+    .go span {
+      transition: none;
+    }
+    .depart .world {
+      transform: none;
+    }
+  }
+</style>
