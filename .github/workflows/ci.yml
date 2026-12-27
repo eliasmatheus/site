@@ -1,7 +1,7 @@
 name: CI
 
-# The default path, on every pull request and every push to main: check, the core unit tests,
-# the build and the landing's performance gate. Nothing else while the journey is being explored
+# The default path, on every pull request and every push to main: check, the core unit tests
+# and the build. Nothing else while the journey is being explored
 # (docs/arquitetura.md, the testing section): the scenes are checked by conformance (captures
 # compared with the plan and the keyframes), not by tests that break with every change of art
 # direction.
@@ -9,7 +9,7 @@ name: CI
 # Parked, not deleted: the scene unit tests (npm run test:journey), every E2E lane (fast and
 # @slow), the stills against their saved pictures (@stills) and the GPU path (@gpu). They run on a
 # pull request with the `slow` label (all but the GPU path) and on a manual run (Actions > CI >
-# Run workflow, all of them).
+# Run workflow, all of them). The landing's performance gate is parked too, manual run only.
 on:
   pull_request:
     types: [opened, synchronize, reopened, labeled]
@@ -225,10 +225,16 @@ jobs:
 
   # The landing's performance gate: fails on a miss of perf/budgets.json (pages.landing). The
   # journey's budgets only warn. Runs on the same build as E2E, on the runner's Chrome.
+  #
+  # Parked, not deleted (Elias, 2026-12-26): without a GPU the runner is sometimes too slow to
+  # start the trip, and the gate ends inconclusive with Lighthouse passing. It runs only on a
+  # manual run (Actions > CI > Run workflow). To bring it back, remove the `if` below: `main`
+  # still requires this check, and a skipped job counts as passed.
   perf:
     name: Performance (landing gate)
     runs-on: ubuntu-latest
     needs: check
+    if: github.event_name == 'workflow_dispatch'
     env:
       CHROME_PATH: /usr/bin/google-chrome
     steps:

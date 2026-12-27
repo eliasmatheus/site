@@ -72,6 +72,8 @@ Não é a versão desktop encolhida. A narrativa é a mesma; a encenação muda.
 
 ### Gate da landing (#92, 02/12/2026)
 
+**Parado desde 26/12/2026, por decisão do Elias, para voltar depois.** O job `perf` só roda à mão (Actions > CI > Run workflow). Sem placa de vídeo, o runner às vezes demora mais de 120 s para começar a viagem, e o gate terminava inconclusivo com o Lighthouse passando. `perf/`, os orçamentos e a checagem de produção continuam no repositório. Para voltar: medir a viagem de um jeito que não dependa da velocidade do runner, distinguir um 3D quebrado de um 3D lento e tirar o `if` do job `perf` em `.github/workflows/ci.yml`. O check segue obrigatório na `main`; um job pulado conta como aprovado.
+
 A performance da landing (`/`) é a métrica mais importante do site e não pode cair. Os orçamentos ficam num arquivo só, `perf/budgets.json`, lido pelo CI, pela checagem de produção e pelo relatório. A jornada (`/journey/`) tem orçamentos mais frouxos que só avisam.
 
 | `/` (falha o CI e faz rollback) | Orçamento | Runner do CI em 02/12 (mediana) |
