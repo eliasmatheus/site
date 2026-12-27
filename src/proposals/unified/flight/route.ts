@@ -79,13 +79,21 @@ export function archY(z: number): number | null {
   return BRIDGE.deckY + BRIDGE.rise * (1 - u * u);
 }
 
+/**
+ * His waist while he stands on the portrait's stone (its level top is at y 1.004): the standing
+ * pose measures 0.81 m from the waist down to the soles. It was 1.95, which left both boots 13 cm
+ * over the rock. core/contact.ts sets the soles down on whatever is under them on top of this
+ * (the stone's relief, the turn), and the camera, set relative to him, keeps its framing.
+ */
+const STAND_Y = 1.82;
+
 export const KNOTS: readonly Knot[] = [
   // 0. The meeting on the stone (about 3% of the trip; the opening's own camera before it,
   // flight/camera.ts OPENING): low and level, a little in front of him to his right, he stands in
   // three quarters on the right of the frame, the circle open behind him on the left.
   {
     id: 'portrait',
-    at: [0, 1.95, 0],
+    at: [0, STAND_Y, 0],
     cam: [1.39, 0.2, 3.96],
     look: [-4.57, 0.2, -4.07],
     camTall: [1.75, 0.1, 6.7],
@@ -96,7 +104,7 @@ export const KNOTS: readonly Knot[] = [
   // smooth rightward orbit around his shoulder before flight begins.
   {
     id: 'helmet',
-    at: [-0.1, 1.95, -0.16],
+    at: [-0.1, STAND_Y, -0.16],
     cam: [0.95, 0.56, 2.24],
     look: [-0.95, 0.48, -1.2],
     camTall: [0.48, 0.64, 2.55],
@@ -107,7 +115,7 @@ export const KNOTS: readonly Knot[] = [
   // volcanic canyon toward the submerged coral circle, camera tucked behind his right shoulder.
   {
     id: 'turn',
-    at: [-0.42, 1.97, -0.67],
+    at: [-0.42, STAND_Y + 0.02, -0.67],
     cam: [1.68, 0.5, 1.66],
     look: [-4.8, 0.35, -7.8],
     camTall: [1.38, 0.56, 2.18],
@@ -440,7 +448,7 @@ export const KNOTS: readonly Knot[] = [
   // Touching down onto the starting stone so frontal portrait framing settles before the visor clears.
   {
     id: 'descent',
-    at: [0, 2.02, -0.55],
+    at: [0, STAND_Y + 0.07, -0.55],
     cam: [0.34, 0.72, 2.52],
     look: [-0.44, 0.7, 0],
     camTall: [0.08, 0.88, 3.05],
@@ -450,7 +458,7 @@ export const KNOTS: readonly Knot[] = [
   // 35. Stop 7 (Next): exact frame-0 frontal framing on the starting stone at dawn.
   {
     id: 'home',
-    at: [0, 1.95, 0],
+    at: [0, STAND_Y, 0],
     cam: [0.32, 0.56, 2.38],
     look: [-0.46, 0.5, 0],
     camTall: [0.1, 0.8, 3.4],

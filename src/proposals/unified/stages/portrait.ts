@@ -55,6 +55,8 @@ export const portrait: StageModule = {
     const stone = new THREE.Mesh(rock, basalt);
     stone.scale.set(1.48, 1.25, 1.14);
     stone.position.set(0, 0.085, 0);
+    // What his boots stand on (core/contact.ts).
+    stone.userData['ground'] = true;
     group.add(stone);
     const motes = driftingLight(reduced ? 0 : mobile ? 360 : 840);
     group.add(motes.field);
