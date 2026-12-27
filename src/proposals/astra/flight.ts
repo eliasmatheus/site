@@ -1,93 +1,61 @@
-function required<T>(value: T | null): T {
-  if (value === null) throw new Error('Missing flight surface');
-  return value;
-}
-const stage = required(document.querySelector<HTMLElement>('#flight'));
-const trip = required(document.querySelector<HTMLElement>('[data-lx]'));
-trip.inert = true;
-const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-let leaving = false;
-const canvas = required(stage.querySelector<HTMLCanvasElement>('canvas'));
+import { createScroll } from '../unified/core/input';
+import { LANG_TAG, isLocale } from '../../i18n/locales';
+import { setLang } from '../unified/core/lang';
+
+const stage = document.querySelector<HTMLElement>('#flight');
+if (!stage) throw new Error('Missing opening');
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const scroll = createScroll({ reduced });
+scroll.enabled = true;
+const params = new URLSearchParams(location.search);
 const events = ['pointermove', 'pointerdown', 'touchstart', 'wheel', 'keydown', 'focusin'];
-function develop() {
-  if (reduced.matches) return;
+async function develop() {
+  if (!stage) return;
   for (const event of events) window.removeEventListener(event, develop);
-  void import('./exposure').then(({ expose }) => expose(canvas, stage));
+  const progress = stage.querySelector('progress');
+  try {
+    const [{ createApp }, { createSound }] = await Promise.all([
+      import('./app'),
+      import('../unified/core/sound'),
+    ]);
+    const sound = createSound();
+    const app = await createApp({
+      root: stage,
+      sound,
+      reduced,
+      scroll,
+      shot: params.has('shot') ? Number(params.get('shot')) : null,
+      onProgress(p) {
+        if (progress) progress.value = p;
+      },
+    });
+    app.start(false);
+    progress?.remove();
+  } catch (error) {
+    console.error(error);
+    if (progress) progress.remove();
+    for (const btn of stage.querySelectorAll<HTMLButtonElement>('.go'))
+      btn.onclick = () =>
+        location.assign(
+          stage
+            .querySelector<HTMLAnchorElement>('a:not([hidden])')
+            ?.pathname.replace('work/', '') ?? '/',
+        );
+  }
 }
 for (const event of events) window.addEventListener(event, develop, { passive: true });
-for (const button of stage.querySelectorAll<HTMLButtonElement>('[data-choice]')) {
-  button.onclick = () => {
-    const locale = button.dataset['choice'];
+if (params.has('rec') || params.has('shot')) void develop();
+for (const btn of stage.querySelectorAll<HTMLButtonElement>('.go'))
+  btn.onclick = () => scroll.fly(0.15, 4);
+for (const btn of stage.querySelectorAll<HTMLButtonElement>('[data-choice]')) {
+  btn.onclick = () => {
+    const locale = btn.dataset['choice'];
+    if (!isLocale(locale)) return;
+    setLang(locale);
+    document.documentElement.lang = LANG_TAG[locale];
     for (const el of stage.querySelectorAll<HTMLElement>('[data-version]'))
       el.hidden = el.dataset['version'] !== locale;
     for (const el of stage.querySelectorAll('[data-choice]'))
-      el.setAttribute('aria-pressed', String(el === button));
-    window.dispatchEvent(
-      new CustomEvent('langswitch', {
-        detail: { locale, path: location.pathname },
-        cancelable: true,
-      }),
-    );
+      el.setAttribute('aria-pressed', String(el === btn));
   };
 }
-function depart() {
-  if (leaving) return;
-  leaving = true;
-  stage.classList.add('depart');
-  window.dispatchEvent(new Event('focusin'));
-  trip.querySelector<HTMLButtonElement>('[data-enter=muted]')?.click();
-  const chapter = required(trip.querySelector<HTMLButtonElement>('[data-chapter=stands]'));
-  const progress = required(stage.querySelector<HTMLProgressElement>('progress'));
-  const startTime = performance.now();
-  let flying = false;
-  const timer = setInterval(() => {
-    const elapsed = performance.now() - startTime;
-    progress.value = Math.min(0.94, 1 - Math.exp(-elapsed / 2900));
-    if (elapsed > 20000) {
-      clearInterval(timer);
-      location.assign(
-        document.documentElement.lang.startsWith('pt')
-          ? '/pt/'
-          : document.documentElement.lang === 'es'
-            ? '/es/'
-            : '/',
-      );
-      return;
-    }
-    if (trip.dataset['state'] !== 'live') return;
-    if (!flying) {
-      flying = true;
-      chapter.click();
-    }
-    if (
-      (!reduced.matches && !stage.classList.contains('arrived') && elapsed < 8500) ||
-      chapter.getAttribute('aria-current') !== 'true'
-    )
-      return;
-    clearInterval(timer);
-    progress.value = 1;
-    stage.style.opacity = '0';
-    setTimeout(
-      () => {
-        trip.inert = false;
-        stage.remove();
-      },
-      reduced.matches ? 0 : 860,
-    );
-  }, 80);
-}
-for (const button of stage.querySelectorAll<HTMLButtonElement>('.go')) button.onclick = depart;
-stage.onwheel = (e) => {
-  if (e.deltaY > 3) depart();
-};
-let start = 0;
-stage.ontouchstart = (e) => {
-  start = e.touches[0]?.clientY ?? start;
-};
-stage.ontouchmove = (e) => {
-  if (start - (e.touches[0]?.clientY ?? start) > 30) depart();
-};
-window.addEventListener('keydown', (e) => {
-  if (['ArrowDown', 'PageDown', ' '].includes(e.key) && !(e.target instanceof HTMLButtonElement))
-    depart();
-});

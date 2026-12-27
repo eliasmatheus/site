@@ -1,51 +1,89 @@
 ---
-import Unified from '../../views/Unified.astro';
+import Base from '../../layouts/Base.astro';
+import '@fontsource-variable/fraunces';
 import { copy, ui } from '../../proposals/unified/core/copy';
 import { LOCALES, localePath } from '../../i18n/locales';
 const first = copy[0];
 if (!first) throw new Error('Missing opening');
 ---
 
-<Unified />
-<meta name="robots" content="noindex,nofollow" />
-<section id="flight">
-  <div class="world">
-    <picture>
-      <source media="(max-aspect-ratio:1/1)" srcset="/images/astra/390.avif" />
-      <img src="/images/astra/1440.avif" fetchpriority="high" alt="" />
-    </picture>
-    <canvas id="survey" aria-hidden="true"></canvas>
-  </div>
-  <header>
-    <div>
-      <strong>Elias Matheus</strong>
-      <small>Software engineer</small>
+<Base title={ui.title.en} description={ui.description.en} alternates={false}>
+  <meta slot="head" name="robots" content="noindex,nofollow" />
+  <section id="flight" data-lx data-state="gate">
+    <div class="world">
+      <picture>
+        <source media="(max-aspect-ratio:1/1)" srcset="/images/astra/390.avif" />
+        <img src="/images/astra/1440.avif" fetchpriority="high" alt="" />
+      </picture>
+      <canvas data-gl id="survey" aria-hidden="true"></canvas>
     </div>
-    <nav>
+    <header>
+      <div>
+        <strong>Elias Matheus</strong>
+        <small>Software engineer</small>
+      </div>
+      <nav>
+        {LOCALES.map((l) => (
+          <button data-choice={l} aria-pressed={l === 'en'}>
+            {l}
+          </button>
+        ))}
+      </nav>
       {LOCALES.map((l) => (
-        <button data-choice={l} aria-pressed={l === 'en'}>
-          {l}
-        </button>
+        <a data-version={l} hidden={l !== 'en'} href={localePath(l, '/work/')}>
+          {ui.work[l]} ↗
+        </a>
       ))}
-    </nav>
+    </header>
     {LOCALES.map((l) => (
-      <a data-version={l} hidden={l !== 'en'} href={localePath(l, '/work/')}>
-        {ui.work[l]} ↗
-      </a>
+      <article class="opening" data-version={l} hidden={l !== 'en'}>
+        <h1 set:html={first.title[l]} />
+        <p>{first.body[0]?.[l]}</p>
+        <button class="go">
+          <span>↓</span>
+          {first.body[1]?.[l]}
+        </button>
+      </article>
     ))}
-  </header>
-  {LOCALES.map((l) => (
-    <article data-version={l} hidden={l !== 'en'}>
-      <h1 set:html={first.title[l]} />
-      <p>{first.body[0]?.[l]}</p>
-      <button class="go">
-        <span>↓</span>
-        {first.body[1]?.[l]}
+    {copy.slice(1).map((c) => (
+      <article class="memory" data-stop={c.id} aria-hidden="true">
+        {LOCALES.map((l) => (
+          <div data-version={l} hidden={l !== 'en'}>
+            <small>
+              {c.kicker[l]} · {c.label[l]}
+            </small>
+            <h2 set:html={c.title[l]} />
+            {c.body.map((b) => (
+              <p>{b[l]}</p>
+            ))}
+            {c.quest && <p>{c.quest[l]}</p>}
+          </div>
+        ))}
+      </article>
+    ))}
+    <p class="caption" data-caption aria-live="polite"></p>
+    <button type="button" data-fix hidden>
+      ( )
+    </button>
+    <div data-again hidden>
+      <button type="button" data-save>
+        {LOCALES.map((l) => (
+          <span hidden={l !== 'en'} data-version={l}>
+            {ui.keep[l]}
+          </span>
+        ))}
       </button>
-    </article>
-  ))}
-  <progress aria-hidden="true" max="1" value="0"></progress>
-</section>
+      <button type="button" data-again-fly>
+        {LOCALES.map((l) => (
+          <span hidden={l !== 'en'} data-version={l}>
+            {ui.again[l]}
+          </span>
+        ))}
+      </button>
+    </div>
+    <progress aria-hidden="true" max="1" value="0"></progress>
+  </section>
+</Base>
 <script>
   import '../../proposals/astra/flight';
 </script>
@@ -53,7 +91,7 @@ if (!first) throw new Error('Missing opening');
   progress {
     display: none;
   }
-  .depart progress {
+  [data-state='gate'] progress:not([value='0']) {
     display: block;
     position: absolute;
     bottom: 0;
@@ -61,13 +99,6 @@ if (!first) throw new Error('Missing opening');
     width: 100%;
     height: 3px;
     accent-color: #ffda9b;
-  }
-  :global([data-lx][data-state='gate']) {
-    --font-mono: monospace;
-  }
-
-  :global(body:has(#flight:not(.depart)) [data-lx]) {
-    --font-mono: monospace;
   }
   #flight {
     position: fixed;
@@ -120,7 +151,7 @@ if (!first) throw new Error('Missing opening');
       radial-gradient(ellipse at 55% 65%, #411f1b, transparent 45%), #04080f;
   }
   canvas {
-    mix-blend-mode: screen;
+    mix-blend-mode: normal;
     opacity: 0;
     transition: opacity 0.45s;
   }
@@ -178,7 +209,8 @@ if (!first) throw new Error('Missing opening');
     top: 33%;
     transition: opacity 0.6s;
   }
-  .depart article {
+  .depart .opening {
+    visibility: hidden;
     opacity: 0;
   }
   h1 {
@@ -275,8 +307,95 @@ if (!first) throw new Error('Missing opening');
     .go span {
       transition: none;
     }
-    picture {
-      opacity: 1 !important;
+  }
+
+  .exposed canvas {
+    opacity: 1;
+  }
+  .away canvas {
+    mix-blend-mode: normal;
+  }
+  .memory,
+  .caption {
+    pointer-events: none;
+    opacity: 0;
+    visibility: hidden;
+    position: absolute;
+    top: auto;
+    bottom: 6%;
+    left: 5%;
+    margin: 0;
+    text-shadow:
+      0 2px 8px black,
+      0 0 28px #000;
+    transition: opacity 0.35s;
+  }
+  .caption {
+    max-width: 34em;
+    line-height: 1.45;
+    font-size: clamp(16px, 1.38vw, 21px);
+  }
+  .memory.on,
+  .caption.on {
+    opacity: 1;
+    visibility: visible;
+  }
+  .memory h2 {
+    font:
+      400 clamp(30px, 3.6vw, 65px)/1.02 'Fraunces Variable',
+      serif;
+    margin: 12px 0;
+    max-width: 15em;
+    letter-spacing: -0.04em;
+  }
+  .memory p {
+    margin: 8px 0;
+    max-width: 26em;
+  }
+  header {
+    z-index: 3;
+    text-shadow: 0 1px 6px #000;
+  }
+  [data-fix],
+  [data-again] {
+    position: absolute;
+    right: 5%;
+    bottom: 6%;
+  }
+  [data-again] button {
+    margin-left: 12px;
+  }
+  #flight.away::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(#0006, transparent 17%, transparent 56%, #01081499);
+    pointer-events: none;
+    z-index: 1;
+  }
+  article,
+  .caption,
+  [data-fix],
+  [data-again] {
+    z-index: 2;
+  }
+  @media (max-aspect-ratio: 1/1) {
+    .caption,
+    .memory {
+      bottom: 5%;
+      right: 5%;
+      left: 5%;
+    }
+    .memory h2 {
+      font-size: 32px;
+    }
+    .memory small {
+      font-size: 11px;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    #flight * {
+      transition: none;
     }
   }
 </style>
