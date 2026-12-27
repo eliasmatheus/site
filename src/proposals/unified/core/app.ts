@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { MODULES, WINDOWS } from '../stages';
 import { applyCamera } from '../flight/camera';
 import { createAstronaut } from './astronaut';
+import { createContact } from './contact';
 import { disposeObject } from './dispose';
 import { JOINT_FIRST, JOINT_SECOND } from '../stages/structures';
 import { REJOIN_K, bandAt, halfLightAt, lampOutAt, trailHeadAt } from './bands';
@@ -319,6 +320,9 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
 
   const astronaut = createAstronaut(renderer);
   scene.add(astronaut.root);
+  // His boots rest on the stone while he stands on it, with a contact shadow (core/contact.ts).
+  const contact = createContact(astronaut.root, scene);
+  scene.add(contact.group);
   const post = createPost(renderer, scene, camera, mobile);
 
   const resize = (): void => {
@@ -746,6 +750,9 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
       aim: naveAim,
       aimWeight: smooth(kDoor - 0.3, kNave - 0.2, k) * (1 - smooth(kNave2 - 0.2, kApse, k)),
     });
+    contact.update((1 - held.fly) * (1 - held.hover));
+    // Set down on the stone: the light trail leaves from where he really is.
+    frame.body.y = astronaut.root.position.y;
     frame.s = s;
     frame.k = k;
     // prefers-reduced-motion: the world holds still (every stage animates with f.time).
