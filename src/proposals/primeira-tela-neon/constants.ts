@@ -1,41 +1,51 @@
 /**
- * Single source of truth for world geometry in the Neon Lab first-screen proposal.
- * World units are metres; the calm tidal mirror sits at y = 0.
+ * Single source of truth for world geometry in Neon Lab R2 ("A Mare da Alvorada").
+ * World units are metres; the calm shallow tidal mirror sits at y = 0.
  */
 
-/** Center of the flat basalt terrace where the astronaut stands. */
-export const TERRACE_X = 2.05;
-export const TERRACE_Z = -1.65;
-/** Flat bearing plane height of the central basalt slab (metres above y = 0 waterline). */
-export const TERRACE_Y = 0.24;
-/** Outer radius of the terrace footprint (used by the GPU shallow-water obstacle mask). */
-export const TERRACE_OBSTACLE_R = 1.95;
+/** Center of the weathered volcanic coastal outcrop where the astronaut stands.
+ * Positioned in the right-midground so the entire lower 28% of the viewport stays open dark water
+ * beneath both bottom typography columns (zero rock behind copy). */
+export const TERRACE_X = 2.65;
+export const TERRACE_Z = -4.2;
+/** Level natural basalt saddle height on top of the outcrop (metres above y = 0 waterline). */
+export const TERRACE_Y = 0.28;
+/** Approximate obstacle radius of the volcanic outcrop for GPU wave diffraction. */
+export const TERRACE_OBSTACLE_R = 2.05;
 
-/** Center of the 3D monolithic architectural ring (seated deep beneath y = 0). */
-export const RING_X = -1.95;
-export const RING_Y = 2.75;
-export const RING_Z = -14.8;
-/** Radius of the architectural ring. */
-export const RING_RADIUS = 4.25;
-/** Slight yaw turning the ring gently toward the opening camera and the basalt terrace. */
-export const RING_YAW = 0.18;
+/** Center of the monolithic board-formed concrete architectural portal standing in the tidal mirror. */
+export const PORTAL_X = -1.65;
+export const PORTAL_Z = -19.2;
+/** Clear opening width between the two concrete piers (metres). */
+export const PORTAL_CLEAR_W = 5.4;
+/** Pier thickness (X) and depth (Z) in metres. */
+export const PORTAL_PIER_W = 1.18;
+export const PORTAL_PIER_D = 1.85;
+/** Clear soffit height under the monolithic lintel above y = 0 (metres). */
+export const PORTAL_CLEAR_H = 6.0;
+/** Lintel beam depth (height) above the opening. */
+export const PORTAL_LINTEL_H = 1.08;
+/** Slight yaw angling the portal gently toward the opening camera and coastal outcrop. */
+export const PORTAL_YAW = 0.16;
 
-/** Horizontal half-span where the ring's lower arch intersects the y = 0 waterline. */
-const RING_WATERLINE_HALF = Math.sqrt(Math.max(0, RING_RADIUS * RING_RADIUS - RING_Y * RING_Y));
-const COS_YAW = Math.cos(RING_YAW);
-const SIN_YAW = Math.sin(RING_YAW);
+const HALF_SPAN = PORTAL_CLEAR_W * 0.5 + PORTAL_PIER_W * 0.5;
+const COS_Y = Math.cos(PORTAL_YAW);
+const SIN_Y = Math.sin(PORTAL_YAW);
 
-/** Exact world XZ coordinates of the two submerged pier contact zones where the ring meets y = 0. */
-export const RING_PIERS: readonly [readonly [number, number], readonly [number, number]] = [
-  [RING_X - RING_WATERLINE_HALF * COS_YAW, RING_Z + RING_WATERLINE_HALF * SIN_YAW],
-  [RING_X + RING_WATERLINE_HALF * COS_YAW, RING_Z - RING_WATERLINE_HALF * SIN_YAW],
+/** Exact world XZ coordinates of the two submerged concrete portal piers (for GPU wave diffraction). */
+export const PORTAL_PIERS: readonly [readonly [number, number], readonly [number, number]] = [
+  [PORTAL_X - HALF_SPAN * COS_Y, PORTAL_Z + HALF_SPAN * SIN_Y],
+  [PORTAL_X + HALF_SPAN * COS_Y, PORTAL_Z - HALF_SPAN * SIN_Y],
 ];
 
-/** World XZ square covered by the real-time GPU 2D shallow-water wave simulation. */
-export const WATER_SIM_CENTER_X = -0.2;
-export const WATER_SIM_CENTER_Z = -8.2;
-export const WATER_SIM_SIZE = 28.0;
+/** Center of the luminous architectural aperture (used for sky scatter & lighting). */
+export const PORTAL_LIGHT_Y = 3.2;
 
-/** Start Z of the church structural threshold beyond the ring (Stop 01 handoff). */
-export const CHURCH_Z1 = -40.0;
-export const CHURCH_X = -3.4;
+/** World XZ square covered by the real-time GPU 2D shallow-water wave simulation. */
+export const WATER_SIM_CENTER_X = 0.0;
+export const WATER_SIM_CENTER_Z = -9.0;
+export const WATER_SIM_SIZE = 32.0;
+
+/** Start Z and center X of the church structural threshold beyond the portal (Stop 01, no bell tower). */
+export const CHURCH_Z1 = -45.0;
+export const CHURCH_X = -2.8;
