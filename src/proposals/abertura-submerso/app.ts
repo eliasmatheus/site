@@ -28,6 +28,7 @@ import { structures } from '../unified/stages/structures';
 import { createDeep } from './deep';
 import { waterFields } from './fields';
 import { createDrips, patchSea } from './sea';
+import { createFooting } from './footing';
 import { createClimb } from './scroll';
 import { CLEAR, SPLIT, pathAt, type Key } from './path';
 import { DROPS, GLASS, SplitPass } from './split';
@@ -84,7 +85,9 @@ export async function createApp(o: {
   }
   const [skyLayer, , seaLayer] = made;
   if (!skyLayer || !seaLayer) throw new Error('layers');
-  const seaRings = patchSea(seaLayer.group);
+  const seaRings = patchSea(seaLayer.group, mobile);
+  const footing = createFooting(made[4]?.group ?? scene);
+  scene.add(footing.glow);
   const drips = createDrips(reduced ? 0 : 34);
   scene.add(drips.points);
   // The loose sparks of the journey's flight (its stages/circles.ts), there when it takes over.
@@ -360,7 +363,9 @@ export async function createApp(o: {
     });
     // The rings he leaves as he comes out grow with the climb, so they close again on the way back.
     const out = smooth(SPLIT - 0.04, 1, p);
-    seaRings.update(split.drops, body, p > SPLIT - 0.04 ? out : 0, frame.time);
+    const mirror = smooth(0.42, SPLIT, p) * (1 - smooth(0.84, 0.94, p));
+    footing.update(1 - smooth(0.84, 0.95, p), camera);
+    seaRings.update(split.drops, body, p > SPLIT - 0.04 ? out : 0, frame.time, mirror);
 
     // Which side of the sea each corner of the glass is on.
     const half = at.fov / 2;
@@ -376,6 +381,7 @@ export async function createApp(o: {
       p,
       eye: camera.position,
       body,
+      gold: 0.25 + 0.75 * smooth(0.3, 0.46, p),
       bubbles: 0.35 + 0.65 * smooth(0.25, 0.45, p),
       pixels: renderer.domElement.height,
     });

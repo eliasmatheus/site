@@ -1,5 +1,5 @@
 """
-Sculpts the submerged flank of the church's rock and bakes it for the browser.
+Sculpts the submerged peak the church stands on and bakes it for the browser.
 
   Blender -b --python scripts/abertura-submerso/bake_rock.py -- <out dir> rock
   Blender -b --python scripts/abertura-submerso/bake_rock.py -- <out dir> grain
@@ -121,42 +121,29 @@ def save(name, rgb):
 
 
 def rock():
-    # ---- The flank: the shoreline hidden under the island, pushed out and down.
-    a = np.linspace(0, np.pi / 2, 60)
-    left = np.stack([np.full(60, -13.2), np.linspace(-62, -51, 60)], -1)
-    c1 = np.stack([-8 - 5.2 * np.cos(a), -51 + 10 * np.sin(a)], -1)
-    front = np.stack([np.linspace(-8, 8, 60), np.full(60, -41.0)], -1)
-    c2 = np.stack([8 + 5.2 * np.sin(a), -51 + 10 * np.cos(a)], -1)
-    right = np.stack([np.full(60, 13.2), np.linspace(-51, -60, 60)], -1)
-    line = np.concatenate([left, c1[1:], front[1:], c2[1:], right[1:]])
-    arc = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(line, axis=0).T))])
-    u = np.linspace(0, arc[-1], W)
-    sx, sz = np.interp(u, arc, line[:, 0]), np.interp(u, arc, line[:, 1])
-    tx, tz = np.gradient(sx), np.gradient(sz)
-    k = np.exp(-0.5 * (np.arange(-240, 241) / 80.0) ** 2)
-    k /= k.sum()
-    tx, tz = (np.convolve(np.pad(t, 240, "edge"), k, "valid") for t in (tx, tz))
-    n = np.hypot(tx, tz)
-    nx, nz = -tz / n, tx / n
-    if nz[W // 2] < 0:
-        nx, nz = -nx, -nz
+    # ---- The peak: an oval summit just under the surface, seen from the lens right below the
+    # church's columns, falling away all around. Its back is never seen and is left open.
+    th = np.linspace(-2.35, 2.35, W)
+    nx, nz = np.sin(th), np.cos(th)
+    rim = 1 + 0.16 * np.sin(th * 2.3 + 0.6) + 0.1 * np.sin(th * 5.1 + 2)
+    sx, sz = -3.3 + 2.5 * nx * rim, -32.6 + 2.3 * nz * rim
 
-    # Down the flank: a shelf that slips under the water, a shoulder, then the wall.
+    # Down the flank: the summit, its broken shoulder, then the wall.
     prof = np.array(
-        [[-1.5, 0.35], [2, -0.12], [6, -0.75], [8.6, -1.9], [10, -3.4], [11.4, -5.6], [13.2, -8.6], [15.6, -12], [19, -16.5]]
+        [[-2.2, -0.3], [-0.5, -0.35], [0.2, -0.8], [0.8, -1.8], [2.0, -2.7], [2.7, -4.2], [4.4, -5.7], [5.6, -7.8], [8.2, -10.2], [11.5, -14], [16, -20]]
     )
     pa = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(prof, axis=0).T))])
     v = np.linspace(0, pa[-1], H)
     po, py = np.interp(v, pa, prof[:, 0]), np.interp(v, pa, prof[:, 1])
-    kk = np.exp(-0.5 * (np.arange(-60, 61) / 22.0) ** 2)
+    kk = np.exp(-0.5 * (np.arange(-60, 61) / 16.0) ** 2)
     kk /= kk.sum()
     po, py = (np.convolve(np.pad(q, 60, "reflect", reflect_type="odd"), kk, "valid") for q in (po, py))
     to, ty = np.gradient(po), np.gradient(py)
     m = np.hypot(to, ty)
     no, ny = -ty / m, to / m
 
-    # Steep on the left, so open water stays beside it; on the right it reaches out to the lens.
-    squeeze = 0.2 + 1.2 * smooth(-10.5, 5, sx)
+    # Steep on the left, so open water stays beside it; on the right it runs out into the dark.
+    squeeze = 0.8 + 1.0 * smooth(0.5, 1.7, th)
     base = np.stack(
         [sx + nx * po[:, None] * squeeze, np.repeat(py[:, None], W, 1), sz + nz * po[:, None] * squeeze], -1
     )
@@ -168,11 +155,11 @@ def rock():
     up = np.array([1, 0.55, 1])
     disp, joints = np.zeros((H, W)), np.zeros((H, W))
     layers = (
-        (5.6, 2.9, 11, 0.3),
-        (2.4, 1.15, 23, 0.2),
-        (1.0, 0.44, 37, 0.08),
-        (0.42, 0.16, 53, 0.03),
-        (0.18, 0.055, 71, 0.008),
+        (3.9, 1.4, 11, 0.22),
+        (1.8, 0.78, 23, 0.14),
+        (0.8, 0.36, 37, 0.07),
+        (0.36, 0.14, 53, 0.026),
+        (0.16, 0.05, 71, 0.007),
     )
 
     def layer(o):
@@ -187,12 +174,12 @@ def rock():
         disp += h * amp - j * crack
         joints = np.maximum(joints, j * min(1, crack * 5))
     disp += 0.2 * fbm(p * 0.42, 6, 300, ridged=True) + 0.05 * fbm(base * 3.1, 5, 340)
-    # The shelf stays under the water, and the top edge stays inside the island.
+    # The summit is broken too, but never comes out of the water.
     depth = -base[..., 1]
-    shelf = smooth(-0.2, 3.2, depth)
-    disp *= 0.1 + 0.9 * shelf
+    shelf = smooth(-0.1, 2.0, depth)
+    disp *= 0.3 + 0.7 * shelf
     pos = base + norm * disp[..., None]
-    pos[..., 1] = np.minimum(pos[..., 1], np.maximum(base[..., 1], -0.10 - 0.09 * po[:, None]) + 0.0)
+    pos[..., 1] = np.minimum(pos[..., 1], -0.12)
 
     du = np.gradient(pos, axis=1)
     dv = np.gradient(pos, axis=0)

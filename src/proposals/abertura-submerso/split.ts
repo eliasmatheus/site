@@ -22,7 +22,7 @@ uniform sampler2D tAir, tDeep, tDepth, tSky, tWaves;
 uniform mat4 uRay, uSkyM;
 uniform vec3 uEye, uForward;
 uniform vec4 uDrops[${DROPS}];
-uniform float uGlass, uAspect, uHeight, uPitch, uWet, uHasAir, uHasDeep;
+uniform float uGlass, uAspect, uHeight, uPitch, uWet, uHasAir, uHasDeep, uRim;
 varying vec2 vUv;
 ${SHARED_GLSL}
 
@@ -87,11 +87,13 @@ vec3 surface(vec3 dir, float dist) {
   // The face turned this way or that moves the ray's height: that is what tears the window's rim.
   float toward = dot(s, normalize(dir.xz));
   vec3 r = normalize(dir + vec3(s.x * .4, toward, s.y * .4) * .5 * calm);
-  // The lines of the church tremble; they are not torn as the rim is.
-  vec3 soft = normalize(dir + vec3(s.x, toward, s.y) * .085 * calm);
+  // The lines of the church tremble: a little of the swell, and short waves that break them.
+  vec2 fine = texture2D(tWaves, p.xz * 1.23 + vec2(.05, -.04) * uTime).rg + texture2D(tWaves, p.zx * .57 - vec2(.03, .045) * uTime).rg - 1.;
+  float cross_ = dot(fine, normalize(dir.xz));
+  float shake = smoothstep(.0, .3, uRim) * .75 + .25;
+  vec3 soft = normalize(dir + (vec3(s.x, toward, s.y) * .034 * calm + vec3(fine.x, cross_, fine.y) * .012) * shake);
   float rise = asin(clamp(r.y, 0., 1.));
-  const float RIM = .43;
-  float open = smoothstep(-.012, .03, rise - RIM);
+  float open = smoothstep(-.012, .03, rise - uRim);
   // Past the rim the whole sky is folded in, the horizon at the rim itself.
   vec3 mirror = vec3(r.x, -abs(r.y), r.z);
   vec3 dark = water(mirror, -1.) * .7;
@@ -102,7 +104,10 @@ vec3 surface(vec3 dir, float dist) {
   dark += emberGlow(p, mirror, 30.) * (.012 + .05 * smoothstep(0., .3, facet));
   vec3 col = dark;
   if (open > .001) {
-    float air = max(.004, (asin(clamp(soft.y, 0., 1.)) - RIM) * 1.5 + .02);
+    // The window's foot stays on the summit all the way up (render): at the surface what is seen
+    // through it is where it stands in the air, so the church is one, below and above the line.
+    float open_ = uRim / .43;
+    float air = max(.001, (asin(clamp(soft.y, 0., 1.)) - uRim) * mix(1., 1.5, open_) + .02 * open_);
     vec2 flat_ = normalize(soft.xz);
     vec3 a = vec3(flat_.x * cos(air), sin(air), flat_.y * cos(air));
     vec4 q = uSkyM * vec4(a, 0.);
@@ -113,8 +118,11 @@ vec3 surface(vec3 dir, float dist) {
     // Paler from the deep; near the top it is already the sky he will come out to.
     float under = smoothstep(.9, 5.4, -uEye.y);
     // Water takes the red out of the sky, not out of the lines of light.
-    sky = mix(sky * vec3(.78, .95, 1.02) * mix(1.3, 3.7, under) + vec3(.022, .038, .05) * under, sky * mix(1.05, 1.6, under), smoothstep(.25, .8, lum));
+    sky = mix(sky * vec3(.78, .95, 1.02) * mix(1.3, 4.5, under) + vec3(.022, .038, .05) * under, sky * mix(1.05, 1.15, under) * (1. + .5 * under * cross_), smoothstep(.25, .8, lum));
     sky = mix(vec3(.05, .1, .15), sky, in_.x * in_.y);
+    // Bright where the night is, over the church; the window falls to the dark around it.
+    vec2 off = (uv - vec2(.44, .32)) * vec2(1.7, 1.25);
+    sky = mix(sky, vec3(.006, .017, .032) + sky * .22, under * smoothstep(.2, .7, length(off)) * (1. - smoothstep(.25, .8, lum)));
     sky *= .8 + 2.3 * clamp(facet, -.25, .5);
     col = mix(dark, sky, open);
   }
@@ -170,7 +178,7 @@ vec3 deep(vec2 uv, vec3 dir) {
   }
   float per = end / float(STEPS);
   col += vec3(.026, .078, .1) * cold * per * .09;
-  col += vec3(1., .35, .07) * warm * 14. * (a1 - a0) / off / float(STEPS) * .125;
+  col += vec3(1., .35, .07) * warm * 14. * (a1 - a0) / off / float(STEPS) * .078;
   col += emberGlow(o, dir, d) * .009;
   return col;
 }
@@ -193,21 +201,23 @@ void main() {
   vec3 col = vec3(0.);
   float air = uHasAir > .5 ? (uHasDeep > .5 ? smoothstep(-px, px, m) : 1.) : 0.;
   // The lip of water held against the glass: a thin wedge that bends what is behind it.
-  float lip = .04;
+  float lip = .014;
   float in_ = -m / lip;
   float above = m / lip;
   if (air < .999) {
     vec2 q = uv;
     float bend = exp(-max(0., in_) * 1.15);
-    q.y -= bend * .012 * uHasAir;
+    q.y -= bend * .009 * uHasAir;
     q.x += bend * .004 * sin(side * 31. + t) * uHasAir;
     vec3 d2 = rayAt(q);
     col = deep(clamp(q, .001, .999), d2);
     if (uHasAir > .5) {
       // Light caught in the lip: the sky's grey blue on top, then the dark of the fold.
       vec3 glow = texture2D(tAir, vec2(uv.x, min(.995, uv.y + .05 + .02 * sin(side * 9.)))).rgb;
-      col *= 1. - .55 * exp(-pow((in_ - 1.5) * 1.1, 2.));
-      col += (glow * .55 + vec3(.016, .032, .044)) * exp(-pow((in_ - .42) * 2.6, 2.));
+      col *= 1. - .18 * exp(-pow((in_ - 1.5) * 1.1, 2.));
+      // Broken by the waves that touch the glass, so it is never one drawn line.
+      float broken = smoothstep(-.1, .22, texture2D(tWaves, vec2(side * .31 + t * .02, t * .031)).r - .5 + wave);
+      col += (glow * .6 + vec3(.012, .026, .036)) * broken * exp(-pow((in_ - .5) * 1.9, 2.));
     }
   }
   if (air > .001) {
@@ -216,13 +226,20 @@ void main() {
     float film = exp(-max(0., above) * .1) * uWet;
     vec2 f = texture2D(tWaves, vec2(uv.x * 1.7 * uAspect, uv.y * .55 + t * .05)).rg - .5;
     q += f * film * vec2(.016, .03);
-    q.y += exp(-max(0., above) * 1.7) * .012 * uHasDeep;
+    q.y += exp(-max(0., above) * 1.1) * .007 * uHasDeep;
     vec3 a = texture2D(tAir, clamp(q, .001, .999)).rgb;
-    a *= 1. - .4 * exp(-max(0., above) * 2.4) * uHasDeep;
+    a *= 1. - .1 * exp(-max(0., above) * 2.4) * uHasDeep;
     col = mix(col, a, air);
   }
   gl_FragColor = vec4(col, 1.);
 }`;
+
+/** Where the summit's top is (deep.ts), seen from the eye: the foot of the window rests on it. */
+const CREST = { y: -0.2, z: -30.3 };
+export function rimAt(eye: THREE.Vector3): number {
+  const up = Math.atan2(CREST.y - eye.y, eye.z - CREST.z);
+  return THREE.MathUtils.clamp(up, 0, 0.43);
+}
 
 export interface SplitState {
   time: number;
@@ -275,7 +292,7 @@ export class SplitPass extends Pass {
     });
     this.material = new THREE.ShaderMaterial({
       defines: {
-        STEPS: o.mobile ? 8 : 12,
+        STEPS: 8,
         SOFT: o.mobile ? '0.7' : '0.6',
         RAYS: o.mobile ? '3.' : '3.6',
       },
@@ -304,6 +321,7 @@ export class SplitPass extends Pass {
         uWet: { value: 0 },
         uHasAir: { value: 1 },
         uHasDeep: { value: 1 },
+        uRim: { value: 0.43 },
         uTime: { value: 0 },
       },
     });
@@ -365,7 +383,8 @@ export class SplitPass extends Pass {
       return;
     }
     deep.add(him);
-    if (this.skyAge-- <= 0) {
+    // With the eye out of the water nothing under the line looks up through the surface.
+    if (camera.position.y < 0.05 && this.skyAge-- <= 0) {
       this.drawSky(renderer);
       this.skyAge = mobile ? 2 : 1;
     }
@@ -378,6 +397,21 @@ export class SplitPass extends Pass {
     d.far = DEEP_FAR;
     d.updateProjectionMatrix();
     d.updateMatrixWorld(true);
+    // Each picture is only drawn on its own side of the line, and a tenth of the frame past it.
+    const h = this.air.height;
+    const w = this.air.width;
+    const heading = camera.getWorldDirection(new THREE.Vector3());
+    const pitch = Math.asin(heading.y);
+    const half = Math.tan((camera.fov * Math.PI) / 360);
+    const glass = this.material.uniforms['uGlass']?.value as number;
+    const row = (wave: number): number =>
+      0.5 + Math.tan(Math.atan((wave - camera.position.y) / glass) - pitch) / half / 2;
+    const cut = this.hasAir;
+    const from = Math.floor(THREE.MathUtils.clamp(row(-0.1) - 0.1, 0, 1) * h);
+    const to = Math.ceil(THREE.MathUtils.clamp(row(0.24) + 0.1, 0, 1) * h);
+    this.deep.scissorTest = this.air.scissorTest = cut;
+    this.deep.scissor.set(0, 0, w, to);
+    this.air.scissor.set(0, from, w, h - from);
     renderer.setRenderTarget(this.deep);
     renderer.render(deep, d);
     scene.add(him);
@@ -396,6 +430,7 @@ export class SplitPass extends Pass {
     this.set('uTime', this.state.time);
     this.set('uHasAir', this.hasAir ? 1 : 0);
     this.set('uHasDeep', 1);
+    this.set('uRim', rimAt(camera.position));
     renderer.setRenderTarget(read);
     this.quad.render(renderer);
     renderer.autoClear = auto;

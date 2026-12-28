@@ -70,8 +70,17 @@ void main() {
 import * as THREE from 'three';
 import { DROPS } from './split';
 
-export function patchSea(group: THREE.Object3D): {
-  update(drops: readonly THREE.Vector4[], body: THREE.Vector3, out: number, time: number): void;
+export function patchSea(
+  group: THREE.Object3D,
+  mobile: boolean,
+): {
+  update(
+    drops: readonly THREE.Vector4[],
+    body: THREE.Vector3,
+    out: number,
+    time: number,
+    mirror: number,
+  ): void;
 } {
   let sea: THREE.ShaderMaterial | null = null;
   group.traverse((o) => {
@@ -84,6 +93,7 @@ export function patchSea(group: THREE.Object3D): {
   const uniforms = {
     uDrops: { value: Array.from({ length: DROPS }, () => new THREE.Vector4()) },
     uOut: { value: new THREE.Vector4() },
+    uMirror: { value: 0 },
   };
   Object.assign(material.uniforms, uniforms);
   const mark = '  vec3 n = normalize(vec3(-slope.x, 1., -slope.y));';
@@ -94,6 +104,19 @@ export function patchSea(group: THREE.Object3D): {
       /* glsl */ `
 uniform vec4 uDrops[${DROPS}];
 uniform vec4 uOut;
+uniform float uMirror;
+// What a column of light leaves on the water: a stroke towards the eye, broken by the waves.
+float stroke(vec2 p, vec2 from, float len, float wide, vec2 brk, float ripple) {
+  vec2 to = from - cameraPosition.xz;
+  float d = length(to);
+  to /= d;
+  vec2 q = p - cameraPosition.xz;
+  float along = dot(q, to), across = q.x * to.y - q.y * to.x + brk.x * 1.5 + brk.y * .5;
+  float shore = d - along;
+  float w = wide * (.5 + along * .03);
+  float torn = smoothstep(-.12, .2, brk.y + ripple * .25);
+  return exp(-across * across / (w * w)) * torn * smoothstep(11.5, 13., shore) * (1. - smoothstep(12.5, 13. + len, shore));
+}
 vec2 openingRings(vec2 p) {
   vec2 s = vec2(0.);
   for (int i = 0; i < ${DROPS}; i++) {
@@ -113,9 +136,36 @@ vec2 openingRings(vec2 p) {
 void main() {`,
     )
     .replace(mark, `  fine += openingRings(p) * .3;\n  slope += openingRings(p) * .3;\n${mark}`);
+  const mirrored = '  vec3 refl = texture2D(tDiffuse, uv).rgb;';
+  const lamp = 'col += uLampColor * uLamp * fall';
+  const last = '  float f = uFog * dist * .38;';
+  if (
+    !material.fragmentShader.includes(mirrored) ||
+    !material.fragmentShader.includes(last) ||
+    !material.fragmentShader.includes(lamp)
+  )
+    throw new Error('sea shader');
+  // The patch of light in the near water (his lamp's) is held back, and the church gets its reflection: the four
+  // front columns, the first of them amber as its footing is.
+  material.fragmentShader = material.fragmentShader
+    .replace(
+      mirrored,
+      `${mirrored}\n  float hush = uMirror * ${mobile ? '.9' : '.75'} * smoothstep(.1, .24, v.y);\n  refl *= 1. - hush;`,
+    )
+    .replace(lamp, `${lamp} * (1. - uMirror * ${mobile ? '.95' : '.85'})`)
+    .replace(
+      last,
+      /* glsl */ `  if (uMirror > .001) {
+    float blue = stroke(p, vec2(-2.4, -52.), 11., .34, brk, ripple) + stroke(p, vec2(2.4, -52.), 11., .34, brk, ripple) + stroke(p, vec2(7., -52.), 13., .42, brk, ripple);
+    float gold = stroke(p, vec2(-7., -52.), 7., .36, brk, ripple);
+    col += uMirror * (vec3(.18, .3, .41) * blue * 1.9 + vec3(1., .42, .1) * gold * 1.5);
+  }
+${last}`,
+    );
   material.needsUpdate = true;
   return {
-    update(drops, body, out, time) {
+    update(drops, body, out, time, mirror) {
+      uniforms.uMirror.value = mirror;
       drops.forEach((d, i) => uniforms.uDrops.value[i]?.copy(d));
       const up = THREE.MathUtils.smoothstep(out, 0, 0.12);
       const gone = 1 - THREE.MathUtils.smoothstep(out, 0.3, 0.9);

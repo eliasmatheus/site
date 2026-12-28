@@ -90,10 +90,38 @@ export function waterFields(size: number): {
       }
     }
   }
+  // The golden net, in the green channel: fine threads between cells, brighter where they meet,
+  // dragged by the same waves so none runs straight.
+  const cells = 9;
+  const spots = Array.from({ length: cells * cells }, () => [rnd(), rnd()] as const);
+  const net = (x: number, y: number): number => {
+    const j = y * n + x;
+    const u = (x / n) * cells + ((hx[j] ?? 0) / rms) * 0.17;
+    const v = (y / n) * cells + ((hy[j] ?? 0) / rms) * 0.17;
+    const cu = Math.floor(u);
+    const cv = Math.floor(v);
+    let a = 9;
+    let b = 9;
+    let c = 9;
+    for (let dv = -1; dv <= 1; dv++) {
+      for (let du = -1; du <= 1; du++) {
+        const at = ((((cv + dv) % cells) + cells) % cells) * cells;
+        const s = spots[at + ((((cu + du) % cells) + cells) % cells)] ?? [0, 0];
+        const d = Math.hypot(cu + du + s[0] - u, cv + dv + s[1] - v);
+        if (d < a) [a, b, c] = [d, a, b];
+        else if (d < b) [b, c] = [d, b];
+        else if (d < c) c = d;
+      }
+    }
+    const thread = Math.exp(-Math.pow((b - a) / 0.036, 2));
+    const veil = Math.exp(-(b - a) / 0.12);
+    const knot = Math.exp(-Math.pow((c - a) / 0.16, 2));
+    return thread * (0.5 + 0.5 * knot) + 0.11 * veil * (0.4 + knot);
+  };
   const C = new Uint8Array(n * n * 4);
   for (let j = 0; j < n * n; j++) {
     const v = byte((hits[j] ?? 0) * 52);
-    C.set([v, v, v, 255], j * 4);
+    C.set([v, byte(net(j % n, Math.floor(j / n)) * 230), v, 255], j * 4);
   }
   const make = (d: Uint8Array): THREE.DataTexture => {
     const t = new THREE.DataTexture(d as Uint8Array<ArrayBuffer>, n, n);

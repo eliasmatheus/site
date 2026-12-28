@@ -46,7 +46,7 @@ const WIDE: readonly Key[] = [
     up: 51,
   },
   { x: -4, y: -1.6, z: -18.2, yaw: -2, pitch: 5, fov: 51, bx: -0.41, by: 0, far: 4.5, up: 45 },
-  { x: -3.4, y: 0.42, z: -18.8, yaw: 0, pitch: 1, fov: 48, bx: -0.43, by: -0.2, far: 4.8, up: 38 },
+  { x: -3.4, y: 0.42, z: -18.8, yaw: 0, pitch: 1, fov: 48, bx: -0.46, by: -0.2, far: 5.3, up: 38 },
   {
     x: -2.9,
     y: 1.45,
@@ -75,7 +75,7 @@ const WIDE: readonly Key[] = [
 
 /** On a phone the frame is a column: the church above him, the rock under them both. */
 const TALL: readonly Key[] = [
-  { x: -3.4, y: -6, z: -17.5, yaw: 2, pitch: 16, fov: 74, bx: -0.36, by: -0.12, far: 4.3, up: 42 },
+  { x: -3.4, y: -6, z: -17.5, yaw: 2, pitch: 16, fov: 74, bx: -0.4, by: -0.17, far: 5, up: 42 },
   {
     x: -3.3,
     y: -4.2,
@@ -83,9 +83,9 @@ const TALL: readonly Key[] = [
     yaw: 2,
     pitch: 13,
     fov: 75,
-    bx: -0.36,
-    by: -0.08,
-    far: 4.5,
+    bx: -0.48,
+    by: -0.14,
+    far: 5.3,
     up: 40,
   },
   {
@@ -95,13 +95,24 @@ const TALL: readonly Key[] = [
     yaw: 2.4,
     pitch: 6,
     fov: 78,
-    bx: -0.38,
-    by: -0.04,
-    far: 4.8,
+    bx: -0.64,
+    by: -0.13,
+    far: 5.7,
     up: 37,
   },
-  { x: -3, y: 0.5, z: -19, yaw: 3, pitch: 2, fov: 80, bx: -0.38, by: -0.13, far: 5.1, up: 33 },
-  { x: -2.9, y: 1.9, z: -20, yaw: 3.4, pitch: 1.6, fov: 82, bx: -0.4, by: -0.09, far: 5.6, up: 24 },
+  { x: -3, y: 0.5, z: -19, yaw: 3, pitch: 2, fov: 80, bx: -0.84, by: -0.14, far: 6.3, up: 33 },
+  {
+    x: -2.9,
+    y: 1.9,
+    z: -20,
+    yaw: 3.4,
+    pitch: 1.6,
+    fov: 82,
+    bx: -0.76,
+    by: -0.06,
+    far: 6.6,
+    up: 24,
+  },
   {
     x: -2.75,
     y: 2.8,
@@ -109,9 +120,9 @@ const TALL: readonly Key[] = [
     yaw: 4,
     pitch: 2.4,
     fov: 86,
-    bx: -0.43,
-    by: -0.08,
-    far: 6.6,
+    bx: -0.7,
+    by: -0.02,
+    far: 7.3,
     up: 9,
   },
 ];

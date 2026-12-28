@@ -1,12 +1,12 @@
 /**
- * What is under the sea: the flank of the church's rock (baked by scripts/abertura-submerso), the
+ * What is under the sea: the peak under the church (baked by scripts/abertura-submerso), the
  * grains hanging in the water, his bubbles, and the light that reaches him. It is a scene of its
  * own, drawn with no fog: the water between it and the lens is laid on in one place (split.ts).
  */
 import * as THREE from 'three';
 
-/** Where the footing's amber light comes down through the surface, off the island's edge. */
-export const EMBER = new THREE.Vector3(-4.7, 0.1, -31.5);
+/** Where the footing's amber light comes down through the surface, on the summit's left shoulder. */
+export const EMBER = new THREE.Vector3(-5.1, 0.1, -30.6);
 
 export interface Deep {
   scene: THREE.Scene;
@@ -15,6 +15,8 @@ export interface Deep {
     p: number;
     eye: THREE.Vector3;
     body: THREE.Vector3;
+    /** 0 to 1: the golden net on the rock, around the waterline. */
+    gold: number;
     /** 0 to 1: how far into the climb his bubbles have come. */
     bubbles: number;
     pixels: number;
@@ -80,6 +82,7 @@ export async function createDeep(o: {
     uTime: { value: 0 },
     uEmber: { value: EMBER },
   };
+  const gold = { value: 0 };
   const small = mobile ? '-s' : '';
   const loader = new THREE.TextureLoader();
   const [geometry, normal, tone, grain] = await Promise.all([
@@ -100,6 +103,7 @@ export async function createDeep(o: {
         tNormal: { value: normal },
         tTone: { value: tone },
         tGrain: { value: grain },
+        uGold: gold,
       },
       vertexShader: /* glsl */ `
 varying vec3 vP;
@@ -111,6 +115,7 @@ void main() {
 }`,
       fragmentShader: /* glsl */ `
 uniform sampler2D tNormal, tTone, tGrain;
+uniform float uGold;
 varying vec3 vP;
 varying vec2 vUv;
 ${SHARED_GLSL}
@@ -136,7 +141,7 @@ void main() {
   n = normalize(n - bend * 1.9 - bend2.yzx * 1.5 * near);
   float ao = tone.r * tone.r;
   float pits = mix(.3, 1.7, g1) * mix(1., mix(.4, 1.6, g2), near);
-  vec3 stone = mix(vec3(.052, .056, .062), vec3(.105, .094, .083), tone.b) * pits * (1. - .72 * tone.g);
+  vec3 stone = mix(vec3(.052, .056, .062), vec3(.09, .088, .086), tone.b) * pits * (1. - .72 * tone.g);
   // Weed and silt settle where the rock looks up.
   stone = mix(stone, vec3(.05, .062, .05) * pits, smoothstep(.55, .95, n.y) * .5);
 
@@ -145,20 +150,30 @@ void main() {
   float burn = smoothstep(.16, .74, veins);
   // In patches, as the swell above gathers the light and lets it go.
   burn *= burn * (.25 + 1.3 * smoothstep(.14, .3, texture2D(tCaustic, vP.xz * .017 + vec2(.002, -.003) * uTime, 3.).r));
-  // The night coming down through the water: silver blue, broken by the surface.
+  // The night coming down through the water: silver blue on the summit, then the dark.
   vec3 sky = normalize(vec3(-.42, 1., .5));
   float lit = max(0., dot(n, sky));
-  vec3 col = stone * vec3(.32, .62, .86) * lit * (.8 + 1.5 * burn * exp(-depth * .14)) * exp(-depth * .1) * 3.1;
-  col += stone * mix(vec3(.018, .042, .07), vec3(.12, .25, .36), .5 + .5 * n.y) * ao * 1.9;
+  float high = exp(-depth * .3);
+  vec3 col = stone * vec3(.3, .6, .86) * lit * (.8 + 1.4 * burn * exp(-depth * .2)) * (.1 + .9 * high) * 2.5;
+  col += stone * mix(vec3(.018, .042, .07), vec3(.1, .22, .34), .5 + .5 * n.y) * ao * (.5 + .9 * high);
   // The first footing's light, spreading from where it enters the water.
-  vec3 e = uEmber + vec3(0., 1.1, 1.6) - vP;
+  vec3 e = uEmber + vec3(0., .5, 1.9) - vP;
   float r2 = dot(e, e);
   vec3 l = e * inversesqrt(r2);
-  float warm = max(0., dot(n, l) * .85 + .15) * exp(-sqrt(r2) * .13) / (1. + r2 * .03);
-  col += stone * vec3(1., .37, .085) * warm * ao * (12. + 62. * burn);
+  float warm = max(0., dot(n, l) * .8 + .2) * exp(-sqrt(r2) * .2) / (1. + r2 * .06);
+  col += stone * vec3(1., .37, .085) * (warm * ao * (2.4 + 11. * burn) + 20. * ao * max(0., dot(n, l) * .7 + .3) / (1. + r2 * r2 * .05));
+  // Its net: threads of gold drawn on the stone, and the nearest cracks lit from inside.
+  if (uGold > .001) {
+    vec2 g = vP.xy * vec2(.9, .7) + vP.z * vec2(.35, -.5);
+    float drag = texture2D(tCaustic, g * .03 + uTime * .004, 2.).r;
+    float threads = texture2D(tCaustic, g * .13 + drag * .16 + bend.xz * .012 + vec2(.004, .006) * uTime).g;
+    float reach = exp(-sqrt(r2) * .23) * smoothstep(-.3, .3, dot(n, l));
+    float held = smoothstep(.13, .3, texture2D(tCaustic, vP.xy * .034 + vec2(.004, .003) * uTime, 3.).r);
+    col += vec3(1., .33, .065) * uGold * reach * (threads * (.25 + 1.2 * held) * 8. + tone.g * .55) * mix(.4, 1., ao);
+  }
   // Wet: a thin cold edge on the faces turned to the light.
   vec3 h = normalize(sky + v);
-  col += vec3(.1, .17, .22) * pow(max(0., dot(n, h)), 18.) * ao * g1 * g2 * .22 * exp(-depth * .15);
+  col += vec3(.1, .17, .22) * pow(max(0., dot(n, h)), 18.) * ao * g1 * g2 * .24 * high;
   h = normalize(l + v);
   col += vec3(1., .4, .1) * pow(max(0., dot(n, h)), 22.) * warm * ao * .5;
   gl_FragColor = vec4(col * mix(.35, 1., ao), 1.);
@@ -277,6 +292,7 @@ void main() {
     scene,
     update(u) {
       shared.uTime.value = u.time;
+      gold.value = u.gold;
       motesUniforms.uEye.value.copy(u.eye);
       motesUniforms.uPixels.value = u.pixels * 0.5;
       bubbleUniforms.uBody.value.copy(u.body);
