@@ -22,6 +22,7 @@ const LAYERS: readonly (readonly [number, number, number, number])[] = [
   [31, -24, 1.15, 0.019],
   [11.3, 30, 0.62, 0.025],
   [4.1, -6, 0.36, 0.024],
+  [1.55, 21, 0.2, 0.024],
 ];
 const g = (n: number): string => n.toFixed(5);
 
@@ -40,7 +41,7 @@ export function createSea(
   const { mobile, ripples } = o;
   const tile = waveTile(256);
   tile.anisotropy = Math.min(mobile ? 4 : 12, renderer.capabilities.getMaxAnisotropy());
-  const layers = mobile ? LAYERS.slice(0, 3) : LAYERS;
+  const layers = mobile ? LAYERS.slice(0, 4) : LAYERS;
 
   const target = new THREE.WebGLRenderTarget(2, 2, {
     type: THREE.HalfFloatType,
@@ -134,6 +135,8 @@ ${sample}
   if (pool.x > 0.0 && pool.x < 1.0 && pool.y > 0.0 && pool.y < 1.0)
     slope += clamp(texture2D(uRipples, pool).ba, -0.35, 0.35);
 #endif
+  // Looked at from above, a slope throws the picture further: ease it, so lines stay lines.
+  slope *= 1.0 - 0.5 * smoothstep(0.1, 0.42, v.y);
   float sigma = sqrt(lost * 0.5 + 1e-6);
 
   // At a grazing look the faces turned to the eye hide the ones turned away.
@@ -185,7 +188,7 @@ ${sample}
   // The sun's column: every slope in the pixel that would send the sun to the eye.
   vec3 h = normalize(uSun + v);
   vec2 want = -h.xz / h.y - slope;
-  float width = lost * 0.8 + 0.0005;
+  float width = lost * 0.8 + 0.0008;
   float hit = exp(-dot(want, want) / (2.0 * width)) / (6.2832 * width);
   float glow = hit * F * 0.017 / max(v.y, 0.03);
   col += vec3(1.0, 0.56, 0.3) * min(glow, 2.4);

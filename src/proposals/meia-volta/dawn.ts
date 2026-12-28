@@ -80,17 +80,17 @@ void main() {
 
   float near = exp(-a * a * 1.5);
   float wide = exp(-a * a * 0.8);
-  vec3 high = mix(vec3(0.045, 0.066, 0.125), vec3(0.1, 0.112, 0.18), wide);
-  vec3 mid = mix(vec3(0.11, 0.115, 0.19), vec3(0.42, 0.315, 0.38), wide);
-  vec3 low = mix(vec3(0.36, 0.17, 0.14), vec3(0.96, 0.5, 0.345), near);
-  vec3 haze = mix(vec3(0.2, 0.105, 0.11), vec3(0.6, 0.33, 0.29), near);
+  vec3 high = mix(vec3(0.045, 0.066, 0.125), vec3(0.115, 0.122, 0.21), wide);
+  vec3 mid = mix(vec3(0.11, 0.115, 0.19), vec3(0.5, 0.345, 0.44), wide);
+  vec3 low = mix(vec3(0.5, 0.225, 0.165), vec3(1.05, 0.5, 0.38), near);
+  vec3 haze = mix(vec3(0.27, 0.13, 0.12), vec3(0.68, 0.345, 0.32), near);
   vec3 col = mix(low, mid, smoothstep(0.03, 0.2, up));
   col = mix(col, high, smoothstep(0.14, 0.62, up));
   col = mix(haze, col, smoothstep(-0.004, 0.05, up));
 
   // Lit from under, towards the sun; a shade colder and darker away from it.
   vec3 under = mix(vec3(0.16, 0.13, 0.18), vec3(0.95, 0.5, 0.36), near);
-  col += (veil - 0.42) * under * 0.34 * smoothstep(0.02, 0.14, up) * (1.0 - smoothstep(0.22, 0.6, up));
+  col += (veil - 0.42) * under * 0.34 * smoothstep(0.02, 0.14, up) * (1.0 - smoothstep(0.14, 0.36, up));
   float ridge = dot(bank, vec3(0.21, 0.72, 0.07));
   col *= 1.0 - 0.3 * smoothstep(0.35, 0.95, a) * (1.0 - smoothstep(0.0, 0.16, ridge));
 
@@ -100,7 +100,7 @@ void main() {
   float lum = dot(col, vec3(0.21, 0.72, 0.07));
   col *= min(1.0, (0.62 + 0.16 * (1.0 - exp(-max(lum - 0.62, 0.0) / 0.16))) / max(lum, 1e-3));
   float disc = 1.0 - smoothstep(0.0168, 0.0186, r);
-  col = mix(col, vec3(4.6, 3.1, 1.75), disc * uDisc * smoothstep(-0.0005, 0.0008, e));
+  col = mix(col, vec3(3.3, 1.75, 0.68), disc * uDisc * smoothstep(-0.0005, 0.0008, e));
   // Below the horizon only the haze shows, and only where the sea has not reached.
   gl_FragColor = vec4(col, day);
   #include <colorspace_fragment>

@@ -123,7 +123,8 @@ export function createRipples(renderer: THREE.WebGLRenderer, size: number, span:
       uniforms,
       depthTest: false,
       depthWrite: false,
-      vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+      vertexShader:
+        'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
       fragmentShader: /* glsl */ `
 uniform sampler2D uPrev;
 uniform vec2 uShift;

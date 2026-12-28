@@ -342,7 +342,10 @@ void main() {
     if (held === null && calm) {
       const hold = 1 - 0.65 * u;
       to.set(1, 0, 0).applyQuaternion(camera.quaternion);
-      camera.position.addScaledVector(to, (parallax.x * 0.22 + Math.sin(time * 0.31) * 0.05) * hold);
+      camera.position.addScaledVector(
+        to,
+        (parallax.x * 0.22 + Math.sin(time * 0.31) * 0.05) * hold,
+      );
       camera.position.y += (parallax.y * 0.1 + Math.sin(time * 0.23 + 1) * 0.03) * hold;
       camera.position.y = Math.max(0.7, camera.position.y);
       camera.updateMatrixWorld();

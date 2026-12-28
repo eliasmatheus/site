@@ -45,9 +45,9 @@ const WIDE: readonly Key[] = [
 ];
 const TALL: readonly Key[] = [
   { u: 0, az: 102, pitch: -2, fov: 58, dist: 7.6, x: 0.42, y: -0.06 },
-  { u: 0.3, az: 55, pitch: 0, fov: 66, dist: 6.6, x: -0.2, y: -0.12 },
-  { u: 0.56, az: 37, pitch: 1.5, fov: 66, dist: 6.8, x: -0.34, y: -0.16 },
-  { u: 0.8, az: 16, pitch: 2, fov: 66, dist: 7, x: -0.44, y: -0.2 },
+  { u: 0.3, az: 57, pitch: 0.5, fov: 66, dist: 7.2, x: -0.36, y: -0.2 },
+  { u: 0.56, az: 40, pitch: 1.5, fov: 66, dist: 7.4, x: -0.46, y: -0.24 },
+  { u: 0.8, az: 17, pitch: 2, fov: 66, dist: 7.4, x: -0.52, y: -0.24 },
 ];
 
 export interface Shot {
@@ -114,7 +114,7 @@ export function createPath(aspect: number): Path {
   const before = newPose();
   poseAt(K07 - 0.12, before, aspect < 1);
   const arrive = end.pos.clone().sub(before.pos).normalize();
-  const start = new THREE.Vector3(90, 1.16, 10);
+  const start = new THREE.Vector3(90, 1.2, 10);
   const curve = new THREE.CatmullRomCurve3(
     [
       start,
@@ -123,7 +123,10 @@ export function createPath(aspect: number): Path {
       new THREE.Vector3(64, 2.2, 3),
       new THREE.Vector3(42, 2.5, -5),
       new THREE.Vector3(21, 2.9, -12.5),
-      end.pos.clone().addScaledVector(arrive, -9).add(new THREE.Vector3(3.4, 0, 0)),
+      end.pos
+        .clone()
+        .addScaledVector(arrive, -9)
+        .add(new THREE.Vector3(3.4, 0, 0)),
       end.pos.clone(),
     ],
     false,
@@ -217,9 +220,9 @@ export function createPath(aspect: number): Path {
       m.makeBasis(S, Y, face);
       qUp.setFromRotationMatrix(m);
 
-      // Flying: chest up a little, along his way (core/flight.ts holds the same numbers).
+      // Flying: chest up a little, along his way (more upright than core/flight.ts: the way is short).
       const elev = Math.asin(clamp(head.y, -1, 1));
-      const bodyElev = elev * 0.4 + THREE.MathUtils.lerp(0.62, 0.36, ease(0.22, 0.6, u));
+      const bodyElev = elev * 0.4 + THREE.MathUtils.lerp(0.86, 0.68, ease(0.22, 0.6, u));
       U.copy(flat).multiplyScalar(Math.cos(bodyElev)).addScaledVector(Y, Math.sin(bodyElev));
       F.copy(flat).multiplyScalar(Math.sin(bodyElev)).addScaledVector(Y, -Math.cos(bodyElev));
       S.crossVectors(U, F).normalize();

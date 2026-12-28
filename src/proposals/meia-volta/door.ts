@@ -45,7 +45,8 @@ varying vec2 p;
 varying float vDeep;
 ${FRAME}
 void main() {
-  if (p.y < 0.0) discard;
+  // A hand under the water, so the mirror's half meets this one without a gap.
+  if (p.y < -0.07) discard;
   float d = frameAt(p, uHalf);
   float aa = max(0.002, fwidth(d));
   float core = 1.0 - smoothstep(uCore - aa, uCore + aa, d);
@@ -100,7 +101,8 @@ void main() {
 varying vec2 p;
 varying float vDeep;
 void main() {
-  if (p.y < 0.0) discard;
+  // A hand under the water, so the mirror's half meets this one without a gap.
+  if (p.y < -0.07) discard;
   vec3 c = mix(vec3(0.56, 0.26, 1.0), vec3(0.3, 0.11, 0.66), vDeep);
   gl_FragColor = vec4(c, 0.86);
 }`,
