@@ -1,0 +1,395 @@
+/**
+ * Half turn, the app: one scene, one shot. The sky, the suit, the church on its rock, the lights
+ * and the film are the trip's own modules, imported as they are and held at frame 07; the dawn,
+ * the door, the water and the path are this proposal's.
+ */
+import * as THREE from 'three';
+import { createAstronaut } from '../unified/core/astronaut';
+import { createPointer } from '../unified/core/pointer';
+import { createPost } from '../unified/core/post';
+import type { Frame } from '../unified/core/stage';
+import { moodAt } from '../unified/core/journey';
+import { bandAt } from '../unified/core/bands';
+import { rig } from '../unified/image/look';
+import { sky } from '../unified/image/sky';
+import { structures } from '../unified/stages/structures';
+import { SUN_DIR, createDawn } from './dawn';
+import { VIOLET, createDoor } from './door';
+import { K07, S07, azimuth, createPath } from './path';
+import { createScroll, type Scroll } from './scroll';
+import { NO_MIRROR, createSea } from './water';
+import { createRipples } from './waves';
+
+export interface App {
+  scroll: Scroll;
+  /** Draws from now on; resolves when the first whole frame is on the canvas. */
+  start(): Promise<void>;
+}
+
+interface Options {
+  canvas: HTMLCanvasElement;
+  reduced: boolean;
+  /** Capture: hold this place of the shot. */
+  shot: number | null;
+  /** Every frame, after the picture. */
+  onFrame(s: number, speed: number, dt: number): void;
+  onStep(): void;
+}
+
+const DEG = Math.PI / 180;
+
+export async function createApp(o: Options): Promise<App> {
+  const { canvas, reduced } = o;
+  const mobile = matchMedia(
+    '(max-width: 767px), (pointer: coarse) and (max-width: 1024px)',
+  ).matches;
+  const params = new URLSearchParams(location.search);
+  const capture = o.shot !== null || params.has('rec');
+  const renderer = new THREE.WebGLRenderer({
+    canvas,
+    antialias: false,
+    powerPreference: 'high-performance',
+    stencil: false,
+    preserveDrawingBuffer: capture,
+  });
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  let dpr = Math.min(devicePixelRatio || 1, 1.5);
+
+  const scene = new THREE.Scene();
+  scene.fog = new THREE.FogExp2(0x08101a, 0.002);
+  const camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.1, 2400);
+  camera.layers.enable(NO_MIRROR);
+  scene.add(camera);
+  const breathe = (): Promise<void> => new Promise((done) => setTimeout(done, 0));
+
+  const mood = moodAt(K07);
+  const ctx = { scene, camera, renderer, mobile, reduced };
+  const path = createPath(camera.aspect);
+
+  // The trip's pieces, at frame 07.
+  const night = await sky.create(ctx);
+  await breathe();
+  const lights = await rig.create(ctx);
+  const church = await structures.create(ctx);
+  scene.add(night.group, lights.group, church.group);
+  await breathe();
+  const astronaut = createAstronaut(renderer);
+  scene.add(astronaut.root);
+
+  const dawn = createDawn();
+  scene.add(dawn.mesh);
+  const door = createDoor();
+  const placeDoor = (): void => {
+    // On the left of the first frame, over the same water; closer to him on a narrow screen.
+    const tall = camera.aspect < 1;
+    path.at(0, camera);
+    const dir = azimuth((tall ? 109.4 : 111.2) * DEG);
+    door.position.copy(camera.position).addScaledVector(dir, tall ? 23 : 20);
+    door.position.y = 0;
+    door.lookAt(camera.position.x, 0, camera.position.z);
+    door.rotateY(0.04);
+  };
+  placeDoor();
+  scene.add(door);
+  const violet = new THREE.PointLight(VIOLET, 60, 40, 1.6);
+  violet.position.copy(door.position).setY(2.6);
+  scene.add(violet);
+
+  // What fills the air and the picture stays out of the mirror; the water reads the sky from a
+  // cube drawn once, from the very same dome.
+  for (const root of [night.group, dawn.mesh])
+    root.traverse((x) => {
+      x.layers.set(NO_MIRROR);
+    });
+  night.group.traverse((x) => {
+    if (x instanceof THREE.Points) x.renderOrder = -3;
+  });
+
+  const pointer = createPointer({ reduced, canvas });
+  const color = new THREE.Color();
+  const frame: Frame = {
+    s: S07,
+    k: K07,
+    time: 0,
+    dt: 0,
+    speed: 0,
+    mood,
+    colour: mood.colour,
+    flash: 0,
+    click: 0,
+    body: new THREE.Vector3(),
+    lampPos: astronaut.lampPos,
+    lampDir: astronaut.lampDir,
+    lampColor: color,
+    lamp: 0,
+    camera,
+    fog: mood.fog,
+    fogColor: new THREE.Color(...mood.fogColor),
+    pointer: pointer.field,
+    lens: { add: () => undefined },
+    half: 0,
+    hold: 0,
+    hand: astronaut.handPos,
+    lampOut: 0,
+    trailHead: K07,
+    // Only the stages of the end of the trip read the trail's exposure, and none is here.
+    exposure: undefined as unknown as Frame['exposure'],
+  };
+  color.set(0.82, 0.88, 1).lerp(bandAt(K07, new THREE.Color()), 0.3 + 0.45 * mood.colour);
+
+  await Promise.all([astronaut.ready, dawn.ready]);
+  astronaut.setSeal(1);
+  astronaut.setFaceLight(0);
+  await breathe();
+
+  // The dome, once, for the water to read.
+  const cube = new THREE.WebGLCubeRenderTarget(mobile ? 256 : 512, {
+    type: THREE.HalfFloatType,
+    generateMipmaps: true,
+    minFilter: THREE.LinearMipmapLinearFilter,
+  });
+  {
+    const dome = new THREE.Scene();
+    const eye = new THREE.CubeCamera(0.1, 2000, cube);
+    eye.traverse((x) => {
+      x.layers.enable(NO_MIRROR);
+    });
+    dome.add(eye);
+    path.at(1, camera);
+    frame.camera = camera;
+    night.update(frame);
+    night.group.position.set(0, 0, 0);
+    dawn.uniforms.uDisc.value = 0;
+    dome.add(night.group, dawn.mesh);
+    eye.update(renderer, dome);
+    dawn.uniforms.uDisc.value = 1;
+    scene.add(night.group, dawn.mesh);
+  }
+
+  const ripples = reduced ? null : createRipples(renderer, mobile ? 144 : 256, mobile ? 17 : 27);
+  const sea = createSea(renderer, { sky: cube.texture, ripples, mobile, door: door.position });
+  scene.add(sea.mesh);
+  const post = createPost(renderer, scene, camera, mobile);
+
+  // Light that adds to the picture must not count as a solid thing in the mirror.
+  scene.traverse((x) => {
+    const m = (x as Partial<THREE.Mesh>).material;
+    for (const mat of m === undefined ? [] : [m].flat()) {
+      if (mat.blending !== THREE.AdditiveBlending) continue;
+      mat.blending = THREE.CustomBlending;
+      mat.blendSrc = THREE.SrcAlphaFactor;
+      mat.blendDst = THREE.OneFactor;
+      mat.blendSrcAlpha = THREE.ZeroFactor;
+      mat.blendDstAlpha = THREE.OneFactor;
+    }
+  });
+
+  const resize = (): void => {
+    const w = innerWidth;
+    const h = innerHeight;
+    renderer.setPixelRatio(dpr);
+    renderer.setSize(w, h, false);
+    post.setSize(w, h, dpr);
+    const m = mobile ? 0.5 : 0.62;
+    sea.setSize(w * dpr * m, h * dpr * m);
+    camera.aspect = w / h;
+    path.resize(camera.aspect);
+    placeDoor();
+    violet.position.copy(door.position).setY(2.6);
+  };
+  resize();
+  addEventListener('resize', resize);
+
+  const scroll = createScroll({ reduced, onStep: o.onStep });
+
+  // The rig's lights, by kind: [rim, moon, bounce] and the sky.
+  const suns = lights.group.children.filter((x) => x instanceof THREE.DirectionalLight);
+  const domeLight = lights.group.children.find((x) => x instanceof THREE.HemisphereLight);
+  const [rim, moon, bounce] = suns;
+  const warm = new THREE.Color(1, 0.56, 0.34);
+  const lilac = new THREE.Color(0.66, 0.7, 0.92);
+  const pink = new THREE.Color(0.9, 0.62, 0.55);
+  const skyDay = new THREE.Color(0.86, 0.78, 0.84);
+  const seaDay = new THREE.Color(0.5, 0.38, 0.36);
+  const to = new THREE.Vector3();
+  const skyNight = domeLight?.color.clone() ?? new THREE.Color();
+  const seaNight = domeLight?.groundColor.clone() ?? new THREE.Color();
+  /** The rig as frame 07 has it, turned towards the dawn by how far he is from the night. */
+  const light = (nightness: number): void => {
+    lights.update(frame);
+    const d = 1 - nightness;
+    if (!rim || !moon || !bounce || !domeLight) return;
+    rim.color.lerp(warm, d);
+    rim.position.lerp(to.copy(SUN_DIR).multiplyScalar(6).setY(1.5).add(frame.body), d);
+    rim.intensity += (3.1 - rim.intensity) * d;
+    moon.color.lerp(lilac, d);
+    moon.position.lerp(to.copy(SUN_DIR).multiplyScalar(-4).setY(5).add(frame.body), d);
+    moon.intensity += (1.15 - moon.intensity) * d;
+    bounce.color.set(0x6f8fb0).lerp(pink, d);
+    bounce.intensity += (0.5 - bounce.intensity) * d;
+    domeLight.color.copy(skyNight).lerp(skyDay, d);
+    domeLight.groundColor.copy(seaNight).lerp(seaDay, d);
+    domeLight.intensity += (1.35 - domeLight.intensity) * d;
+  };
+
+  const parallax = new THREE.Vector2();
+  const hand = new THREE.Vector3();
+  const handBefore = new THREE.Vector3();
+  let handSeen = false;
+  const touchWater = (dt: number, time: number): void => {
+    if (!ripples) return;
+    const ray = pointer.field.ray;
+    camera.getWorldDirection(to);
+    const reach = mobile ? 7.2 : 11;
+    const cx = camera.position.x + to.x * reach;
+    const cz = camera.position.z + to.z * reach;
+    if (pointer.field.active > 0.02 && ray.direction.y < -0.02) {
+      const far = Math.min(-ray.origin.y / ray.direction.y, mobile ? 14 : 22);
+      hand.copy(ray.origin).addScaledVector(ray.direction, far);
+      const moved = handSeen ? hand.distanceTo(handBefore) : 0;
+      if (moved > 0.015 || !handSeen) {
+        const n = moved > 0.5 ? 3 : 1;
+        for (let i = 1; i <= n; i++) {
+          to.lerpVectors(handBefore, hand, handSeen ? i / n : 1);
+          ripples.press(
+            to.x,
+            to.z,
+            0.24 + far * 0.012,
+            (Math.min(1, 0.35 + moved * 2.2) * 0.021) / n,
+          );
+        }
+      }
+      handBefore.copy(hand);
+      handSeen = true;
+    } else handSeen = false;
+    // His boots just over the water: a slow breath on it while he hangs there.
+    const low = 1 - THREE.MathUtils.smoothstep(frame.body.y, 1.4, 2);
+    if (low > 0.01 && Math.sin(time * 1.9) > 0.97)
+      ripples.press(frame.body.x, frame.body.z, 0.3, 0.006 * low);
+    ripples.update(dt, cx, cz);
+  };
+
+  let time = o.shot === null ? 0 : 7.3;
+  let last = performance.now();
+  let slow = 0;
+  let live = false;
+  let first: (() => void) | null = null;
+  const lens = { amount: 0, chroma: 0, center: new THREE.Vector2(0.5, 0.5), radius: 1 };
+
+  const draw = (dt: number): void => {
+    const u = o.shot ?? scroll.s;
+    const shot = path.at(u, camera);
+    const calm = reduced ? 0 : 1;
+    // He rides the air, and the hand moves the camera a little; both small, the horizon level.
+    shot.pose.pos.y += calm * Math.sin(time * 0.9) * (0.035 + 0.01 * shot.fly);
+    parallax.lerp(pointer.field.ndc, calm * (1 - Math.exp(-dt * 2.4)));
+    if (o.shot === null && calm) {
+      const hold = 1 - 0.65 * u;
+      to.set(1, 0, 0).applyQuaternion(camera.quaternion);
+      camera.position.addScaledVector(to, (parallax.x * 0.22 + Math.sin(time * 0.31) * 0.05) * hold);
+      camera.position.y += (parallax.y * 0.1 + Math.sin(time * 0.23 + 1) * 0.03) * hold;
+      camera.position.y = Math.max(0.7, camera.position.y);
+      camera.updateMatrixWorld();
+    }
+    astronaut.root.position.copy(shot.pose.pos);
+    astronaut.root.quaternion.copy(shot.pose.quat);
+    if (calm) astronaut.root.rotateY(Math.sin(time * 0.47) * 0.05 * (1 - 0.5 * shot.fly));
+    frame.body.copy(shot.pose.pos);
+    frame.time = reduced ? 0 : time;
+    frame.dt = dt;
+    frame.speed = scroll.speed;
+    frame.lamp = mood.lamp * THREE.MathUtils.smoothstep(u, 0.55, 0.95);
+    frame.fog = THREE.MathUtils.lerp(0.0012, mood.fog, THREE.MathUtils.smoothstep(u, 0.45, 1));
+    const fog = scene.fog as THREE.FogExp2;
+    fog.color.copy(frame.fogColor);
+    fog.density = frame.fog;
+    pointer.update(camera, frame.body, dt);
+    astronaut.update({
+      hover: 1 - shot.fly,
+      arch: shot.pose.arch,
+      lift: shot.pose.lift,
+      bank: shot.pose.bank,
+      legs: shot.pose.legs,
+      dt: reduced ? 0 : dt,
+      fly: shot.fly,
+      lamp: frame.lamp,
+      color,
+      fog: frame.fog,
+      time: frame.time,
+      eye: camera.position,
+    });
+    night.update(frame);
+    church.update(frame);
+    light(shot.night);
+    dawn.mesh.position.copy(camera.position);
+    dawn.uniforms.uTime.value = frame.time;
+    touchWater(dt, time);
+    sea.update({ time: frame.time + 40, camera, night: shot.night });
+    renderer.toneMappingExposure = mood.exposure;
+    sea.reflect(scene, camera);
+    post.update({
+      sat: mood.sat,
+      grain: reduced ? 0 : mood.grain,
+      time: frame.time,
+      flash: 0,
+      bloom: mood.bloom,
+      fade: 0,
+      lens,
+      pointer: pointer.field,
+    });
+    post.render();
+  };
+
+  const loop = (): void => {
+    const now = performance.now();
+    const raw = (now - last) / 1000;
+    const dt = Math.min(0.05, raw);
+    last = now;
+    time += dt;
+    // Give up resolution while frames run long.
+    slow = raw > 0.024 && raw < 0.3 ? slow + 1 : Math.max(0, slow - 1);
+    if (slow > 40 && dpr > 0.8 && !capture) {
+      dpr = Math.max(0.8, dpr - 0.15);
+      slow = 0;
+      resize();
+    }
+    if (o.shot === null) scroll.update(dt);
+    draw(dt);
+    o.onFrame(o.shot ?? scroll.s, scroll.speed, dt);
+    if (first) {
+      first();
+      first = null;
+    }
+    requestAnimationFrame(loop);
+  };
+
+  if (capture) {
+    (window as unknown as Record<string, unknown>)['__mv'] = {
+      renderer,
+      scene,
+      camera,
+      scroll,
+      path,
+      draw,
+      get dpr() {
+        return dpr;
+      },
+    };
+  }
+  // Every program ready before the first frame is shown.
+  await renderer.compileAsync(scene, camera).catch(() => undefined);
+
+  return {
+    scroll,
+    start() {
+      if (live) return Promise.resolve();
+      live = true;
+      last = performance.now();
+      return new Promise((done) => {
+        first = done;
+        requestAnimationFrame(loop);
+      });
+    },
+  };
+}
