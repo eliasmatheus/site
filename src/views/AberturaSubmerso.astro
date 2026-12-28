@@ -1,0 +1,452 @@
+---
+/**
+ * A prototype, not linked and not indexed: an opening for the trip that starts under the sea and
+ * climbs to its drawing of the church (src/proposals/abertura-submerso). Words, header and menu
+ * are the home's (src/views/Unified.astro).
+ */
+import '@fontsource-variable/fraunces';
+import LangSwitch from '../components/LangSwitch.astro';
+import Base from '../layouts/Base.astro';
+import { localePath } from '../i18n/locales';
+import { pageLocale } from '../i18n/page';
+import { copy, chapters, ui } from '../proposals/unified/core/copy';
+
+const locale = pageLocale(Astro);
+const opening = copy[0];
+const home = localePath(locale, '/');
+const work = localePath(locale, '/work/');
+const still = '/images/abertura-submerso/first-frame';
+---
+
+<Base title={ui.title[locale]} description={ui.description[locale]} alternates={false}>
+  <meta slot="head" name="robots" content="noindex, nofollow" />
+  <link
+    slot="head"
+    rel="preload"
+    as="image"
+    href={`${still}-wide.webp`}
+    media="(min-aspect-ratio: 1/1)"
+    fetchpriority="high"
+  />
+  <link
+    slot="head"
+    rel="preload"
+    as="image"
+    href={`${still}-tall.webp`}
+    media="(max-aspect-ratio: 1/1)"
+    fetchpriority="high"
+  />
+  <div class="lx" data-lx data-state="still">
+    <picture class="still" aria-hidden="true">
+      <source media="(max-aspect-ratio: 1/1)" srcset={`${still}-tall.webp`} />
+      <img src={`${still}-wide.webp`} alt="" decoding="async" />
+    </picture>
+    <canvas class="gl" data-gl aria-hidden="true"></canvas>
+
+    <header class="top">
+      <p class="who">
+        <span>{opening?.kicker[locale]}</span>
+        <span class="rule" aria-hidden="true"></span>
+        <span class="role">{opening?.label[locale]}</span>
+      </p>
+      <p class="frame" aria-hidden="true">
+        <span>00</span>
+        <span class="of">/ 0{chapters.length}</span>
+      </p>
+      <div class="right">
+        <LangSwitch class="lang top-lang" />
+        <button class="link sound" type="button" data-sound aria-pressed="false">
+          <span class="dot" aria-hidden="true"></span>
+          <span data-t="sound">{ui.sound[locale]}</span>
+          <b class="visually-hidden" data-sound-state>
+            {ui.off[locale]}
+          </b>
+        </button>
+        <a class="link work" href={work} data-t-href="/work/">
+          <span data-t="work">{ui.work[locale]}</span> <span aria-hidden="true">↗</span>
+        </a>
+      </div>
+    </header>
+
+    <nav class="chapters" aria-label={ui.chapters[locale]}>
+      <ol>
+        {chapters.map((c, i) => (
+          <li>
+            <a href={home}>
+              <span class="n">0{i + 1}</span>
+              <span>{c.title[locale]}</span>
+            </a>
+          </li>
+        ))}
+      </ol>
+    </nav>
+
+    <main class="copy">
+      <article class="on" data-opening>
+        <h1 data-w="title" set:html={opening?.title[locale]} />
+        {opening?.body.map((p) => (
+          <p class="body" data-w="body">
+            {p[locale]}
+          </p>
+        ))}
+      </article>
+    </main>
+
+    <p class="stamp" aria-hidden="true">'17 '20</p>
+    <LangSwitch class="lang foot-lang" />
+  </div>
+</Base>
+
+<script>
+  import { boot } from '../proposals/abertura-submerso/boot';
+  boot();
+</script>
+
+<style is:global>
+  html,
+  body {
+    height: 100%;
+    overflow: hidden;
+    overscroll-behavior: none;
+    background: #020a14;
+  }
+</style>
+
+<style>
+  .lx {
+    --coral: #ff633d;
+    --ink: #eef2f6;
+    --dim: rgba(238, 242, 246, 0.62);
+    --pad: clamp(16px, 2.6vw, 36px);
+    position: fixed;
+    inset: 0;
+    overflow: hidden;
+    color: var(--ink);
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .gl,
+  .still,
+  .still img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    object-fit: cover;
+  }
+  .gl {
+    opacity: 0;
+    transition: opacity 0.9s ease;
+  }
+  [data-state='live'] .gl {
+    opacity: 1;
+  }
+  [data-shot] .gl {
+    transition: none;
+  }
+  [data-shot] .still {
+    display: none;
+  }
+  .lx::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 46%;
+    background: linear-gradient(transparent, rgba(4, 10, 18, 0.45));
+    pointer-events: none;
+    z-index: 1;
+  }
+  .top {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    padding: var(--pad) var(--pad) 0;
+    font: 500 13px/1 var(--font-sans);
+    z-index: 3;
+  }
+  .top p {
+    margin: 0;
+  }
+  .who {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    font: 500 11px/1 var(--font-sans);
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+  }
+  .who .rule {
+    width: 28px;
+    height: 1px;
+    background: var(--coral);
+  }
+  .who .role {
+    color: var(--dim);
+  }
+  /* The trip's own interface wakes as the opening lands on it. */
+  .frame,
+  .chapters,
+  .stamp {
+    visibility: hidden;
+    opacity: 0;
+    transition:
+      opacity 0.8s ease,
+      visibility 0s linear 0.8s;
+  }
+  [data-awake] :is(.frame, .chapters, .stamp) {
+    visibility: visible;
+    opacity: 1;
+    transition: opacity 0.8s ease;
+  }
+  .link {
+    font: 500 11px/1 var(--font-sans);
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--ink);
+    background: none;
+    border: 0;
+    padding: 12px 0;
+    min-height: 40px;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .link.work {
+    padding-bottom: 6px;
+    min-height: 0;
+    margin-top: 6px;
+    border-bottom: 1px solid rgba(238, 242, 246, 0.7);
+  }
+  .sound .dot {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    border: 1px solid var(--coral);
+    margin-right: 4px;
+  }
+  .sound[aria-pressed='true'] .dot {
+    background: var(--coral);
+  }
+  .frame {
+    font: 500 12px/1 var(--font-mono);
+    color: var(--dim);
+    display: flex;
+    gap: 6px;
+  }
+  .frame span:first-child {
+    color: var(--ink);
+  }
+  .right {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 34px;
+  }
+  .lx > :global(.foot-lang) {
+    display: none;
+  }
+  .right :global(.lang-switch) {
+    font: 500 11px/1 var(--font-sans);
+    letter-spacing: 0.2em;
+    color: var(--ink);
+  }
+  .chapters {
+    position: absolute;
+    top: calc(var(--pad) + 52px);
+    right: var(--pad);
+    z-index: 3;
+  }
+  .chapters ol {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    text-align: right;
+  }
+  .chapters a {
+    font: 400 13px/1 var(--font-sans);
+    color: var(--dim);
+    padding: 5px 0;
+    display: inline-flex;
+    gap: 10px;
+    align-items: baseline;
+    text-decoration: none;
+  }
+  .chapters .n {
+    font: 500 12px/1 var(--font-mono);
+    color: var(--coral);
+  }
+  .copy {
+    position: absolute;
+    left: var(--pad);
+    bottom: calc(var(--pad) + 30px);
+    z-index: 2;
+    pointer-events: none;
+  }
+  .copy article {
+    position: absolute;
+    left: 2vw;
+    bottom: 0;
+    width: calc(100vw - 2 * var(--pad) - 2vw);
+    display: grid;
+    grid-template-columns: 1fr minmax(0, 340px);
+    column-gap: 48px;
+    align-items: end;
+    opacity: 0;
+    visibility: hidden;
+    transform: translateY(-18px);
+    filter: blur(6px);
+    transition:
+      opacity 0.6s ease,
+      transform 0.8s cubic-bezier(0.2, 0.7, 0.1, 1),
+      filter 0.6s ease,
+      visibility 0s linear 0.6s;
+  }
+  .copy article.on {
+    opacity: 1;
+    visibility: visible;
+    transform: none;
+    filter: none;
+    transition-delay: 0s;
+  }
+  h1 {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+    margin: 0;
+    font:
+      400 clamp(36px, 4.5vw, 66px) / 1.06 'Fraunces Variable',
+      Georgia,
+      serif;
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+  }
+  h1 :global(em) {
+    display: block;
+    font-style: italic;
+    font-weight: 300;
+  }
+  .body {
+    grid-column: 2;
+    margin: 0;
+    font: 400 15px/1.5 var(--font-sans);
+    letter-spacing: 0.01em;
+    color: rgba(238, 242, 246, 0.86);
+    text-wrap: pretty;
+  }
+  .body + .body {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin: 28px 0 6px;
+    font-size: 13px;
+    color: rgba(238, 242, 246, 0.7);
+  }
+  .body + .body::before {
+    content: '';
+    width: 22px;
+    height: 1px;
+    background: var(--coral);
+    flex: none;
+  }
+  .stamp {
+    position: absolute;
+    right: var(--pad);
+    bottom: calc(var(--pad) + 30px);
+    margin: 0;
+    z-index: 2;
+    font: 600 17px/1 var(--font-mono);
+    letter-spacing: 0.12em;
+    color: #ff8a3d;
+    text-shadow:
+      0 0 6px rgba(255, 110, 40, 0.9),
+      0 0 18px rgba(255, 90, 30, 0.45);
+  }
+
+  @media (max-width: 767px), (pointer: coarse) and (max-width: 1024px) {
+    .chapters,
+    .frame {
+      display: none;
+    }
+    .top {
+      grid-template-columns: 1fr auto;
+    }
+    .copy {
+      bottom: calc(var(--pad) + 40px + env(safe-area-inset-bottom));
+    }
+    .copy article {
+      width: calc(100vw - 2 * var(--pad));
+      left: 0;
+      display: block;
+    }
+    h1 {
+      font-size: clamp(30px, 8.4vw, 38px);
+    }
+    .body {
+      margin-top: 14px;
+    }
+    .body + .body {
+      margin-top: 32px;
+    }
+    .who {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 8px 10px;
+    }
+    .who span:first-child {
+      grid-column: 1 / span 2;
+    }
+    .who .rule {
+      width: 12px;
+    }
+    .who .role {
+      font-size: 9px;
+    }
+    .right {
+      gap: 22px;
+      align-self: start;
+    }
+    .right :global(.top-lang) {
+      display: none;
+    }
+    .lx > :global(.foot-lang) {
+      display: inline-flex;
+      position: absolute;
+      right: calc(var(--pad) - 12px);
+      bottom: calc(var(--pad) + env(safe-area-inset-bottom) - 14px);
+      z-index: 3;
+      font: 500 11px/1 var(--font-sans);
+      letter-spacing: 0.2em;
+      color: var(--ink);
+    }
+    .lx > :global(.foot-lang) :global(.menu ul) {
+      top: auto;
+      bottom: calc(100% + 2px);
+    }
+    .stamp {
+      left: var(--pad);
+      right: auto;
+      bottom: calc(var(--pad) + env(safe-area-inset-bottom));
+      font-size: 14px;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .copy article {
+      transform: none;
+      filter: none;
+    }
+    .gl {
+      transition: none;
+    }
+  }
+</style>
