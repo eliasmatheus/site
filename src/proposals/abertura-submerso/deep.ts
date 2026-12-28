@@ -34,7 +34,7 @@ float net(vec2 p) {
   return .62 * max(a, b) + .5 * min(a, b);
 }`;
 
-async function loadRock(mobile: boolean): Promise<THREE.BufferGeometry> {
+async function loadRock(): Promise<THREE.BufferGeometry> {
   const buf = await (await fetch('/models/abertura-submerso/rock.bin')).arrayBuffer();
   const [w = 0, h = 0] = new Uint16Array(buf, 0, 2);
   const box = new Float32Array(buf.slice(4, 28));
@@ -49,14 +49,13 @@ async function loadRock(mobile: boolean): Promise<THREE.BufferGeometry> {
     uv[i * 2] = (i % w) / (w - 1);
     uv[i * 2 + 1] = 1 - Math.floor(i / w) / (h - 1);
   }
-  const step = mobile ? 2 : 1;
   const index: number[] = [];
-  for (let y = 0; y + step < h; y += step) {
-    for (let x = 0; x + step < w; x += step) {
+  for (let y = 0; y + 1 < h; y++) {
+    for (let x = 0; x + 1 < w; x++) {
       const a = y * w + x;
-      const b = a + step;
-      const c = a + step * w;
-      const d = c + step;
+      const b = a + 1;
+      const c = a + w;
+      const d = c + 1;
       index.push(a, c, b, b, c, d);
     }
   }
@@ -84,7 +83,7 @@ export async function createDeep(o: {
   const small = mobile ? '-s' : '';
   const loader = new THREE.TextureLoader();
   const [geometry, normal, tone, grain] = await Promise.all([
-    loadRock(mobile),
+    loadRock(),
     loader.loadAsync(`/models/abertura-submerso/rock-normal${small}.webp`),
     loader.loadAsync(`/models/abertura-submerso/rock-tone${small}.webp`),
     loader.loadAsync('/models/abertura-submerso/grain.webp'),
@@ -96,7 +95,12 @@ export async function createDeep(o: {
     geometry,
     new THREE.ShaderMaterial({
       side: THREE.DoubleSide,
-      uniforms: { ...shared, tNormal: { value: normal }, tTone: { value: tone }, tGrain: { value: grain } },
+      uniforms: {
+        ...shared,
+        tNormal: { value: normal },
+        tTone: { value: tone },
+        tGrain: { value: grain },
+      },
       vertexShader: /* glsl */ `
 varying vec3 vP;
 varying vec2 vUv;
@@ -138,8 +142,9 @@ void main() {
 
   float depth = max(0., -vP.y);
   float veins = net(vP.xz + vP.y * vec2(.28, .16));
-  float burn = smoothstep(.17, .62, veins);
-  burn *= burn;
+  float burn = smoothstep(.16, .74, veins);
+  // In patches, as the swell above gathers the light and lets it go.
+  burn *= burn * (.25 + 1.3 * smoothstep(.14, .3, texture2D(tCaustic, vP.xz * .017 + vec2(.002, -.003) * uTime, 3.).r));
   // The night coming down through the water: silver blue, broken by the surface.
   vec3 sky = normalize(vec3(-.42, 1., .5));
   float lit = max(0., dot(n, sky));
@@ -150,7 +155,7 @@ void main() {
   float r2 = dot(e, e);
   vec3 l = e * inversesqrt(r2);
   float warm = max(0., dot(n, l) * .85 + .15) * exp(-sqrt(r2) * .13) / (1. + r2 * .03);
-  col += stone * vec3(1., .37, .085) * warm * ao * (11. + 58. * burn);
+  col += stone * vec3(1., .37, .085) * warm * ao * (12. + 62. * burn);
   // Wet: a thin cold edge on the faces turned to the light.
   vec3 h = normalize(sky + v);
   col += vec3(.1, .17, .22) * pow(max(0., dot(n, h)), 18.) * ao * g1 * g2 * .22 * exp(-depth * .15);
@@ -169,7 +174,11 @@ void main() {
   for (let i = 0; i < seeds.length; i++) seeds[i] = Math.random();
   const motesGeometry = new THREE.BufferGeometry();
   motesGeometry.setAttribute('position', new THREE.BufferAttribute(seeds, 3));
-  const motesUniforms = { ...shared, uEye: { value: new THREE.Vector3() }, uPixels: { value: 900 } };
+  const motesUniforms = {
+    ...shared,
+    uEye: { value: new THREE.Vector3() },
+    uPixels: { value: 900 },
+  };
   const motes = new THREE.Points(
     motesGeometry,
     new THREE.ShaderMaterial({

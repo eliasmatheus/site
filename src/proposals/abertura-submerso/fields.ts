@@ -5,7 +5,10 @@
  */
 import * as THREE from 'three';
 
-export function waterFields(size: number): { waves: THREE.DataTexture; caustic: THREE.DataTexture } {
+export function waterFields(size: number): {
+  waves: THREE.DataTexture;
+  caustic: THREE.DataTexture;
+} {
   const n = size;
   let seed = 7;
   const rnd = (): number => {
@@ -55,7 +58,15 @@ export function waterFields(size: number): { waves: THREE.DataTexture; caustic: 
       const j = y * n + x;
       const gx = hx[j] ?? 0;
       const gy = hy[j] ?? 0;
-      W.set([byte(127.5 + (gx / rms) * 45), byte(127.5 + (gy / rms) * 45), byte(127.5 + (h[j] ?? 0) * 40), 255], j * 4);
+      W.set(
+        [
+          byte(127.5 + (gx / rms) * 45),
+          byte(127.5 + (gy / rms) * 45),
+          byte(127.5 + (h[j] ?? 0) * 40),
+          255,
+        ],
+        j * 4,
+      );
       const rx = hx[y * n + ((x + 1) % n)] ?? 0;
       const ry = hy[((y + 1) % n) * n + x] ?? 0;
       for (let b = 0; b < S; b++) {

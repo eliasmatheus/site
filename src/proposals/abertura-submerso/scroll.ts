@@ -17,7 +17,11 @@ export interface Climb {
   jump(p: number): void;
 }
 
-export function createClimb(o: { reduced: boolean; stops: readonly number[]; onStep(): void }): Climb {
+export function createClimb(o: {
+  reduced: boolean;
+  stops: readonly number[];
+  onStep(): void;
+}): Climb {
   let target = 0;
   let p = 0;
   let speed = 0;

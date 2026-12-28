@@ -13,25 +13,29 @@ import { bandAt } from '../unified/core/bands';
 import { newPose, poseAt, stanceAt } from '../unified/core/flight';
 import { knotAt, moodAt } from '../unified/core/journey';
 import { createLens } from '../unified/core/lens';
+import { createParticles } from '../unified/core/particles';
 import { createPointer } from '../unified/core/pointer';
 import { createPost } from '../unified/core/post';
 import type { Sound } from '../unified/core/sound';
 import type { Frame, StageInstance } from '../unified/core/stage';
 import { createTrail } from '../unified/core/trail';
 import { rig } from '../unified/image/look';
+import { PALETTE } from '../unified/image/palette';
 import { sky } from '../unified/image/sky';
 import { water } from '../unified/image/water';
 import { portrait } from '../unified/stages/portrait';
 import { structures } from '../unified/stages/structures';
 import { createDeep } from './deep';
 import { waterFields } from './fields';
-import { patchSea } from './sea';
+import { createDrips, patchSea } from './sea';
 import { createClimb } from './scroll';
 import { CLEAR, SPLIT, pathAt, type Key } from './path';
 import { DROPS, GLASS, SplitPass } from './split';
 
 /** The journey's scroll where the church is only drawn (its frame 07). */
 const END = 0.112;
+/** How bright the journey keeps its sparks when the flight stands still. */
+const SPARKS = 0.56;
 const RAD = Math.PI / 180;
 const smooth = (a: number, b: number, x: number): number => THREE.MathUtils.smoothstep(x, a, b);
 
@@ -46,7 +50,9 @@ export async function createApp(o: {
   if (!canvas) throw new Error('canvas');
   const params = new URLSearchParams(location.search);
   const probe = shot !== null || params.has('rec');
-  const mobile = matchMedia('(max-width: 767px), (pointer: coarse) and (max-width: 1024px)').matches;
+  const mobile = matchMedia(
+    '(max-width: 767px), (pointer: coarse) and (max-width: 1024px)',
+  ).matches;
   const renderer = new THREE.WebGLRenderer({
     canvas,
     antialias: false,
@@ -79,9 +85,31 @@ export async function createApp(o: {
   const [skyLayer, , seaLayer] = made;
   if (!skyLayer || !seaLayer) throw new Error('layers');
   const seaRings = patchSea(seaLayer.group);
+  const drips = createDrips(reduced ? 0 : 34);
+  scene.add(drips.points);
+  // The loose sparks of the journey's flight (its stages/circles.ts), there when it takes over.
+  const sparks = createParticles(ctx, {
+    count: 2600,
+    center: new THREE.Vector3(0, 4, -45),
+    size: new THREE.Vector3(32, 14, 40),
+    colors: [PALETTE.coral, PALETTE.silver],
+    px: 2.9,
+    drift: 0.5,
+    twinkle: 0.62,
+    pointer: 1.05,
+    follow: true,
+    gain: 1.12,
+  });
+  scene.add(sparks.points);
   const deep = await deepReady;
   await astronaut.ready;
   astronaut.setSeal(1);
+  // His breathing clip puts the spine back each frame before he arches it. With the clock held
+  // (reduced motion) the clip writes nothing, and the arch would add up: put it back here.
+  const spine = ['Spine', 'Spine1', 'Spine2'].flatMap((id) => {
+    const bone = astronaut.root.getObjectByName(`mixamorig${id}`);
+    return bone ? [{ bone, rest: bone.quaternion.clone() }] : [];
+  });
   scene.add(astronaut.root);
   const trail = createTrail(astronaut.lampLocal, mobile);
   scene.add(trail.object);
@@ -170,6 +198,7 @@ export async function createApp(o: {
   const at: Key = { ...end };
 
   const suit = (dt: number, time: number, lamp: number, legs: number): void => {
+    if (reduced || dt === 0) for (const s of spine) s.bone.quaternion.copy(s.rest);
     astronaut.update({
       dt: reduced ? 0 : dt,
       fly: stance.fly,
@@ -304,6 +333,14 @@ export async function createApp(o: {
       wide: 0,
     });
 
+    sparks.update(frame, SPARKS * smooth(0.84, 1, p));
+    drips.update(
+      astronaut.root,
+      smooth(SPLIT + 0.04, SPLIT + 0.1, p) * (1 - smooth(0.76, 0.94, p)),
+      frame.time,
+      renderer.domElement.height,
+    );
+
     // The pointer on the water: a ring where it moves, on whichever side of the sea is in view.
     const f = pointer.field;
     const side = camera.position.y;
@@ -327,8 +364,9 @@ export async function createApp(o: {
 
     // Which side of the sea each corner of the glass is on.
     const half = at.fov / 2;
-    const top = camera.position.y + GLASS * Math.tan((at.pitch + half) * RAD) + 0.12;
-    const low = camera.position.y + GLASS * Math.tan((at.pitch - half) * RAD) - 0.45;
+    const glass = camera.aspect < 1 ? GLASS.tall : GLASS.wide;
+    const top = camera.position.y + glass * Math.tan((at.pitch + half) * RAD) + 0.12;
+    const low = camera.position.y + glass * Math.tan((at.pitch - half) * RAD) - 0.45;
     split.hasAir = top > 0;
     split.hasDeep = low < 0;
     split.state.time = frame.time;

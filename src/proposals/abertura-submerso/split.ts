@@ -12,7 +12,7 @@ import { FullScreenQuad, Pass } from 'three/examples/jsm/postprocessing/Pass.js'
 import { SHARED_GLSL, EMBER } from './deep';
 
 /** How far ahead of the eye the glass is (metres): about where he is, so the sea cuts both together. */
-export const GLASS = 3.6;
+export const GLASS = { wide: 3.6, tall: 2.6 };
 export const DROPS = 6;
 const DEEP_NEAR = 0.15;
 const DEEP_FAR = 140;
@@ -22,7 +22,7 @@ uniform sampler2D tAir, tDeep, tDepth, tSky, tWaves;
 uniform mat4 uRay, uSkyM;
 uniform vec3 uEye, uForward;
 uniform vec4 uDrops[${DROPS}];
-uniform float uAspect, uHeight, uPitch, uWet, uHasAir, uHasDeep;
+uniform float uGlass, uAspect, uHeight, uPitch, uWet, uHasAir, uHasDeep;
 varying vec2 vUv;
 ${SHARED_GLSL}
 
@@ -127,7 +127,7 @@ vec3 deep(vec2 uv, vec3 dir) {
   // With the eye above the sea, the water starts where the ray goes in.
   vec3 o = uEye;
   if (o.y > -.02) {
-    float s = min(${GLASS.toFixed(2)} * 1.2, (o.y + .02) / max(1e-3, -dir.y));
+    float s = min(uGlass * 1.2, (o.y + .02) / max(1e-3, -dir.y));
     o += dir * s;
     o.y = min(o.y, -.02);
     d = max(0., d - s);
@@ -147,7 +147,7 @@ vec3 deep(vec2 uv, vec3 dir) {
   float jitter = hash(gl_FragCoord.xy + fract(uTime * .37) * 61.);
   float cold = 0., warm = 0.;
   // Around the footing's light the steps are spread by the angle it sees them at, so its glow is
-  // smooth with few of them.
+  // smooth with few of them (and little of the grain that hides them, SOFT).
   vec3 toE = uEmber - o;
   float along = dot(toE, dir);
   float off = sqrt(max(1e-3, dot(toE, toE) - along * along) + 14.);
@@ -160,10 +160,10 @@ vec3 deep(vec2 uv, vec3 dir) {
     vec2 top = q.xz - LIGHT.xz / LIGHT.y * q.y;
     float beam = texture2D(tCaustic, top * .036 + vec2(.003, .002) * uTime, 1.5).r;
     cold += w * smoothstep(.16, .5, beam) * exp(q.y * .16 - s * .05);
-    s = along + off * tan(mix(a0, a1, u));
+    s = along + off * tan(mix(a0, a1, (float(i) + mix(.5, jitter, SOFT)) / float(STEPS)));
     vec3 e = o + dir * s - uEmber;
     vec2 fan = (e.xz + vec2(0., -2.)) / (4.2 - e.y);
-    float ray = smoothstep(.14, .5, texture2D(tCaustic, fan * .5 + vec2(.002, -.0015) * uTime, 1.).r);
+    float ray = smoothstep(.13, .33, texture2D(tCaustic, fan * .5 + vec2(.002, -.0015) * uTime, RAYS).r);
     warm += (.1 + 1.9 * ray * ray) * exp(-length(e) * .3 - s * .03);
   }
   float per = end / float(STEPS);
@@ -179,15 +179,15 @@ void main() {
   vec2 n = uv * 2. - 1.;
   // Where this ray leaves the glass: metres above the sea there.
   float lean = dir.y / max(.2, mix(length(dir.xz), dot(dir.xz, normalize(uForward.xz)), .62));
-  vec2 port = uEye.xz + normalize(dir.xz) * ${GLASS.toFixed(2)};
+  vec2 port = uEye.xz + normalize(dir.xz) * uGlass;
   float side = n.x * min(1.6, uAspect);
   float t = uTime;
   float wave = .02 * sin(side * 2.1 + t * .8) + .012 * sin(side * 4.7 - t * 1.23 + 1.) + .006 * sin(side * 11. + t * 2.1);
   wave += rings(port).x * .07;
   // The sea climbs the glass a little towards its edges, and the glass is round.
   wave += .075 * side * side - .03;
-  float m = uEye.y + ${GLASS.toFixed(2)} * lean - wave;
-  float px = 2. * ${GLASS.toFixed(2)} * uPitch / uHeight;
+  float m = uEye.y + uGlass * lean - wave;
+  float px = 2. * uGlass * uPitch / uHeight;
   vec3 col = vec3(0.);
   float air = uHasAir > .5 ? (uHasDeep > .5 ? smoothstep(-px, px, m) : 1.) : 0.;
   // The lip of water held against the glass: a thin wedge that bends what is behind it.
@@ -272,10 +272,15 @@ export class SplitPass extends Pass {
       minFilter: THREE.LinearMipmapLinearFilter,
     });
     this.material = new THREE.ShaderMaterial({
-      defines: { STEPS: o.mobile ? 6 : 14 },
+      defines: {
+        STEPS: o.mobile ? 8 : 16,
+        SOFT: o.mobile ? '0.7' : '0.6',
+        RAYS: o.mobile ? '3.' : '3.6',
+      },
       depthTest: false,
       depthWrite: false,
-      vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
+      vertexShader:
+        'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
       fragmentShader: FRAGMENT,
       uniforms: {
         tAir: { value: this.air.texture },
@@ -291,6 +296,7 @@ export class SplitPass extends Pass {
         uEmber: { value: EMBER },
         uDrops: { value: this.drops },
         uAspect: { value: 1 },
+        uGlass: { value: GLASS.wide },
         uHeight: { value: 900 },
         uPitch: { value: 0.5 },
         uWet: { value: 0 },
@@ -307,6 +313,7 @@ export class SplitPass extends Pass {
     this.deep.setSize(w, h);
     this.set('uAspect', w / h);
     this.set('uHeight', h);
+    this.set('uGlass', w < h ? GLASS.tall : GLASS.wide);
   }
 
   private set(name: string, value: number): void {
