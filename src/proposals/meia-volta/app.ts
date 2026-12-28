@@ -14,10 +14,12 @@ import { driftingLight } from '../unified/image/flecks';
 import { rig } from '../unified/image/look';
 import { sky } from '../unified/image/sky';
 import { structures } from '../unified/stages/structures';
-import { SUN_DIR, createDawn } from './dawn';
+import { SUN_DIR, createDawn, placeSun } from './dawn';
 import { DOOR, VIOLET, createDoor } from './door';
+import { createHang } from './hang';
 import { K07, S07, azimuth, createPath } from './path';
 import { createScroll, type Scroll } from './scroll';
+import { warmRock } from './shore';
 import { NO_MIRROR, ONLY_MIRROR, createSea } from './water';
 import { createRipples } from './waves';
 
@@ -74,6 +76,7 @@ export async function createApp(o: Options): Promise<App> {
   await breathe();
   const lights = await rig.create(ctx);
   const church = await structures.create(ctx);
+  const warmth = warmRock(church.group);
   scene.add(night.group, lights.group, church.group);
   await breathe();
   const astronaut = createAstronaut(renderer);
@@ -86,7 +89,7 @@ export async function createApp(o: Options): Promise<App> {
     // On the left of the first frame, over the same water; closer to him on a narrow screen.
     const tall = camera.aspect < 1;
     path.at(0, camera);
-    const dir = azimuth((tall ? 109.4 : 111.2) * DEG);
+    const dir = azimuth(path.sun + (tall ? 5.4 : 7.2) * DEG);
     door.position.copy(camera.position).addScaledVector(dir, tall ? 23 : 20);
     door.position.y = 0;
     door.lookAt(camera.position.x, 0, camera.position.z);
@@ -194,36 +197,70 @@ void main() {
   await Promise.all([astronaut.ready, dawn.ready]);
   astronaut.setSeal(1);
   astronaut.setFaceLight(0);
+  const hang = createHang(astronaut.root);
   await breathe();
 
-  // The dome, once, for the water to read.
-  const cube = new THREE.WebGLCubeRenderTarget(mobile ? 256 : 512, {
-    type: THREE.HalfFloatType,
-    generateMipmaps: true,
-    minFilter: THREE.LinearMipmapLinearFilter,
-  });
-  {
-    const dome = new THREE.Scene();
-    const eye = new THREE.CubeCamera(0.1, 2000, cube);
-    eye.traverse((x) => {
-      x.layers.enable(NO_MIRROR);
+  // The dome for the water to read, with the dawn and without it: drawn once, and again only if
+  // the screen turns, because the sun moves with its shape.
+  const cubeOf = (): THREE.WebGLCubeRenderTarget =>
+    new THREE.WebGLCubeRenderTarget(mobile ? 256 : 512, {
+      type: THREE.HalfFloatType,
+      generateMipmaps: true,
+      minFilter: THREE.LinearMipmapLinearFilter,
     });
-    dome.add(eye);
+  const lit = cubeOf();
+  const dark = cubeOf();
+  let bakedFor = NaN;
+  const bake = (): void => {
+    placeSun(path.sun);
+    dawn.uniforms.uSpan.value = camera.aspect < 1 ? 1.55 : 1;
+    if (bakedFor === path.sun) return;
+    bakedFor = path.sun;
+    const dome = new THREE.Scene();
     path.at(1, camera);
-    frame.camera = camera;
     night.update(frame);
     night.group.position.set(0, 0, 0);
+    dawn.mesh.position.set(0, 0, 0);
     dawn.uniforms.uDisc.value = 0;
-    dome.add(night.group, dawn.mesh);
-    eye.update(renderer, dome);
+    dawn.uniforms.uKeep.value = 1;
+    dome.add(night.group);
+    for (const target of [dark, lit]) {
+      if (target === lit) dome.add(dawn.mesh);
+      const eye = new THREE.CubeCamera(0.1, 2000, target);
+      eye.traverse((x) => {
+        x.layers.enable(NO_MIRROR);
+      });
+      dome.add(eye);
+      eye.update(renderer, dome);
+    }
     dawn.uniforms.uDisc.value = 1;
     scene.add(night.group, dawn.mesh);
-  }
+  };
+  bake();
 
   const ripples = reduced ? null : createRipples(renderer, mobile ? 144 : 256, mobile ? 17 : 27);
-  const sea = createSea(renderer, { sky: cube.texture, ripples, mobile, door: door.position });
+  const sea = createSea(renderer, {
+    sky: lit.texture,
+    dark: dark.texture,
+    ripples,
+    mobile,
+    door: door.position,
+  });
   scene.add(sea.mesh);
   const post = createPost(renderer, scene, camera, mobile);
+  // The trip's vignette is for the night: over a dawn it greys the sun at the edge. This page's
+  // own copy of the grade opens it by day and has it whole again at frame 07.
+  const vignette = { value: 1 };
+  for (const pass of post.composer.passes) {
+    const m = (pass as { material?: unknown }).material;
+    const line = 'col *= mix(1.0, 0.61,';
+    if (!(m instanceof THREE.ShaderMaterial) || !m.fragmentShader.includes(line)) continue;
+    m.uniforms['uVignette'] = vignette;
+    m.fragmentShader = m.fragmentShader
+      .replace('void main() {', 'uniform float uVignette;\nvoid main() {')
+      .replace(line, 'col *= mix(1.0, 1.0 - 0.39 * uVignette,');
+    m.needsUpdate = true;
+  }
 
   // Light that adds to the picture must not count as a solid thing in the mirror.
   scene.traverse((x) => {
@@ -248,6 +285,7 @@ void main() {
     sea.setSize(w * dpr * m, h * dpr * m);
     camera.aspect = w / h;
     path.resize(camera.aspect);
+    bake();
     placeDoor();
     violet.position.copy(door.position).setY(2.6);
   };
@@ -261,10 +299,10 @@ void main() {
   const domeLight = lights.group.children.find((x) => x instanceof THREE.HemisphereLight);
   const [rim, moon, bounce] = suns;
   const warm = new THREE.Color(1, 0.56, 0.34);
-  const lilac = new THREE.Color(0.66, 0.7, 0.92);
-  const pink = new THREE.Color(0.9, 0.62, 0.55);
-  const skyDay = new THREE.Color(0.86, 0.78, 0.84);
-  const seaDay = new THREE.Color(0.5, 0.38, 0.36);
+  const shade = new THREE.Color(0.74, 0.73, 0.84);
+  const peach = new THREE.Color(0.92, 0.64, 0.46);
+  const skyDay = new THREE.Color(0.86, 0.79, 0.76);
+  const seaDay = new THREE.Color(0.5, 0.38, 0.3);
   const to = new THREE.Vector3();
   const skyNight = domeLight?.color.clone() ?? new THREE.Color();
   const seaNight = domeLight?.groundColor.clone() ?? new THREE.Color();
@@ -276,10 +314,10 @@ void main() {
     rim.color.lerp(warm, d);
     rim.position.lerp(to.copy(SUN_DIR).multiplyScalar(6).setY(1.5).add(frame.body), d);
     rim.intensity += (3.1 - rim.intensity) * d;
-    moon.color.lerp(lilac, d);
+    moon.color.lerp(shade, d);
     moon.position.lerp(to.copy(SUN_DIR).multiplyScalar(-4).setY(5).add(frame.body), d);
     moon.intensity += (1.15 - moon.intensity) * d;
-    bounce.color.set(0x6f8fb0).lerp(pink, d);
+    bounce.color.set(0x6f8fb0).lerp(peach, d);
     bounce.intensity += (0.5 - bounce.intensity) * d;
     domeLight.color.copy(skyNight).lerp(skyDay, d);
     domeLight.groundColor.copy(seaNight).lerp(seaDay, d);
@@ -377,17 +415,28 @@ void main() {
       time: frame.time,
       eye: camera.position,
     });
+    hang(1 - THREE.MathUtils.smoothstep(shot.fly, 0, 0.7), frame.time);
     night.update(frame);
     church.update(frame);
+    // The trip stops drawing the church from this far away; here it is where he is going.
+    church.group.visible = true;
     light(shot.night);
     motes.update(frame);
     const glow = (motes.field.material as THREE.ShaderMaterial).uniforms['strength'];
     if (glow) glow.value *= THREE.MathUtils.smoothstep(u, 0.5, 0.95);
     dawn.mesh.position.copy(camera.position);
     dawn.uniforms.uTime.value = frame.time;
+    // The sun is 2.6 % of the height of the picture, whatever the lens.
+    dawn.uniforms.uSize.value = 0.026 * Math.tan((camera.fov * DEG) / 2);
+    const keep = 1 - THREE.MathUtils.smoothstep(u, 0.83, 0.97);
+    dawn.uniforms.uKeep.value = keep;
+    vignette.value = 1 - 0.7 * keep * (1 - THREE.MathUtils.smoothstep(u, 0.6, 0.97));
+    warmth.value = 0.85 * THREE.MathUtils.smoothstep(u, 0.45, 0.75) * keep;
     touchWater(dt, time);
-    ink.uGain.value = THREE.MathUtils.clamp(17 / camera.position.distanceTo(CHURCH), 0.24, 0.62);
-    sea.update({ time: frame.time + 40, camera, night: shot.night });
+    ink.uGain.value = THREE.MathUtils.clamp(17 / camera.position.distanceTo(CHURCH), 0.12, 0.62);
+    // On a phone the mirrored lines would be a second church: they go down as he arrives.
+    if (mobile) ink.uGain.value *= 1 - 0.7 * THREE.MathUtils.smoothstep(u, 0.85, 1);
+    sea.update({ time: frame.time + 40, camera, night: shot.night, keep });
     renderer.toneMappingExposure = mood.exposure;
     sea.reflect(scene, camera);
     post.update({

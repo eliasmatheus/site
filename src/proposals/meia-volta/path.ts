@@ -17,7 +17,6 @@ export const S07 = 0.112;
 export const K07 = knotAt(S07);
 
 const DEG = Math.PI / 180;
-export const SUN_AZ = 104 * DEG;
 
 /** Level direction of an azimuth. */
 export function azimuth(a: number, out = new THREE.Vector3()): THREE.Vector3 {
@@ -37,18 +36,46 @@ interface Key {
   y: number;
 }
 
-const WIDE: readonly Key[] = [
-  { u: 0, az: 101, pitch: 0, fov: 40, dist: 7.2, x: 0.35, y: -0.1 },
-  { u: 0.3, az: 75, pitch: 1.6, fov: 49, dist: 5.8, x: -0.12, y: -0.14 },
-  { u: 0.56, az: 53, pitch: 2.4, fov: 48, dist: 6.2, x: -0.3, y: -0.16 },
-  { u: 0.8, az: 30, pitch: 3.4, fov: 46, dist: 6.6, x: -0.54, y: -0.2 },
-];
-const TALL: readonly Key[] = [
-  { u: 0, az: 102, pitch: -2, fov: 58, dist: 7.6, x: 0.42, y: -0.06 },
-  { u: 0.3, az: 57, pitch: 0.5, fov: 66, dist: 7.2, x: -0.36, y: -0.2 },
-  { u: 0.56, az: 40, pitch: 1.5, fov: 66, dist: 7.4, x: -0.46, y: -0.24 },
-  { u: 0.8, az: 17, pitch: 2, fov: 66, dist: 7.4, x: -0.52, y: -0.24 },
-];
+/**
+ * One way over the water for each shape of screen. A narrow screen holds half the horizon of a
+ * wide one: for the sun and the church to share a frame, its sun stands nearer the church.
+ */
+interface Way {
+  /** Azimuth of the sun (degrees). */
+  sun: number;
+  /** Where he starts: the bearing of the church from there (degrees) and how far it is (metres). */
+  bearing: number;
+  far: number;
+  /** Where he is with the church a third of a turn away (x, y, z). */
+  near: readonly [number, number, number];
+  keys: readonly Key[];
+}
+const WIDE: Way = {
+  sun: 91,
+  bearing: 35,
+  far: 196,
+  near: [23, 2.4, -24],
+  keys: [
+    { u: 0, az: 88, pitch: 0, fov: 40, dist: 7.2, x: 0.35, y: -0.1 },
+    { u: 0.3, az: 62, pitch: 1, fov: 51, dist: 6.6, x: -0.02, y: -0.14 },
+    { u: 0.56, az: 49, pitch: 1.8, fov: 49, dist: 6.2, x: -0.3, y: -0.16 },
+    { u: 0.8, az: 39, pitch: 3, fov: 46, dist: 6.6, x: -0.62, y: -0.2 },
+  ],
+};
+const TALL: Way = {
+  sun: 62,
+  bearing: 35,
+  far: 240,
+  near: [24, 2.3, -4],
+  keys: [
+    { u: 0, az: 60, pitch: -2, fov: 58, dist: 7.6, x: 0.42, y: -0.06 },
+    { u: 0.3, az: 47, pitch: 0, fov: 70, dist: 7.2, x: -0.1, y: -0.24 },
+    { u: 0.56, az: 36, pitch: 1, fov: 68, dist: 7.4, x: -0.36, y: -0.26 },
+    { u: 0.8, az: 24, pitch: 1.6, fov: 66, dist: 8.4, x: -0.62, y: -0.36 },
+  ],
+};
+/** The middle of the church (x, z). */
+const CHURCH = [0, -70] as const;
 
 export interface Shot {
   pose: Pose;
@@ -62,8 +89,8 @@ export interface Path {
   at(u: number, camera: THREE.PerspectiveCamera): Shot;
   /** Recomputes the last key, the trip's own camera, for a new screen shape. */
   resize(aspect: number): void;
-  /** Where he starts (his waist). */
-  start: THREE.Vector3;
+  /** Azimuth of the sun on this shape of screen (radians). */
+  readonly sun: number;
 }
 
 const clamp = THREE.MathUtils.clamp;
@@ -109,37 +136,76 @@ export function createPath(aspect: number): Path {
   const endCam = new THREE.PerspectiveCamera(40, aspect, 0.1, 2200);
   const mood = moodAt(K07);
 
-  // His way over the water. The first metres go where he already faces (the door), then he turns.
-  poseAt(K07, end, aspect < 1);
-  const before = newPose();
-  poseAt(K07 - 0.12, before, aspect < 1);
-  const arrive = end.pos.clone().sub(before.pos).normalize();
-  const start = new THREE.Vector3(90, 1.2, 10);
-  const curve = new THREE.CatmullRomCurve3(
-    [
-      start,
-      new THREE.Vector3(86.6, 1.5, 10.2),
-      new THREE.Vector3(81, 1.9, 8.8),
-      new THREE.Vector3(64, 2.2, 3),
-      new THREE.Vector3(42, 2.5, -5),
-      new THREE.Vector3(21, 2.9, -12.5),
-      end.pos
-        .clone()
-        .addScaledVector(arrive, -9)
-        .add(new THREE.Vector3(3.4, 0, 0)),
-      end.pos.clone(),
-    ],
-    false,
-    'centripetal',
-  );
-  curve.arcLengthDivisions = 600;
-  // He leaves slowly, crosses fast, arrives easing.
-  const along = track([0, 0.07, 0.3, 0.56, 0.8, 1], [0, 0.004, 0.1, 0.47, 0.83, 1]);
+  const head = new THREE.Vector3();
+  const flat = new THREE.Vector3();
+  const face = new THREE.Vector3();
+  const a = new THREE.Vector3();
+  const b = new THREE.Vector3();
+  const S = new THREE.Vector3();
+  const U = new THREE.Vector3();
+  const F = new THREE.Vector3();
+  const m = new THREE.Matrix4();
+  const qUp = new THREE.Quaternion();
+  const qFly = new THREE.Quaternion();
+  const qBank = new THREE.Quaternion();
+  const ray = new THREE.Vector3();
+  const shot: Shot = { pose, fly: 0, night: 0 };
+
+  let way = WIDE;
+  let curve = new THREE.CatmullRomCurve3();
+  // His way over the water. He turns in the air before he leaves, so the door is still there
+  // when the church first shows; then he crosses and comes round to the front of it.
+  const lay = (tall: boolean): void => {
+    way = tall ? TALL : WIDE;
+    const before = newPose();
+    poseAt(K07 - 0.12, before, tall);
+    const arrive = end.pos.clone().sub(before.pos).normalize();
+    const b = way.bearing * DEG;
+    const start = new THREE.Vector3(
+      CHURCH[0] + Math.sin(b) * way.far,
+      1.42,
+      CHURCH[1] + Math.cos(b) * way.far,
+    );
+    const near = new THREE.Vector3(...way.near);
+    curve = new THREE.CatmullRomCurve3(
+      [
+        start,
+        start.clone().lerp(near, 0.02).setY(1.55),
+        start.clone().lerp(near, 0.34).setY(2.2),
+        start.clone().lerp(near, 0.7).setY(2.4),
+        near,
+        end.pos
+          .clone()
+          .addScaledVector(arrive, -9)
+          .add(new THREE.Vector3(3.4, 0, 0)),
+        end.pos.clone(),
+      ],
+      false,
+      'centripetal',
+    );
+    curve.arcLengthDivisions = 800;
+    const all = curve.getLength();
+    const part = curve.getLengths(800);
+    // Share of the way at which he passes `near`.
+    let best = 0;
+    let least = Infinity;
+    for (let i = 0; i <= 800; i++) {
+      const gap = curve.getPoint(i / 800, a).distanceTo(near);
+      if (gap < least) {
+        least = gap;
+        best = (part[i] ?? 0) / all;
+      }
+    }
+    // He hangs, leaves slowly, crosses fast and eases in: the church grows evenly to the eye.
+    along = track([0, 0.07, 0.3, 0.56, 0.8, 1], [0, 0.001, 0.0086, best * 0.6, best, 1]);
+  };
+  let along = track([0, 1], [0, 1]);
 
   let tracks: ((u: number) => number)[] = [];
   const resize = (a: number): void => {
     const tall = a < 1;
     poseAt(K07, end, tall);
+    lay(tall);
     endCam.aspect = a;
     applyCamera(endCam, end, {
       fov: tall ? mood.fovTall : mood.fov,
@@ -164,7 +230,7 @@ export function createPath(aspect: number): Path {
       x: p.x,
       y: p.y,
     };
-    const keys = [...(tall ? TALL : WIDE), last];
+    const keys = [...way.keys, last];
     const us = keys.map((k) => k.u);
     tracks = (['az', 'pitch', 'fov', 'dist', 'x', 'y'] as const).map((n) =>
       track(
@@ -175,20 +241,6 @@ export function createPath(aspect: number): Path {
   };
   resize(aspect);
 
-  const head = new THREE.Vector3();
-  const flat = new THREE.Vector3();
-  const face = new THREE.Vector3();
-  const a = new THREE.Vector3();
-  const b = new THREE.Vector3();
-  const S = new THREE.Vector3();
-  const U = new THREE.Vector3();
-  const F = new THREE.Vector3();
-  const m = new THREE.Matrix4();
-  const qUp = new THREE.Quaternion();
-  const qFly = new THREE.Quaternion();
-  const qBank = new THREE.Quaternion();
-  const ray = new THREE.Vector3();
-  const shot: Shot = { pose, fly: 0, night: 0 };
   const heading = (t: number, out: THREE.Vector3): THREE.Vector3 =>
     out
       .subVectors(
@@ -198,7 +250,9 @@ export function createPath(aspect: number): Path {
       .normalize();
 
   return {
-    start,
+    get sun() {
+      return way.sun * DEG;
+    },
     resize,
     at(x, camera) {
       const u = clamp(x, 0, 1);
@@ -213,7 +267,7 @@ export function createPath(aspect: number): Path {
       head.lerp(a, ease(0.08, 0.26, u) * 0.85).normalize();
       flat.set(head.x, 0, head.z).normalize();
       // Upright he faces the door; as he leans he turns to where he goes.
-      azimuth(SUN_AZ + 14 * DEG, face)
+      azimuth((way.sun + 14) * DEG, face)
         .lerp(flat, ease(0.03, 0.2, u))
         .normalize();
       S.crossVectors(Y, face).normalize();
@@ -261,7 +315,7 @@ export function createPath(aspect: number): Path {
       camera.position.copy(pose.pos).addScaledVector(ray, -dist);
       camera.updateMatrixWorld();
       shot.fly = fly;
-      shot.night = THREE.MathUtils.smoothstep(u, 0.22, 0.86);
+      shot.night = THREE.MathUtils.smoothstep(u, 0.56, 0.98);
       return shot;
     },
   };
