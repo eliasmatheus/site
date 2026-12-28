@@ -65,7 +65,7 @@ void main() {
   float a = acos(clamp(dot(hz, normalize(uSun.xz)), -1.0, 1.0));
   float up = max(e, 0.0);
   float edge = a + 0.42 * up * smoothstep(0.1, 0.7, a);
-  float day = 1.0 - smoothstep(0.34, 1.02, edge);
+  float day = 1.0 - smoothstep(0.44, 1.16, edge);
   if (day < 0.002) discard;
 
   // The night's cloud, read at the same place on the dome (image/sky.ts).
@@ -78,24 +78,27 @@ void main() {
   float v2 = texture2D(uClouds, vec2(lon * 0.17 + 0.71, 0.06 + lat * 1.1)).g;
   float veil = smoothstep(0.02, 0.34, v1) * 0.6 + smoothstep(0.03, 0.4, v2) * 0.55;
 
-  float near = exp(-a * a * 2.6);
-  float wide = exp(-a * a * 1.1);
-  vec3 high = mix(vec3(0.052, 0.072, 0.118), vec3(0.125, 0.125, 0.168), wide);
-  vec3 mid = mix(vec3(0.115, 0.115, 0.17), vec3(0.45, 0.33, 0.35), wide);
-  vec3 low = mix(vec3(0.16, 0.115, 0.15), vec3(0.98, 0.53, 0.345), near);
-  vec3 haze = mix(vec3(0.12, 0.1, 0.13), vec3(0.62, 0.36, 0.3), near);
+  float near = exp(-a * a * 1.5);
+  float wide = exp(-a * a * 0.8);
+  vec3 high = mix(vec3(0.045, 0.066, 0.125), vec3(0.1, 0.112, 0.18), wide);
+  vec3 mid = mix(vec3(0.11, 0.115, 0.19), vec3(0.42, 0.315, 0.38), wide);
+  vec3 low = mix(vec3(0.36, 0.17, 0.14), vec3(0.96, 0.5, 0.345), near);
+  vec3 haze = mix(vec3(0.2, 0.105, 0.11), vec3(0.6, 0.33, 0.29), near);
   vec3 col = mix(low, mid, smoothstep(0.03, 0.2, up));
   col = mix(col, high, smoothstep(0.14, 0.62, up));
   col = mix(haze, col, smoothstep(-0.004, 0.05, up));
 
   // Lit from under, towards the sun; a shade colder and darker away from it.
   vec3 under = mix(vec3(0.16, 0.13, 0.18), vec3(0.95, 0.5, 0.36), near);
-  col += (veil - 0.42) * under * 0.34 * smoothstep(0.02, 0.14, up) * (1.0 - smoothstep(0.35, 0.95, up));
+  col += (veil - 0.42) * under * 0.34 * smoothstep(0.02, 0.14, up) * (1.0 - smoothstep(0.22, 0.6, up));
   float ridge = dot(bank, vec3(0.21, 0.72, 0.07));
   col *= 1.0 - 0.3 * smoothstep(0.35, 0.95, a) * (1.0 - smoothstep(0.0, 0.16, ridge));
 
   float r = length(d - uSun);
   col += vec3(1.0, 0.47, 0.22) * (0.5 * exp(-r * 5.0) + 0.75 * exp(-r * 19.0));
+  // The film's bloom takes only the disc: the glow stays under its threshold, or it shows an edge.
+  float lum = dot(col, vec3(0.21, 0.72, 0.07));
+  col *= min(1.0, (0.62 + 0.16 * (1.0 - exp(-max(lum - 0.62, 0.0) / 0.16))) / max(lum, 1e-3));
   float disc = 1.0 - smoothstep(0.0168, 0.0186, r);
   col = mix(col, vec3(4.6, 3.1, 1.75), disc * uDisc * smoothstep(-0.0005, 0.0008, e));
   // Below the horizon only the haze shows, and only where the sea has not reached.

@@ -13,13 +13,15 @@ import { waveTile, type Ripples } from './waves';
 
 /** What the mirror leaves out: the sky (it has its own copy) and the water itself. */
 export const NO_MIRROR = 1;
+/** What only the mirror has: plain shapes that tell it how far a thing drawn in light stands. */
+export const ONLY_MIRROR = 2;
 
 /** [tile in metres, turn in degrees, drift in m/s, slope] */
 const LAYERS: readonly (readonly [number, number, number, number])[] = [
-  [74, 10, 1.9, 0.024],
-  [31, -24, 1.15, 0.03],
-  [11.3, 30, 0.62, 0.032],
-  [4.1, -6, 0.36, 0.026],
+  [74, 10, 1.9, 0.013],
+  [31, -24, 1.15, 0.019],
+  [11.3, 30, 0.62, 0.025],
+  [4.1, -6, 0.36, 0.024],
 ];
 const g = (n: number): string => n.toFixed(5);
 
@@ -173,19 +175,19 @@ ${sample}
   float nv = max(dot(n, v), 0.0);
   float F = 0.02 + 0.98 * pow(1.0 - nv, 5.0) / (1.0 + 5.0 * sigma);
   // The film keeps a little more mirror under him than physics gives.
-  F = 0.1 + 0.9 * F;
+  F = 0.13 + 0.87 * F;
 
   // The body of the water: dark, holding some of the light of its own side of the sky.
   vec3 ambient = textureLod(uSky, vec3(-toward.x, 0.55, -toward.y), 6.0).rgb;
-  vec3 body = vec3(0.004, 0.007, 0.012) + ambient * vec3(0.05, 0.062, 0.075);
+  vec3 body = vec3(0.004, 0.0075, 0.013) * (1.0 + 0.7 * uNight) + ambient * vec3(0.05, 0.062, 0.075);
   vec3 col = mix(body, refl, F);
 
   // The sun's column: every slope in the pixel that would send the sun to the eye.
   vec3 h = normalize(uSun + v);
   vec2 want = -h.xz / h.y - slope;
-  float width = lost * 0.5 + 0.00042;
+  float width = lost * 0.8 + 0.0005;
   float hit = exp(-dot(want, want) / (2.0 * width)) / (6.2832 * width);
-  float glow = hit * F * 0.0125 / max(v.y, 0.03);
+  float glow = hit * F * 0.017 / max(v.y, 0.03);
   col += vec3(1.0, 0.56, 0.3) * min(glow, 2.4);
 
   // Violet spilled round the door's feet.
@@ -206,6 +208,7 @@ ${sample}
 
   // The camera under the water, looking up at the same things.
   const below = new THREE.PerspectiveCamera();
+  below.layers.enable(ONLY_MIRROR);
   const forward = uniforms.uForward.value;
   const at = new THREE.Vector3();
   const clear = new THREE.Color();

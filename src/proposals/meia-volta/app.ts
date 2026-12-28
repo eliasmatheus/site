@@ -10,14 +10,15 @@ import { createPost } from '../unified/core/post';
 import type { Frame } from '../unified/core/stage';
 import { moodAt } from '../unified/core/journey';
 import { bandAt } from '../unified/core/bands';
+import { driftingLight } from '../unified/image/flecks';
 import { rig } from '../unified/image/look';
 import { sky } from '../unified/image/sky';
 import { structures } from '../unified/stages/structures';
 import { SUN_DIR, createDawn } from './dawn';
-import { VIOLET, createDoor } from './door';
+import { DOOR, VIOLET, createDoor } from './door';
 import { K07, S07, azimuth, createPath } from './path';
 import { createScroll, type Scroll } from './scroll';
-import { NO_MIRROR, createSea } from './water';
+import { NO_MIRROR, ONLY_MIRROR, createSea } from './water';
 import { createRipples } from './waves';
 
 export interface App {
@@ -37,6 +38,7 @@ interface Options {
 }
 
 const DEG = Math.PI / 180;
+const CHURCH = new THREE.Vector3(0, 0, -52);
 
 export async function createApp(o: Options): Promise<App> {
   const { canvas, reduced } = o;
@@ -95,6 +97,52 @@ export async function createApp(o: Options): Promise<App> {
   const violet = new THREE.PointLight(VIOLET, 60, 40, 1.6);
   violet.position.copy(door.position).setY(2.6);
   scene.add(violet);
+  // Light has no depth of its own: two plain shapes, seen only by the mirror and drawn after
+  // everything, tell the water how far the door and the church stand.
+  const solid = (w: number, h: number, d: number, x: number, z: number): THREE.Mesh => {
+    const m = new THREE.Mesh(
+      new THREE.BoxGeometry(w, h, d).translate(x, h / 2, z),
+      new THREE.MeshBasicMaterial({ colorWrite: false, transparent: true, fog: false }),
+    );
+    m.renderOrder = 10;
+    m.layers.set(ONLY_MIRROR);
+    return m;
+  };
+  door.add(solid(DOOR.width + 1.2, DOOR.height + 0.8, 0.02, 0, 0));
+  scene.add(solid(15, 12.6, 37, 0, -70));
+  // The trip hides the drawing's lines from its own mirror; this calmer one can hold them, dimmed
+  // with distance as they crowd together.
+  const ink = { uGain: { value: 1 } };
+  church.group.traverse((x) => {
+    if (!(x instanceof THREE.LineSegments)) return;
+    const lines = x.geometry as THREE.BufferGeometry;
+    if (!lines.getAttribute('aPad')) return;
+    const echo = new THREE.LineSegments(
+      lines,
+      new THREE.ShaderMaterial({
+        uniforms: ink,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        vertexShader: `
+attribute float aPad;
+varying float vPad;
+void main() {
+  vPad = aPad;
+  gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0);
+}`,
+        fragmentShader: `
+uniform float uGain;
+varying float vPad;
+void main() {
+  gl_FragColor = vec4(mix(vec3(0.42, 0.62, 0.86) * uGain, vec3(5.0, 1.1, 0.035), step(0.999, vPad)), 1.0);
+}`,
+      }),
+    );
+    echo.frustumCulled = false;
+    echo.layers.set(ONLY_MIRROR);
+    scene.add(echo);
+  });
 
   // What fills the air and the picture stays out of the mirror; the water reads the sky from a
   // cube drawn once, from the very same dome.
@@ -105,6 +153,11 @@ export async function createApp(o: Options): Promise<App> {
   night.group.traverse((x) => {
     if (x instanceof THREE.Points) x.renderOrder = -3;
   });
+
+  // The trip's drifting lights, waking with the night.
+  const motes = driftingLight(reduced ? 0 : mobile ? 360 : 840);
+  motes.field.layers.set(NO_MIRROR);
+  scene.add(motes.field);
 
   const pointer = createPointer({ reduced, canvas });
   const color = new THREE.Color();
@@ -270,7 +323,9 @@ export async function createApp(o: Options): Promise<App> {
     ripples.update(dt, cx, cz);
   };
 
-  let time = o.shot === null ? 0 : 7.3;
+  /** A place held for a capture, instead of the scroll. */
+  let held = o.shot;
+  let time = held === null ? 0 : 7.3;
   let last = performance.now();
   let slow = 0;
   let live = false;
@@ -278,13 +333,13 @@ export async function createApp(o: Options): Promise<App> {
   const lens = { amount: 0, chroma: 0, center: new THREE.Vector2(0.5, 0.5), radius: 1 };
 
   const draw = (dt: number): void => {
-    const u = o.shot ?? scroll.s;
+    const u = held ?? scroll.s;
     const shot = path.at(u, camera);
     const calm = reduced ? 0 : 1;
     // He rides the air, and the hand moves the camera a little; both small, the horizon level.
     shot.pose.pos.y += calm * Math.sin(time * 0.9) * (0.035 + 0.01 * shot.fly);
     parallax.lerp(pointer.field.ndc, calm * (1 - Math.exp(-dt * 2.4)));
-    if (o.shot === null && calm) {
+    if (held === null && calm) {
       const hold = 1 - 0.65 * u;
       to.set(1, 0, 0).applyQuaternion(camera.quaternion);
       camera.position.addScaledVector(to, (parallax.x * 0.22 + Math.sin(time * 0.31) * 0.05) * hold);
@@ -306,7 +361,7 @@ export async function createApp(o: Options): Promise<App> {
     fog.density = frame.fog;
     pointer.update(camera, frame.body, dt);
     astronaut.update({
-      hover: 1 - shot.fly,
+      hover: 0.55 * (1 - shot.fly),
       arch: shot.pose.arch,
       lift: shot.pose.lift,
       bank: shot.pose.bank,
@@ -322,9 +377,13 @@ export async function createApp(o: Options): Promise<App> {
     night.update(frame);
     church.update(frame);
     light(shot.night);
+    motes.update(frame);
+    const glow = (motes.field.material as THREE.ShaderMaterial).uniforms['strength'];
+    if (glow) glow.value *= THREE.MathUtils.smoothstep(u, 0.5, 0.95);
     dawn.mesh.position.copy(camera.position);
     dawn.uniforms.uTime.value = frame.time;
     touchWater(dt, time);
+    ink.uGain.value = THREE.MathUtils.clamp(17 / camera.position.distanceTo(CHURCH), 0.24, 0.62);
     sea.update({ time: frame.time + 40, camera, night: shot.night });
     renderer.toneMappingExposure = mood.exposure;
     sea.reflect(scene, camera);
@@ -341,12 +400,16 @@ export async function createApp(o: Options): Promise<App> {
     post.render();
   };
 
+  const tick = (dt: number): void => {
+    time += dt;
+    if (held === null) scroll.update(dt);
+    draw(dt);
+    o.onFrame(held ?? scroll.s, scroll.speed, dt);
+  };
   const loop = (): void => {
     const now = performance.now();
     const raw = (now - last) / 1000;
-    const dt = Math.min(0.05, raw);
     last = now;
-    time += dt;
     // Give up resolution while frames run long.
     slow = raw > 0.024 && raw < 0.3 ? slow + 1 : Math.max(0, slow - 1);
     if (slow > 40 && dpr > 0.8 && !capture) {
@@ -354,14 +417,13 @@ export async function createApp(o: Options): Promise<App> {
       slow = 0;
       resize();
     }
-    if (o.shot === null) scroll.update(dt);
-    draw(dt);
-    o.onFrame(o.shot ?? scroll.s, scroll.speed, dt);
+    tick(Math.min(0.05, raw));
     if (first) {
       first();
       first = null;
     }
-    requestAnimationFrame(loop);
+    // Recorded frame by frame (?rec): the script calls the ticks.
+    if (!params.has('rec')) requestAnimationFrame(loop);
   };
 
   if (capture) {
@@ -372,6 +434,10 @@ export async function createApp(o: Options): Promise<App> {
       scroll,
       path,
       draw,
+      tick,
+      hold(u: number | null) {
+        held = u;
+      },
       get dpr() {
         return dpr;
       },

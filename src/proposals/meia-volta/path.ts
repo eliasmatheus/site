@@ -39,15 +39,15 @@ interface Key {
 
 const WIDE: readonly Key[] = [
   { u: 0, az: 101, pitch: 0, fov: 40, dist: 7.2, x: 0.35, y: -0.1 },
-  { u: 0.3, az: 79, pitch: 1.6, fov: 47, dist: 6, x: -0.1, y: -0.14 },
-  { u: 0.56, az: 58, pitch: 2.4, fov: 47, dist: 6.4, x: -0.24, y: -0.16 },
-  { u: 0.8, az: 30, pitch: 3.4, fov: 46, dist: 6.8, x: -0.5, y: -0.2 },
+  { u: 0.3, az: 75, pitch: 1.6, fov: 49, dist: 5.8, x: -0.12, y: -0.14 },
+  { u: 0.56, az: 53, pitch: 2.4, fov: 48, dist: 6.2, x: -0.3, y: -0.16 },
+  { u: 0.8, az: 30, pitch: 3.4, fov: 46, dist: 6.6, x: -0.54, y: -0.2 },
 ];
 const TALL: readonly Key[] = [
   { u: 0, az: 102, pitch: -2, fov: 58, dist: 7.6, x: 0.42, y: -0.06 },
-  { u: 0.3, az: 74, pitch: 0, fov: 64, dist: 6.6, x: -0.12, y: -0.12 },
-  { u: 0.56, az: 53, pitch: 1.5, fov: 64, dist: 6.8, x: -0.3, y: -0.16 },
-  { u: 0.8, az: 28, pitch: 2, fov: 64, dist: 7, x: -0.42, y: -0.2 },
+  { u: 0.3, az: 55, pitch: 0, fov: 66, dist: 6.6, x: -0.2, y: -0.12 },
+  { u: 0.56, az: 37, pitch: 1.5, fov: 66, dist: 6.8, x: -0.34, y: -0.16 },
+  { u: 0.8, az: 16, pitch: 2, fov: 66, dist: 7, x: -0.44, y: -0.2 },
 ];
 
 export interface Shot {
@@ -114,15 +114,15 @@ export function createPath(aspect: number): Path {
   const before = newPose();
   poseAt(K07 - 0.12, before, aspect < 1);
   const arrive = end.pos.clone().sub(before.pos).normalize();
-  const start = new THREE.Vector3(84, 1.32, -11);
+  const start = new THREE.Vector3(90, 1.16, 10);
   const curve = new THREE.CatmullRomCurve3(
     [
       start,
-      new THREE.Vector3(80.4, 1.62, -10.6),
-      new THREE.Vector3(75, 1.95, -11.6),
-      new THREE.Vector3(60, 2.2, -14.2),
-      new THREE.Vector3(38, 2.5, -15),
-      new THREE.Vector3(18, 2.9, -16.2),
+      new THREE.Vector3(86.6, 1.5, 10.2),
+      new THREE.Vector3(81, 1.9, 8.8),
+      new THREE.Vector3(64, 2.2, 3),
+      new THREE.Vector3(42, 2.5, -5),
+      new THREE.Vector3(21, 2.9, -12.5),
       end.pos.clone().addScaledVector(arrive, -9).add(new THREE.Vector3(3.4, 0, 0)),
       end.pos.clone(),
     ],
@@ -204,9 +204,13 @@ export function createPath(aspect: number): Path {
       const fly = ease(0.045, 0.25, u);
       // Where he goes; at the very end, the trip's own pose takes over.
       heading(t, head);
+      // He looks at the church, not down the curve: his body points there and the camera, still
+      // coming round, sees him from the side.
+      a.set(-1, pose.pos.y, -58).sub(pose.pos).normalize();
+      head.lerp(a, ease(0.08, 0.26, u) * 0.85).normalize();
       flat.set(head.x, 0, head.z).normalize();
-      // Upright he faces the light; as he leans he turns to where he goes.
-      azimuth(SUN_AZ - 2 * DEG, face)
+      // Upright he faces the door; as he leans he turns to where he goes.
+      azimuth(SUN_AZ + 14 * DEG, face)
         .lerp(flat, ease(0.03, 0.2, u))
         .normalize();
       S.crossVectors(Y, face).normalize();
@@ -215,22 +219,22 @@ export function createPath(aspect: number): Path {
 
       // Flying: chest up a little, along his way (core/flight.ts holds the same numbers).
       const elev = Math.asin(clamp(head.y, -1, 1));
-      const bodyElev = elev * 0.4 + THREE.MathUtils.lerp(0.62, 0.42, ease(0.2, 0.6, u));
+      const bodyElev = elev * 0.4 + THREE.MathUtils.lerp(0.62, 0.36, ease(0.22, 0.6, u));
       U.copy(flat).multiplyScalar(Math.cos(bodyElev)).addScaledVector(Y, Math.sin(bodyElev));
       F.copy(flat).multiplyScalar(Math.sin(bodyElev)).addScaledVector(Y, -Math.cos(bodyElev));
       S.crossVectors(U, F).normalize();
       m.makeBasis(S, U, F);
       qFly.setFromRotationMatrix(m);
       // Into the turn: he leans to his right as the camera comes round.
-      const lean = ease(0.06, 0.2, u) * (1 - ease(0.36, 0.6, u)) * 0.34 + ease(0.6, 0.8, u) * 0.2;
-      pose.bank = -lean * fly;
+      const lean = 0.3 * ease(0.06, 0.2, u) + 0.24 * ease(0.4, 0.75, u);
+      pose.bank = -0.3 * ease(0.06, 0.2, u) * fly;
       qFly.premultiply(qBank.setFromAxisAngle(head, lean));
       pose.gaze.copy(head).addScaledVector(Y, -0.1).normalize();
       const need = Math.atan2(pose.gaze.dot(U), pose.gaze.dot(F)) + 0.17;
       const arch = clamp(need * 0.62, 0, 0.5);
       pose.arch = arch * fly;
       pose.lift = clamp(need - arch, 0, 0.32) * fly;
-      pose.legs = 0.12 * fly;
+      pose.legs = 0.18 * fly;
       pose.quat.slerpQuaternions(qUp, qFly, fly);
 
       const own = ease(0.7, 0.985, u);
