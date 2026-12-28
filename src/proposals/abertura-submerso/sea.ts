@@ -106,7 +106,7 @@ vec2 openingRings(vec2 p) {
   if (uOut.w > .001) {
     vec2 q = p - uOut.xy;
     float r = length(q) + 1e-3;
-    s += q / r * cos(r * 6.5 - uOut.z) * exp(-r * .3) * smoothstep(.05, .5, r) * uOut.w * .85;
+    s += q / r * cos(r * 6.5 - uOut.z) * exp(-r * .62) * smoothstep(.05, .5, r) * uOut.w * .6;
   }
   return s;
 }
@@ -118,7 +118,7 @@ void main() {`,
     update(drops, body, out, time) {
       drops.forEach((d, i) => uniforms.uDrops.value[i]?.copy(d));
       const up = THREE.MathUtils.smoothstep(out, 0, 0.12);
-      const gone = 1 - THREE.MathUtils.smoothstep(out, 0.7, 1);
+      const gone = 1 - THREE.MathUtils.smoothstep(out, 0.3, 0.9);
       uniforms.uOut.value.set(body.x, body.z, time * 2.2 + out * 16, up * gone);
     },
   };

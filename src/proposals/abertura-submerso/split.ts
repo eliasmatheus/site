@@ -110,8 +110,10 @@ vec3 surface(vec3 dir, float dist) {
     vec2 in_ = smoothstep(vec2(0.), vec2(.06), uv) * smoothstep(vec2(0.), vec2(.06), 1. - uv);
     vec3 sky = texture2D(tSky, clamp(uv, .002, .998)).rgb;
     float lum = dot(sky, vec3(.3, .55, .15));
+    // Paler from the deep; near the top it is already the sky he will come out to.
+    float under = smoothstep(.9, 5.4, -uEye.y);
     // Water takes the red out of the sky, not out of the lines of light.
-    sky = mix(sky * vec3(.78, .95, 1.02) * 3.7 + vec3(.022, .038, .05), sky * 1.6, smoothstep(.25, .8, lum));
+    sky = mix(sky * vec3(.78, .95, 1.02) * mix(1.3, 3.7, under) + vec3(.022, .038, .05) * under, sky * mix(1.05, 1.6, under), smoothstep(.25, .8, lum));
     sky = mix(vec3(.05, .1, .15), sky, in_.x * in_.y);
     sky *= .8 + 2.3 * clamp(facet, -.25, .5);
     col = mix(dark, sky, open);
@@ -265,7 +267,7 @@ export class SplitPass extends Pass {
     this.air = new THREE.WebGLRenderTarget(2, 2, { type, samples });
     this.deep = new THREE.WebGLRenderTarget(2, 2, { type, samples });
     this.deep.depthTexture = new THREE.DepthTexture(2, 2, THREE.UnsignedIntType);
-    this.sky = new THREE.WebGLRenderTarget(o.mobile ? 1024 : 2560, o.mobile ? 512 : 1024, {
+    this.sky = new THREE.WebGLRenderTarget(o.mobile ? 1024 : 2048, o.mobile ? 512 : 820, {
       type,
       samples,
       generateMipmaps: true,
@@ -273,7 +275,7 @@ export class SplitPass extends Pass {
     });
     this.material = new THREE.ShaderMaterial({
       defines: {
-        STEPS: o.mobile ? 8 : 16,
+        STEPS: o.mobile ? 8 : 12,
         SOFT: o.mobile ? '0.7' : '0.6',
         RAYS: o.mobile ? '3.' : '3.6',
       },
@@ -365,7 +367,7 @@ export class SplitPass extends Pass {
     deep.add(him);
     if (this.skyAge-- <= 0) {
       this.drawSky(renderer);
-      this.skyAge = mobile ? 2 : 0;
+      this.skyAge = mobile ? 2 : 1;
     }
     const d = this.deepCamera;
     d.position.copy(camera.position);
