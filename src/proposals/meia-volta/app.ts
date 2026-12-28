@@ -198,6 +198,13 @@ void main() {
   astronaut.setSeal(1);
   astronaut.setFaceLight(0);
   const hang = createHang(astronaut.root);
+  // With reduced motion his clock stands still, and the clip no longer writes the bones each
+  // frame: the pose would add up on itself. They go back to rest before every pose instead.
+  const rest: { bone: THREE.Object3D; turn: THREE.Quaternion }[] = [];
+  if (reduced)
+    astronaut.root.traverse((x) => {
+      if (x.name.startsWith('mixamorig')) rest.push({ bone: x, turn: x.quaternion.clone() });
+    });
   await breathe();
 
   // The dome for the water to read, with the dawn and without it: drawn once, and again only if
@@ -401,6 +408,7 @@ void main() {
     fog.color.copy(frame.fogColor);
     fog.density = frame.fog;
     pointer.update(camera, frame.body, dt);
+    for (const r of rest) r.bone.quaternion.copy(r.turn);
     astronaut.update({
       hover: 0.55 * (1 - shot.fly),
       arch: shot.pose.arch,
