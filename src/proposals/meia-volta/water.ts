@@ -164,6 +164,20 @@ ${sample}
   if (pool.x > 0.0 && pool.x < 1.0 && pool.y > 0.0 && pool.y < 1.0)
     slope += clamp(texture2D(uRipples, pool).ba, -0.35, 0.35);
 #endif
+  // The sloping front of a ring refracts both the sky and the mirror.
+  float crown = 0.0;
+  if (uWet > 0.0 && dist < 20.0) {
+    vec2 grid = p.xz / pitch;
+    vec3 seed = impactSeed(floor(grid));
+    vec2 radial = (fract(grid) - impactCenter(seed)) * pitch;
+    float radius = length(radial);
+    float age = impactAge(seed, uTime - 40.0);
+    float wave = (radius - age * 0.31) * 86.0;
+    float envelope = uWet * (1.0-smoothstep(6.0,20.0,dist)) * (1.0-smoothstep(0.08,0.53,age));
+    float ring = envelope * exp(-0.16*wave*wave);
+    slope += radial / max(0.001,radius) * (0.16 * sin(wave) * ring);
+    crown = ring * (0.5+0.5*cos(wave));
+  }
   // Looked at from above, a slope throws the picture further: ease it, so lines stay lines.
   slope *= 1.0 - 0.5 * smoothstep(0.1, 0.42, v.y);
   float sigma = sqrt(lost * 0.5 + 1e-6);
@@ -257,8 +271,12 @@ ${sample}
   // Air: far water melts into the sky just over the horizon.
   vec3 far = skyAt(vec3(-v.x, 0.02, -v.z), 2.0);
   float f = dist * (0.0011 + 0.008 * uKeep * (1.0 - uNight));
+  if (uWet > 0.0) {
+    f += dist * 0.027 * uWet;
+    col += crown * (uTint * 0.22 + vec3(0.6,0.25,1.0) * exp(-dot(dd,dd)*0.13));
+  }
   col = mix(col, far, 1.0 - exp(-f * f));
-  col += uTint * uKeep * (uFlash * F * 0.46 + drops(uTime - 40.0) * 0.13);
+  if (uFlash > 0.0) col += uTint * lightning(-toward,uSun.xz) * F * 0.46;
   gl_FragColor = vec4(col, uHere);
   #include <colorspace_fragment>
 }`.replaceAll('TAPS', mobile ? '3' : '5'),

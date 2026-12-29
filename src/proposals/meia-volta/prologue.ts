@@ -13,6 +13,7 @@ import type { Frame } from '../unified/core/stage';
 import { applyCamera } from '../unified/flight/camera';
 import { SUN_DIR, createDawn, placeSun } from './dawn';
 import { DOOR, VIOLET, createDoor } from './door';
+import { createRain } from './rain';
 import { createHang } from './hang';
 import { K07, S07, azimuth, createPath, type Shot } from './path';
 import { warmRock } from './shore';
@@ -72,6 +73,8 @@ async function create(kit: PrologueKit): Promise<PrologueStage> {
   };
   placeDoor();
   scene.add(door);
+  const rain = weather.rain ? createRain(mobile, door.position, astronaut.root) : null;
+  if (rain) scene.add(rain.mesh);
   // It stays in the scene, dark, for the whole trip: the count of lights is part of every shader.
   const violet = new THREE.PointLight(VIOLET, 60, 40, 1.6);
   scene.add(violet);
@@ -418,9 +421,10 @@ void main() {
       church.group.position.z = -52 * (1 - scale);
       // The trip stops drawing it from this far away; here it is where he is going.
       church.group.visible = true;
-      const phase = (f.time % 9.3) - 4.2;
+      rain?.update(reduced ? 0 : f.time, 1 - smoothstep(u, 0.25, 0.78));
+      const phase = (f.time % 11.7) - 2.65;
       air.uFlash.value =
-        (reduced ? 0 : weather.lightning) * Math.exp(-phase * phase * 32) * (1 - shot.night);
+        (reduced ? 0 : weather.lightning) * 0.68 * Math.exp(-phase * phase * 12) * (1 - shot.night);
       light(shot.night, f.body);
       violet.position.copy(door.position).setY(2.6);
       violet.intensity = 60;
@@ -475,6 +479,7 @@ void main() {
       show();
       sea.mesh.visible = false;
       dawn.mesh.visible = false;
+      rain?.update(0, 0);
       door.visible = false;
       violet.intensity = 0;
       vignette.value = 1;

@@ -78,7 +78,7 @@ const skies = {
     elevation: 0.09,
     coverage: 1,
     rain: 1,
-    wind: 1.58,
+    wind: 1.93,
     lightning: 1,
     light: 0.25,
     tint: 0x94abff,
@@ -97,6 +97,7 @@ export const air = {
   uDay: { value: daylight },
   uElevation: { value: weather.elevation },
   uCoverage: { value: weather.coverage },
+  uWet: { value: 0 },
   uRain: { value: weather.rain },
   uWind: { value: weather.wind },
   uLight: { value: weather.light },
@@ -109,17 +110,25 @@ export const air = {
 
 export const atmosphere = /* glsl */ `
 uniform bool uDay;
-uniform float uElevation, uCoverage, uRain, uWind, uLight, uBlend, uFlash;
+uniform float uElevation, uCoverage, uWet, uRain, uWind, uLight, uBlend, uFlash;
 uniform vec3 uTint, uHorizon, uZenith;
-float drops(float time) {
-  if (uRain == 0.0) return 0.0;
-  vec2 p = gl_FragCoord.xy;
-  p.x -= p.y * 0.14 * uWind;
-  p /= vec2(5.0, 52.0);
-  float lane = fract(sin(floor(p.x) * 73.11) * 437.51);
-  p.y += time * (10.0 + lane * 6.0) + lane;
-  vec2 cell = floor(p);
-  float seed = fract(sin(dot(cell, vec2(14.13, 71.91))) * 1527.35);
-  return step(1.0 - 0.11 * uRain, seed) * (1.0 - smoothstep(0.0, 0.13, abs(fract(p.x) - 0.2 - 0.6 * fract(seed * 94.0)))) * sin(3.14159 * fract(p.y));
+const float pitch = 0.48;
+vec3 impactSeed(vec2 cell) {
+  vec3 p = fract(cell.xyx * vec3(0.1031,0.1030,0.0973));
+  p += dot(p, p.yxz + 33.33);
+  return fract((p.xxy + p.yzz)*p.zyx);
+}
+vec2 impactCenter(vec3 seed) {
+  return 0.32 + seed.xy * 0.36;
+}
+float impactAge(vec3 seed, float time) {
+  return fract(time * (0.82 + seed.x * 0.32) + seed.z);
+}
+vec2 rainDrift() {
+  return vec2(0.12,0.025) * uWind * uWind;
+}
+float lightning(vec2 direction, vec2 sun) {
+  vec2 source = mat2(0.949,0.315,-0.315,0.949)*sun;
+  return uFlash * smoothstep(0.85,1.0,dot(direction,source));
 }
 `;

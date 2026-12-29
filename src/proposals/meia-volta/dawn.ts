@@ -92,6 +92,10 @@ void main() {
   float lon = 0.49 + bearing * 0.62 * uSpan;
   float lat = asin(up);
   vec2 uv = vec2(lon + uTime * uWind * 0.00048, 0.015 + lat * 1.24);
+  if (uRain > 0.0) {
+    uv.y += up * (0.23 + 0.59*uRain);
+    uv.x += uTime * 0.0017 * uWind;
+  }
   vec3 bank = texture2D(uClouds, uv).rgb;
   float veil = texture2D(uClouds, vec2(lon * 0.54 + 0.33 - uTime * uWind * 0.00019, 0.055 + lat * 0.51)).g;
   float near = exp(-a * a * 6.0);
@@ -133,7 +137,12 @@ void main() {
   float disc = 1.0 - smoothstep(uSize * 0.95, uSize * 1.05, r);
   col = mix(col, mix(vec3(5.0, 4.1, 2.5), uTint * 4.0, uBlend), disc * uDisc * (1.0-step(0.1,uRain)) * smoothstep(-0.0005, 0.0008, e));
   // Below the horizon only the haze shows, and only where the sea has not reached.
-  col += uTint * (uFlash * (0.1 + ridge) + drops(uTime) * 0.13 * uDisc);
+  if (uRain > 0.0) {
+    float curtain = sqrt(texture2D(uClouds, vec2(lon*1.7 + uTime*0.003,0.08+up*0.19)).g);
+    float fog = exp(-up * (16.0-7.0*uRain));
+    col = mix(col, uHorizon * (0.78+curtain*0.56), fog);
+    col += uTint * lightning(hz,uSun.xz) * (0.09 + ridge*0.78) * uDisc;
+  }
   gl_FragColor = vec4(col, day);
   #include <colorspace_fragment>
 }`,
