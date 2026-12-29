@@ -440,12 +440,12 @@ export const rebuild: StageModule = {
 
         // The load's way, only while the stop is there to be read.
         const near = f.k > kMid - 0.45 && f.k < kOut + 0.1;
-        if (near && f.pointer.active > 0.15 && f.pointer.ray.intersectPlane(plane, hit)) {
+        if (near && f.pointer.pick && f.pointer.ray.intersectPlane(plane, hit)) {
           const r = hit.x - bridgeX(hit.z);
           if (hit.z < BRIDGE.zNear && hit.z > BRIDGE.zFar && Math.abs(r) < BRIDGE.width / 2 + 0.4) {
             picked = { z: hit.z, r: THREE.MathUtils.clamp(r, -2.6, 2.6) };
             keys.clear();
-            pickedUntil = f.time + (f.camera.aspect < 1 ? 2.8 : 1.4);
+            pickedUntil = f.time + 3.6;
           }
         }
         if (picked && (f.time > pickedUntil || !near)) picked = null;

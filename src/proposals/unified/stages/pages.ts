@@ -7,7 +7,6 @@
  * Owner: Neon (the field, dive and GPU-instanced compilation shader), Astra (electric-blue light).
  */
 import * as THREE from 'three';
-import { leanToPointer } from '../core/pointer';
 import type { StageModule } from '../core/stage';
 import { knotIndex } from '../core/journey';
 import { KNOTS } from '../flight/route';
@@ -216,6 +215,34 @@ export const pages: StageModule = {
     group.add(mesh);
 
     const dummy = new THREE.Object3D();
+    // Over 100 screens and one frontend dev: a board pointed at gets built, from wireframe to real
+    // screen, and stays built. The others keep their own time.
+    const asked = new Uint8Array(count);
+    const built = new Float32Array(count);
+    const inverse = new THREE.Matrix4();
+    const placed = new THREE.Matrix4();
+    const local = new THREE.Ray();
+    const hit = new THREE.Vector3();
+    // A little larger than the board (1.9 by 1.22), so its edge is enough.
+    const reach = new THREE.Box3(
+      new THREE.Vector3(-1.05, -0.72, -0.1),
+      new THREE.Vector3(1.05, 0.72, 0.1),
+    );
+    const boardAt = (ray: THREE.Ray): number => {
+      let best = -1;
+      let bestD = Infinity;
+      for (let i = 0; i < count; i++) {
+        mesh.getMatrixAt(i, placed);
+        local.copy(ray).applyMatrix4(inverse.copy(placed).invert());
+        if (!local.intersectBox(reach, hit)) continue;
+        const d = hit.applyMatrix4(placed).distanceTo(ray.origin);
+        if (d < bestD) {
+          bestD = d;
+          best = i;
+        }
+      }
+      return best;
+    };
 
     return {
       group,
@@ -230,6 +257,10 @@ export const pages: StageModule = {
 
         mat.opacity = 0.96 * fade;
         const t = reduced ? 0 : f.time;
+        if (f.pointer.pick) {
+          const i = boardAt(f.pointer.ray);
+          if (i >= 0) asked[i] = 1;
+        }
         const heroRefine = THREE.MathUtils.smoothstep(f.k, kPages + 0.16, kPages + 0.44);
         for (let i = 0; i < count; i++) {
           const sp = specs[i];
@@ -238,7 +269,10 @@ export const pages: StageModule = {
           const dist = sp.basePos.distanceTo(f.body);
           const behind = sp.basePos.z > f.body.z - 2 ? 1 : 0;
           const prox = 1 - THREE.MathUtils.smoothstep(dist, 11.5, 21.5);
-          const compiled = sp.hero ? 1 : sp.ships ? Math.max(prox, behind * 0.92) : 0;
+          if (asked[i]) built[i] = reduced ? 1 : Math.min(1, (built[i] ?? 0) + f.dt * 1.8);
+          const compiled = sp.hero
+            ? 1
+            : Math.max(sp.ships ? Math.max(prox, behind * 0.92) : 0, built[i] ?? 0);
           compileArr[i] = compiled;
           refineArr[i] = sp.hero ? 0.02 + 0.98 * heroRefine : 0;
 
@@ -258,8 +292,6 @@ export const pages: StageModule = {
             sp.scaleXY[1] * fieldScale,
             (0.18 + compiled * 0.95) * fieldScale,
           );
-          // The board near the hand turns a few degrees towards it (core/pointer.ts; Opus, R5).
-          leanToPointer(dummy, f.pointer, 0.4, 1, f.camera);
           dummy.updateMatrix();
           mesh.setMatrixAt(i, dummy.matrix);
         }

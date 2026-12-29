@@ -539,7 +539,6 @@ export function createBasaltLandscape(opts: {
   group.add(shardMesh);
 
   const tmpPos = new THREE.Vector3();
-  const toPtr = new THREE.Vector3();
   let lastRise = -1;
   let lastTall = false;
 
@@ -584,8 +583,6 @@ export function createBasaltLandscape(opts: {
       if (!shardMesh.visible) return;
 
       const t = reduced ? 0 : f.time;
-      const ptrActive = reduced ? 0 : f.pointer.active;
-      const ptrRadius = Math.max(2.5, f.pointer.radius);
 
       for (let i = 0; i < shards.length; i++) {
         const sh = shards[i];
@@ -602,25 +599,11 @@ export function createBasaltLandscape(opts: {
           tmpPos.y += Math.sin(t * 0.65 + sh.phase) * 0.22;
           tmpPos.x += Math.cos(t * 0.42 + sh.phase) * 0.14;
         }
-        let tilt = 0;
-        if (ptrActive > 0.02) {
-          toPtr.subVectors(tmpPos, f.pointer.world);
-          const dist = toPtr.length();
-          if (dist < ptrRadius && dist > 0.01) {
-            const k = (1 - dist / ptrRadius) * ptrActive;
-            tmpPos.addScaledVector(toPtr.normalize(), k * 0.65);
-            tilt = k * 0.45;
-          }
-        }
         // Hard exclusion shield around the lens so no floating pebble ever clips camera.near.
         const camDist = tmpPos.distanceTo(f.camera.position);
         const nearFade = THREE.MathUtils.smoothstep(camDist, 1.5, 2.5);
         dummy.position.copy(tmpPos);
-        dummy.rotation.set(
-          sh.rot.x + t * sh.spin + tilt,
-          sh.rot.y + t * sh.spin * 0.8,
-          sh.rot.z + tilt * 0.6,
-        );
+        dummy.rotation.set(sh.rot.x + t * sh.spin, sh.rot.y + t * sh.spin * 0.8, sh.rot.z);
         dummy.scale.copy(sh.scale).multiplyScalar(vis * nearFade);
         dummy.updateMatrix();
         shardMesh.setMatrixAt(i, dummy.matrix);

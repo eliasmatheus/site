@@ -12,7 +12,6 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { GRADE } from '../image/grade';
 import { LENS_SHADER, type LensState } from './lens';
-import type { PointerField } from './pointer';
 
 export interface Post {
   composer: EffectComposer;
@@ -25,9 +24,8 @@ export interface Post {
     flash: number;
     bloom: number;
     fade: number;
-    /** The lens of this frame (core/lens.ts), and the pointer's own small one. */
+    /** The lens of this frame (core/lens.ts). */
     lens: LensState;
-    pointer: PointerField;
   }): void;
   render(): void;
   /** At the gate: draw once with every pass on, so no program is first compiled in flight. */
@@ -89,13 +87,7 @@ export function createPost(
       lu.uChroma.value = o.lens.chroma;
       lu.uCenter.value.copy(o.lens.center);
       lu.uRadius.value = o.lens.radius;
-      // The pointer's drop of glass: only while it moves, and gently.
-      const speed = o.pointer.uvVelocity.length();
-      lu.uPtrAmt.value = o.pointer.active * Math.min(1, speed * 0.6) * (mobile ? 0.6 : 1);
-      lu.uPtr.value.copy(o.pointer.uv);
-      lu.uPtrVel.value.copy(o.pointer.uvVelocity);
-      lens.enabled =
-        Math.abs(lu.uAmount.value) > 0.002 || lu.uChroma.value > 0.002 || lu.uPtrAmt.value > 0.002;
+      lens.enabled = Math.abs(lu.uAmount.value) > 0.002 || lu.uChroma.value > 0.002;
     },
     render() {
       composer.render();

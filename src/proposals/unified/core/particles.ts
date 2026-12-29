@@ -1,7 +1,7 @@
 /**
  * Loose elements: dust, sparks, motes, filling a stop or a stretch of flight. One shader for all
  * of them (one program, compiled once at the gate), points that drift, twinkle, take their colour
- * from a list, fade in the fog, and move aside and glow under the pointer (core/pointer.ts).
+ * from a list, fade in the fog, and give way to the pointer like dust to a hand (core/pointer.ts).
  *
  * The budget: every system asks for a count; a phone gets 45% of it; nobody gets past the
  * device's total (60 000 points on a computer, 18 000 on a phone). With prefers-reduced-motion
@@ -34,7 +34,7 @@ export interface ParticleSpec {
   drift?: number;
   /** 0 to 1: how much they twinkle. Default 0.5. */
   twinkle?: number;
-  /** How much the pointer pushes them aside and lights them. Default 1. */
+  /** How much the pointer pushes them aside. Default 1. */
   pointer?: number;
   /** The box travels with the camera (flight dust that never runs out). Default false. */
   follow?: boolean;
@@ -73,18 +73,17 @@ void main() {
   } else {
     w = uCenter + p;
   }
-  float near = pointerFalloff(w) * uPointerAmt;
   w += pointerPush(w) * uPointerAmt;
   vec4 mv = viewMatrix * vec4(w, 1.0);
   gl_Position = projectionMatrix * mv;
   float d = max(-mv.z, 0.3);
-  gl_PointSize = uPx * uPx2 * (10.0 / d) * (0.55 + 0.9 * fract(aSeed * 13.7)) * (1.0 + near);
+  gl_PointSize = uPx * uPx2 * (10.0 / d) * (0.55 + 0.9 * fract(aSeed * 13.7));
   float fd = uFogDensity * d;
   float tw = 1.0 - uTwinkle * 0.5 * (1.0 + sin(uTime * (1.3 + 2.0 * fract(aSeed * 7.1)) + s * 5.0));
   // Points that ride with the camera fade in from far and out before they touch the lens.
   float edge = uFollow > 0.5 ? smoothstep(0.5, 0.2, length((w - uCam) / uSize)) * smoothstep(0.6, 2.0, d) : 1.0;
   vAlpha = exp(-fd * fd) * tw * edge;
-  vColor = aColor * uGain * (1.0 + 2.5 * near);
+  vColor = aColor * uGain;
 }`;
 
 const FRAGMENT = /* glsl */ `

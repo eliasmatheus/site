@@ -28,6 +28,8 @@ export const dawn: StageModule = {
           reveal,
           smooth(f.k, REJOIN_K, entry - 0.1),
           smooth(f.k, entry - 0.14, entry - 0.02),
+          f.pointer,
+          f.dt,
         );
       },
     };

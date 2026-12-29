@@ -1,7 +1,7 @@
 /** One draw for the agents and their fine orbital arcs, in shadow radii.
  * The back of each orbit disappears behind the opaque central silhouette. */
 import * as THREE from 'three';
-import { POINTER_GLSL, pointerUniforms } from '../core/pointer';
+import type { PointerField } from '../core/pointer';
 
 export function createConductorLayer(mobile: boolean) {
   const group = new THREE.Group();
@@ -20,7 +20,9 @@ export function createConductorLayer(mobile: boolean) {
     uPoise: { value: 0 },
     uSync: { value: 0 },
     uPx: { value: Math.min(window.devicePixelRatio || 1, mobile ? 1.5 : 2) },
-    ...pointerUniforms,
+    // The visitor's hand as a baton, in the plane of the orbits: where each lane sees it (the
+    // outer ones a little later), and how present it is.
+    uBaton: { value: Array.from({ length: tracks }, () => new THREE.Vector3()) },
   };
   const lights = new THREE.Points(
     geometry,
@@ -32,7 +34,7 @@ export function createConductorLayer(mobile: boolean) {
       vertexShader: `
       uniform float uTime,uReveal,uPoise,uSync,uPx;
       varying float vStar,vLight;
-      ${POINTER_GLSL}
+      uniform vec3 uBaton[${tracks}];
       void main(){
         float lane=position.y;
         vStar=position.z;
@@ -42,11 +44,15 @@ export function createConductorLayer(mobile: boolean) {
         vec2 p=vec2(radius*cos(angle),.49+(.47+.062*lane)*sin(angle)+.12*radius*cos(angle));
         float scatter=(1.-uPoise)*vStar;
         p+=scatter*vec2(cos(seed*17.+lane),sin(seed*11.-lane));
+        // The stretch of the orbit nearest the baton rises to it, and its lights play louder.
+        vec3 baton=uBaton[int(lane+.5)];
+        vec2 to=baton.xy-p;
+        float led=baton.z*exp(-dot(to,to)*.75);
+        p+=to*led*.72;
         gl_Position=projectionMatrix*modelViewMatrix*vec4(p,.02,1.);
-        gl_Position.xy+=pointerScreenPush(gl_Position);
         float pulse=.6+.4*sin(uTime*3.1+(1.-uSync)*seed);
         float clear=smoothstep(1.15,1.56,length(p));
-        vLight=clear*uReveal*mix(.29*uSync,1.6+pulse*2.,vStar);
+        vLight=clear*uReveal*mix(.29*uSync,1.6+pulse*2.,vStar)*(1.+3.5*led);
         gl_PointSize=mix(1.35,7.+5.*pulse,vStar)*uPx;
       }`,
       fragmentShader: `
@@ -62,9 +68,37 @@ export function createConductorLayer(mobile: boolean) {
   lights.frustumCulled = false;
   lights.renderOrder = 1;
   group.add(lights);
+  const plane = new THREE.Plane();
+  const face = new THREE.Vector3();
+  const hit = new THREE.Vector3();
   return {
     group,
-    update(time: number, reveal: number, poise: number, sync: number) {
+    update(
+      time: number,
+      reveal: number,
+      poise: number,
+      sync: number,
+      pointer: PointerField,
+      dt: number,
+    ) {
+      // They follow once he has given the entry, not before.
+      const on = pointer.active * sync;
+      group.updateMatrixWorld();
+      plane.setFromNormalAndCoplanarPoint(
+        face.setFromMatrixColumn(group.matrixWorld, 2).normalize(),
+        group.position,
+      );
+      if (pointer.active > 0.01 && pointer.ray.intersectPlane(plane, hit)) group.worldToLocal(hit);
+      else hit.set(0, 0, 0);
+      uniforms.uBaton.value.forEach((b, lane) => {
+        const e = 1 - Math.exp((-dt * 11) / (1 + lane * 0.9));
+        if (b.z < 0.02) b.set(hit.x, hit.y, b.z);
+        else if (pointer.active > 0.01) {
+          b.x += (hit.x - b.x) * e;
+          b.y += (hit.y - b.y) * e;
+        }
+        b.z += (on - b.z) * e;
+      });
       uniforms.uTime.value = time;
       uniforms.uReveal.value = reveal;
       uniforms.uPoise.value = poise;

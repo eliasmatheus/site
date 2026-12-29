@@ -844,7 +844,6 @@ export async function createApp(o: Options): Promise<{
       bloom: mood.bloom + flash * 0.8,
       fade: 0,
       lens: reduced ? noLens : lens.state,
-      pointer: pointerField.field,
     });
     post.render();
     for (const sl of slots) sl.inst?.afterRender?.(frame);

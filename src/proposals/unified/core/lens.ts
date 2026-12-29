@@ -5,8 +5,7 @@
  * - moments on the trip, by knot (image/lens-moments.ts, Astra's): where and how strong;
  * - stages, each frame, through the frame: `f.lens.add({ amount: 0.4, center: [0.5, 0.5] })`.
  *
- * And a third, always there while the pointer moves: a small refraction under it (core/pointer.ts).
- * The shader is written here from scratch (a radial warp with a soft edge, and per channel
+ * The pointer never bends the picture (Elias, 2026-12-29: it stood for nothing). The shader is written here from scratch (a radial warp with a soft edge, and per channel
  * offsets); glsl-studies was only read for ideas.
  *
  * Owner: Opus (the pass and the mixing). Where and how much: Astra (image/lens-moments.ts).
@@ -110,23 +109,17 @@ export const LENS_SHADER = {
     uCenter: { value: new THREE.Vector2(0.5, 0.5) },
     uRadius: { value: 1 },
     uAspect: { value: 1 },
-    // The pointer's own small lens (core/pointer.ts).
-    uPtr: { value: new THREE.Vector2(0.5, 0.5) },
-    uPtrVel: { value: new THREE.Vector2() },
-    uPtrAmt: { value: 0 },
-    uPtrRadius: { value: 0.12 },
   },
   vertexShader: /* glsl */ `
 varying vec2 vUv;
 void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
   fragmentShader: /* glsl */ `
 uniform sampler2D tDiffuse;
-uniform float uAmount, uChroma, uRadius, uAspect, uPtrAmt, uPtrRadius;
-uniform vec2 uCenter, uPtr, uPtrVel;
+uniform float uAmount, uChroma, uRadius, uAspect;
+uniform vec2 uCenter;
 varying vec2 vUv;
 
-// Where to read for this pixel: the big lens, then the pointer's small one, for a scale of the
-// big lens' strength (per colour channel).
+// Where to read for this pixel, for a scale of the lens' strength (per colour channel).
 vec2 warp(vec2 uv, float scale) {
   vec2 a = vec2(uAspect, 1.0);
   vec2 d = (uv - uCenter) * a;
@@ -134,11 +127,6 @@ vec2 warp(vec2 uv, float scale) {
   // Swells (or pinches) towards the edge of its reach, then lets go softly.
   float edge = 1.0 - smoothstep(0.75, 1.0, r);
   vec2 o = d * (uAmount * scale) * r * r * edge;
-  // The pointer: a drop of glass that pushes the picture out from under it, trailing its motion.
-  vec2 p = (uv - uPtr) * a;
-  float q = dot(p, p) / (uPtrRadius * uPtrRadius);
-  float drop = exp(-q) * uPtrAmt * scale;
-  o += -p * drop * 0.6 - uPtrVel * a * drop * 0.04;
   // The colours part where the glass bends most (scale is 1 for green).
   o += d * (scale - 1.0) * r * r * edge * 0.6;
   return uv - o / a;
