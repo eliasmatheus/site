@@ -1,86 +1,84 @@
 /**
- * Half turn, the first paint: the words over a light picture of the prototype's own first frame.
- * three.js, the suit and the shaders come with the visitor's first sign, and the canvas fades in
- * over a picture of itself.
+ * Half turn, the first paint: the words over a light picture of the opening's own first frame.
+ * three.js, the suit, the shaders and the whole trip come with the visitor's first sign, and the
+ * canvas fades in over a picture of itself. From there on the page is the trip's app
+ * (unified/core/app.ts), with this opening as its prologue.
  */
 import type { LangSwitchDetail } from '../../i18n/switch';
 import { LANG_TAG, localePath, type Locale } from '../../i18n/locales';
 import { copy, ui, type UiKey } from '../unified/core/copy';
-import type { Sound } from '../unified/core/sound';
+import { setLang } from '../unified/core/lang';
 
 const SIGNS = ['pointermove', 'pointerdown', 'touchstart', 'keydown', 'wheel', 'focusin'] as const;
 
+/** Every word on the page that is not drawn by the flight, in `locale` (unified/core/boot.ts). */
 function retell(root: HTMLElement, locale: Locale): void {
   for (const el of root.querySelectorAll<HTMLElement>('[data-t]')) {
     const w = ui[el.dataset['t'] as UiKey] as Record<Locale, string> | undefined;
     if (w) el.textContent = w[locale];
   }
+  for (const el of root.querySelectorAll<HTMLElement>('[data-t-aria]')) {
+    const w = ui[el.dataset['tAria'] as UiKey] as Record<Locale, string> | undefined;
+    if (w) el.setAttribute('aria-label', w[locale]);
+  }
   for (const el of root.querySelectorAll<HTMLAnchorElement>('[data-t-href]'))
     el.href = localePath(locale, el.dataset['tHref'] ?? '/');
-  const opening = copy[0];
-  if (opening) {
-    const label = root.querySelector('[data-w="label"]');
-    if (label) label.textContent = opening.label[locale];
+  const role = root.querySelector('[data-role]');
+  if (role && copy[0]) role.textContent = copy[0].label[locale];
+  for (const a of root.querySelectorAll<HTMLElement>('[data-stop]')) {
+    const c = copy.find((x) => x.id === a.dataset['stop']);
+    if (!c) continue;
+    const label = a.querySelector('[data-w="label"]');
+    if (label) label.textContent = c.label[locale];
     // Trusted markup from core/copy.ts: only <em>.
-    const title = root.querySelector('[data-w="title"]');
-    if (title) title.innerHTML = opening.title[locale];
-    root.querySelectorAll('[data-w="body"]').forEach((p, i) => {
-      p.textContent = opening.body[i]?.[locale] ?? '';
+    const title = a.querySelector('[data-w="title"]');
+    if (title) title.innerHTML = c.title[locale];
+    a.querySelectorAll('[data-w="body"]').forEach((p, i) => {
+      p.textContent = c.body[i]?.[locale] ?? '';
     });
+    const quest = a.querySelector('[data-w="quest"]');
+    if (quest && c.quest) quest.textContent = c.quest[locale];
+  }
+  for (const b of root.querySelectorAll<HTMLElement>('[data-chapter]')) {
+    const c = copy.find((x) => x.id === b.dataset['chapter']);
+    const name = b.querySelector('[data-w="chapter"]');
+    if (c && name) name.textContent = (c.chapter ?? c.label)[locale];
   }
   document.documentElement.lang = LANG_TAG[locale];
 }
 
 export function boot(): void {
-  const root = document.querySelector<HTMLElement>('[data-mv]');
-  const canvas = root?.querySelector<HTMLCanvasElement>('[data-gl]');
-  if (!root || !canvas) return;
+  const root = document.querySelector<HTMLElement>('[data-lx]');
+  if (!root) return;
   const params = new URLSearchParams(location.search);
+  /** Capture: a place on this page's own scroll (span.ts), from the door to the end of the trip. */
   const raw = params.get('shot');
-  const shot = raw === null ? null : Math.min(1, Math.max(0, Number(raw) || 0));
+  const shot = raw === null ? null : Number(raw) || 0;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   // The language changes in place: this proposal has one address.
   addEventListener('langswitch', (e) => {
     e.preventDefault();
-    retell(root, (e as CustomEvent<LangSwitchDetail>).detail.locale);
+    const { locale } = (e as CustomEvent<LangSwitchDetail>).detail;
+    retell(root, locale);
+    setLang(locale);
   });
 
-  let sound: Sound | null = null;
+  // What the visitor does while the film develops is not lost: the wheel leaves with the shot, and
+  // Sound, pressed early, is on when it starts.
   const button = root.querySelector<HTMLButtonElement>('[data-sound]');
+  let live = false;
+  let wantsSound = false;
   button?.addEventListener('click', () => {
-    void import('../unified/core/sound').then((m) => {
-      sound ??= m.createSound();
-      sound.start(!sound.on);
-      button.setAttribute('aria-pressed', String(sound.on));
-    });
+    if (live) return;
+    wantsSound = !wantsSound;
+    button.setAttribute('aria-pressed', String(wantsSound));
   });
-
-  const words = root.querySelector<HTMLElement>('[data-words]');
-  let shown = '';
-  const onFrame = (s: number, speed: number): void => {
-    // The words go as he leaves the door; the trip's own interface wakes as the rock nears.
-    const state = `${s > 0.05 ? 'away' : 'home'} ${s > 0.72 ? 'awake' : ''}`;
-    if (state !== shown) {
-      shown = state;
-      root.toggleAttribute('data-away', s > 0.05);
-      root.toggleAttribute('data-awake', s > 0.72);
-      words?.setAttribute('aria-hidden', String(s > 0.05));
-    }
-    sound?.update({ sea: 0.7, speed, dark: s, colour: 0, height: 2 + 2 * s, half: 0, beat: 0 });
-  };
-  const onStep = (): void => {
-    root.classList.remove('step');
-    void root.offsetWidth;
-    root.classList.add('step');
-  };
-
-  // A turn of the wheel or a swipe made while the shot loads is not lost: it leaves with it.
   let eager = 0;
   const count = (e: Event): void => {
-    if (e instanceof WheelEvent) eager += e.deltaY;
-    else eager += 60;
+    eager += e instanceof WheelEvent ? e.deltaY : 60;
   };
+
   let loading = false;
   const develop = (): void => {
     if (loading) return;
@@ -89,16 +87,36 @@ export function boot(): void {
     addEventListener('wheel', count, { passive: true });
     addEventListener('touchmove', count, { passive: true });
     root.setAttribute('data-loading', '');
-    void import('./app')
-      .then(async (m) => {
-        const app = await m.createApp({ canvas, reduced, shot, onFrame, onStep });
-        await app.start();
-        root.removeAttribute('data-loading');
-        root.setAttribute('data-live', '');
-        app.scroll.enabled = shot === null;
+    void Promise.all([
+      import('../unified/core/app'),
+      import('../unified/core/sound'),
+      import('./prologue'),
+      import('./span'),
+    ])
+      .then(async ([{ createApp }, { createSound }, { halfTurn }, { sAt }]) => {
+        const sound = createSound();
+        if (shot === null) sound.prepare();
+        const app = await createApp({
+          root,
+          sound,
+          reduced,
+          shot,
+          prologue: halfTurn,
+          onProgress: () => undefined,
+        });
+        live = true;
+        if (wantsSound) sound.start(true);
+        app.start(wantsSound);
+        // One whole frame under the picture before it goes.
+        requestAnimationFrame(() =>
+          requestAnimationFrame(() => {
+            root.removeAttribute('data-loading');
+            root.setAttribute('data-live', '');
+          }),
+        );
         removeEventListener('wheel', count);
         removeEventListener('touchmove', count);
-        if (eager > 200 && shot === null && !params.has('rec')) app.scroll.fly(0.12, 2.6);
+        if (eager > 200 && shot === null && !params.has('rec') && !reduced) app.fly(sAt(0.12), 1.5);
       })
       .catch((e: unknown) => {
         // No WebGL, or the network gave up: the picture, the words and Work stay.
@@ -107,8 +125,6 @@ export function boot(): void {
         root.setAttribute('data-still', '');
       });
   };
-  if (shot !== null || params.has('rec')) {
-    if (shot !== null) root.setAttribute('data-shot', '');
-    develop();
-  } else for (const type of SIGNS) addEventListener(type, develop, { passive: true });
+  if (shot !== null || params.has('rec')) develop();
+  else for (const type of SIGNS) addEventListener(type, develop, { passive: true });
 }

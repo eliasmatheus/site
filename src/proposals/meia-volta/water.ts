@@ -11,7 +11,7 @@ import * as THREE from 'three';
 import { SUN_DIR } from './dawn';
 import { waveTile, type Ripples } from './waves';
 
-/** What the mirror leaves out: the sky (it has its own copy) and the water itself. */
+/** What no mirror sees, this one or the trip's: this water itself. */
 export const NO_MIRROR = 1;
 /** What only the mirror has: plain shapes that tell it how far a thing drawn in light stands. */
 export const ONLY_MIRROR = 2;
@@ -30,7 +30,14 @@ export interface Sea {
   mesh: THREE.Mesh;
   /** Draws what stands over the water, from below. Call before the frame. */
   reflect(scene: THREE.Scene, camera: THREE.PerspectiveCamera): void;
-  update(o: { time: number; camera: THREE.PerspectiveCamera; night: number; keep: number }): void;
+  update(o: {
+    time: number;
+    camera: THREE.PerspectiveCamera;
+    night: number;
+    keep: number;
+    /** How much of this water there is, 1 to 0, over the trip's own (image/water.ts). */
+    here: number;
+  }): void;
   setSize(w: number, h: number): void;
 }
 
@@ -71,6 +78,7 @@ export function createSea(
     uPool: { value: ripples?.place ?? new THREE.Vector3(0, 0, 1) },
     uDoor: { value: o.door },
     uNight: { value: 0 },
+    uHere: { value: 1 },
   };
   const sample = layers
     .map(([size, deg, drift, slope]) => {
@@ -86,6 +94,8 @@ export function createSea(
 
   const material = new THREE.ShaderMaterial({
     uniforms,
+    // It gives way to the trip's own water: drawn over it, thinner and thinner.
+    transparent: true,
     defines: ripples ? { RIPPLES: '' } : {},
     vertexShader: /* glsl */ `
 varying vec3 vWorld;
@@ -100,7 +110,7 @@ uniform samplerCube uSky, uDark;
 uniform mat4 uViewProj;
 uniform vec2 uNearFar;
 uniform vec3 uSun, uPool, uDoor, uForward;
-uniform float uTime, uNight, uKeep;
+uniform float uTime, uNight, uKeep, uHere;
 varying vec3 vWorld;
 
 void add(vec2 p, vec2 dir, float scale, float drift, float amount, float shift, inout vec2 slope, inout float lost) {
@@ -231,13 +241,15 @@ ${sample}
   vec3 far = skyAt(vec3(-v.x, 0.02, -v.z), 2.0);
   float f = dist * 0.0011;
   col = mix(col, far, 1.0 - exp(-f * f));
-  gl_FragColor = vec4(col, 1.0);
+  gl_FragColor = vec4(col, uHere);
   #include <colorspace_fragment>
 }`.replaceAll('TAPS', mobile ? '3' : '5'),
   });
   const mesh = new THREE.Mesh(new THREE.CircleGeometry(2100, 64).rotateX(-Math.PI / 2), material);
   mesh.frustumCulled = false;
   mesh.layers.set(NO_MIRROR);
+  // After the dawn (-2), before anything else that lets light through.
+  mesh.renderOrder = -1;
 
   // The camera under the water, looking up at the same things.
   const below = new THREE.PerspectiveCamera();
@@ -267,13 +279,15 @@ ${sample}
       renderer.setRenderTarget(before);
       renderer.setClearColor(clear, alpha);
     },
-    update({ time, camera, night, keep }) {
+    update({ time, camera, night, keep, here }) {
+      uniforms.uHere.value = here;
       uniforms.uKeep.value = keep;
       uniforms.uTime.value = time;
       uniforms.uNight.value = night;
       uniforms.uNearFar.value.set(camera.near, camera.far);
       if (ripples) uniforms.uRipples.value = ripples.texture;
-      mesh.position.set(camera.position.x, 0, camera.position.z);
+      // Over the trip's water, a finger's width: the two are the same plane.
+      mesh.position.set(camera.position.x, here < 1 ? 0.01 : 0, camera.position.z);
     },
     setSize(w, h) {
       target.setSize(Math.max(2, Math.round(w)), Math.max(2, Math.round(h)));
