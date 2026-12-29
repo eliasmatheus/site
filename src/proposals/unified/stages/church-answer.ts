@@ -39,7 +39,7 @@ interface Rect {
   h: number;
 }
 
-/** Only the visitor's camera sees this layer: the sea does not mirror the notes. */
+/** Only the visitor's camera sees this layer: the sea does not mirror what is on it. */
 const NOTE_LAYER = 1;
 /** The longest way: a slab, by its four beams, to four footings. */
 const MAX_STEPS = 32;
@@ -140,6 +140,8 @@ export function createAnswer(all: readonly PartMember[], footings: readonly Part
     const mesh = new THREE.InstancedMesh(geo, pieceMaterial(edge), MAX_FOOTINGS);
     mesh.frustumCulled = false;
     mesh.renderOrder = 5;
+    // The sea mirrors the load's light, not the piece's outline: half the draws.
+    mesh.layers.set(NOTE_LAYER);
     group.add(mesh);
     return mesh;
   };
