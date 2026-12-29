@@ -77,7 +77,10 @@ export async function createApp(o: Options): Promise<App> {
   const lights = await rig.create(ctx);
   const church = await structures.create(ctx);
   const warmth = warmRock(church.group);
-  scene.add(night.group, lights.group, church.group);
+  // Keep the mirror proxy and the island on the same scale, anchored at the facade.
+  const island = new THREE.Group();
+  island.add(church.group);
+  scene.add(night.group, lights.group, island);
   await breathe();
   const astronaut = createAstronaut(renderer);
   scene.add(astronaut.root);
@@ -112,7 +115,7 @@ export async function createApp(o: Options): Promise<App> {
     return m;
   };
   door.add(solid(DOOR.width + 1.2, DOOR.height + 0.8, 0.02, 0, 0));
-  scene.add(solid(15, 12.6, 37, 0, -70));
+  island.add(solid(15, 12.6, 37, 0, -70));
   // The trip hides the drawing's lines from its own mirror; this calmer one can hold them, dimmed
   // with distance as they crowd together.
   const ink = { uGain: { value: 1 } };
@@ -382,10 +385,11 @@ void main() {
     const shot = path.at(u, camera);
     const calm = reduced ? 0 : 1;
     // He rides the air, and the hand moves the camera a little; both small, the horizon level.
-    shot.pose.pos.y += calm * Math.sin(time * 0.9) * (0.035 + 0.01 * shot.fly);
+    const arrival = THREE.MathUtils.smoothstep(u, 0.64, 0.98);
+    shot.pose.pos.y += calm * Math.sin(time * 0.9) * (0.035 + 0.005 * shot.fly);
     parallax.lerp(pointer.field.ndc, calm * (1 - Math.exp(-dt * 2.4)));
     if (held === null && calm) {
-      const hold = 1 - 0.65 * u;
+      const hold = 1 - arrival;
       to.set(1, 0, 0).applyQuaternion(camera.quaternion);
       camera.position.addScaledVector(
         to,
@@ -397,7 +401,14 @@ void main() {
     }
     astronaut.root.position.copy(shot.pose.pos);
     astronaut.root.quaternion.copy(shot.pose.quat);
-    if (calm) astronaut.root.rotateY(Math.sin(time * 0.47) * 0.05 * (1 - 0.5 * shot.fly));
+    if (calm)
+      astronaut.root.rotateY(
+        THREE.MathUtils.lerp(
+          Math.sin(time * 0.47) * 0.05 * (1 - 0.5 * shot.fly),
+          Math.sin(time * 0.53 + 0.7) * 0.035,
+          arrival,
+        ),
+      );
     frame.body.copy(shot.pose.pos);
     frame.time = reduced ? 0 : time;
     frame.dt = dt;
@@ -426,6 +437,13 @@ void main() {
     hang(1 - THREE.MathUtils.smoothstep(shot.fly, 0, 0.7), frame.time);
     night.update(frame);
     church.update(frame);
+    const scale = THREE.MathUtils.lerp(
+      camera.aspect < 1 ? 0.42 : 0.48,
+      1,
+      THREE.MathUtils.smoothstep(u, 0.38, 0.97),
+    );
+    island.scale.setScalar(scale);
+    island.position.z = -52 * (1 - scale);
     // The trip stops drawing the church from this far away; here it is where he is going.
     church.group.visible = true;
     light(shot.night);
@@ -441,7 +459,11 @@ void main() {
     vignette.value = 1 - 0.7 * keep * (1 - THREE.MathUtils.smoothstep(u, 0.6, 0.97));
     warmth.value = 0.85 * THREE.MathUtils.smoothstep(u, 0.45, 0.75) * keep;
     touchWater(dt, time);
-    ink.uGain.value = THREE.MathUtils.clamp(17 / camera.position.distanceTo(CHURCH), 0.12, 0.62);
+    ink.uGain.value = THREE.MathUtils.clamp(
+      (17 * scale) / camera.position.distanceTo(CHURCH),
+      0.12,
+      0.62,
+    );
     // On a phone the mirrored lines would be a second church: they go down as he arrives.
     if (mobile) ink.uGain.value *= 1 - 0.7 * THREE.MathUtils.smoothstep(u, 0.85, 1);
     sea.update({ time: frame.time + 40, camera, night: shot.night, keep });
