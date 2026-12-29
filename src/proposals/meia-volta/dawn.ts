@@ -106,8 +106,16 @@ void main() {
   vec3 cloud = mix(vec3(0.054, 0.058, 0.11), vec3(0.34, 0.145, 0.1), near);
   cloud += vec3(1.52, 0.69, 0.32) * smoothstep(0.19, 0.69, ridge);
   vec3 gradient = mix(uHorizon, uZenith, smoothstep(0.0, 0.36, up));
+  if (uDay) {
+    gradient = mix(uHorizon, uZenith, pow(smoothstep(0.0, 0.39, up), 0.41));
+    gradient += vec3(0.12,0.16,0.18) * near * exp(-up*8.0);
+  }
   col = mix(col, gradient, uBlend);
   vec3 silver = uZenith * 0.54 + uTint * uLight * (0.11 + 0.83 * smoothstep(0.12, 0.63, ridge));
+  if (uDay) {
+    silver = mix(vec3(0.074,0.154,0.27),vec3(1.4,1.32,1.17),smoothstep(0.22,0.58,ridge));
+    mass = smoothstep(0.14,0.35,ridge) * smoothstep(0.018,0.16,up);
+  }
   cloud = mix(cloud, silver, uBlend);
   mass = mix(mass, smoothstep(0.0, 0.15, up), 0.64 * uRain);
   col = mix(col, cloud, mass * uCoverage);

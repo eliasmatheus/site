@@ -28,14 +28,14 @@ const skies = {
   },
   day: {
     elevation: 0.235,
-    coverage: 0.49,
+    coverage: 0.89,
     rain: 0,
     wind: 0.83,
     lightning: 0,
     light: 1.18,
     tint: 0xfff3df,
-    horizon: 0xd3e8fc,
-    zenith: 0x3467a2,
+    horizon: 0x78bbdd,
+    zenith: 0x083d80,
     blend: 1,
   },
   dusk: {
@@ -92,7 +92,9 @@ export const weather: Weather = Object.hasOwn(skies, key)
   ? skies[key as keyof typeof skies]
   : skies.dawn;
 
+export const daylight = weather === skies.day;
 export const air = {
+  uDay: { value: daylight },
   uElevation: { value: weather.elevation },
   uCoverage: { value: weather.coverage },
   uRain: { value: weather.rain },
@@ -106,6 +108,7 @@ export const air = {
 };
 
 export const atmosphere = /* glsl */ `
+uniform bool uDay;
 uniform float uElevation, uCoverage, uRain, uWind, uLight, uBlend, uFlash;
 uniform vec3 uTint, uHorizon, uZenith;
 float drops(float time) {

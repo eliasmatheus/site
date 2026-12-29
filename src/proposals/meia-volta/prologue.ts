@@ -5,7 +5,7 @@
  * are added here. From frame 07 on none of it is drawn, and the trip is as it is on its own.
  */
 import * as THREE from 'three';
-import { air, weather } from './weather';
+import { air, daylight, weather } from './weather';
 import { newPose, poseAt } from '../unified/core/flight';
 import { knotAt, moodAt } from '../unified/core/journey';
 import type { Prologue, PrologueKit, PrologueShot, PrologueStage } from '../unified/core/prologue';
@@ -243,6 +243,11 @@ void main() {
   const peach = new THREE.Color(0.92, 0.64, 0.46);
   const skyDay = new THREE.Color(0.86, 0.79, 0.76).lerp(air.uTint.value, weather.blend * 0.5);
   const seaDay = new THREE.Color(0.5, 0.38, 0.3);
+  if (daylight) {
+    skyDay.set(0xb0d6ff);
+    seaDay.set(0x356488);
+    peach.set(0x68bfdf);
+  }
   const to = new THREE.Vector3();
   const bounceNight = bounce.color.clone();
   const skyNight = domeLight.color.clone();
@@ -251,7 +256,9 @@ void main() {
   const light = (nightness: number, body: THREE.Vector3): void => {
     const d = 1 - nightness;
     rim.color.lerp(warm, d);
-    rim.position.lerp(to.copy(SUN_DIR).multiplyScalar(6).setY(2.7).add(body), d);
+    to.copy(SUN_DIR).multiplyScalar(6).setY(2.7);
+    if (daylight) to.z -= 2.4;
+    rim.position.lerp(to.add(body), d);
     rim.intensity += (7.8 * weather.light + air.uFlash.value * 6 - rim.intensity) * d;
     moon.color.lerp(shade, d);
     moon.position.lerp(to.copy(SUN_DIR).multiplyScalar(-4).setY(5).add(body), d);

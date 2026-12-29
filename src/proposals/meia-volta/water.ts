@@ -227,6 +227,11 @@ ${sample}
   // The body of the water: dark, holding some of the light of its own side of the sky.
   vec3 ambient = skyAt(vec3(-toward.x, 0.55, -toward.y), 6.0);
   vec3 body = vec3(0.004, 0.0075, 0.013) * (1.0 + 0.7 * uNight) + ambient * vec3(0.05, 0.062, 0.075);
+  if (uDay) {
+    float sunlit = (1.0-uNight) * uKeep;
+    body += vec3(0.001,0.048,0.063) * sunlit;
+    refl *= mix(vec3(1.0), vec3(0.34,0.61,0.79), sunlit * smoothstep(0.03,0.29,v.y) * (1.0-thing.a));
+  }
   vec3 col = mix(body, refl, F);
 
   // The sun's column: every slope in the pixel that would send the sun to the eye.
