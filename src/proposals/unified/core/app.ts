@@ -6,7 +6,7 @@
  */
 import * as THREE from 'three';
 import { MODULES, WINDOWS } from '../stages';
-import { applyCamera } from '../flight/camera';
+import { applyCamera, type CameraInput } from '../flight/camera';
 import { createAstronaut } from './astronaut';
 import { createContact } from './contact';
 import { disposeObject } from './dispose';
@@ -26,11 +26,13 @@ import {
   knotIndex,
   moodAt,
   stopNear,
+  type Stop,
   type StopId,
 } from './journey';
 import { createLens } from './lens';
 import { createPointer } from './pointer';
 import { createPost } from './post';
+import type { Prologue, PrologueStage } from './prologue';
 import type { Sound } from './sound';
 import type { Frame, StageInstance, StageModule } from './stage';
 import { createTrail } from './trail';
@@ -44,11 +46,16 @@ interface Options {
   /** Capture mode: go straight to this scroll position, no gate, no intro. */
   shot: number | null;
   onProgress(p: number): void;
+  /** Another opening, flown before the trip on the same scroll (core/prologue.ts). */
+  prologue?: Prologue;
 }
 
 const smooth = (a: number, b: number, x: number): number => THREE.MathUtils.smoothstep(x, a, b);
 
-export async function createApp(o: Options): Promise<{ start(withSound: boolean): void }> {
+export async function createApp(o: Options): Promise<{
+  start(withSound: boolean): void;
+  fly(s: number, seconds?: number): void;
+}> {
   const { root, sound, reduced } = o;
   const canvas = root.querySelector<HTMLCanvasElement>('[data-gl]');
   if (!canvas) throw new Error('canvas');
@@ -332,11 +339,13 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
     renderer.setSize(w, h, false);
     post.setSize(w, h, dpr);
     camera.aspect = w / h;
+    lead?.resize(w, h, dpr);
   };
+  let lead: PrologueStage | null = null;
   resize();
   addEventListener('resize', resize);
 
-  const scroll = createScroll({ reduced });
+  const scroll = createScroll({ reduced, ...(o.prologue && { prologue: o.prologue }) });
 
   let progressT = 0.25;
   const tick = setInterval(() => {
@@ -346,6 +355,15 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
   await astronaut.ready.finally(() => clearInterval(tick));
   const trail = createTrail(astronaut.lampLocal, mobile);
   scene.add(trail.object);
+  if (o.prologue) {
+    lead = await o.prologue.create({
+      ...ctx,
+      astronaut,
+      post,
+      stage: (id) => slots.find((sl) => sl.module.id === id)?.inst ?? null,
+    });
+    resize();
+  }
   // Compile everything, the parts kept hidden until their moment included.
   const hiddenAtGate: THREE.Object3D[] = [];
   scene.traverse((o) => {
@@ -475,7 +493,7 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
     });
   }
   fixEl?.addEventListener('click', () => scroll.fly(CLICK_FIXED_S, 1.6));
-  q<HTMLButtonElement>('[data-again-fly]')?.addEventListener('click', () => scroll.fly(0, 7));
+  q<HTMLButtonElement>('[data-again-fly]')?.addEventListener('click', () => scroll.fly(start, 7));
 
   const today = new Date();
   const pad2 = (n: number): string => String(n).padStart(2, '0');
@@ -524,7 +542,7 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
     if (started) sound.shutter();
   });
 
-  const pose = newPose();
+  const routePose = newPose();
   /**
    * How he holds himself, followed frame by frame: the stance and the turn of his body ease after
    * the scroll, so a fast flick or a jump never snaps him from hanging to flying (and back).
@@ -597,6 +615,10 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
   const noLens = { amount: 0, chroma: 0, center: new THREE.Vector2(0.5, 0.5), radius: 1 };
   const projected = new THREE.Vector3();
 
+  /** The first stop, and where the page's scroll starts. */
+  const [atGate] = STOPS as readonly [Stop, ...Stop[]];
+  const start = o.prologue?.from ?? 0;
+
   let started = false;
   let introT = -1;
   let lastClick = 0;
@@ -607,6 +629,8 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
   let last = performance.now();
   let slowFrames = 0;
   const shot = o.shot;
+  /** The prologue was on in the last frame. */
+  let leading = false;
   astronaut.setSeal(astronaut.hasFace ? 0 : 1);
 
   const loop = (): void => {
@@ -624,7 +648,12 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
     }
 
     if (shot === null) scroll.update(dt);
-    const s = shot ?? scroll.s;
+    const place = shot ?? scroll.s;
+    // In a prologue the trip stands where it will take over; `open` places him and the light.
+    const open = lead && o.prologue && place < o.prologue.until ? lead.at(place, time) : null;
+    if (leading && !open) lead?.leave();
+    leading = open !== null;
+    const s = open && o.prologue ? o.prologue.until : place;
     const k = knotAt(s);
     const mood = moodAt(k);
     const click = clickPhase(s);
@@ -662,11 +691,16 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
     // At the last beat of the AI scale his lamp goes out; the light goes on without him.
     const lampOut = lampOutAt(k);
     lamp *= 1 - lampOut;
+    if (open) lamp *= open.lamp;
     // His light takes the colour of the stretch he is in (core/bands.ts), fuller after the click.
     lampColor.copy(cold).lerp(bandAt(k, band), 0.3 + 0.45 * colour);
 
     // Him and the camera.
     stanceAt(k, stance);
+    if (open) {
+      stance.fly = open.fly;
+      stance.hover = open.hover;
+    }
     if (held.primed && !reduced) {
       // Hanging to flying and back takes at least about half a second at any scroll speed, eased
       // at both ends: a critically damped spring, not a snap.
@@ -679,7 +713,9 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
       held.fly = stance.fly;
       held.hover = stance.hover;
     }
-    poseAt(k, pose, camera.aspect < 1, held.fly);
+    poseAt(k, routePose, camera.aspect < 1, held.fly);
+    const pose = open?.pose ?? routePose;
+    const haze = open?.fog ?? mood.fog;
     {
       // About a tenth of a second behind the scroll: enough to never snap, too little to lag.
       const e = held.primed && !reduced ? 1 - Math.exp(-dt * 9) : 1;
@@ -694,11 +730,11 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
     astronaut.root.quaternion.copy(heldQ);
     if (!reduced) {
       // In flight he rides the air: a slow rise and fall, and a little sway about where he heads.
-      astronaut.root.position.y += Math.sin(time * 0.9) * 0.04 * held.fly;
-      astronaut.root.rotateY(Math.sin(time * 0.53 + 0.7) * 0.035 * held.fly);
+      astronaut.root.position.y += open?.rise ?? Math.sin(time * 0.9) * 0.04 * held.fly;
+      astronaut.root.rotateY(open?.sway ?? Math.sin(time * 0.53 + 0.7) * 0.035 * held.fly);
     }
     frame.body.copy(astronaut.root.position);
-    applyCamera(camera, pose, {
+    const eye: CameraInput = {
       fov: camera.aspect < 1 ? mood.fovTall : mood.fov,
       speed: scroll.speed,
       time,
@@ -708,7 +744,9 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
       k,
       words: wordsUp,
       s,
-    });
+    };
+    if (open) lead?.camera(camera, eye);
+    else applyCamera(camera, pose, eye);
     camera.updateMatrixWorld();
     pointerField.update(camera, frame.body, dt);
     // The lens moments here; stages add theirs in update.
@@ -720,7 +758,7 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
     fogColor.setRGB(...mood.fogColor);
     const fog = scene.fog as THREE.FogExp2;
     fog.color.copy(fogColor);
-    fog.density = mood.fog;
+    fog.density = haze;
     renderer.toneMappingExposure = mood.exposure * (0.05 + 0.95 * intro);
 
     aimPoint.lerpVectors(columnFoot, JOINT_FIRST, smooth(kDoor, kNave - 0.05, k));
@@ -731,6 +769,7 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
     // He hangs mid-step before the ad's portal, above the clouds and before the black hole, facing
     // it while its lights keep time on their own (Elias, 20/12: no wave); he flies everywhere else
     // (core/flight.ts, stanceAt).
+    lead?.rest();
     astronaut.update({
       hold,
       hover: held.hover,
@@ -744,13 +783,13 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
       fly: held.fly,
       lamp,
       color: lampColor,
-      fog: mood.fog,
+      fog: haze,
       time: reduced ? 0 : time,
       eye: camera.position,
       aim: naveAim,
       aimWeight: smooth(kDoor - 0.3, kNave - 0.2, k) * (1 - smooth(kNave2 - 0.2, kApse, k)),
     });
-    contact.update((1 - held.fly) * (1 - held.hover));
+    contact.update(open ? 0 : (1 - held.fly) * (1 - held.hover));
     // Set down on the stone: the light trail leaves from where he really is.
     frame.body.y = astronaut.root.position.y;
     frame.s = s;
@@ -764,14 +803,16 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
     frame.flash = flash;
     frame.click = click;
     frame.lamp = lamp;
-    frame.fog = mood.fog;
+    frame.fog = haze;
     frame.half = halfLightAt(k);
     frame.hold = hold;
     frame.lampOut = lampOut;
     // Stages are made in quiet moments: not while the words of a stop are on, not in a fast flight.
-    const near = stopNear(s);
+    if (open) lead?.body(frame);
+    const near = open?.words ? { stop: atGate, index: 0, presence: 1 } : stopNear(s);
     lifecycle(k, scroll.speed, near.presence < 0.5 && Math.abs(scroll.speed) < 0.03, shot !== null);
     for (const sl of slots) sl.inst?.update(frame);
+    if (open) lead?.world(frame);
     // prefers-reduced-motion: the light never runs off ahead of him.
     const head = reduced ? k : trailHeadAt(k);
     frame.trailHead = head;
@@ -782,10 +823,10 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
       head,
       spark: smooth(0, 0.04, head - k),
       colour,
-      fogDensity: mood.fog,
+      fogDensity: haze,
       fogColor,
       // At the bottom the light is half what it was (core/bands.ts, halfLightAt).
-      gain: (0.9 + 0.6 * colour + flash) * (1 - 0.5 * frame.half),
+      gain: (0.9 + 0.6 * colour + flash) * (1 - 0.5 * frame.half) * (open?.trail ?? 1),
       time: frame.time,
       // The hairline was for the photograph seen from far; the final script has no such stop.
       wide: 0,
@@ -867,7 +908,7 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
         near.presence > 0.5 &&
         !(id === 'time' && k < REJOIN_K) &&
         // The opening's words dissolve as soon as the camera starts its run in over the waves.
-        !(id === 'portrait' && s > 0.012) &&
+        !(id === 'portrait' && s > 0.012 && !open?.words) &&
         caption < 0;
       if (el.classList.contains('on') !== on) {
         el.classList.toggle('on', on);
@@ -940,7 +981,7 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
       if (!flying || text !== stampEl.textContent) stampEl.textContent = text;
     }
     // The trip's interface (counter, chapters, date) wakes as he takes off, not before.
-    const awake = s > 0.055;
+    const awake = open ? open.awake : s > 0.055;
     if (root.hasAttribute('data-awake') !== awake) root.toggleAttribute('data-awake', awake);
     if (fixEl) {
       const show = live && click > 0.33 && click < 0.72;
@@ -973,12 +1014,13 @@ export async function createApp(o: Options): Promise<{ start(withSound: boolean)
   requestAnimationFrame(loop);
 
   return {
+    fly: (s, seconds) => scroll.fly(s, seconds),
     start(withSound) {
       if (started) return;
       started = true;
       syncSound();
       void withSound;
-      if (shot !== null || reduced) {
+      if (shot !== null || reduced || lead) {
         root.toggleAttribute('data-shot', shot !== null);
         root.dataset['state'] = 'live';
         introT = -1;

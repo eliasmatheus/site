@@ -4,9 +4,9 @@
  * once the visitor lets go, it settles on the stop. Keys and the chapter list fly to a stop.
  */
 import { STOPS } from './journey';
+import type { PrologueSpan } from './prologue';
 import { paceAt, SETTLE, SPEED_KNEE, TOUCH_SPAN, WHEEL_SPAN } from '../flight/pace';
 
-const clamp01 = (x: number): number => Math.min(1, Math.max(0, x));
 const easeInOut = (t: number): number => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
 
 /** Distance in `s` between the neighbouring stops flanking `x` in direction `dir`. */
@@ -33,10 +33,6 @@ function legSpanAt(x: number, dir: 1 | -1): number {
   return Math.min(0.25, Math.max(0.04, span));
 }
 
-function localMaxSpeed(x: number): number {
-  return paceAt(x).maxSpeed;
-}
-
 export interface Scroll {
   /** Where the visitor asked to be. */
   readonly target: number;
@@ -55,9 +51,20 @@ export interface Scroll {
   enabled: boolean;
 }
 
-export function createScroll(opts: { reduced: boolean }): Scroll {
-  let target = 0;
-  let s = 0;
+export function createScroll(opts: { reduced: boolean; prologue?: PrologueSpan }): Scroll {
+  // With a prologue (core/prologue.ts) the scroll starts there, and its first stop with it.
+  const lead = opts.prologue;
+  const first = lead?.from ?? 0;
+  const stops: readonly { s: number }[] = lead ? [{ s: first }, ...STOPS.slice(1)] : STOPS;
+  /** Where a key press rests. */
+  const rests = lead
+    ? [...stops, ...lead.marks.map((s) => ({ s }))].sort((a, b) => a.s - b.s)
+    : stops;
+  const pace = lead ? (x: number) => lead.pace(x) : paceAt;
+  const localMaxSpeed = (x: number): number => pace(x).maxSpeed;
+  const clamp01 = (x: number): number => Math.min(1, Math.max(first, x));
+  let target = first;
+  let s = first;
   let speed = 0;
   let lastInput = -1e9;
   let now = 0;
@@ -83,9 +90,9 @@ export function createScroll(opts: { reduced: boolean }): Scroll {
    */
   const compressStep = (rawDs: number, dtEv: number): number => {
     if (Math.abs(rawDs) < 1e-7) return 0;
-    const pace = paceAt(target);
-    const weighted = rawDs * (reduced ? 1 : pace.weight);
-    const vMax = pace.maxSpeed;
+    const here = pace(target);
+    const weighted = rawDs * (reduced ? 1 : here.weight);
+    const vMax = here.maxSpeed;
     const vReq = weighted / dtEv;
     const mag = Math.abs(vReq) / vMax;
     const shaped =
@@ -97,11 +104,11 @@ export function createScroll(opts: { reduced: boolean }): Scroll {
 
   const stopIndexFrom = (x: number, dir: 1 | -1): number => {
     if (dir > 0) {
-      const i = STOPS.findIndex((st) => st.s > x + 0.004);
-      return i < 0 ? STOPS.length - 1 : i;
+      const i = rests.findIndex((st) => st.s > x + 0.004);
+      return i < 0 ? rests.length - 1 : i;
     }
     let i = -1;
-    STOPS.forEach((st, j) => {
+    rests.forEach((st, j) => {
       if (st.s < x - 0.004) i = j;
     });
     return Math.max(0, i);
@@ -131,12 +138,13 @@ export function createScroll(opts: { reduced: boolean }): Scroll {
         s = goal;
         return;
       }
-      pilot = { from: target, to: goal, t: 0, d: Math.max(0.3, seconds) };
+      const extra = lead?.seconds(target, goal) ?? 0;
+      pilot = { from: target, to: goal, t: 0, d: Math.max(0.3, seconds) + extra };
     },
     step(dir) {
       const from = pilot ? pilot.to : target;
       const i = stopIndexFrom(from, dir);
-      const st = STOPS[i];
+      const st = rests[i];
       if (!st) return;
       const dist = Math.abs(st.s - s);
       api.fly(st.s, 1.2 + dist * 6);
@@ -153,13 +161,13 @@ export function createScroll(opts: { reduced: boolean }): Scroll {
         target = clamp01(target + coast * dt);
         coast *= Math.exp(-dt * 1.6);
         // A spent flick hands over to the settle, so it ends on a stop.
-        if (target === 0 || target === 1 || Math.abs(coast) < 0.006) coast = 0;
+        if (target === first || target === 1 || Math.abs(coast) < 0.006) coast = 0;
       } else if (now - lastInput > 0.45 && !reduced) {
         // Let go near a stop: glide onto it in the direction of travel, never pulling backward.
         const settleRadius = Math.min(SETTLE, legSpanAt(target, lastDir || 1) * 0.22);
         let best: number | null = null;
         let bestDist = Infinity;
-        for (const st of STOPS) {
+        for (const st of stops) {
           const delta = st.s - target;
           const dist = Math.abs(delta);
           if (dist < settleRadius && dist < bestDist) {
@@ -282,7 +290,7 @@ export function createScroll(opts: { reduced: boolean }): Scroll {
       api.step(-1);
     } else if (k === 'Home') {
       e.preventDefault();
-      api.fly(0, 4);
+      api.fly(first, 4);
     } else if (k === 'End') {
       e.preventDefault();
       api.fly(1, 4);
