@@ -5,6 +5,7 @@
  * are added here. From frame 07 on none of it is drawn, and the trip is as it is on its own.
  */
 import * as THREE from 'three';
+import { air, weather } from './weather';
 import { newPose, poseAt } from '../unified/core/flight';
 import { knotAt, moodAt } from '../unified/core/journey';
 import type { Prologue, PrologueKit, PrologueShot, PrologueStage } from '../unified/core/prologue';
@@ -237,10 +238,10 @@ void main() {
   const domeLight = lights.group.children.find((x) => x instanceof THREE.HemisphereLight);
   const [rim, moon, bounce] = suns;
   if (!rim || !moon || !bounce || !domeLight) throw new Error('half turn: the rig changed');
-  const warm = new THREE.Color(1, 0.39, 0.13);
+  const warm = air.uTint.value;
   const shade = new THREE.Color(0.74, 0.73, 0.84);
   const peach = new THREE.Color(0.92, 0.64, 0.46);
-  const skyDay = new THREE.Color(0.86, 0.79, 0.76);
+  const skyDay = new THREE.Color(0.86, 0.79, 0.76).lerp(air.uTint.value, weather.blend * 0.5);
   const seaDay = new THREE.Color(0.5, 0.38, 0.3);
   const to = new THREE.Vector3();
   const bounceNight = bounce.color.clone();
@@ -251,15 +252,15 @@ void main() {
     const d = 1 - nightness;
     rim.color.lerp(warm, d);
     rim.position.lerp(to.copy(SUN_DIR).multiplyScalar(6).setY(2.7).add(body), d);
-    rim.intensity += (7.8 - rim.intensity) * d;
+    rim.intensity += (7.8 * weather.light + air.uFlash.value * 6 - rim.intensity) * d;
     moon.color.lerp(shade, d);
     moon.position.lerp(to.copy(SUN_DIR).multiplyScalar(-4).setY(5).add(body), d);
-    moon.intensity += (1.15 - moon.intensity) * d;
+    moon.intensity += (1.15 * weather.light - moon.intensity) * d;
     bounce.color.copy(bounceNight).lerp(peach, d);
     bounce.intensity += (0.86 - bounce.intensity) * d;
     domeLight.color.copy(skyNight).lerp(skyDay, d);
     domeLight.groundColor.copy(seaNight).lerp(seaDay, d);
-    domeLight.intensity += (1.35 - domeLight.intensity) * d;
+    domeLight.intensity += (1.35 * weather.light - domeLight.intensity) * d;
   };
 
   const hand = new THREE.Vector3();
@@ -410,6 +411,9 @@ void main() {
       church.group.position.z = -52 * (1 - scale);
       // The trip stops drawing it from this far away; here it is where he is going.
       church.group.visible = true;
+      const phase = (f.time % 9.3) - 4.2;
+      air.uFlash.value =
+        (reduced ? 0 : weather.lightning) * Math.exp(-phase * phase * 32) * (1 - shot.night);
       light(shot.night, f.body);
       violet.position.copy(door.position).setY(2.6);
       violet.intensity = 60;
@@ -438,7 +442,7 @@ void main() {
       dawn.uniforms.uSize.value = 0.026 * Math.tan((camera.fov * DEG) / 2);
       dawn.uniforms.uKeep.value = keep;
       vignette.value = 1 - 0.7 * keep * (1 - smoothstep(u, 0.6, 0.97));
-      warmth.value = 0.85 * smoothstep(u, 0.45, 0.75) * keep;
+      warmth.value = weather.light * 0.85 * smoothstep(u, 0.45, 0.75) * keep;
 
       // The water: this one, then both for a moment, then the trip's own alone.
       const here = 1 - smoothstep(u, WATER[0], WATER[1]);

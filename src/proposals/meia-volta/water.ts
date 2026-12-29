@@ -8,6 +8,7 @@
  * reflections down towards the viewer and widens the sun's column.
  */
 import * as THREE from 'three';
+import { air, atmosphere } from './weather';
 import { SUN_DIR } from './dawn';
 import { waveTile, type Ripples } from './waves';
 
@@ -64,6 +65,7 @@ export function createSea(
   });
   target.depthTexture = new THREE.DepthTexture(2, 2);
   const uniforms = {
+    ...air,
     uTile: { value: tile },
     uSky: { value: o.sky },
     uDark: { value: o.dark },
@@ -107,6 +109,7 @@ void main() {
   gl_Position = projectionMatrix * viewMatrix * w;
 }`,
     fragmentShader: /* glsl */ `
+${atmosphere}
 uniform sampler2D uTile, uMirror, uMirrorDepth, uRipples;
 uniform samplerCube uSky, uDark;
 uniform mat4 uViewProj;
@@ -118,7 +121,7 @@ varying vec3 vWorld;
 void add(vec2 p, vec2 dir, float scale, float drift, float amount, float shift, inout vec2 slope, inout float lost) {
   // The tile's own +x turned to the way this sheet runs.
   vec2 q = vec2(dot(p, dir), dot(p, vec2(-dir.y, dir.x))) * scale;
-  q.x -= uTime * drift;
+  q.x -= uTime * drift * mix(1.0, uWind, uKeep);
   vec3 t = texture2D(uTile, q + shift).xyz;
   slope += amount * vec2(t.x * dir.x - t.y * dir.y, t.x * dir.y + t.y * dir.x);
   lost += amount * amount * max(0.0, t.z - dot(t.xy, t.xy));
@@ -153,7 +156,7 @@ void main() {
 ${sample}
   // Calm lanes: the wind touches the water in long patches.
   float lane = texture2D(uTile, p.xz / 340.0 + uTime * 0.0012).x;
-  float wind = 0.8 + 0.34 * lane;
+  float wind = (0.8 + 0.34 * lane) * mix(1.0, uWind, uKeep);
   slope *= wind;
   lost *= wind * wind;
 #ifdef RIPPLES
@@ -227,7 +230,7 @@ ${sample}
   vec3 col = mix(body, refl, F);
 
   // The sun's column: every slope in the pixel that would send the sun to the eye.
-  vec3 h = normalize(uSun + v);
+  vec3 h = normalize(normalize(uSun + vec3(0.0, uElevation, 0.0)) + v);
   vec2 want = -h.xz / h.y - slope;
   float width = lost * 0.8 + 0.0008;
   float hit = exp(-dot(want, want) / (2.0 * width)) / (6.2832 * width);
@@ -238,7 +241,7 @@ ${sample}
   float spark = texture2D(uTile, q + uTime * vec2(0.012, 0.05)).x
     + texture2D(uTile, q * vec2(1.7, 1.45) + vec2(0.3, -0.04 * uTime)).y;
   spark = smoothstep(0.75, 1.7, spark);
-  col += vec3(1.0, 0.6, 0.27) * min(glow, 2.4) * (0.1 + 1.5 * spark) * uKeep;
+  col += mix(vec3(1.0, 0.6, 0.27), uTint, uBlend) * uLight * (1.0-step(0.1,uRain)) * min(glow, 2.4) * (0.1 + 1.5 * spark) * uKeep;
 
   // Violet spilled round the door's feet.
   vec2 dd = p.xz - uDoor.xz;
@@ -250,6 +253,7 @@ ${sample}
   vec3 far = skyAt(vec3(-v.x, 0.02, -v.z), 2.0);
   float f = dist * (0.0011 + 0.008 * uKeep * (1.0 - uNight));
   col = mix(col, far, 1.0 - exp(-f * f));
+  col += uTint * uKeep * (uFlash * F * 0.46 + drops(uTime - 40.0) * 0.13);
   gl_FragColor = vec4(col, uHere);
   #include <colorspace_fragment>
 }`.replaceAll('TAPS', mobile ? '3' : '5'),

@@ -10,6 +10,7 @@
  * side.
  */
 import * as THREE from 'three';
+import { air, atmosphere } from './weather';
 import panorama from '../unified/image/storm.webp?url';
 import { azimuth } from './path';
 
@@ -44,6 +45,7 @@ export function createDawn(): Dawn {
   clouds.colorSpace = THREE.SRGBColorSpace;
   clouds.wrapS = THREE.MirroredRepeatWrapping;
   const uniforms = {
+    ...air,
     uDisc: { value: 1 },
     uSize: { value: 0.0095 },
     uSpan: { value: 1 },
@@ -68,6 +70,7 @@ void main() {
   gl_Position = p.xyww;
 }`,
       fragmentShader: /* glsl */ `
+${atmosphere}
 uniform sampler2D uClouds;
 uniform vec3 uSun;
 uniform float uDisc, uTime, uSize, uSpan, uKeep;
@@ -88,9 +91,9 @@ void main() {
   float bearing = atan(hz.x * uSun.z - hz.y * uSun.x, dot(hz, uSun.xz));
   float lon = 0.49 + bearing * 0.62 * uSpan;
   float lat = asin(up);
-  vec2 uv = vec2(lon + uTime * 0.00048, 0.015 + lat * 1.24);
+  vec2 uv = vec2(lon + uTime * uWind * 0.00048, 0.015 + lat * 1.24);
   vec3 bank = texture2D(uClouds, uv).rgb;
-  float veil = texture2D(uClouds, vec2(lon * 0.54 + 0.33 - uTime * 0.00019, 0.055 + lat * 0.51)).g;
+  float veil = texture2D(uClouds, vec2(lon * 0.54 + 0.33 - uTime * uWind * 0.00019, 0.055 + lat * 0.51)).g;
   float near = exp(-a * a * 6.0);
   float wide = exp(-a * a * 1.3);
   vec3 high = mix(vec3(0.025, 0.064, 0.13), vec3(0.13, 0.19, 0.29), wide);
@@ -102,21 +105,27 @@ void main() {
   float mass = smoothstep(0.04, 0.3, ridge) * smoothstep(0.006, 0.095, up);
   vec3 cloud = mix(vec3(0.054, 0.058, 0.11), vec3(0.34, 0.145, 0.1), near);
   cloud += vec3(1.52, 0.69, 0.32) * smoothstep(0.19, 0.69, ridge);
-  col = mix(col, cloud, mass * 0.82);
-  col += vec3(0.51, 0.25, 0.17) * (sqrt(veil) - 0.2) * smoothstep(0.01, 0.15, up);
+  vec3 gradient = mix(uHorizon, uZenith, smoothstep(0.0, 0.36, up));
+  col = mix(col, gradient, uBlend);
+  vec3 silver = uZenith * 0.54 + uTint * uLight * (0.11 + 0.83 * smoothstep(0.12, 0.63, ridge));
+  cloud = mix(cloud, silver, uBlend);
+  mass = mix(mass, smoothstep(0.0, 0.15, up), 0.64 * uRain);
+  col = mix(col, cloud, mass * uCoverage);
+  col += (1.0-uBlend) * vec3(0.51, 0.25, 0.17) * (sqrt(veil) - 0.2) * smoothstep(0.01, 0.15, up);
   vec3 slate = mix(vec3(0.115, 0.085, 0.085), vec3(0.042, 0.054, 0.078), smoothstep(0.02, 0.3, up));
   col = mix(col, slate, smoothstep(0.53, 1.18, edge));
 
   // The sun, a quarter of it still under the sea, and a halo that ends four of it away.
-  float r = length(d - normalize(uSun + vec3(0.0, uSize * 0.5, 0.0)));
+  float r = length(d - normalize(uSun + vec3(0.0, uSize * 0.5 + uElevation, 0.0)));
   float halo = max(0.0, 1.0 - r / (uSize * 9.0));
-  col = mix(col, vec3(1.6, 0.62, 0.18), 0.42 * halo * halo * uDisc);
+  col = mix(col, uTint * 1.6, 0.42 * halo * halo * uDisc * uLight * (1.0-step(0.1,uRain)));
   // The film's bloom takes only the disc: the glow stays under its threshold, or it shows an edge.
   float lum = dot(col, vec3(0.21, 0.72, 0.07));
   col *= min(1.0, (0.68 + 0.14 * (1.0 - exp(-max(lum - 0.68, 0.0) / 0.14))) / max(lum, 1e-3));
   float disc = 1.0 - smoothstep(uSize * 0.95, uSize * 1.05, r);
-  col = mix(col, vec3(5.0, 4.1, 2.5), disc * uDisc * smoothstep(-0.0005, 0.0008, e));
+  col = mix(col, mix(vec3(5.0, 4.1, 2.5), uTint * 4.0, uBlend), disc * uDisc * (1.0-step(0.1,uRain)) * smoothstep(-0.0005, 0.0008, e));
   // Below the horizon only the haze shows, and only where the sea has not reached.
+  col += uTint * (uFlash * (0.1 + ridge) + drops(uTime) * 0.13 * uDisc);
   gl_FragColor = vec4(col, day);
   #include <colorspace_fragment>
 }`,
