@@ -306,6 +306,124 @@ export const world = {
       },
     },
   } satisfies Record<string, { value: Words; label: Words }>,
+  /**
+   * What each piece of the church is called and what it does, when it is pointed at
+   * (stages/church-answer.ts). Its name and section come from the drawing itself.
+   */
+  pieces: {
+    footing: {
+      name: { en: 'Pad footing', pt: 'Sapata isolada', es: 'Zapata aislada' },
+      does: {
+        en: 'Spreads its column’s load over the rock.',
+        pt: 'Espalha a carga do pilar na rocha.',
+        es: 'Reparte la carga del pilar sobre la roca.',
+      },
+    },
+    groundBeam: {
+      name: { en: 'Ground beam', pt: 'Viga de fundação', es: 'Viga de cimentación' },
+      does: {
+        en: 'Ties the footings together.',
+        pt: 'Amarra as sapatas entre si.',
+        es: 'Une las zapatas entre sí.',
+      },
+    },
+    column: {
+      name: { en: 'Column', pt: 'Pilar', es: 'Pilar' },
+      does: {
+        en: 'Takes the frame’s load down to its footing.',
+        pt: 'Leva a carga do pórtico até a sapata.',
+        es: 'Baja la carga del pórtico hasta la zapata.',
+      },
+    },
+    gableColumn: {
+      name: { en: 'Gable column', pt: 'Pilar de oitão', es: 'Pilar de hastial' },
+      does: {
+        en: 'Holds the facade against the wind.',
+        pt: 'Segura a fachada contra o vento.',
+        es: 'Sujeta la fachada contra el viento.',
+      },
+    },
+    archColumn: {
+      name: { en: 'Chancel arch column', pt: 'Pilar do arco', es: 'Pilar del arco' },
+      does: {
+        en: 'Holds up the beam over the chancel arch.',
+        pt: 'Sustenta a viga do arco da capela-mor.',
+        es: 'Sostiene la viga del arco del presbiterio.',
+      },
+    },
+    chancelColumn: {
+      name: { en: 'Chancel column', pt: 'Pilar da capela-mor', es: 'Pilar del presbiterio' },
+      does: {
+        en: 'Takes the slab’s load down to its footing.',
+        pt: 'Leva a carga da laje até a sapata.',
+        es: 'Baja la carga de la losa hasta la zapata.',
+      },
+    },
+    rafter: {
+      name: { en: 'Frame beam', pt: 'Viga do pórtico', es: 'Viga del pórtico' },
+      does: {
+        en: 'Carries the roof across the nave to the columns.',
+        pt: 'Leva a cobertura, por cima da nave, até os pilares.',
+        es: 'Lleva la cubierta, sobre la nave, hasta los pilares.',
+      },
+    },
+    eavesBeam: {
+      name: { en: 'Eaves beam', pt: 'Viga de beiral', es: 'Viga de alero' },
+      does: {
+        en: 'Braces the frames along the nave.',
+        pt: 'Trava os pórticos ao longo da nave.',
+        es: 'Arriostra los pórticos a lo largo de la nave.',
+      },
+    },
+    ringBeam: {
+      name: { en: 'Ring beam', pt: 'Viga de cinta', es: 'Viga de arriostramiento' },
+      does: {
+        en: 'Braces the columns halfway up.',
+        pt: 'Trava os pilares a meia altura.',
+        es: 'Arriostra los pilares a media altura.',
+      },
+    },
+    facadeBeam: {
+      name: { en: 'Facade beam', pt: 'Viga da fachada', es: 'Viga de fachada' },
+      does: {
+        en: 'Ties the facade, and spans the door.',
+        pt: 'Trava a fachada e vence o vão da porta.',
+        es: 'Arriostra la fachada y salva el vano de la puerta.',
+      },
+    },
+    archBeam: {
+      name: { en: 'Chancel arch beam', pt: 'Viga do arco', es: 'Viga del arco' },
+      does: {
+        en: 'Carries the front edge of the slab.',
+        pt: 'Apoia a borda da frente da laje.',
+        es: 'Soporta el borde delantero de la losa.',
+      },
+    },
+    chancelBeam: {
+      name: { en: 'Chancel beam', pt: 'Viga da capela-mor', es: 'Viga del presbiterio' },
+      does: {
+        en: 'Carries one edge of the slab.',
+        pt: 'Apoia uma borda da laje.',
+        es: 'Soporta un borde de la losa.',
+      },
+    },
+    slab: {
+      name: { en: 'Slab', pt: 'Laje', es: 'Losa' },
+      does: {
+        en: 'Hands its load to the four beams around it.',
+        pt: 'Entrega a carga às quatro vigas em volta.',
+        es: 'Entrega su carga a las cuatro vigas de su borde.',
+      },
+    },
+    purlin: {
+      name: { en: 'Purlin', pt: 'Terça', es: 'Correa' },
+      does: {
+        en: 'Carries the roof to the frames.',
+        pt: 'Leva a carga da telha até os pórticos.',
+        es: 'Lleva la carga de la cubierta a los pórticos.',
+      },
+    },
+  } satisfies Record<string, { name: Words; does: Words }>,
   /** The tests' count as it flashes on the bridge: the number, then the word in italics. */
   testsFlash: {
     en: ['0 &rarr; 2,960', 'tests'],

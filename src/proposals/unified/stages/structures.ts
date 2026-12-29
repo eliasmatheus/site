@@ -22,7 +22,8 @@ import { attachInsideOutside } from './inside-outside';
 import { createLoadMaterial } from './church-load';
 import { createRock } from './church-rock';
 import { createBuild } from './church-build';
-import { createLoadKeys } from './load-keys';
+import { createAnswer } from './church-answer';
+import type { Piece } from './church-parts';
 import {
   AXES_X,
   CHANCEL,
@@ -201,9 +202,6 @@ const FOOTINGS: { at: [number, number]; size: number; name: string }[] = (() => 
   return out;
 })();
 
-/** A piece of the structure: a member (index in `members()`) or a footing (in `FOOTINGS`). */
-type Piece = { kind: 'member' | 'footing'; i: number };
-
 /** The way a load takes down to the rock: the level (1 is where it starts) of every piece on it. */
 interface LoadPath {
   members: Map<number, number>;
@@ -381,6 +379,9 @@ export interface Church {
     fogColor: THREE.Color;
     /** His shadow: where it stands (world, his waist), how present (0 to 1), and the time. */
     ghost: { at: THREE.Vector3; opacity: number; time: number };
+    /** Where he is, and how fast the flight goes (scroll per second). */
+    body: THREE.Vector3;
+    speed: number;
     /** prefers-reduced-motion: a picked load path shows whole at once, without running down. */
     reduced: boolean;
   }): void;
@@ -699,56 +700,22 @@ if (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))
   loadLine.renderOrder = 6;
   group.add(loadLine);
 
-  // The load's way: by default from the ridge purlin of the middle frame; under the pointer (or
-  // a finger), from whatever piece it is on, held a moment after it leaves.
-  const raycaster = new THREE.Raycaster();
-  const hits: THREE.Intersection[] = [];
+  // The load's way on its own, from the ridge purlin of the middle frame. Under the pointer the
+  // church answers for the piece pointed at instead (stages/church-answer.ts).
   const DEFAULT: Piece = { kind: 'member', i: all.findIndex((mb) => mb.name === 'T3') };
   const DEFAULT_Z = FRAMES[3] ?? -70;
-  // From the keyboard (L, stages/load-keys.ts): the rafter of the same frame, the chancel arch
-  // beam, then back to the ridge purlin, each from its own frame.
-  const piece = (name: string): Piece => ({
-    kind: 'member',
-    i: all.findIndex((mb) => mb.name === name),
-  });
-  const KEYED: readonly { p: Piece; z: number }[] = [
-    { p: piece('V4'), z: DEFAULT_Z },
-    { p: piece('V12'), z: Z6 },
-    { p: DEFAULT, z: DEFAULT_Z },
-  ];
-  const keys = createLoadKeys(KEYED.length);
-  let keyShown = -1;
-  let pathKey = '';
-  let path: LoadPath | null = null;
-  let picked: { p: Piece; z: number } | null = null;
-  let pickedUntil = 0;
-  let pickedFill = 0;
   let loadOn = 0;
-  const show = (p: Piece, z: number): void => {
-    const frameNear =
-      p.kind === 'member' && all[p.i]?.name.startsWith('T') ? Math.round((Z1 - z) / 6) : 0;
-    const key = `${p.kind}${p.i}:${frameNear}`;
-    if (key === pathKey) return;
-    pathKey = key;
-    path = loadPath(all, p, z);
-    const lp = path;
-    memberOf.forEach((mi, j) => {
-      beamLoad.setX(j, lp.members.get(mi) ?? 0);
-    });
-    FOOTINGS.forEach((_, j) => {
-      footLoad.setX(j, lp.footings.get(j) ?? 0);
-    });
-    memberOf.forEach((mi, j) => {
-      lineLoad.setX(j, lp.members.get(mi) ?? 0);
-    });
-    FOOTINGS.forEach((_, j) => {
-      lineLoad.setX(beams.length + j, lp.footings.get(j) ?? 0);
-    });
-    beamLoad.needsUpdate = true;
-    footLoad.needsUpdate = true;
-    lineLoad.needsUpdate = true;
-    pickedFill = 0;
-  };
+  const path = loadPath(all, DEFAULT, DEFAULT_Z);
+  memberOf.forEach((mi, j) => {
+    beamLoad.setX(j, path.members.get(mi) ?? 0);
+    lineLoad.setX(j, path.members.get(mi) ?? 0);
+  });
+  FOOTINGS.forEach((_, j) => {
+    footLoad.setX(j, path.footings.get(j) ?? 0);
+    lineLoad.setX(beams.length + j, path.footings.get(j) ?? 0);
+  });
+  const answer = createAnswer(all, FOOTINGS);
+  group.add(answer.group);
 
   // The drawing: column axes on the ground, dash-dot, one per row and one per frame.
   const axis: number[] = [];
@@ -950,6 +917,7 @@ if (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))
     if (ndc.z > 1 || Math.abs(ndc.x) > 0.92 || Math.abs(ndc.y) > 0.92) return false;
     const x = (ndc.x + 1) / 2;
     const y = (1 - ndc.y) / 2;
+    if (answer.covers(x * innerWidth, y * innerHeight)) return false;
     if (y < 0.12) return false;
     if (viewer.aspect < 1) return y < 0.64;
     return !(x < 0.48 && y > 0.6) && !(x > 0.8 && y < 0.32);
@@ -977,7 +945,7 @@ if (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))
   return {
     group,
     dispose() {
-      keys.dispose();
+      answer.dispose();
     },
     update({
       phase,
@@ -991,44 +959,26 @@ if (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))
       emerge,
       fogColor,
       ghost,
+      body,
+      speed,
       reduced,
     }) {
       viewer = camera;
-      // The pointer (a finger on a phone) picks a piece while the frame is there to be read.
-      const canPick = presence > 0.3 && phase.solid > 0.6 && phase.finish < 0.4;
-      if (canPick && pointer.active > 0.15) {
-        raycaster.ray.copy(pointer.ray);
-        hits.length = 0;
-        raycaster.intersectObjects([mesh, pads, tops], false, hits);
-        const h = hits[0];
-        if (h && h.instanceId !== undefined) {
-          const p: Piece =
-            h.object === mesh
-              ? { kind: 'member', i: memberOf[h.instanceId] ?? 0 }
-              : { kind: 'footing', i: h.instanceId };
-          picked = { p, z: h.point.z };
-          keys.clear();
-          keyShown = -1;
-          pickedUntil = time + (camera.aspect < 1 ? 2.6 : 1.2);
-        }
-      }
-      keys.active = canPick;
-      const keyed = KEYED[keys.choice];
-      if (keyed && keys.choice !== keyShown) {
-        // Held while the frame can be read, until the next press or a pick by the pointer.
-        picked = keyed;
-        pickedUntil = Infinity;
-        keyShown = keys.choice;
-      }
-      if (!keyed) keyShown = -1;
-      if (picked && (time > pickedUntil || !canPick)) picked = null;
-      if (picked) show(picked.p, picked.z);
-      else show(DEFAULT, DEFAULT_Z);
-      const levels = path?.levels ?? 1;
-      pickedFill = reduced ? levels + 1 : Math.min(levels + 1, pickedFill + dt * 3.2);
-      loadOn += ((picked ? 1 : phase.load) - loadOn) * Math.min(1, dt * 6);
+      // The pointer (a tap on a phone) asks a piece where its load goes: in the lines, in the
+      // frame and on the site. Finished, the structure is behind the walls and has no answer.
+      answer.update({
+        pointer,
+        camera,
+        body,
+        dt,
+        speed,
+        readable: emerge > 0.7 && phase.finish < 0.4,
+        reduced,
+      });
+      const levels = path.levels;
+      loadOn += ((answer.names ? 0 : phase.load) - loadOn) * Math.min(1, dt * 6);
       reveal.uLoadOn.value = loadOn * (1 - phase.finish);
-      reveal.uLoadFill.value = picked ? pickedFill : phase.loadFill * (levels + 0.2);
+      reveal.uLoadFill.value = phase.loadFill * (levels + 0.2);
       reveal.uTime.value = time;
       loadLine.visible = reveal.uLoadOn.value > 0.01;
       reveal.uBoard.value = phase.obra;
@@ -1074,7 +1024,14 @@ if (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))
         const reach = d < 7 || (cone > 0.45 && d < 19);
         const cam = t.at.distanceTo(camera.position);
         // The tags of the load's way first, wherever the lamp is.
-        const onPath = loadOn > 0.3 && t.name !== '' && !!path?.names.has(t.name);
+        const asked = answer.names;
+        const onPath =
+          t.name !== '' && (asked ? asked.has(t.name) : loadOn > 0.3 && path.names.has(t.name));
+        if (t.name !== '' && t.name === answer.piece) {
+          // The note says it, and more.
+          t.shown = 0;
+          continue;
+        }
         if (presence > 0.05 && reading > 0.05 && (onPath || (reach && cam < 26)) && clear(t.at))
           order.push({ t, d: onPath ? -1 / Math.max(cam, 0.1) : d });
         else t.shown = Math.max(0, t.shown - dt * 3);
@@ -1230,6 +1187,8 @@ export const structures: StageModule = {
           emerge,
           fogColor: f.fogColor,
           ghost,
+          body: f.body,
+          speed: f.speed,
           reduced: ctx.reduced,
         });
       },
