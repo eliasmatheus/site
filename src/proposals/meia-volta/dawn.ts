@@ -84,35 +84,28 @@ void main() {
   day *= uKeep;
   if (day < 0.002) discard;
 
-  // The night's cloud, read at the same place on the dome (image/sky.ts).
-  float az = atan(hz.x, -hz.y);
-  float lon = (az + 0.46) * (3.0 / 3.14159265) + 0.5;
+  // Unwrap around the sun so the clouds keep their bearing on either aspect ratio.
+  float bearing = atan(hz.x * uSun.z - hz.y * uSun.x, dot(hz, uSun.xz));
+  float lon = 0.49 + bearing * 0.62 * uSpan;
   float lat = asin(up);
-  vec3 bank = texture2D(uClouds, vec2(lon, 0.05 + lat * 1.75)).rgb;
-  // High veils: the same cloud drawn out along the horizon.
-  float v1 = texture2D(uClouds, vec2(lon * 0.31 + 0.12, 0.1 + lat * 0.62)).g;
-  float v2 = texture2D(uClouds, vec2(lon * 0.17 + 0.71, 0.06 + lat * 1.1)).g;
-  float veil = smoothstep(0.02, 0.34, v1) * 0.6 + smoothstep(0.03, 0.4, v2) * 0.55;
-
-  float near = exp(-a * a * 5.0);
-  float wide = exp(-a * a * 0.8);
-  vec3 high = mix(vec3(0.06, 0.066, 0.09), vec3(0.25, 0.215, 0.225), wide);
-  vec3 mid = mix(vec3(0.34, 0.215, 0.19), vec3(0.66, 0.4, 0.29), wide);
-  vec3 low = mix(vec3(0.94, 0.42, 0.21), vec3(1.5, 0.69, 0.32), near);
-  vec3 haze = mix(vec3(0.8, 0.345, 0.185), vec3(0.98, 0.42, 0.24), near);
-  vec3 col = mix(low, mid, smoothstep(0.06, 0.24, up));
-  col = mix(col, high, smoothstep(0.16, 0.5, up));
-  col = mix(haze, col, smoothstep(-0.004, 0.06, up));
-
-  // Between the two, dusk: the gold goes grey, then slate, before the night's own cloud shows.
+  vec2 uv = vec2(lon + uTime * 0.00048, 0.015 + lat * 1.24);
+  vec3 bank = texture2D(uClouds, uv).rgb;
+  float veil = texture2D(uClouds, vec2(lon * 0.54 + 0.33 - uTime * 0.00019, 0.055 + lat * 0.51)).g;
+  float near = exp(-a * a * 6.0);
+  float wide = exp(-a * a * 1.3);
+  vec3 high = mix(vec3(0.025, 0.064, 0.13), vec3(0.13, 0.19, 0.29), wide);
+  vec3 mid = mix(vec3(0.26, 0.15, 0.18), vec3(0.66, 0.32, 0.24), wide);
+  vec3 low = mix(vec3(0.69, 0.28, 0.14), vec3(1.6, 0.66, 0.23), near);
+  vec3 col = mix(low, mid, smoothstep(0.0, 0.19, up));
+  col = mix(col, high, smoothstep(0.09, 0.38, up));
+  float ridge = sqrt(bank.g);
+  float mass = smoothstep(0.04, 0.3, ridge) * smoothstep(0.006, 0.095, up);
+  vec3 cloud = mix(vec3(0.054, 0.058, 0.11), vec3(0.34, 0.145, 0.1), near);
+  cloud += vec3(1.52, 0.69, 0.32) * smoothstep(0.19, 0.69, ridge);
+  col = mix(col, cloud, mass * 0.82);
+  col += vec3(0.51, 0.25, 0.17) * (sqrt(veil) - 0.2) * smoothstep(0.01, 0.15, up);
   vec3 slate = mix(vec3(0.115, 0.085, 0.085), vec3(0.042, 0.054, 0.078), smoothstep(0.02, 0.3, up));
-  col = mix(col, slate, smoothstep(0.56, 1.02, edge));
-
-  // Lit from under, towards the sun; a shade colder and darker away from it.
-  vec3 under = mix(vec3(0.2, 0.14, 0.13), vec3(0.95, 0.56, 0.32), near);
-  col += (veil - 0.42) * under * 0.24 * smoothstep(0.02, 0.14, up) * (1.0 - smoothstep(0.14, 0.4, up));
-  float ridge = dot(bank, vec3(0.21, 0.72, 0.07));
-  col *= 1.0 - 0.3 * smoothstep(0.5, 1.0, a) * (1.0 - smoothstep(0.0, 0.16, ridge));
+  col = mix(col, slate, smoothstep(0.53, 1.18, edge));
 
   // The sun, a quarter of it still under the sea, and a halo that ends four of it away.
   float r = length(d - normalize(uSun + vec3(0.0, uSize * 0.5, 0.0)));

@@ -50,6 +50,7 @@ export function createSea(
     ripples: Ripples | null;
     mobile: boolean;
     door: THREE.Vector3;
+    body: THREE.Vector3;
   },
 ): Sea {
   const { mobile, ripples } = o;
@@ -77,6 +78,7 @@ export function createSea(
     uRipples: { value: ripples?.texture ?? null },
     uPool: { value: ripples?.place ?? new THREE.Vector3(0, 0, 1) },
     uDoor: { value: o.door },
+    uBody: { value: o.body },
     uNight: { value: 0 },
     uHere: { value: 1 },
   };
@@ -109,7 +111,7 @@ uniform sampler2D uTile, uMirror, uMirrorDepth, uRipples;
 uniform samplerCube uSky, uDark;
 uniform mat4 uViewProj;
 uniform vec2 uNearFar;
-uniform vec3 uSun, uPool, uDoor, uForward;
+uniform vec3 uSun, uPool, uDoor, uBody, uForward;
 uniform float uTime, uNight, uKeep, uHere;
 varying vec3 vWorld;
 
@@ -151,7 +153,7 @@ void main() {
 ${sample}
   // Calm lanes: the wind touches the water in long patches.
   float lane = texture2D(uTile, p.xz / 340.0 + uTime * 0.0012).x;
-  float wind = 0.86 + 0.24 * lane;
+  float wind = 0.8 + 0.34 * lane;
   slope *= wind;
   lost *= wind * wind;
 #ifdef RIPPLES
@@ -188,7 +190,13 @@ ${sample}
   vec2 uv0 = onMirror(p, flat_, 1.0);
   float along = max(0.2, dot(flat_, uForward));
   float len = min(standing(uv0, dist, along), standing(onMirror(p, r, 7.0), dist, along));
-  len = min(len, 46.0);
+  // At a silhouette the depth tap can miss both boots and hit the far plane.
+  // Bound the wave displacement by the range to the moving suit in that cone.
+  vec2 delta = uBody.xz - cameraPosition.xz;
+  float lateral = abs(dot(delta, vec2(toward.y, -toward.x)));
+  float cone = (1.0 - smoothstep(0.75, 1.7, lateral)) * step(0.0, -dot(delta, toward));
+  float range = max(0.0, length(delta) / max(length(v.xz), 0.1) - dist);
+  len = min(len, mix(46.0, 0.54 * range, cone));
   vec4 thing = vec4(0.0);
   vec3 rt = normalize(r + vec3(small.x, 0.0, small.y) * 0.012 * smoothstep(0.08, 0.24, v.y));
   float spread = 0.6 * sigma + 0.004;
@@ -205,7 +213,8 @@ ${sample}
     total += w;
   }
   thing /= total;
-  vec3 refl = sky * (1.0 - thing.a) + thing.rgb;
+  // Opaque fabric returns diffuse light even on the faces turned away from the sun.
+  vec3 refl = sky * (1.0 - thing.a) + thing.rgb * (1.0 + 0.65 * thing.a * uKeep);
 
   float nv = max(dot(n, v), 0.0);
   float F = 0.02 + 0.98 * pow(1.0 - nv, 5.0) / (1.0 + 5.0 * sigma);
@@ -239,7 +248,7 @@ ${sample}
 
   // Air: far water melts into the sky just over the horizon.
   vec3 far = skyAt(vec3(-v.x, 0.02, -v.z), 2.0);
-  float f = dist * 0.0011;
+  float f = dist * (0.0011 + 0.008 * uKeep * (1.0 - uNight));
   col = mix(col, far, 1.0 - exp(-f * f));
   gl_FragColor = vec4(col, uHere);
   #include <colorspace_fragment>

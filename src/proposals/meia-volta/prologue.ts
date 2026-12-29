@@ -24,7 +24,7 @@ const CHURCH = new THREE.Vector3(0, 0, -52);
 const { smoothstep, lerp, clamp } = THREE.MathUtils;
 
 /** Where in the shot this water gives way to the trip's. */
-const WATER = [0.72, 0.97] as const;
+const WATER = [0.82, 1] as const;
 
 export const halfTurn: Prologue = {
   from: FROM,
@@ -197,6 +197,7 @@ void main() {
     ripples,
     mobile,
     door: door.position,
+    body: astronaut.root.position,
   });
   scene.add(sea.mesh);
   /** What this water mirrors; everything else in the scene is left out of it. */
@@ -236,7 +237,7 @@ void main() {
   const domeLight = lights.group.children.find((x) => x instanceof THREE.HemisphereLight);
   const [rim, moon, bounce] = suns;
   if (!rim || !moon || !bounce || !domeLight) throw new Error('half turn: the rig changed');
-  const warm = new THREE.Color(1, 0.56, 0.34);
+  const warm = new THREE.Color(1, 0.39, 0.13);
   const shade = new THREE.Color(0.74, 0.73, 0.84);
   const peach = new THREE.Color(0.92, 0.64, 0.46);
   const skyDay = new THREE.Color(0.86, 0.79, 0.76);
@@ -249,13 +250,13 @@ void main() {
   const light = (nightness: number, body: THREE.Vector3): void => {
     const d = 1 - nightness;
     rim.color.lerp(warm, d);
-    rim.position.lerp(to.copy(SUN_DIR).multiplyScalar(6).setY(1.5).add(body), d);
-    rim.intensity += (3.1 - rim.intensity) * d;
+    rim.position.lerp(to.copy(SUN_DIR).multiplyScalar(6).setY(2.7).add(body), d);
+    rim.intensity += (7.8 - rim.intensity) * d;
     moon.color.lerp(shade, d);
     moon.position.lerp(to.copy(SUN_DIR).multiplyScalar(-4).setY(5).add(body), d);
     moon.intensity += (1.15 - moon.intensity) * d;
     bounce.color.copy(bounceNight).lerp(peach, d);
-    bounce.intensity += (0.5 - bounce.intensity) * d;
+    bounce.intensity += (0.86 - bounce.intensity) * d;
     domeLight.color.copy(skyNight).lerp(skyDay, d);
     domeLight.groundColor.copy(seaNight).lerp(seaDay, d);
     domeLight.intensity += (1.35 - domeLight.intensity) * d;
@@ -451,7 +452,11 @@ void main() {
       sea.update({ time: f.time + 40, camera, night: shot.night, keep, here });
       const left = scene.children.filter((x) => x.visible && !mirrored.has(x) && x !== camera);
       for (const x of left) x.visible = false;
+      // Bring the hovering boots close to their echo while the camera is low.
+      const lift = astronaut.root.position.y;
+      astronaut.root.position.y -= 1.12 * (1 - smoothstep(u, 0.08, 0.42));
       sea.reflect(scene, camera);
+      astronaut.root.position.y = lift;
       for (const x of left) x.visible = true;
     },
 
