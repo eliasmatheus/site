@@ -82,8 +82,8 @@ const skies = {
     lightning: 1,
     light: 0.25,
     tint: 0x94abff,
-    horizon: 0x465271,
-    zenith: 0x110f22,
+    horizon: 0x42576b,
+    zenith: 0x0c1322,
     blend: 1,
   },
 };
@@ -97,6 +97,7 @@ export const air = {
   uDay: { value: daylight },
   uElevation: { value: weather.elevation },
   uCoverage: { value: weather.coverage },
+  pitch: { value: 0.46 },
   uWet: { value: 0 },
   uRain: { value: weather.rain },
   uWind: { value: weather.wind },
@@ -112,20 +113,20 @@ export const atmosphere = /* glsl */ `
 uniform bool uDay;
 uniform float uElevation, uCoverage, uWet, uRain, uWind, uLight, uBlend, uFlash;
 uniform vec3 uTint, uHorizon, uZenith;
-const float pitch = 0.48;
+uniform float pitch;
 vec3 impactSeed(vec2 cell) {
   vec3 p = fract(cell.xyx * vec3(0.1031,0.1030,0.0973));
   p += dot(p, p.yxz + 33.33);
   return fract((p.xxy + p.yzz)*p.zyx);
 }
-vec2 impactCenter(vec3 seed) {
-  return 0.32 + seed.xy * 0.36;
-}
-float impactAge(vec3 seed, float time) {
-  return fract(time * (0.82 + seed.x * 0.32) + seed.z);
+vec3 impact(vec3 seed, float time, float respawn) {
+  float cycle = time * (0.82 + seed.x * 0.32) + seed.z;
+  // Change the landing point when the next drop enters at cloud height.
+  vec2 jitter = fract(seed.xy + floor(cycle-respawn) * vec2(0.618,0.417));
+  return vec3(0.32 + jitter * 0.36, fract(cycle));
 }
 vec2 rainDrift() {
-  return vec2(0.12,0.025) * uWind * uWind;
+  return vec2(0.093,0.096) * uWind * uWind;
 }
 float lightning(vec2 direction, vec2 sun) {
   vec2 source = mat2(0.949,0.315,-0.315,0.949)*sun;

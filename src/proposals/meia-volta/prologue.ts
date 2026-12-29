@@ -251,6 +251,10 @@ void main() {
     seaDay.set(0x356488);
     peach.set(0x68bfdf);
   }
+  if (rain) {
+    peach.set(0x7b96c9);
+    seaDay.set(0x283747);
+  }
   const to = new THREE.Vector3();
   const bounceNight = bounce.color.clone();
   const skyNight = domeLight.color.clone();
@@ -265,7 +269,7 @@ void main() {
     rim.intensity += (7.8 * weather.light + air.uFlash.value * 6 - rim.intensity) * d;
     moon.color.lerp(shade, d);
     moon.position.lerp(to.copy(SUN_DIR).multiplyScalar(-4).setY(5).add(body), d);
-    moon.intensity += (1.15 * weather.light - moon.intensity) * d;
+    moon.intensity += (1.15 * weather.light + 0.27 * air.uWet.value - moon.intensity) * d;
     bounce.color.copy(bounceNight).lerp(peach, d);
     bounce.intensity += (0.86 - bounce.intensity) * d;
     domeLight.color.copy(skyNight).lerp(skyDay, d);

@@ -121,6 +121,7 @@ varying vec3 vWorld;
 void add(vec2 p, vec2 dir, float scale, float drift, float amount, float shift, inout vec2 slope, inout float lost) {
   // The tile's own +x turned to the way this sheet runs.
   vec2 q = vec2(dot(p, dir), dot(p, vec2(-dir.y, dir.x))) * scale;
+  if (uRain > 0.0) q -= uTime * drift * vec2(dot(dir,rainDrift()),dot(vec2(-dir.y,dir.x),rainDrift()));
   q.x -= uTime * drift * mix(1.0, uWind, uKeep);
   vec3 t = texture2D(uTile, q + shift).xyz;
   slope += amount * vec2(t.x * dir.x - t.y * dir.y, t.x * dir.y + t.y * dir.x);
@@ -169,9 +170,10 @@ ${sample}
   if (uWet > 0.0 && dist < 20.0) {
     vec2 grid = p.xz / pitch;
     vec3 seed = impactSeed(floor(grid));
-    vec2 radial = (fract(grid) - impactCenter(seed)) * pitch;
+    vec3 drop = impact(seed, uTime - 40.0, 1.0);
+    vec2 radial = (fract(grid) - drop.xy) * pitch;
     float radius = length(radial);
-    float age = impactAge(seed, uTime - 40.0);
+    float age = drop.z;
     float wave = (radius - age * 0.31) * 86.0;
     float envelope = uWet * (1.0-smoothstep(6.0,20.0,dist)) * (1.0-smoothstep(0.08,0.53,age));
     float ring = envelope * exp(-0.16*wave*wave);
@@ -273,7 +275,7 @@ ${sample}
   float f = dist * (0.0011 + 0.008 * uKeep * (1.0 - uNight));
   if (uWet > 0.0) {
     f += dist * 0.027 * uWet;
-    col += crown * (uTint * 0.22 + vec3(0.6,0.25,1.0) * exp(-dot(dd,dd)*0.13));
+    col += crown * (uTint * 0.37 + vec3(0.6,0.25,1.0) * exp(-dot(dd,dd)*0.13));
   }
   col = mix(col, far, 1.0 - exp(-f * f));
   if (uFlash > 0.0) col += uTint * lightning(-toward,uSun.xz) * F * 0.46;
