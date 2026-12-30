@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { neon } from './door';
 import { air, atmosphere, weather } from './weather';
 
 /** One quad per impact. The water evaluates the same cell clock as the falling drop. */
@@ -14,12 +15,14 @@ export function createRain(mobile: boolean, door: THREE.Vector3, suit: THREE.Obj
   const mesh = new THREE.Mesh(
     geometry,
     new THREE.ShaderMaterial({
-      uniforms: { ...air, uClock: clock, uDoor: { value: door } },
+      uniforms: { ...air, ...neon, uClock: clock, uDoor: { value: door } },
       transparent: true,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
       vertexShader: /* glsl */ `
 ${atmosphere}
+uniform vec3 uAxis,uSide,uLeft,uRight;
+uniform float uHalf;
 uniform float uClock;
 uniform vec3 uDoor;
 varying vec2 vUv;
@@ -40,8 +43,11 @@ void main(){
   vec4 eye = viewMatrix * vec4(world,1.0);
   float dist = length(world-cameraPosition);
   float fade = smoothstep(0.8, 2.9, dist) * (1.0-smoothstep(0.29,0.47,dist/(pitch*float(side))));
-  float glow = exp(-0.18 * dot(world-uDoor-vec3(0.,2.,0.),world-uDoor-vec3(0.,2.,0.)));
-  vec3 light = uTint * (0.86 + uFlash) + glow * vec3(3.0,1.3,7.0);
+  vec3 offset = world - uDoor - vec3(0.,2.,0.);
+  float along = dot(offset,uSide);
+  offset -= uSide * clamp(along,-uHalf,uHalf);
+  float glow = exp(-0.18 * dot(offset,offset));
+  vec3 light = uTint * (0.86 + uFlash) + glow * 6. * mix(uLeft,uRight,smoothstep(-uHalf,uHalf,along));
   vec2 axis = normalize(mat3(viewMatrix)*vec3(-rainDrift().x,1.,-rainDrift().y)).xy;
   vec2 perp = vec2(axis.y,-axis.x);
   float width = max(0.004, dist * ${mobile ? 0.0028 : 0.00135});

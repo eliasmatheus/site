@@ -8,6 +8,7 @@
  * reflections down towards the viewer and widens the sun's column.
  */
 import * as THREE from 'three';
+import { neon } from './door';
 import { air, atmosphere } from './weather';
 import { SUN_DIR } from './dawn';
 import { waveTile, type Ripples } from './waves';
@@ -66,6 +67,7 @@ export function createSea(
   target.depthTexture = new THREE.DepthTexture(2, 2);
   const uniforms = {
     ...air,
+    ...neon,
     uTile: { value: tile },
     uSky: { value: o.sky },
     uDark: { value: o.dark },
@@ -110,6 +112,8 @@ void main() {
 }`,
     fragmentShader: /* glsl */ `
 ${atmosphere}
+uniform vec3 uAxis,uSide,uLeft,uRight;
+uniform float uHalf;
 uniform sampler2D uTile, uMirror, uMirrorDepth, uRipples;
 uniform samplerCube uSky, uDark;
 uniform mat4 uViewProj;
@@ -264,9 +268,12 @@ ${sample}
   spark = smoothstep(0.75, 1.7, spark);
   col += mix(vec3(1.0, 0.6, 0.27), uTint, uBlend) * uLight * (1.0-step(0.1,uRain)) * min(glow, 2.4) * (0.1 + 1.5 * spark) * uKeep;
 
-  // Violet spilled round the door's feet.
+  // Distance to the nearest point on the sill, in the plane of the water.
   vec2 dd = p.xz - uDoor.xz;
-  col += vec3(0.3, 0.12, 0.72) * 0.05 * exp(-dot(dd, dd) * 0.09) * (0.6 + 8.0 * abs(dot(slope, toward)));
+  float x = dot(dd,uSide.xz);
+  vec2 foot = dd - uSide.xz * clamp(x,-uHalf,uHalf);
+  vec3 tint = mix(uLeft,uRight,smoothstep(-uHalf,uHalf,x));
+  col += tint * 0.13 * exp(-dot(foot, foot)*0.21) * (0.6 + 8.0 * abs(dot(slope, toward)));
 
   col *= 1.0 + 0.07 * clamp(small.x + 0.6 * small.y, -1.6, 1.6);
 
@@ -275,7 +282,7 @@ ${sample}
   float f = dist * (0.0011 + 0.008 * uKeep * (1.0 - uNight));
   if (uWet > 0.0) {
     f += dist * 0.027 * uWet;
-    col += crown * (uTint * 0.37 + vec3(0.6,0.25,1.0) * exp(-dot(dd,dd)*0.13));
+    col += crown * (uTint * 0.37 + tint * exp(-dot(foot,foot)*0.13));
   }
   col = mix(col, far, 1.0 - exp(-f * f));
   if (uFlash > 0.0) col += uTint * lightning(-toward,uSun.xz) * F * 0.46;

@@ -10,6 +10,7 @@
  * side.
  */
 import * as THREE from 'three';
+import { neon } from './door';
 import { air, atmosphere } from './weather';
 import panorama from '../unified/image/storm.webp?url';
 import { azimuth } from './path';
@@ -46,6 +47,7 @@ export function createDawn(): Dawn {
   clouds.wrapS = THREE.MirroredRepeatWrapping;
   const uniforms = {
     ...air,
+    ...neon,
     uDisc: { value: 1 },
     uSize: { value: 0.0095 },
     uSpan: { value: 1 },
@@ -71,6 +73,8 @@ void main() {
 }`,
       fragmentShader: /* glsl */ `
 ${atmosphere}
+uniform vec3 uAxis,uSide,uLeft,uRight;
+uniform float uHalf;
 uniform sampler2D uClouds;
 uniform vec3 uSun;
 uniform float uDisc, uTime, uSize, uSpan, uKeep;
@@ -143,6 +147,12 @@ void main() {
     col = mix(col, uHorizon * (0.78+curtain*0.56), fog);
     col += uTint * lightning(hz,uSun.xz) * (0.09 + ridge*0.78) * uDisc;
   }
+  // Scatter into the cloud bank above each end, including in the water's baked sky.
+  vec2 delta = vec2(dot(d-uAxis,uSide), up-0.13/uSpan) * uSpan;
+  float spread = exp(-dot(delta, delta)*9.) * smoothstep(0.78,0.96,dot(d,uAxis));
+  vec3 tint = mix(uLeft,uRight,smoothstep(-0.16,0.16,delta.x));
+  col = mix(col, col * (0.46 + 0.54*tint), spread);
+  col += tint * spread * (0.038 + 0.42 * ridge + 0.06 * sqrt(veil));
   gl_FragColor = vec4(col, day);
   #include <colorspace_fragment>
 }`,
