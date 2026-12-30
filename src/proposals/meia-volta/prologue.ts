@@ -62,11 +62,11 @@ async function create(kit: PrologueKit): Promise<PrologueStage> {
   scene.add(dawn.mesh);
   const door = createDoor();
   const placeDoor = (): void => {
-    // On the left of the first frame, over the same water; closer to him on a narrow screen.
+    // On the left of the first frame, over the same water; farther away on a narrow screen.
     const tall = guide.aspect < 1;
     path.at(0, guide);
-    const dir = azimuth(path.sun + (tall ? 5.0 : 10.8) * DEG);
-    door.position.copy(guide.position).addScaledVector(dir, tall ? 29 : 20);
+    const dir = azimuth(path.sun + (tall ? 6.2 : 9.1) * DEG);
+    door.position.copy(guide.position).addScaledVector(dir, tall ? 23.5 : 20);
     door.position.y = 0;
     door.lookAt(guide.position.x, 0, guide.position.z);
     door.rotateY(0.04);
@@ -90,11 +90,11 @@ async function create(kit: PrologueKit): Promise<PrologueStage> {
     if (!frame.visible) return;
     if (f.camera.aspect < 1) {
       const span = (f.camera.position.z - frame.position.z) / f.camera.projectionMatrix.elements[0];
-      frame.position.x = -0.87 * span;
-      frame.scale.setScalar(Math.min(1.42, 0.098 * span));
+      frame.position.x = -0.83 * span;
+      frame.scale.setScalar(Math.min(1.72, 0.15 * span));
     } else {
-      frame.position.x -= 5.8;
-      frame.scale.setScalar(1.38);
+      frame.position.x -= 2.8;
+      frame.scale.setScalar(1.32);
     }
     frame.lookAt(f.camera.position.x, 0, f.camera.position.z);
     suitLight.source.subVectors(frame.position, f.body).normalize();
@@ -462,7 +462,7 @@ void main() {
         .addScaledVector(neon.uSide.value, DOOR.width / 2)
         .setY(2.6);
       const spill = 1 - smoothstep(u, 0.15, 0.54);
-      doorLight.intensity = (tall ? 265 : 100) * spill;
+      doorLight.intensity = (tall ? 198 : 110) * spill;
       suitLight.source.subVectors(doorLight.position, f.body).normalize();
       suitLight.strength.value = spill;
       door.visible = true;

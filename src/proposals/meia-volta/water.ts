@@ -236,6 +236,10 @@ ${sample}
     total += w;
   }
   thing /= total;
+  // Behind the sill, a steep facet cannot reflect a light between it and the eye.
+  // Limit this correction to rays towards the frame, clear of the church.
+  float past = dot(p.xz-uDoor.xz,uAxis.xz);
+  thing *= 1.0 - smoothstep(-0.25,0.32,past) * smoothstep(0.91,0.96,dot(-toward,uAxis.xz));
   // Opaque fabric returns diffuse light even on the faces turned away from the sun.
   vec3 refl = sky * (1.0 - thing.a) + thing.rgb * (1.0 + 0.65 * thing.a * uKeep);
 

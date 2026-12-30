@@ -8,7 +8,7 @@ const colors = [
   [0x5939ff, 0xff13ad],
 ] as const;
 const [left, right] = colors[Number(params.get('neon')) - 1] ?? colors[0];
-export const DOOR = { width: params.get('largura') === 'a' ? 4.2 : 5.65, height: 4.05 };
+export const DOOR = { width: 3.14, height: 4.8 };
 export const neon = {
   uLeft: { value: new THREE.Color(left) },
   uRight: { value: new THREE.Color(right) },
@@ -47,11 +47,11 @@ void main(){
   float d=abs(length(max(q,0.))+min(max(q.x,q.y),0.));
   float aa=max(0.002,0.56*fwidth(d));
   float core=1.-smoothstep(0.031-aa,0.031+aa,d);
-  float t=smoothstep(-0.8,0.8,p.x/uHalf+0.19*(p.y-2.));
+  float t=smoothstep(-0.8,0.8,p.x/uHalf+0.12*(p.y-2.4));
   vec3 hue=mix(uLeft,uRight,t);
   float edge=1.-smoothstep(2.2,4.2,d);
   float halo=(1.42*exp(-10.*d)+0.29*exp(-2.8*d)+0.08*exp(-0.88*d))*edge;
-  float veil=0.55*exp(-3.8*d)+0.32*(1.-smoothstep(0.,1.95,d));
+  float veil=0.67*exp(-3.8*d)+0.38*(1.-smoothstep(0.,1.95,d));
   vec3 light=(vec3(2.15)+hue*2.)*core + hue*halo;
   gl_FragColor=vec4(light,min(1.,core+veil))*uPower;
 }`,

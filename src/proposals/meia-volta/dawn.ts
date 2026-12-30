@@ -149,10 +149,10 @@ void main() {
   }
   // Scatter into the cloud bank above each end, including in the water's baked sky.
   vec2 delta = vec2(dot(d-uAxis,uSide), up-0.13/uSpan) * uSpan;
-  float spread = exp(-dot(delta, delta)*9.) * smoothstep(0.78,0.96,dot(d,uAxis));
-  vec3 tint = mix(uLeft,uRight,smoothstep(-0.16,0.16,delta.x));
+  float spread = exp(-dot(delta, delta)*15.) * smoothstep(0.78,0.96,dot(d,uAxis));
+  vec3 tint = mix(uLeft,uRight,smoothstep(-0.125,0.125,delta.x));
   col = mix(col, col * (0.46 + 0.54*tint), spread);
-  col += tint * spread * (0.038 + 0.42 * ridge + 0.06 * sqrt(veil));
+  col += tint * spread * (0.017 + 0.34 * ridge + 0.04 * sqrt(veil));
   gl_FragColor = vec4(col, day);
   #include <colorspace_fragment>
 }`,
