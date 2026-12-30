@@ -86,16 +86,19 @@ export function closingDoor(water: THREE.Object3D) {
   return { parent, power };
 }
 
-/** Preserve the suit's existing visor and edge treatment. The light is in
- * world space so that the reflected view sees the same side of the suit. */
+/** Integrate the near upright at two heights. Both cameras share the same
+ * incident directions, including the softer light scattered along the water. */
 export function lightSuit(root: THREE.Object3D) {
-  const source = { value: new THREE.Vector3() };
+  const upper = new THREE.Vector3();
+  const lower = new THREE.Vector3();
+  const lateral = new THREE.Vector3();
   const strength = { value: 0 };
   const touched = new Set<THREE.MeshStandardMaterial>();
   root.traverse((x) => {
     if (!(x instanceof THREE.Mesh)) return;
     for (const material of [x.material].flat()) {
       if (!(material instanceof THREE.MeshStandardMaterial) || touched.has(material)) continue;
+      if (material.name.includes('Visor')) continue;
       touched.add(material);
       const previous = material.onBeforeCompile;
       const key = material.customProgramCacheKey();
@@ -104,19 +107,28 @@ export function lightSuit(root: THREE.Object3D) {
         previous.call(material, shader, renderer);
         Object.assign(shader.uniforms, {
           uNeon: neon.uRight,
-          uToDoor: source,
+          uUpper: { value: upper },
+          uLower: { value: lower },
+          uLateral: { value: lateral },
+          uSuitCenter: { value: root.position },
           uStrength: strength,
         });
         shader.fragmentShader =
-          'uniform vec3 uNeon,uToDoor; uniform float uStrength;\n' +
+          'uniform vec3 uNeon,uUpper,uLower,uLateral,uSuitCenter; uniform float uStrength;\n' +
           shader.fragmentShader.replace(
             '#include <opaque_fragment>',
             /* glsl */ `
           if (uStrength > 0.) {
-            vec3 beam = mat3(viewMatrix) * uToDoor;
-            float side = smoothstep(-0.18,0.48,dot(normal,beam));
-            float rim = 1. - clamp(dot(normal,normalize(vViewPosition)),0.,1.);
-            outgoingLight += uNeon * (0.04 + pow(rim,3.)*1.85) * side * uStrength;
+            vec3 n = normalize(mix(nonPerturbedNormal,normal,0.5)) * mat3(viewMatrix);
+            vec3 center = (viewMatrix * vec4(uSuitCenter,1.)).xyz;
+            float across = dot(-vViewPosition-center,mat3(viewMatrix)*uLateral);
+            float exposed = smoothstep(-0.075,0.21,across);
+            float top = smoothstep(-0.26,0.96,dot(n,uUpper));
+            float base = smoothstep(-0.26,0.96,dot(n,uLower));
+            float scatter = smoothstep(-0.08,1.0,dot(n,uLateral));
+            float irradiance = (0.45*top + 0.32*base + 0.23*scatter) * exposed;
+            vec3 fabric = 0.045 + 0.88 * sqrt(diffuseColor.rgb);
+            outgoingLight += uNeon * fabric * irradiance * uStrength;
           }
           #include <opaque_fragment>`,
           );
@@ -124,5 +136,18 @@ export function lightSuit(root: THREE.Object3D) {
       material.needsUpdate = true;
     }
   });
-  return { source: source.value, strength };
+  return (frame: THREE.Object3D, amount: number): void => {
+    strength.value = amount;
+    if (!amount) return;
+    lateral.set(-1, 0, 0).applyQuaternion(frame.quaternion);
+    lower
+      .subVectors(frame.position, root.position)
+      .addScaledVector(lateral, (-DOOR.width * frame.scale.x) / 2);
+    const height = DOOR.height * frame.scale.y;
+    upper.copy(lower);
+    upper.y += height * 0.85;
+    lower.y += height * 0.15;
+    upper.normalize();
+    lower.normalize();
+  };
 }

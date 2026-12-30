@@ -77,17 +77,13 @@ async function create(kit: PrologueKit): Promise<PrologueStage> {
   scene.add(door);
   const rain = weather.rain ? createRain(mobile, door.position, astronaut.root) : null;
   if (rain) scene.add(rain.mesh);
-  // It stays in the scene, dark, for the whole trip: the count of lights is part of every shader.
-  const doorLight = new THREE.PointLight(neon.uRight.value, 0, 35, 1.6);
-  scene.add(doorLight);
   const suitLight = lightSuit(astronaut.root);
   const closing = closingDoor(tripSea.group);
   const updateTripSea = tripSea.update.bind(tripSea);
   tripSea.update = (f) => {
     updateTripSea(f);
     const frame = closing.parent;
-    suitLight.strength.value = 0;
-    if (!frame.visible) return;
+    if (!frame.visible) return suitLight(frame, 0);
     if (f.camera.aspect < 1) {
       const span = (f.camera.position.z - frame.position.z) / f.camera.projectionMatrix.elements[0];
       frame.position.x = -0.83 * span;
@@ -97,8 +93,7 @@ async function create(kit: PrologueKit): Promise<PrologueStage> {
       frame.scale.setScalar(1.32);
     }
     frame.lookAt(f.camera.position.x, 0, f.camera.position.z);
-    suitLight.source.subVectors(frame.position, f.body).normalize();
-    suitLight.strength.value = closing.power.value;
+    suitLight(frame, 0.55 * closing.power.value);
   };
   // Light has no depth of its own: two plain shapes, seen only by the mirror and drawn after
   // everything, tell the water how far the door and the church stand.
@@ -233,7 +228,7 @@ void main() {
   for (const object of [door, dawn.mesh, sea.mesh, rain?.mesh]) if (object) object.visible = false;
   /** What this water mirrors; everything else in the scene is left out of it. */
   const mirrored = new Set<THREE.Object3D>([lights.group, church.group, astronaut.root, door]);
-  for (const x of [doorLight, ...echoes]) mirrored.add(x);
+  for (const x of echoes) mirrored.add(x);
 
   // The trip's vignette is for the night: over a dawn it greys the sun at the edge. This page's
   // own copy of the grade opens it by day and has it whole again at frame 07.
@@ -457,14 +452,7 @@ void main() {
       air.uFlash.value =
         (reduced ? 0 : weather.lightning) * 0.68 * Math.exp(-phase * phase * 12) * (1 - shot.night);
       light(shot.night, f.body);
-      doorLight.position
-        .copy(door.position)
-        .addScaledVector(neon.uSide.value, DOOR.width / 2)
-        .setY(2.6);
-      const spill = 1 - smoothstep(u, 0.15, 0.54);
-      doorLight.intensity = (tall ? 198 : 110) * spill;
-      suitLight.source.subVectors(doorLight.position, f.body).normalize();
-      suitLight.strength.value = spill;
+      suitLight(door, 1 - smoothstep(u, 0.15, 0.54));
       door.visible = true;
 
       // The trip's stone and circle are not in this sea yet; its drifting lights wake with the
@@ -518,8 +506,7 @@ void main() {
       dawn.mesh.visible = false;
       rain?.update(0, 0);
       door.visible = false;
-      doorLight.intensity = 0;
-      suitLight.strength.value = 0;
+      suitLight(door, 0);
       vignette.value = 1;
       warmth.value = 0;
       church.group.scale.setScalar(1);
